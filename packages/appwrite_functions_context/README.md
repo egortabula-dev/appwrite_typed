@@ -1,327 +1,204 @@
-# Appwrite Context
+# appwrite_functions_context
 
-[![style: very good analysis][very_good_analysis_badge]][very_good_analysis_link]
+[![style: lints][lints_badge]][lints_link]
+[![Dart][dart_badge]][dart_link]
 [![License: MIT][license_badge]][license_link]
 
-Type-safe wrapper for Appwrite Cloud Functions context with strongly-typed request, response, headers, environment variables, and logging.
+> Appwrite hands your function an untyped `context`. This package hands you
+> back a typed one.
 
-## Why? 🎯
+A zero-dependency wrapper around the Appwrite Cloud Functions context: the
+request, its headers, the response builders, and the environment — all typed,
+all discoverable by autocompletion instead of by documentation.
 
-When working with Appwrite Cloud Functions, you deal with dynamic `context` object that can be confusing and error-prone. This package provides:
+## Contents
 
-- ✅ **Type Safety** - No more guessing types or runtime errors
-- ✅ **IntelliSense** - Full IDE support with autocompletion
-- ✅ **Convenience** - Helper methods for common HTTP responses
-- ✅ **Developer Experience** - Pretty-printed logs and clear API
+- [Overview](#overview)
+- [Installation](#installation)
+- [Quick start](#quick-start)
+- [Request](#request)
+- [Headers](#headers)
+- [Response](#response)
+- [Environment](#environment)
+- [Logging](#logging)
+- [Testing](#testing)
 
-## Installation 💻
+## Overview
 
-```sh
-dart pub add widgy_appwrite_context
+An Appwrite function receives one dynamic object and returns whatever it
+likes. That is flexible and unhelpful: `context.req.bodyJson` might be a map
+or might not exist, `context.req.headers['x-appwrite-key']` is a string typed
+by hope, and the only way to learn what else is in there is to read
+Appwrite's source.
+
+This package resolves that object once, at the top of the handler, into
+typed pieces:
+
+- `AppwriteRequest` — body in three forms, method, URL parts, query
+- `AppwriteHeaders` — the `x-appwrite-*` headers by name, not by string key
+- `AppwriteResponse` — response builders, including the common HTTP statuses
+- `AppwriteEnvironment` — the `APPWRITE_*` variables the runtime injects
+- `awLog` / `awLogError` — logging that survives being called before the
+  context exists
+
+It adds no dependencies. It is loaded by every function you write, so it has
+no right to bring anything with it.
+
+## Installation
+
+```yaml
+dependencies:
+  appwrite_functions_context:
+    git:
+      url: https://github.com/egortabula/appwrite-functions.git
+      path: packages/appwrite_functions_context
 ```
 
-## Quick Start 🚀
+Requires Dart 3.8 or newer, which covers every Appwrite runtime from
+`dart-3.8` up.
+
+## Quick start
 
 ```dart
-import 'package:widgy_appwrite_context/widgy_appwrite_context.dart';
-
-Future<dynamic> main(dynamic context) async {
-  // Initialize type-safe context
-  final ctx = AppwriteContext.initialize(context);
-  
-  // Access request data
-  awLog('Method: ${ctx.req.method.name}');
-  awLog('Path: ${ctx.req.path}');
-  awLog('Query:', ctx.req.query);
-  
-  // Return JSON response
-  return ctx.res.json({'message': 'Hello from Appwrite!'});
-}
-```
-
-## Features 📦
-
-### 1. AppwriteRequest - Type-Safe Request Data
-
-Access all request information with proper types:
-
-```dart
-final req = ctx.req;
-
-// Body parsing
-final text = req.bodyText;           // String
-final json = req.bodyJson;           // Map<String, dynamic>
-final binary = req.bodyBinary;       // Uint8List
-
-// URL components
-final method = req.method;           // HttpMethod enum
-final scheme = req.scheme;           // HttpScheme enum
-final host = req.host;               // String
-final port = req.port;               // int
-final path = req.path;               // String
-final url = req.url;                 // Uri
-
-// Query parameters
-final query = req.query;             // Map<String, dynamic>
-final queryString = req.queryString; // String
-
-// Headers (see next section)
-final headers = req.headers;         // AppwriteHeaders
-```
-
-### 2. AppwriteHeaders - Strongly-Typed Headers
-
-Access both Appwrite-specific and standard HTTP headers:
-
-```dart
-final headers = ctx.req.headers;
-
-// Appwrite-specific headers
-final trigger = headers.trigger;           // AppwriteTrigger enum
-final userId = headers.userId;             // String?
-final userJwt = headers.userJwt;          // String?
-final apiKey = headers.apiKey;            // String
-final executionId = headers.executionId;   // String?
-final clientIp = headers.clientIp;        // String?
-final countryCode = headers.countryCode;   // String?
-
-// Standard HTTP headers
-final contentType = headers.contentType;   // String?
-final authorization = headers.authorization; // String?
-final userAgent = headers.userAgent;       // String?
-final accept = headers.accept;             // String?
-
-// Custom headers
-final customHeaders = headers.customHeaders; // Map<String, String>
-
-// Helper methods
-if (headers.isHttpTrigger) {
-  awLog('Triggered via HTTP request');
-}
-
-if (headers.hasUser) {
-  awLog('User ID: ${headers.userId}');
-}
-
-// Get all headers as Map
-final allHeaders = headers.asMap;           // Includes nulls
-final nonNullHeaders = headers.asMapNonNull; // Only set values
-```
-
-### 3. AppwriteResponse - Easy Response Building
-
-Create responses with helper methods:
-
-```dart
-final res = ctx.res;
-
-// JSON responses
-return res.json({'status': 'success'});
-return res.ok({'data': users});              // 200 OK
-return res.created({'id': newId});           // 201 Created
-return res.accepted({'message': 'queued'}); // 202 Accepted
-
-// Error responses
-return res.badRequest({'error': 'Invalid input'});     // 400
-return res.unauthorized({'error': 'Not authenticated'}); // 401
-return res.forbidden({'error': 'No permission'});       // 403
-return res.notFound({'error': 'User not found'});      // 404
-return res.methodNotAllowed(['POST', 'PUT']);          // 405
-return res.conflict({'error': 'Email exists'});        // 409
-return res.unprocessableEntity({'errors': errors});    // 422
-return res.internalError({'error': 'Server error'});   // 500
-
-// Validation helper
-return res.validationError({
-  'email': ['Email is required', 'Invalid format'],
-  'password': ['Too short'],
-});
-
-// Other response types
-return res.text('Hello World');
-return res.html('<h1>Hello</h1>');
-return res.empty();                    // 204 No Content
-return res.redirect('https://example.com');
-
-// File downloads
-return res.downloadFile(bytes, 'data.pdf', 'application/pdf');
-return res.downloadJSON({'data': 'value'}, 'data.json');
-
-// Custom response
-return res.send({
-  'message': 'Custom',
-}, statusCode: 418, headers: {'X-Custom': 'value'});
-```
-
-### 4. AppwriteEnvironment - Environment Variables
-
-Type-safe access to Appwrite function environment:
-
-```dart
-final env = ctx.env;
-
-// Function metadata
-awLog('Function: ${env.functionName}');
-awLog('Function ID: ${env.functionId}');
-awLog('Deployment: ${env.deployment}');
-
-// Project info
-awLog('Project ID: ${env.projectId}');
-awLog('Region: ${env.region}');
-
-// API configuration
-final client = Client()
-  .setEndpoint(env.apiEndpoint)
-  .setProject(env.projectId)
-  .setKey(env.apiKey ?? '');
-
-// All env vars as Map (with masked API key)
-awLog('Environment:', env.asMap);
-```
-
-**Testing with custom environment:**
-
-```dart
-// Create test environment with mock values
-final testEnv = AppwriteEnvironment(environment: {
-  'APPWRITE_FUNCTION_ID': 'test-function-id',
-  'APPWRITE_FUNCTION_PROJECT_ID': 'test-project-id',
-  'APPWRITE_FUNCTION_NAME': 'test-function',
-});
-
-expect(testEnv.functionId, 'test-function-id');
-expect(testEnv.projectId, 'test-project-id');
-```
-
-### 5. AppwriteLogger - Pretty Logging
-
-Convenient logging with automatic formatting:
-
-```dart
-// Simple message
-awLog('Function started');
-
-// Log with data (auto pretty-print)
-awLog('User data:', user);
-awLog('Query params:', ctx.req.query);
-
-// Error logging
-awLogError('Failed to process:', error);
-
-// Control pretty-printing
-AppwriteLogger.prettyPrint = false;  // Disable formatting
-awLog('Compact:', data);
-AppwriteLogger.prettyPrint = true;   // Re-enable (default)
-```
-
-## Complete Example 📝
-
-```dart
-import 'package:widgy_appwrite_context/widgy_appwrite_context.dart';
-import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:appwrite_functions_context/appwrite_functions_context.dart';
 
 Future<dynamic> main(dynamic context) async {
   final ctx = AppwriteContext.initialize(context);
-  
-  try {
-    // Log environment info
-    awLog('Function ${ctx.env.functionName} started');
-    awLog('Runtime: ${ctx.env.runtimeName} ${ctx.env.runtimeVersion}');
-    
-    // Check authentication
-    if (!ctx.req.headers.hasUser) {
-      return ctx.res.unauthorized({
-        'error': 'Authentication required',
-      });
-    }
-    
-    // Parse request
-    final userId = ctx.req.headers.userId!;
-    final action = ctx.req.query['action'] as String?;
-    
-    if (action == null) {
-      return ctx.res.badRequest({
-        'error': 'Missing action parameter',
-      });
-    }
-    
-    // Initialize Appwrite SDK
-    final client = Client()
-      .setEndpoint(ctx.env.apiEndpoint)
-      .setProject(ctx.env.projectId)
-      .setKey(ctx.req.headers.apiKey);
-    
-    final users = Users(client);
-    
-    // Process action
-    switch (action) {
-      case 'get':
-        final user = await users.get(userId: userId);
-        return ctx.res.ok({
-          'user': {
-            'id': user.$id,
-            'email': user.email,
-            'name': user.name,
-          },
-        });
-        
-      case 'delete':
-        await users.delete(userId: userId);
-        return ctx.res.noContent();
-        
-      default:
-        return ctx.res.badRequest({
-          'error': 'Unknown action: $action',
-        });
-    }
-  } catch (e, stackTrace) {
-    awLogError('Error:', e);
-    awLogError('Stack trace:', stackTrace);
-    
-    return ctx.res.internalError({
-      'error': 'Internal server error',
-    });
+
+  if (ctx.req.method != HttpMethod.post) {
+    return ctx.res.methodNotAllowed(['POST']);
   }
+
+  final accountId = ctx.req.bodyJson['accountId'];
+  if (accountId is! String || accountId.isEmpty) {
+    return ctx.res.badRequest('accountId is required');
+  }
+
+  awLog('Deleting account $accountId');
+
+  return ctx.res.ok({'deleted': accountId});
 }
 ```
 
-## API Reference 📚
+## Request
 
-### Enums
+`ctx.req` — everything that arrived.
 
-- **HttpMethod**: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `HEAD`, `OPTIONS`
-- **HttpScheme**: `http`, `https`
-- **AppwriteTrigger**: `http`, `schedule`, `event`
+| Member | Type | Description |
+|--------|------|-------------|
+| `bodyText` | `String` | Raw body, empty when there is none |
+| `bodyJson` | `Map<String, dynamic>` | Parsed body, empty map when unparseable |
+| `bodyBinary` | `Uint8List` | Raw bytes, for uploads |
+| `headers` | `AppwriteHeaders` | See below |
+| `method` | `HttpMethod` | `get`, `post`, `put`, `patch`, `delete`, `options`, `head` |
+| `scheme` | `HttpScheme` | `http` or `https` |
+| `url` | `Uri` | Full request URL |
+| `host` / `port` / `path` | `String` / `int` / `String` | URL parts |
+| `query` | `Map<String, dynamic>` | Parsed query string |
+| `queryString` | `String` | Raw query string |
+| `hasBodyText` / `hasBodyJson` / `hasBodyBinary` / `hasQuery` | `bool` | Emptiness checks |
 
-### Extension Methods
+Parsing the body from `bodyText` rather than `bodyJson` is worth doing when
+you need to tell "not JSON" from "JSON without the field" — the two are
+different mistakes, and the caller deserves to know which one it made.
 
-All enums include:
-- `.value` - Get string value
-- `.parse(String)` - Parse from string
+## Headers
 
----
+`ctx.req.headers` — the Appwrite-specific headers, typed.
 
-## Running Tests 🧪
+| Member | Type | Description |
+|--------|------|-------------|
+| `trigger` | `AppwriteTrigger` | `http`, `schedule` or `event` |
+| `event` | `String?` | Event name when the trigger is an event |
+| `apiKey` | `String` | The dynamic key Appwrite issues for this execution |
+| `userId` | `String?` | Caller's user id, when a user is attached |
+| `userJwt` | `String?` | Caller's JWT, when one was sent |
+| `executionId` | `String` | This execution's id, for correlating logs |
+| `clientIp` | `String` | Caller's address |
+| `countryCode` / `continentCode` / `isInEU` | `String?` / `String?` / `bool` | Geography, as Appwrite resolved it |
+| `contentType` / `contentLength` / `accept` / `authorization` | | Standard HTTP headers |
+
+The `apiKey` is worth knowing about: Appwrite issues a key scoped to what the
+function declared, alive only for this execution. Use it instead of storing
+a key in a variable.
+
+## Response
+
+`ctx.res` — builders. The generic ones:
+
+| Method | Status | Description |
+|--------|--------|-------------|
+| `json(data, {statusCode})` | 200 | JSON body |
+| `text(body, {statusCode})` | 200 | Plain text |
+| `html(body, {statusCode})` | 200 | HTML |
+| `binary(bytes, {statusCode, headers})` | 200 | Raw bytes |
+| `redirect(url, {statusCode})` | 302 | Redirect |
+| `empty()` | 204 | No content |
+
+And the named ones, which say the status out loud at the call site:
+
+| Method | Status |
+|--------|--------|
+| `ok(data)` | 200 |
+| `created(data)` | 201 |
+| `accepted([data])` | 202 |
+| `noContent()` | 204 |
+| `badRequest(message)` | 400 |
+| `unauthorized([message])` | 401 |
+| `forbidden([message])` | 403 |
+| `notFound([resource])` | 404 |
+| `methodNotAllowed([allowed])` | 405 |
+| `conflict(message)` | 409 |
+| `unprocessableEntity(...)` | 422 |
+| `tooManyRequests(...)` | 429 |
+| `internalError(...)` | 500 |
+| `serviceUnavailable(...)` | 503 |
+
+## Environment
+
+`ctx.env` — the variables the runtime injects, without the string keys.
+
+| Member | Variable |
+|--------|----------|
+| `apiEndpoint` | `APPWRITE_FUNCTION_API_ENDPOINT` |
+| `projectId` | `APPWRITE_FUNCTION_PROJECT_ID` |
+| `functionId` / `functionName` | `APPWRITE_FUNCTION_ID` / `_NAME` |
+| `deployment` | `APPWRITE_FUNCTION_DEPLOYMENT` |
+| `runtimeName` / `runtimeVersion` | `APPWRITE_FUNCTION_RUNTIME_NAME` / `_VERSION` |
+| `region` / `appwriteVersion` | `APPWRITE_REGION` / `APPWRITE_VERSION` |
+
+One warning learned the hard way: `apiEndpoint` carries whatever scheme the
+instance is configured with. A self-hosted Appwrite with
+`_APP_OPTIONS_FORCE_HTTPS=disabled` hands functions an `http://` endpoint, a
+proxy in front answers `301`, and an HTTP client following that redirect
+turns a `DELETE` into a `GET` — every call reports success and nothing is
+deleted. If your deletions silently do nothing, look here first.
+
+## Logging
+
+```dart
+awLog('Processing', {'accountId': accountId});
+awLogError('Could not clear tokens', error);
+```
+
+Both accept an optional second argument, pretty-printed next to the message.
+They work whether or not the context has been initialized, so a failure
+during startup still leaves a trace.
+
+## Testing
 
 ```sh
 dart test
 ```
 
-For coverage:
+The context is built from a plain dynamic object, so tests need no Appwrite:
+pass a stub with `req`, `res` and `headers` and assert on what the wrapper
+made of it.
 
-```sh
-dart pub global activate coverage
-dart test --coverage=coverage
-dart pub global run coverage:format_coverage --lcov --in=coverage --out=coverage/lcov.info
-```
-
----
-
-## License 📄
-
-MIT License - see [LICENSE](LICENSE) for details
-
+<!-- Badge references -->
+[lints_badge]: https://img.shields.io/badge/style-lints-40C4FF.svg
+[lints_link]: https://pub.dev/packages/lints
+[dart_badge]: https://img.shields.io/badge/Dart-%3E%3D3.8-0175C2?logo=dart
+[dart_link]: https://dart.dev
 [license_badge]: https://img.shields.io/badge/license-MIT-blue.svg
 [license_link]: https://opensource.org/licenses/MIT
-[very_good_analysis_badge]: https://img.shields.io/badge/style-very_good_analysis-B22C89.svg
-[very_good_analysis_link]: https://pub.dev/packages/very_good_analysis
