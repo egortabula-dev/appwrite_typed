@@ -922,7 +922,7 @@ class ProjectSpec {
     final project = yaml['project'] as String?;
     final database = yaml['database'] as String?;
     final snapshot = yaml['snapshot'] as String? ?? 'schema.snapshot.json';
-    final sharedCore = (yaml['core'] as YamlMap?)?['path'] as String?;
+    final sharedCore = yaml['core'] as YamlMap?;
 
     Spec package(
       String name,
@@ -943,7 +943,8 @@ class ProjectSpec {
           'Generated Appwrite data client.',
       output: settings['output'] as String? ?? name,
       corePath:
-          (settings['core'] as YamlMap?)?['path'] as String? ?? sharedCore,
+          ((settings['core'] as YamlMap?) ?? sharedCore)?['path'] as String?,
+      coreGit: CoreGit.fromYaml((settings['core'] as YamlMap?) ?? sharedCore),
       tables: [
         for (final entry in tables.entries)
           Spec._table(
@@ -1069,6 +1070,7 @@ class Spec {
     required this.output,
     required this.corePath,
     required this.tables,
+    this.coreGit,
     this.buckets = const [],
     this.auth,
   });
@@ -1111,6 +1113,9 @@ class Spec {
   /// The path of the runtime package, relative to the spec, when it is used
   /// from a local checkout.
   final String? corePath;
+
+  /// The git repository of the runtime package, when it is used from one.
+  final CoreGit? coreGit;
 
   /// The tables to generate code for.
   final List<TableSpec> tables;
@@ -1386,4 +1391,45 @@ class Spec {
 
   static List<String> _strings(YamlMap yaml, String key) =>
       (yaml[key] as YamlList? ?? YamlList()).map((e) => '$e').toList();
+}
+
+/// The runtime package taken from a git repository: `core.git` of the spec.
+class CoreGit {
+  /// Creates a [CoreGit].
+  const CoreGit({required this.url, required this.path, this.ref});
+
+  /// Reads `core`, or returns null when it names no repository.
+  static CoreGit? fromYaml(YamlMap? core) {
+    final git = core?['git'];
+    if (git == null) return null;
+    if (core!['path'] != null) {
+      throw const GenerationException(
+        '`core` takes either `path` or `git`, not both.',
+      );
+    }
+    return switch (git) {
+      final String url => CoreGit(url: url, path: defaultPath),
+      YamlMap(nodes: _) when git['url'] is String => CoreGit(
+        url: git['url'] as String,
+        ref: git['ref'] as String?,
+        path: git['path'] as String? ?? defaultPath,
+      ),
+      _ => throw const GenerationException(
+        '`core.git` is the address of a repository, or a map with `url` and '
+        'optionally `ref` and `path`.',
+      ),
+    };
+  }
+
+  /// Where the runtime package lives in its own repository.
+  static const defaultPath = 'packages/appwrite_typed';
+
+  /// The address of the repository.
+  final String url;
+
+  /// The branch, tag or commit; the default branch when null.
+  final String? ref;
+
+  /// The directory of the package inside the repository.
+  final String path;
 }

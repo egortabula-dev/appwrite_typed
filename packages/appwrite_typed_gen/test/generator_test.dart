@@ -145,6 +145,59 @@ packages:
       expect(project.packages.first.packageDescription, 'People.');
     });
 
+    group('with the core from a git repository', () {
+      String pubspecOf(String core) => generate(
+        ProjectSpec.fromYaml('''
+appwrite: "2.7"
+core:
+$core
+packages:
+  people_client:
+    tables:
+      users: {}
+''').packages.single,
+        Snapshot.fromJson(
+          File('../../examples/blog/schema.snapshot.json').readAsStringSync(),
+        ),
+      )['pubspec.yaml']!;
+
+      test('takes an address alone', () {
+        expect(
+          pubspecOf('  git: https://example.com/core.git'),
+          contains(
+            '  appwrite_typed:\n'
+            '    git:\n'
+            '      url: https://example.com/core.git\n'
+            '      path: packages/appwrite_typed\n',
+          ),
+        );
+      });
+
+      test('takes a ref and a path of its own', () {
+        expect(
+          pubspecOf(
+            '  git:\n'
+            '    url: git@example.com:me/core.git\n'
+            '    ref: v1\n'
+            '    path: core',
+          ),
+          contains(
+            '    git:\n'
+            '      url: git@example.com:me/core.git\n'
+            '      ref: v1\n'
+            '      path: core\n',
+          ),
+        );
+      });
+
+      test('refuses a path next to it', () {
+        expect(
+          () => pubspecOf('  path: ../core\n  git: https://example.com/c.git'),
+          throwsA(isA<GenerationException>()),
+        );
+      });
+    });
+
     test('lists every table once for the schema snapshot', () {
       expect(ProjectSpec.fromYaml(source).tableIds, ['authors', 'posts']);
     });

@@ -55,7 +55,23 @@
           "properties": {
             "path": {
               "type": "string",
-              "description": "The path of a local checkout of appwrite_typed, relative to the spec."
+              "description": "The path of a local checkout of appwrite_typed, relative to the spec. Use this or `git`, not both."
+            },
+            "git": {
+              "description": "The git repository to take appwrite_typed from: its address, or a map.",
+              "oneOf": [
+                { "type": "string" },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["url"],
+                  "properties": {
+                    "url": { "type": "string" },
+                    "ref": { "type": "string", "description": "A branch, a tag or a commit. The default branch when absent." },
+                    "path": { "type": "string", "description": "The directory of the package in the repository. Defaults to packages/appwrite_typed." }
+                  }
+                }
+              ]
             }
           }
         }
@@ -345,7 +361,23 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "The path of a local checkout of appwrite_typed, relative to the spec."
+          "description": "The path of a local checkout of appwrite_typed, relative to the spec. Use this or `git`, not both."
+        },
+        "git": {
+          "description": "The git repository to take appwrite_typed from: its address, or a map.",
+          "oneOf": [
+            { "type": "string" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["url"],
+              "properties": {
+                "url": { "type": "string" },
+                "ref": { "type": "string", "description": "A branch, a tag or a commit. The default branch when absent." },
+                "path": { "type": "string", "description": "The directory of the package in the repository. Defaults to packages/appwrite_typed." }
+              }
+            }
+          ]
         }
       },
       "description": "The runtime package for every package of a multi-package spec."
@@ -374,7 +406,23 @@
             "properties": {
               "path": {
                 "type": "string",
-                "description": "The path of a local checkout of appwrite_typed, relative to the spec."
+                "description": "The path of a local checkout of appwrite_typed, relative to the spec. Use this or `git`, not both."
+              },
+              "git": {
+                "description": "The git repository to take appwrite_typed from: its address, or a map.",
+                "oneOf": [
+                  { "type": "string" },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["url"],
+                    "properties": {
+                      "url": { "type": "string" },
+                      "ref": { "type": "string", "description": "A branch, a tag or a commit. The default branch when absent." },
+                      "path": { "type": "string", "description": "The directory of the package in the repository. Defaults to packages/appwrite_typed." }
+                    }
+                  }
+                ]
               }
             }
           },

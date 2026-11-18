@@ -244,6 +244,18 @@ analyzer:
     - "**/*.mapper.dart"
 ''';
 
+String _core(Spec spec, String? corePath) => switch ((spec.coreGit, corePath)) {
+  (final CoreGit git, _) => [
+    '',
+    '    git:',
+    '      url: ${git.url}',
+    if (git.ref case final String ref) '      ref: $ref',
+    '      path: ${git.path}',
+  ].join('\n'),
+  (_, final String path) => '\n    path: $path',
+  _ => ' $appwriteServerVersion.0',
+};
+
 String _pubspec(Spec spec, {String? corePath, String? version}) =>
     '''
 name: ${spec.packageName}
@@ -256,7 +268,7 @@ environment:
 
 dependencies:
   appwrite: $appwriteSdkVersion
-  appwrite_typed:${corePath == null ? ' $appwriteServerVersion.0' : '\n    path: $corePath'}
+  appwrite_typed:${_core(spec, corePath)}
   dart_mappable: ^4.10.0
   flutter:
     sdk: flutter
