@@ -87,9 +87,12 @@ dart run appwrite_typed_gen <command> --spec ../../appwrite_typed.yaml
 ```
 
 The repository is private: git on that machine must be able to authenticate.
-Offer this to the user as an option; which `ref` to pin is their choice. The
-README's `awgen` global install is marked there as unverified; do not
-global-activate anything on the user's machine unasked.
+Offer this to the user as an option; which `ref` to pin is their choice. A
+third way is a global install, `dart pub global activate --source git
+<address> --git-path packages/appwrite_typed_gen`, which gives the `awgen`
+command (works: `generate`, `check` and the function check were run with
+it). It changes the user's machine and pins nothing for other developers, so
+do not global-activate anything unasked.
 
 Commands: `generate` (offline), `pull`, `check`, `sync`, `deploy` (all four
 contact the server). Options, output and exit codes:
