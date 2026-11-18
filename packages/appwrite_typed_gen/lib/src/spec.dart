@@ -917,12 +917,28 @@ class ProjectSpec {
         '`packages`, for several. It cannot have both.',
       );
     }
+    Spec._known(
+      yaml,
+      'The spec',
+      {
+        'appwrite', 'endpoint', 'project', 'database', 'snapshot', 'core',
+        'workspace', 'package', 'packages', //
+        // These describe the one package of the short form; next to
+        // `packages` they would belong to no package.
+        if (!many) ...{'tables', 'buckets', 'auth'},
+      },
+      hint: many
+          ? ' With `packages`, `tables`, `buckets` and `auth` go under a '
+                'package.'
+          : '',
+    );
     final appwrite = Spec._string(yaml, 'appwrite');
     final endpoint = yaml['endpoint'] as String?;
     final project = yaml['project'] as String?;
     final database = yaml['database'] as String?;
     final snapshot = yaml['snapshot'] as String? ?? 'schema.snapshot.json';
     final sharedCore = yaml['core'] as YamlMap?;
+    final sharedWorkspace = yaml['workspace'] as bool? ?? false;
 
     Spec package(
       String name,
@@ -945,6 +961,7 @@ class ProjectSpec {
       corePath:
           ((settings['core'] as YamlMap?) ?? sharedCore)?['path'] as String?,
       coreGit: CoreGit.fromYaml((settings['core'] as YamlMap?) ?? sharedCore),
+      isWorkspaceMember: settings['workspace'] as bool? ?? sharedWorkspace,
       tables: [
         for (final entry in tables.entries)
           Spec._table(
@@ -967,6 +984,16 @@ class ProjectSpec {
       _ => throw GenerationException('$at: `$key` must be a mapping.'),
     };
     Spec described(String name, YamlMap settings, YamlMap holder) {
+      if (!RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(name)) {
+        throw GenerationException(
+          'Package `$name`: the name of a package is lower case letters, '
+          'digits and underscores, and starts with a letter.',
+        );
+      }
+      Spec._known(settings, 'Package `$name`', {
+        'description', 'output', 'core', 'workspace', //
+        if (single) 'name' else ...{'tables', 'buckets', 'auth'},
+      });
       final tables = part(holder, 'tables', 'Package `$name`');
       final buckets = part(holder, 'buckets', 'Package `$name`');
       final auth = switch (holder['auth']) {
@@ -1071,6 +1098,7 @@ class Spec {
     required this.corePath,
     required this.tables,
     this.coreGit,
+    this.isWorkspaceMember = false,
     this.buckets = const [],
     this.auth,
   });
@@ -1116,6 +1144,10 @@ class Spec {
 
   /// The git repository of the runtime package, when it is used from one.
   final CoreGit? coreGit;
+
+  /// Whether the package is a member of a pub workspace: its manifest then
+  /// says `resolution: workspace`.
+  final bool isWorkspaceMember;
 
   /// The tables to generate code for.
   final List<TableSpec> tables;
@@ -1382,6 +1414,23 @@ class Spec {
     final YamlMap map => map,
     _ => throw GenerationException('The spec needs a `$key` mapping.'),
   };
+
+  /// Fails when [yaml] has a key that is not in [keys]: a misspelled key
+  /// would otherwise be left out without a word.
+  static void _known(
+    YamlMap yaml,
+    String at,
+    Set<String> keys, {
+    String hint = '',
+  }) {
+    final unknown = yaml.keys.where((key) => !keys.contains(key)).toList();
+    if (unknown.isEmpty) return;
+    throw GenerationException(
+      '$at: unknown key${unknown.length == 1 ? '' : 's'} '
+      '${unknown.map((key) => '`$key`').join(', ')}. Known keys: '
+      '${(keys.toList()..sort()).join(', ')}.$hint',
+    );
+  }
 
   static String _string(YamlMap yaml, String key) => switch (yaml[key]) {
     final String value => value,

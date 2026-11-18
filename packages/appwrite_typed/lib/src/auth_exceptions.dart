@@ -35,8 +35,8 @@ sealed class GetAuthUserException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class GetAuthUserNoConnection extends GetAuthUserException {
   /// Creates a [GetAuthUserNoConnection].
   const GetAuthUserNoConnection();
@@ -99,7 +99,7 @@ final class GetAuthUserRateLimited extends GetAuthUserException {
   String toString() => 'GetAuthUserRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class GetAuthUserUnexpected extends GetAuthUserException {
   /// Creates a [GetAuthUserUnexpected].
   const GetAuthUserUnexpected(this.error, this.stackTrace);
@@ -143,8 +143,8 @@ sealed class SignUpException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class SignUpNoConnection extends SignUpException {
   /// Creates a [SignUpNoConnection].
   const SignUpNoConnection();
@@ -249,7 +249,7 @@ final class SignUpRejected extends SignUpException {
   String toString() => 'SignUpRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class SignUpUnexpected extends SignUpException {
   /// Creates a [SignUpUnexpected].
   const SignUpUnexpected(this.error, this.stackTrace);
@@ -307,8 +307,8 @@ sealed class SignInException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class SignInNoConnection extends SignInException {
   /// Creates a [SignInNoConnection].
   const SignInNoConnection();
@@ -478,7 +478,7 @@ final class SignInRejected extends SignInException {
   String toString() => 'SignInRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class SignInUnexpected extends SignInException {
   /// Creates a [SignInUnexpected].
   const SignInUnexpected(this.error, this.stackTrace);
@@ -510,8 +510,8 @@ sealed class SignOutException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class SignOutNoConnection extends SignOutException {
   /// Creates a [SignOutNoConnection].
   const SignOutNoConnection();
@@ -567,7 +567,7 @@ final class SignOutRateLimited extends SignOutException {
   String toString() => 'SignOutRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class SignOutUnexpected extends SignOutException {
   /// Creates a [SignOutUnexpected].
   const SignOutUnexpected(this.error, this.stackTrace);
@@ -598,8 +598,8 @@ sealed class GetSessionsException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class GetSessionsNoConnection extends GetSessionsException {
   /// Creates a [GetSessionsNoConnection].
   const GetSessionsNoConnection();
@@ -658,7 +658,7 @@ final class GetSessionsRateLimited extends GetSessionsException {
   String toString() => 'GetSessionsRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class GetSessionsUnexpected extends GetSessionsException {
   /// Creates a [GetSessionsUnexpected].
   const GetSessionsUnexpected(this.error, this.stackTrace);
@@ -704,8 +704,8 @@ sealed class UpdateAuthUserException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class UpdateAuthUserNoConnection extends UpdateAuthUserException {
   /// Creates a [UpdateAuthUserNoConnection].
   const UpdateAuthUserNoConnection();
@@ -819,7 +819,7 @@ final class UpdateAuthUserRejected extends UpdateAuthUserException {
   String toString() => 'UpdateAuthUserRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class UpdateAuthUserUnexpected extends UpdateAuthUserException {
   /// Creates an [UpdateAuthUserUnexpected].
   const UpdateAuthUserUnexpected(this.error, this.stackTrace);

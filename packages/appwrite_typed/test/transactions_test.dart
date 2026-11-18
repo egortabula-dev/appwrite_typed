@@ -167,4 +167,59 @@ void main() {
       );
     });
   });
+
+  group('TransactionsClient limits and observer', () {
+    test('fails with TimedOut when the server does not answer', () async {
+      // Arrange
+      when(
+        () => tablesDB.createTransaction(ttl: any(named: 'ttl')),
+      ).thenAnswer(
+        (_) => Future.delayed(
+          const Duration(seconds: 5),
+          () => _transaction('pending'),
+        ),
+      );
+      final limited = TransactionsClient(
+        tablesDB: tablesDB,
+        timeout: const Some(Duration(milliseconds: 20)),
+      );
+
+      // Act
+      final result = await limited
+          .run<TransactionException, int>(
+            body: (_) => TaskEither.of(1),
+            onException: (exception) => exception,
+          )
+          .run();
+
+      // Assert
+      expect(
+        result.getLeft().toNullable(),
+        isA<TransactionTimedOut>(),
+      );
+    });
+
+    test('tells the observer about the opening and the commit', () async {
+      // Arrange
+      final lines = <String>[];
+      final observed = TransactionsClient(
+        tablesDB: tablesDB,
+        observer: Some(LineObserver(lines.add)),
+      );
+
+      // Act
+      await observed
+          .run<String, int>(
+            body: (_) => TaskEither.of(1),
+            onException: (exception) => '$exception',
+          )
+          .run();
+
+      // Assert
+      expect(lines.where((line) => line.startsWith('→')), [
+        '→ TransactionsClient.open(transaction new)',
+        '→ TransactionsClient.commit(transaction tx-1)',
+      ]);
+    });
+  });
 }

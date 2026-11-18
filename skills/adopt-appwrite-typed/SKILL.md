@@ -151,11 +151,12 @@ The top-level keys:
 | `core.git` or `core.path` | none | where generated packages take the runtime package `appwrite_typed` from. One of the two is in practice required, see below |
 | `output` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
 
-The generator ignores an unknown top-level key silently, so a typo there
-(`endpont`, `snapshott`) falls back to the default without a word. Check the
-top level by eye against the legal keys: `appwrite`, `endpoint`, `project`,
-`database`, `snapshot`, `core`, then either `package` + `tables` (+ `buckets`,
-`auth`) or `packages`. The examples start with a `# yaml-language-server:
+The legal top-level keys are `appwrite`, `endpoint`, `project`, `database`,
+`snapshot`, `core`, `workspace`, then either `package` + `tables` (+
+`buckets`, `auth`) or `packages`. An unknown key at any level, a misspelt one
+included, stops the generator with a message that lists the known keys.
+`endpoint` and `project` may be left out of the spec and given through
+`APPWRITE_ENDPOINT` and `APPWRITE_PROJECT` instead. The examples start with a `# yaml-language-server:
 $schema=` line for editors; add one only if a path to
 `<AWT>/packages/appwrite_typed_gen/spec.schema.json` exists that is the same
 on every machine.
@@ -205,11 +206,10 @@ Never write or edit a snapshot of tables or buckets by hand, and never derive
 one from the app's model classes: the snapshot is the server's word, `check`
 compares against it, and models generated from a guess decode wrongly at run
 time. Without the snapshot you can still finish phases 1 and 2 and then stop.
-The single exception is a spec with no tables and no buckets (auth only),
-where there is nothing on the server to read: see "pull and sync" in
-server-commands.md for the empty file to create. For such a spec phases 7
-and 8 have nothing to do either, unless a provider signs in through the
-function.
+A spec with no tables and no buckets (auth only) needs no snapshot at all:
+`generate` works without the file and `pull` says there is nothing to pull.
+For such a spec phases 7 and 8 have nothing to do either, unless a provider
+signs in through the function.
 
 ### 4. Generate
 
@@ -232,13 +232,15 @@ Read README section «Как пользоваться» for what it does. What m
   errors quickly.
 - **Nothing is written if any package fails to generate**, so a spec error
   leaves the previous output intact.
-- **A generated package cannot be a member of a pub workspace**: its
-  `pubspec.yaml` is rewritten on every run without `resolution: workspace`.
-  Keep it out of the `workspace:` list of the root `pubspec.yaml`; depend on
-  it by path.
+- **In a pub workspace** (also under melos) set `workspace: true` in the
+  spec, at the top level for every package or inside one package. The
+  generated `pubspec.yaml` then says `resolution: workspace`. Adding the
+  package to the `workspace:` list of the root `pubspec.yaml` is yours to do.
+  Without the key the package resolves on its own and must stay out of that
+  list.
 
 Success is exit code 0 and a `Generated <directory>` line per package. A spec
-error names the table, query or key at fault and exits 1; fix the spec (README
+error names the table, query or key at fault and exits 2; fix the spec (README
 section «Что генератор отклоняет») and run again. Then run `dart analyze` in
 each generated package: the README notes that some mistakes, such as an
 operator that does not fit the column type, surface only there.

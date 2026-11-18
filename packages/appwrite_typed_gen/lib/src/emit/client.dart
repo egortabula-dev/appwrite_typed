@@ -445,7 +445,13 @@ String emitClient(TableIR t, String package) {
   ///
   /// The transaction is opened and committed by `TransactionsClient.run`.
   $staged staged(TransactionId transactionId) =>
-      $staged._(_tablesDB, _databaseId, transactionId);
+      $staged._(
+        _tablesDB,
+        _databaseId,
+        transactionId,
+        _observer,
+        _timeout,
+      );
 ''');
   }
   final stagedMethods = [
@@ -596,7 +602,20 @@ String emitClient(TableIR t, String package) {
 /// A staged call returns no row: the row the server answers with is not
 /// complete before the commit. Read it afterwards if it is needed.
 class $staged {
-  const $staged._(this._tablesDB, this._databaseId, this._transactionId);
+  const $staged._(
+    this._tablesDB,
+    this._databaseId,
+    this._transactionId,
+    this._observer,
+    this._timeout,
+  );
+
+  /// The observer of the client these operations come from.
+  final Option<ClientObserver> _observer;
+
+  /// The time limit of the client these operations come from.
+  final Option<Duration> _timeout;
+
 
   final TablesDB _tablesDB;
   final String _databaseId;

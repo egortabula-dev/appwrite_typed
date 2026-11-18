@@ -40,12 +40,42 @@ String article(String value) =>
     ? 'an'
     : 'a';
 
-/// A naive singular form: `orders` → `order`, `companies` → `company`.
-String singular(String value) => value.endsWith('ies')
-    ? '${value.substring(0, value.length - 3)}y'
-    : value.endsWith('s')
-    ? value.substring(0, value.length - 1)
-    : value;
+const _irregular = {
+  'people': 'person',
+  'children': 'child',
+  'men': 'man',
+  'women': 'woman',
+  'movies': 'movie',
+  'cookies': 'cookie',
+  'statuses': 'status',
+  'bonuses': 'bonus',
+  'buses': 'bus',
+};
+
+/// A simple singular form: `orders` → `order`, `companies` → `company`,
+/// `addresses` → `address`, `people` → `person`.
+///
+/// Only the last word of [value] changes. A word with no singular of its
+/// own, such as `news` or `series`, stays as it is: the spec then has to
+/// name the model and the plural itself.
+String singular(String value) {
+  final at = value.lastIndexOf(RegExp('[^A-Za-z0-9]|(?<=[a-z0-9])(?=[A-Z])'));
+  final head = value.substring(0, at + 1);
+  final word = value.substring(at + 1);
+  final lower = word.toLowerCase();
+  String cut(int length) => word.substring(0, word.length - length);
+  final result = switch (lower) {
+    _ when _irregular.containsKey(lower) =>
+      word[0] + _irregular[lower]!.substring(1),
+    'news' || 'series' || 'species' => word,
+    _ when RegExp(r'(ss|us|is)$').hasMatch(lower) => word,
+    _ when lower.endsWith('ies') => '${cut(3)}y',
+    _ when RegExp(r'(ss|sh|ch|x|z)es$').hasMatch(lower) => cut(2),
+    _ when lower.endsWith('s') => cut(1),
+    _ => word,
+  };
+  return '$head$result';
+}
 
 const _reserved = {
   'abstract', 'as', 'assert', 'async', 'await', 'break', 'case', 'catch',

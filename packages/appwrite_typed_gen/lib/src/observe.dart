@@ -27,11 +27,15 @@ typedef ObservedTarget = ({
 /// every one that returns a `TaskEither`: on running out it fails with the
 /// `TimedOut` variant of the failure type the method declares.
 ///
+/// A class named in [wired] declares the two fields itself and gets them
+/// from the client that creates it, so only its methods are wrapped.
+///
 /// It works on the finished source and not in the emitters, so a method
 /// cannot be forgotten: whatever an emitter writes is wrapped.
 String observe(
   String source, {
   required Map<String, ObservedTarget> clients,
+  Set<String> wired = const {},
 }) {
   final parsed = parseString(content: source, throwIfDiagnostics: false);
   if (parsed.errors.isNotEmpty) {
@@ -40,7 +44,7 @@ String observe(
       'the generator.\n${parsed.errors.first.message}',
     );
   }
-  final edits = _Edits(source, clients);
+  final edits = _Edits(source, clients, wired);
   parsed.unit.accept(edits);
   return edits.apply();
 }
@@ -62,7 +66,11 @@ const _transferTimeoutField =
     '  final Option<Duration> _transferTimeout;\n';
 
 class _Edits extends RecursiveAstVisitor<void> {
-  _Edits(this._source, this._clients);
+  _Edits(this._source, this._clients, this._wired);
+
+  /// The classes of [_clients] that declare the observer and the limit
+  /// themselves, because another client hands them over.
+  final Set<String> _wired;
 
   final String _source;
   final Map<String, ObservedTarget> _clients;
@@ -95,7 +103,7 @@ class _Edits extends RecursiveAstVisitor<void> {
   @override
   void visitConstructorDeclaration(ConstructorDeclaration node) {
     final client = _client;
-    if (client == null) return;
+    if (client == null || _wired.contains(client)) return;
     final close = node.parameters.rightDelimiter;
     if (close == null) {
       throw GenerationException(

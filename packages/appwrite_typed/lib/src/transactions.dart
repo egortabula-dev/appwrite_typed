@@ -1,5 +1,7 @@
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/call_timeout.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/observer.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The id of a transaction that is still open.
@@ -31,8 +33,8 @@ sealed class TransactionException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class TransactionNoConnection extends TransactionException {
   /// Creates a [TransactionNoConnection].
   const TransactionNoConnection();
@@ -137,9 +139,28 @@ final class TransactionUnexpected extends TransactionException {
 /// their `staged` operations, and this class runs them.
 class TransactionsClient {
   /// Creates a [TransactionsClient].
-  const TransactionsClient({required this._tablesDB});
+  ///
+  /// `observer` hears about the opening, the commit and the rollback of
+  /// every transaction. `timeout` is how long each of them waits for the
+  /// server before it fails with [TransactionTimedOut]; `None` waits for
+  /// ever. The operations staged in between are calls of the clients, with
+  /// the observer and the limit of those clients.
+  const TransactionsClient({
+    required this._tablesDB,
+    this._observer = const Option.none(),
+    this._timeout = const Some(defaultCallTimeout),
+  });
 
   final TablesDB _tablesDB;
+  final Option<ClientObserver> _observer;
+  final Option<Duration> _timeout;
+
+  ClientCall _call(String method, String target) => ClientCall(
+    client: 'TransactionsClient',
+    method: method,
+    targetKind: CallTargetKind.transaction,
+    target: target,
+  );
 
   /// Opens a transaction, runs [body] with its id, and commits when [body]
   /// succeeds.
@@ -178,25 +199,37 @@ class TransactionsClient {
 
   TaskEither<TransactionException, TransactionId> _open(
     Option<Duration> timeToLive,
-  ) => TaskEither.tryCatch(
-    () => _tablesDB.createTransaction(
-      ttl: timeToLive.map((duration) => duration.inSeconds).toNullable(),
-    ),
-    TransactionException.fromError,
-  ).map((transaction) => TransactionId(transaction.$id));
+  ) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.createTransaction(
+              ttl: timeToLive
+                  .map((duration) => duration.inSeconds)
+                  .toNullable(),
+            ),
+            TransactionException.fromError,
+          )
+          .map((transaction) => TransactionId(transaction.$id))
+          .timedOut(_timeout, TransactionTimedOut.new)
+          .observed(_observer, _call('open', 'new'));
 
   TaskEither<TransactionException, Unit> _close(
     TransactionId transactionId, {
     required bool commit,
-  }) => TaskEither.tryCatch(
-    () async {
-      await _tablesDB.updateTransaction(
-        transactionId: transactionId.value,
-        commit: commit ? true : null,
-        rollback: commit ? null : true,
-      );
-      return unit;
-    },
-    TransactionException.fromError,
-  );
+  }) =>
+      TaskEither.tryCatch(
+            () async {
+              await _tablesDB.updateTransaction(
+                transactionId: transactionId.value,
+                commit: commit ? true : null,
+                rollback: commit ? null : true,
+              );
+              return unit;
+            },
+            TransactionException.fromError,
+          )
+          .timedOut(_timeout, TransactionTimedOut.new)
+          .observed(
+            _observer,
+            _call(commit ? 'commit' : 'rollback', transactionId.value),
+          );
 }

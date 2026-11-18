@@ -27,7 +27,8 @@ sealed class GetPostException
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
-/// or no answer in time. Nothing says whether the request got through.
+/// or one that was not made in time. Nothing says whether the request got
+/// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostNoConnection extends GetPostException
     with GetPostNoConnectionMappable {

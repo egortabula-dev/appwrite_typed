@@ -114,8 +114,8 @@ sealed class DeactivateAccountException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class DeactivateAccountNoConnection extends DeactivateAccountException {
   /// Creates a [DeactivateAccountNoConnection].
   const DeactivateAccountNoConnection();
@@ -172,7 +172,7 @@ final class DeactivateAccountRateLimited extends DeactivateAccountException {
   String toString() => 'DeactivateAccountRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class DeactivateAccountUnexpected extends DeactivateAccountException {
   /// Creates a [DeactivateAccountUnexpected].
   const DeactivateAccountUnexpected(this.error, this.stackTrace);
@@ -206,8 +206,8 @@ sealed class GetSessionException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class GetSessionNoConnection extends GetSessionException {
   /// Creates a [GetSessionNoConnection].
   const GetSessionNoConnection();
@@ -285,7 +285,7 @@ final class GetSessionRateLimited extends GetSessionException {
   String toString() => 'GetSessionRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class GetSessionUnexpected extends GetSessionException {
   /// Creates a [GetSessionUnexpected].
   const GetSessionUnexpected(this.error, this.stackTrace);
@@ -332,8 +332,8 @@ sealed class RefreshSessionException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class RefreshSessionNoConnection extends RefreshSessionException {
   /// Creates a [RefreshSessionNoConnection].
   const RefreshSessionNoConnection();
@@ -436,7 +436,7 @@ final class RefreshSessionRejected extends RefreshSessionException {
   String toString() => 'RefreshSessionRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class RefreshSessionUnexpected extends RefreshSessionException {
   /// Creates a [RefreshSessionUnexpected].
   const RefreshSessionUnexpected(this.error, this.stackTrace);
@@ -474,8 +474,8 @@ sealed class PushTargetException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class PushTargetNoConnection extends PushTargetException {
   /// Creates a [PushTargetNoConnection].
   const PushTargetNoConnection();
@@ -574,7 +574,7 @@ final class PushTargetRejected extends PushTargetException {
   String toString() => 'PushTargetRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class PushTargetUnexpected extends PushTargetException {
   /// Creates a [PushTargetUnexpected].
   const PushTargetUnexpected(this.error, this.stackTrace);
@@ -609,8 +609,8 @@ sealed class GetMembershipsException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class GetMembershipsNoConnection extends GetMembershipsException {
   /// Creates a [GetMembershipsNoConnection].
   const GetMembershipsNoConnection();
@@ -679,7 +679,7 @@ final class GetMembershipsRateLimited extends GetMembershipsException {
   String toString() => 'GetMembershipsRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class GetMembershipsUnexpected extends GetMembershipsException {
   /// Creates a [GetMembershipsUnexpected].
   const GetMembershipsUnexpected(this.error, this.stackTrace);

@@ -20,9 +20,23 @@ needs the functions.read and functions.write scopes; check needs
 functions.read when the spec has a provider that signs in through the
 function.
 
+endpoint and project come from the spec, or from APPWRITE_ENDPOINT and
+APPWRITE_PROJECT when the spec leaves them out.
+
 A required column that is empty in some rows is reported as a warning and
 never stops a command.
+
+Exit codes: 0 done; 1 check found a difference between the server and the
+snapshot; 2 the command could not do its work (a wrong spec, no key, no
+snapshot, no connection); 64 wrong usage.
 ''';
+
+/// The exit code of `check` when the server differs from the snapshot.
+const _differs = 1;
+
+/// The exit code of a command that could not do its work: a wrong spec, no
+/// key, no snapshot, a server that cannot be reached.
+const _failed = 2;
 
 Future<void> main(List<String> arguments) async {
   final parser = ArgParser()
@@ -72,10 +86,10 @@ Future<void> main(List<String> arguments) async {
     }
   } on GenerationException catch (error) {
     stderr.writeln(error.message);
-    exitCode = 1;
+    exitCode = _failed;
   } on FileSystemException catch (error) {
     stderr.writeln('${error.message}: ${error.path}');
-    exitCode = 1;
+    exitCode = _failed;
   }
 }
 
@@ -104,8 +118,19 @@ Future<PullResult> _fromServer(
   return result;
 }
 
+/// Whether [spec] reads anything from the schema of the server.
+bool _hasSchema(ProjectSpec spec) =>
+    spec.tableIds.isNotEmpty || spec.bucketIds.isNotEmpty;
+
 Future<void> _pull(String specPath, {required bool allData}) async {
   final spec = _spec(specPath);
+  if (!_hasSchema(spec)) {
+    stdout.writeln(
+      'Nothing to pull: the spec has no tables and no buckets, so it needs '
+      'no snapshot.',
+    );
+    return;
+  }
   final file = _snapshotFile(specPath, spec);
   final content = (await _fromServer(
     spec,
@@ -122,14 +147,15 @@ Future<void> _pull(String specPath, {required bool allData}) async {
 Future<void> _check(String specPath, {required bool allData}) async {
   final spec = _spec(specPath);
   final file = _snapshotFile(specPath, spec);
-  if (!file.existsSync()) {
+  if (_hasSchema(spec) && !file.existsSync()) {
     throw GenerationException('No schema snapshot at ${file.path}.');
   }
   final changes = [
-    ...diffSnapshots(
-      Snapshot.fromJson(file.readAsStringSync()),
-      (await _fromServer(spec, file, allData: allData)).snapshot,
-    ),
+    if (_hasSchema(spec))
+      ...diffSnapshots(
+        Snapshot.fromJson(file.readAsStringSync()),
+        (await _fromServer(spec, file, allData: allData)).snapshot,
+      ),
     if (functionProvidersOf(spec).isNotEmpty)
       ...await checkAuthFunction(
         spec,
@@ -147,7 +173,7 @@ Future<void> _check(String specPath, {required bool allData}) async {
       'Run `awgen sync` to regenerate the package, or '
       '`awgen deploy` when it is the function that differs.',
     );
-  exitCode = 1;
+  exitCode = _differs;
 }
 
 Future<void> _deploy(String specPath) async {

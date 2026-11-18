@@ -110,11 +110,11 @@ Behaviour confirmed by running the generator:
 
 - Both shapes in one file are rejected. A package needs at least one of
   `tables`, `buckets`, `auth`; bucket-only and auth-only packages are fine.
-- With `packages`, a top-level `buckets` or `auth` is **silently ignored**:
+- With `packages`, a top-level `tables`, `buckets` or `auth` is an error:
   put them inside a package.
-- Unknown keys at the top level and directly inside a package are **silently
-  ignored** (`databse:`, `descriptio:`). Unknown keys inside a table, query,
-  aggregate, bucket or `auth` are errors.
+- An unknown key is an error at every level (`databse:`, `descriptio:`); the
+  message lists the known keys. A package name is lower case letters, digits
+  and underscores.
 - A table entry may be empty (`users:` or `users: {}`): all defaults.
 - Write `appwrite` quoted and always give `output`.
 - `endpoint`, `project` and `database` are read only by the server commands:
@@ -123,7 +123,7 @@ Behaviour confirmed by running the generator:
   `appwrite.example.com`), do not copy them as if real: leave the keys out
   and ask the user for the real values before `pull`.
 - An auth-only spec is `appwrite`, `core` and a package with `auth`; no
-  `database` *(seen)*. Its snapshot: [server-commands.md](server-commands.md).
+  `database` and no snapshot.
 - One spec describes one project and one `database`.
 
 ## 5. Mapping: observed code to spec
@@ -160,7 +160,7 @@ Each row names the README section to read before writing that key.
 | `realtime.subscribe` on the rows of a table | `watch` in `operations` | «Realtime: события строк». Check the app's filters against the table of working filters there |
 | `createTransaction` + staged writes | nothing | «Транзакции». Every writing client has `staged(...)`; the repository runs it |
 | A text column that stores a file id | `files: {<column>: <bucket id>}` | «Storage: бакеты и файлы». The bucket must be under `buckets` of the same package |
-| Table id that is not an English plural (`people`, `news`, `addresses`, an auto-generated id) | set `model` and `plural` | Names are derived naively: `addresses` gives `AddresseDocument`, `news` gives `NewDocument`. When singular and plural coincide the generator stops with "two methods of the client would be named …"; `model` + `plural` fixes it |
+| Table id with no singular of its own (`news`, `series`, `data`, an auto-generated id) | set `model` and `plural` | The singular is derived by simple rules (`orders` → `Order`, `companies` → `Company`, `addresses` → `Address`, `people` → `Person`). When singular and plural coincide the generator stops with "two methods of the client would be named …"; `model` + `plural` fixes it. Check the derived name of an unusual id before building on it |
 
 ### Buckets
 
@@ -289,7 +289,7 @@ line closing each feature section. The frequent cases:
 | Reads inside a transaction, `createOperations`, `getTransaction`, `listTransactions`, `deleteTransaction`, bulk operations | Not covered. Restructure in the repository or keep hand-written; ask |
 | Reads a row's `$permissions` | The generated row model has no such field. Ask what it is used for |
 | Changes row permissions after creation while a policy would otherwise fit | Either no policy (permissions passed per call) or a server-side function; ask |
-| Has a table with a `point`/`linestring`/`polygon` column or an array of enums | **Blocking for that table**: the generator rejects it even if `columns` leaves the column out, and any table with a relationship to it is rejected too, because the target must be in the spec. Stop and tell the user before going on |
+| Has a table with a `point`/`linestring`/`polygon` column or an array of enums | The generator has no Dart type for such a column. List the other columns under `columns` and the table generates without it. If the column is required and has no default, `create` cannot be offered for that table: leave it out of `operations` and keep the creation hand-written. Tell the user which column is left out |
 | Has a relationship of an unsupported kind, or tables in more than one database | Stop and ask |
 | Wants extra hand-written methods inside a generated package | Impossible: `lib/` is regenerated. Extras live in the repository or in a separate package |
 
@@ -318,7 +318,7 @@ and the evidence from the inventory.
 
 1. **Generate without building** — offline, a few seconds. Nothing is
    written unless every package generates; the first problem is printed as
-   one line, exit code 1.
+   one line, exit code 2.
 
    ```bash
    dart run <AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart \
@@ -336,7 +336,7 @@ and the evidence from the inventory.
    | ``Table `orders`: a row cannot be created without the required columns itemsCount, status. Add them to `columns`, or leave `create` out of `operations`.`` | `columns` is too narrow for `create` |
    | ``Column `orders.customer` points at table `customers`, which is not in the spec. Add it under `tables`, with `client: false` if it needs no client of its own.`` | Add the target table to this package |
    | ``Table `invoices` is in the spec but not in the schema snapshot. Pull the schema again.`` | Pull again, or the id is wrong |
-   | ``Column `customers.location`: type `point` is not supported.`` | Blocking, section 8 |
+   | ``Column `customers.location`: type `point` is not supported.`` | Leave the column out with `columns`, section 8 |
    | ``Table `people`: two methods of the client would be named `getPeople`. Rename the query or the aggregate in the spec.`` | A query repeats a standard method name, **or** singular and plural of the table id coincide: set `model` and `plural` |
 
    Otherwise look the situation up in README «Что генератор отклоняет». A
@@ -345,22 +345,14 @@ and the evidence from the inventory.
 
 3. **What the generator does not check.** Whether an operator fits the
    column type (`startsWith` on a number): this surfaces only when the
-   package is analysed after a full build. Unknown top-level and
-   package-level keys: use the JSON schema for those.
+   package is analysed after a full build.
 
 4. **JSON schema**, `<AWT>/packages/appwrite_typed_gen/spec.schema.json`
    (the examples reference it in a first-line `# yaml-language-server:
    $schema=…` comment). Use a validator only if one is already installed. It
-   is good for misspelt top-level and package-level keys. Do not bend the
-   spec to satisfy it where it is wrong:
-   - under `packages.<name>.tables` it lags behind the generator and rejects
-     `columns`, `permissions`, `aggregates`, the operations `upsert`,
-     `increment`, `decrement`, `watch`, and the query keys `model`,
-     `columns`, `relations`, `by` — all accepted by the generator and used
-     by `<AWT>/examples/blog/appwrite_typed.yaml`. Under the single-package
-     `tables` it is current;
-   - it accepts a top-level `auth`/`buckets` next to `packages`, which the
-     generator ignores.
+   describes both shapes of the spec and every example passes it. If it
+   and the generator disagree, the generator is right: report the
+   difference.
 
 ## 11. Check the generated API against the repositories
 

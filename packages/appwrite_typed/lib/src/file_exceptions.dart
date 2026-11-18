@@ -27,8 +27,8 @@ sealed class UploadFileException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class UploadFileNoConnection extends UploadFileException {
   /// Creates a [UploadFileNoConnection].
   const UploadFileNoConnection();
@@ -124,7 +124,7 @@ final class UploadFileRejected extends UploadFileException {
   String toString() => 'UploadFileRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class UploadFileUnexpected extends UploadFileException {
   /// Creates an [UploadFileUnexpected].
   const UploadFileUnexpected(this.error, this.stackTrace);
@@ -156,8 +156,8 @@ sealed class GetFileException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class GetFileNoConnection extends GetFileException {
   /// Creates a [GetFileNoConnection].
   const GetFileNoConnection();
@@ -217,7 +217,7 @@ final class GetFileRateLimited extends GetFileException {
   String toString() => 'GetFileRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class GetFileUnexpected extends GetFileException {
   /// Creates a [GetFileUnexpected].
   const GetFileUnexpected(this.error, this.stackTrace);
@@ -250,8 +250,8 @@ sealed class GetFilesException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class GetFilesNoConnection extends GetFilesException {
   /// Creates a [GetFilesNoConnection].
   const GetFilesNoConnection();
@@ -301,7 +301,7 @@ final class GetFilesRejected extends GetFilesException {
   String toString() => 'GetFilesRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class GetFilesUnexpected extends GetFilesException {
   /// Creates a [GetFilesUnexpected].
   const GetFilesUnexpected(this.error, this.stackTrace);
@@ -336,8 +336,8 @@ sealed class UpdateFileException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class UpdateFileNoConnection extends UpdateFileException {
   /// Creates a [UpdateFileNoConnection].
   const UpdateFileNoConnection();
@@ -419,7 +419,7 @@ final class UpdateFileRejected extends UpdateFileException {
   String toString() => 'UpdateFileRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class UpdateFileUnexpected extends UpdateFileException {
   /// Creates an [UpdateFileUnexpected].
   const UpdateFileUnexpected(this.error, this.stackTrace);
@@ -451,8 +451,8 @@ sealed class DeleteFileException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class DeleteFileNoConnection extends DeleteFileException {
   /// Creates a [DeleteFileNoConnection].
   const DeleteFileNoConnection();
@@ -500,7 +500,7 @@ final class DeleteFileRateLimited extends DeleteFileException {
   String toString() => 'DeleteFileRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class DeleteFileUnexpected extends DeleteFileException {
   /// Creates a [DeleteFileUnexpected].
   const DeleteFileUnexpected(this.error, this.stackTrace);
@@ -536,8 +536,8 @@ sealed class ReadFileException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class ReadFileNoConnection extends ReadFileException {
   /// Creates a [ReadFileNoConnection].
   const ReadFileNoConnection();
@@ -597,7 +597,7 @@ final class ReadFileRejected extends ReadFileException {
   String toString() => 'ReadFileRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class ReadFileUnexpected extends ReadFileException {
   /// Creates a [ReadFileUnexpected].
   const ReadFileUnexpected(this.error, this.stackTrace);

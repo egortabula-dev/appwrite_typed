@@ -424,6 +424,31 @@ tables:
       );
     });
 
+    test('takes the endpoint and the project from the environment', () {
+      // Arrange
+      final spec = ProjectSpec.fromYaml('''
+appwrite: "2.7"
+database: main
+package: {name: a, output: a}
+tables: {notes: {}}
+''');
+
+      // Act
+      final source = sourceFor(spec, const {
+        'APPWRITE_API_KEY': 'k',
+        'APPWRITE_ENDPOINT': 'https://example.com/v1',
+        'APPWRITE_PROJECT': 'p',
+      });
+
+      // Assert
+      expect(
+        source,
+        isA<HttpSchemaSource>()
+            .having((s) => s.endpoint, 'endpoint', 'https://example.com/v1')
+            .having((s) => s.project, 'project', 'p'),
+      );
+    });
+
     test('names the server settings missing from the spec', () {
       // Arrange
       final spec = ProjectSpec.fromYaml('''
@@ -439,7 +464,10 @@ tables: {notes: {}}
           isA<GenerationException>().having(
             (e) => e.message,
             'message',
-            contains('endpoint, project, database'),
+            contains(
+              'endpoint (or APPWRITE_ENDPOINT), project (or APPWRITE_PROJECT), '
+              'database',
+            ),
           ),
         ),
       );

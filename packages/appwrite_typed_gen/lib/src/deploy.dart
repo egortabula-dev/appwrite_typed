@@ -485,9 +485,11 @@ FunctionServer functionServerFor(
   ProjectSpec spec,
   Map<String, String> environment,
 ) {
+  final endpoint = spec.endpoint ?? environment['APPWRITE_ENDPOINT'];
+  final project = spec.project ?? environment['APPWRITE_PROJECT'];
   final missing = [
-    if (spec.endpoint == null) 'endpoint',
-    if (spec.project == null) 'project',
+    if (endpoint == null) 'endpoint (or APPWRITE_ENDPOINT)',
+    if (project == null) 'project (or APPWRITE_PROJECT)',
   ];
   if (missing.isNotEmpty) {
     throw GenerationException(
@@ -503,8 +505,8 @@ FunctionServer functionServerFor(
     );
   }
   return HttpFunctionServer(
-    endpoint: spec.endpoint!,
-    project: spec.project!,
+    endpoint: endpoint!,
+    project: project!,
     apiKey: apiKey,
   );
 }

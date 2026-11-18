@@ -12,6 +12,10 @@ enum CallTargetKind {
 
   /// The account of the user.
   account,
+
+  /// A transaction. The target is its id, or `new` while it is being
+  /// opened.
+  transaction,
 }
 
 /// One call of a method of a generated client, as a [ClientObserver] sees

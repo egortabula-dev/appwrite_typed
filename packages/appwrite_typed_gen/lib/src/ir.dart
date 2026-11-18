@@ -389,8 +389,22 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
       table.id: TableIR(spec: table, schema: snapshot.table(table.id)),
   };
   for (final table in tables.values) {
+    final chosen = table.spec.columns;
     table.columns = [
-      for (final column in table.schema.columns) _column(column, table, tables),
+      for (final column in table.schema.columns)
+        // A column of a type the generator does not know stops the table
+        // only when the table uses it.
+        if (_isSupported(column) || (chosen?.contains(column.key) ?? true))
+          _column(column, table, tables)
+        else if (column.isRequired &&
+            column.defaultValue == null &&
+            !column.isArray &&
+            table.spec.operations.contains('create'))
+          throw GenerationException(
+            'Table `${table.id}`: a row cannot be created without the '
+            'required column `${column.key}`, and its type `${column.type}` '
+            'is not supported. Leave `create` out of `operations`.',
+          ),
     ];
   }
   for (final table in tables.values) {
@@ -595,6 +609,16 @@ ColumnIR _loadedColumn(ColumnIR relation, String key) {
   }
   return column;
 }
+
+const _supportedTypes = {
+  'varchar', 'text', 'mediumtext', 'longtext', 'string', 'integer', 'bigint',
+  'double', 'boolean', 'datetime', 'relationship', //
+};
+
+/// Whether the generator has a Dart type for [column].
+bool _isSupported(ColumnSchema column) =>
+    _supportedTypes.contains(column.type) &&
+    !(column.isArray && column.type == 'string' && column.format == 'enum');
 
 ColumnIR _column(
   ColumnSchema column,

@@ -31,8 +31,8 @@ sealed class RequestEmailVerificationException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class RequestEmailVerificationNoConnection
     extends RequestEmailVerificationException {
   /// Creates a [RequestEmailVerificationNoConnection].
@@ -118,7 +118,7 @@ final class RequestEmailVerificationRejected
   String toString() => 'RequestEmailVerificationRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class RequestEmailVerificationUnexpected
     extends RequestEmailVerificationException {
   /// Creates a [RequestEmailVerificationUnexpected].
@@ -157,8 +157,8 @@ sealed class ConfirmEmailVerificationException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class ConfirmEmailVerificationNoConnection
     extends ConfirmEmailVerificationException {
   /// Creates a [ConfirmEmailVerificationNoConnection].
@@ -214,7 +214,7 @@ final class ConfirmEmailVerificationRejected
   String toString() => 'ConfirmEmailVerificationRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class ConfirmEmailVerificationUnexpected
     extends ConfirmEmailVerificationException {
   /// Creates a [ConfirmEmailVerificationUnexpected].
@@ -254,8 +254,8 @@ sealed class RequestRecoveryException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class RequestRecoveryNoConnection extends RequestRecoveryException {
   /// Creates a [RequestRecoveryNoConnection].
   const RequestRecoveryNoConnection();
@@ -306,7 +306,7 @@ final class RequestRecoveryRejected extends RequestRecoveryException {
   String toString() => 'RequestRecoveryRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class RequestRecoveryUnexpected extends RequestRecoveryException {
   /// Creates a [RequestRecoveryUnexpected].
   const RequestRecoveryUnexpected(this.error, this.stackTrace);
@@ -348,8 +348,8 @@ sealed class ConfirmRecoveryException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class ConfirmRecoveryNoConnection extends ConfirmRecoveryException {
   /// Creates a [ConfirmRecoveryNoConnection].
   const ConfirmRecoveryNoConnection();
@@ -423,7 +423,7 @@ final class ConfirmRecoveryRejected extends ConfirmRecoveryException {
   String toString() => 'ConfirmRecoveryRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class ConfirmRecoveryUnexpected extends ConfirmRecoveryException {
   /// Creates a [ConfirmRecoveryUnexpected].
   const ConfirmRecoveryUnexpected(this.error, this.stackTrace);
@@ -465,8 +465,8 @@ sealed class RequestSignInException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class RequestSignInNoConnection extends RequestSignInException {
   /// Creates a [RequestSignInNoConnection].
   const RequestSignInNoConnection();
@@ -546,7 +546,7 @@ final class RequestSignInRejected extends RequestSignInException {
   String toString() => 'RequestSignInRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class RequestSignInUnexpected extends RequestSignInException {
   /// Creates a [RequestSignInUnexpected].
   const RequestSignInUnexpected(this.error, this.stackTrace);
@@ -591,8 +591,8 @@ sealed class RequestPhoneVerificationException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class RequestPhoneVerificationNoConnection
     extends RequestPhoneVerificationException {
   /// Creates a [RequestPhoneVerificationNoConnection].
@@ -687,7 +687,7 @@ final class RequestPhoneVerificationRejected
   String toString() => 'RequestPhoneVerificationRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class RequestPhoneVerificationUnexpected
     extends RequestPhoneVerificationException {
   /// Creates a [RequestPhoneVerificationUnexpected].
@@ -726,8 +726,8 @@ sealed class ConfirmPhoneVerificationException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class ConfirmPhoneVerificationNoConnection
     extends ConfirmPhoneVerificationException {
   /// Creates a [ConfirmPhoneVerificationNoConnection].
@@ -782,7 +782,7 @@ final class ConfirmPhoneVerificationRejected
   String toString() => 'ConfirmPhoneVerificationRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class ConfirmPhoneVerificationUnexpected
     extends ConfirmPhoneVerificationException {
   /// Creates a [ConfirmPhoneVerificationUnexpected].

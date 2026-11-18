@@ -122,8 +122,8 @@ sealed class GetUserPhotoException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class GetUserPhotoNoConnection extends GetUserPhotoException {
   /// Creates a [GetUserPhotoNoConnection].
   const GetUserPhotoNoConnection();
@@ -174,7 +174,7 @@ final class GetUserPhotoRejected extends GetUserPhotoException {
   String toString() => 'GetUserPhotoRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class GetUserPhotoUnexpected extends GetUserPhotoException {
   /// Creates a [GetUserPhotoUnexpected].
   const GetUserPhotoUnexpected(this.error, this.stackTrace);

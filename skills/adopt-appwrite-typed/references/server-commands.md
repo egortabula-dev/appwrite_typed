@@ -195,14 +195,9 @@ Rules:
 
 - The snapshot is produced by `pull` only. Do not write or edit it by hand:
   `check` compares the server with it, and a hand-made snapshot defeats that.
-- A spec with no tables and no buckets (only `auth`) still needs the
-  snapshot file: `generate` stops with `No schema snapshot at <path>. Pull
-  the schema first.` *(seen)*, and `pull` in turn wants `database` and the
-  key although there is nothing to read. This is a gap in the tool. For this
-  one case, and only this one, create the file yourself with no tables in
-  it: `{"appwrite": "<line of the spec>", "databaseId": "", "tables": []}`
-  *(generates and builds, seen)*. It claims nothing about the server. Say in
-  the final report that you did this and why.
+- A spec with no tables and no buckets (only `auth`) needs no snapshot:
+  `generate` works without the file, and `pull` prints `Nothing to pull`
+  and exits 0 without asking for `database` or the key.
 - **The first `pull` checks no required column for empty values** (README,
   section «Обязательная колонка, добавленная в непустую таблицу»: with no
   previous snapshot nothing is checked). Adoption is always a first pull, and
@@ -230,10 +225,10 @@ It writes nothing, neither locally nor on the server.
 |---|---|---|
 | server and snapshot agree | one line on stdout saying they match | 0 |
 | they differ | on stderr: a header, one line per difference, and a hint to run `sync` or `deploy` | 1 |
-| it could not run (no snapshot, no key, spec incomplete, server unreachable, wrong line, HTTP error) | one message on stderr | 1 |
+| it could not run (no snapshot, no key, spec incomplete, server unreachable, wrong line, HTTP error) | one message on stderr | 2 |
 
-A difference and a failure to run share exit code 1. Read the message before
-concluding that the schema drifted.
+So in CI exit code 1 means the schema drifted, and 2 means the job itself is
+broken (a missing secret, a server that is down).
 
 Difference lines name the table and column, for example
 `users.inn_number: added on the server` (README, section «Проверка на
@@ -378,7 +373,7 @@ function. Then the client method of that provider can be tried in the running
 app; what the app itself must add (the provider's native SDK) is in the
 README paragraph named above.
 
-If the build fails, the command prints the server's build log and exits 1.
+If the build fails, the command prints the server's build log and exits 2.
 Show it to the user; the cause is on the server.
 
 ## Exit codes
@@ -386,7 +381,8 @@ Show it to the user; the cause is on the server.
 | Code | Meaning |
 |---|---|
 | 0 | done; for `check`, no difference |
-| 1 | the command stopped with a message, or `check` found a difference |
+| 1 | `check` found a difference between the server and the snapshot |
+| 2 | the command could not do its work and stopped with a message: a wrong spec, no key, no snapshot, a server that cannot be reached |
 | 64 | unknown command or option; the usage text is printed *(seen)* |
 | other | `generate` passes on the exit code of a failed `flutter pub get` or `build_runner` (69 was seen when a dependency could not be resolved) |
 
@@ -396,7 +392,7 @@ Show it to the user; the cause is on the server.
 |---|---|---|
 | `Cannot open file: appwrite_typed.yaml` *(seen)* | no spec in the working directory | run from the directory of the spec or pass `--spec` |
 | `Set the APPWRITE_API_KEY environment variable ...` *(seen)* | key not in the environment | stop and ask, see "The API key" |
-| `To read the schema from the server the spec needs: ...` *(seen)* | `endpoint`, `project` or `database` missing | fill from the app code; ask if the code does not answer |
+| `To read the schema from the server the spec needs: ...` *(seen)* | `endpoint`, `project` or `database` missing | fill from the app code; ask if the code does not answer. `endpoint` and `project` may also come from `APPWRITE_ENDPOINT` and `APPWRITE_PROJECT`, which lets one spec be checked against several servers |
 | `Cannot reach <endpoint>: Connection refused` *(seen, against a closed local port)* | wrong endpoint, server down, VPN needed | check the endpoint against the app code, then ask the user |
 | a message that the server runs another Appwrite version | server line differs from the generator line | stop. README, section «Версии и совместимость»; the user decides whether the server or the tool moves |
 | the server answered 401 for some path | key lacks a scope, or belongs to another project | tell the user the path and the scopes table |

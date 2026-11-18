@@ -52,8 +52,8 @@ sealed class CreateJwtException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class CreateJwtNoConnection extends CreateJwtException {
   /// Creates a [CreateJwtNoConnection].
   const CreateJwtNoConnection();
@@ -134,7 +134,7 @@ final class CreateJwtRateLimited extends CreateJwtException {
   String toString() => 'CreateJwtRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class CreateJwtUnexpected extends CreateJwtException {
   /// Creates a [CreateJwtUnexpected].
   const CreateJwtUnexpected(this.error, this.stackTrace);

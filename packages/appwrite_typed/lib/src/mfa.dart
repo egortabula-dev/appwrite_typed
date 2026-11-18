@@ -92,8 +92,8 @@ sealed class GetMfaFactorsException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class GetMfaFactorsNoConnection extends GetMfaFactorsException {
   /// Creates a [GetMfaFactorsNoConnection].
   const GetMfaFactorsNoConnection();
@@ -131,7 +131,7 @@ final class GetMfaFactorsRateLimited extends GetMfaFactorsException {
   String toString() => 'GetMfaFactorsRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class GetMfaFactorsUnexpected extends GetMfaFactorsException {
   /// Creates a [GetMfaFactorsUnexpected].
   const GetMfaFactorsUnexpected(this.error, this.stackTrace);
@@ -174,8 +174,8 @@ sealed class StartMfaChallengeException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class StartMfaChallengeNoConnection extends StartMfaChallengeException {
   /// Creates a [StartMfaChallengeNoConnection].
   const StartMfaChallengeNoConnection();
@@ -263,7 +263,7 @@ final class StartMfaChallengeSmsUnavailable extends StartMfaChallengeException {
   String toString() => 'StartMfaChallengeSmsUnavailable()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class StartMfaChallengeUnexpected extends StartMfaChallengeException {
   /// Creates a [StartMfaChallengeUnexpected].
   const StartMfaChallengeUnexpected(this.error, this.stackTrace);
@@ -300,8 +300,8 @@ sealed class ConfirmMfaChallengeException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class ConfirmMfaChallengeNoConnection
     extends ConfirmMfaChallengeException {
   /// Creates a [ConfirmMfaChallengeNoConnection].
@@ -378,7 +378,7 @@ final class ConfirmMfaChallengeRejected extends ConfirmMfaChallengeException {
   String toString() => 'ConfirmMfaChallengeRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class ConfirmMfaChallengeUnexpected extends ConfirmMfaChallengeException {
   /// Creates a [ConfirmMfaChallengeUnexpected].
   const ConfirmMfaChallengeUnexpected(this.error, this.stackTrace);
@@ -422,8 +422,8 @@ sealed class MfaAuthenticatorException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class MfaAuthenticatorNoConnection extends MfaAuthenticatorException {
   /// Creates a [MfaAuthenticatorNoConnection].
   const MfaAuthenticatorNoConnection();
@@ -513,7 +513,7 @@ final class MfaAuthenticatorRejected extends MfaAuthenticatorException {
   String toString() => 'MfaAuthenticatorRejected($message)';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class MfaAuthenticatorUnexpected extends MfaAuthenticatorException {
   /// Creates a [MfaAuthenticatorUnexpected].
   const MfaAuthenticatorUnexpected(this.error, this.stackTrace);
@@ -552,8 +552,8 @@ sealed class MfaRecoveryCodesException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class MfaRecoveryCodesNoConnection extends MfaRecoveryCodesException {
   /// Creates a [MfaRecoveryCodesNoConnection].
   const MfaRecoveryCodesNoConnection();
@@ -621,7 +621,7 @@ final class MfaRecoveryCodesRateLimited extends MfaRecoveryCodesException {
   String toString() => 'MfaRecoveryCodesRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class MfaRecoveryCodesUnexpected extends MfaRecoveryCodesException {
   /// Creates a [MfaRecoveryCodesUnexpected].
   const MfaRecoveryCodesUnexpected(this.error, this.stackTrace);

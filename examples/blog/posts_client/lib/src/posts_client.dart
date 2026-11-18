@@ -609,8 +609,13 @@ class PostsClient {
   /// [transactionId] instead of applied at once.
   ///
   /// The transaction is opened and committed by `TransactionsClient.run`.
-  StagedPostsClient staged(TransactionId transactionId) =>
-      StagedPostsClient._(_tablesDB, _databaseId, transactionId);
+  StagedPostsClient staged(TransactionId transactionId) => StagedPostsClient._(
+    _tablesDB,
+    _databaseId,
+    transactionId,
+    _observer,
+    _timeout,
+  );
 }
 
 /// The write operations of [PostsClient] staged in a transaction.
@@ -626,7 +631,15 @@ class StagedPostsClient {
     this._tablesDB,
     this._databaseId,
     this._transactionId,
+    this._observer,
+    this._timeout,
   );
+
+  /// The observer of the client these operations come from.
+  final Option<ClientObserver> _observer;
+
+  /// The time limit of the client these operations come from.
+  final Option<Duration> _timeout;
 
   final TablesDB _tablesDB;
   final String _databaseId;
@@ -643,17 +656,29 @@ class StagedPostsClient {
 
     Option<PostId> postId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) => TaskEither.tryCatch(
-    () => _tablesDB.createRow(
-      databaseId: _databaseId,
-      tableId: PostsClient._postsTableId,
-      rowId: postId.map((id) => id.value).getOrElse(ID.unique),
-      data: payload.toData(),
-      permissions: permissions.toNullable(),
-      transactionId: _transactionId.value,
-    ),
-    CreatePostException.fromError,
-  ).map((row) => PostId(row.$id));
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.createRow(
+              databaseId: _databaseId,
+              tableId: PostsClient._postsTableId,
+              rowId: postId.map((id) => id.value).getOrElse(ID.unique),
+              data: payload.toData(),
+              permissions: permissions.toNullable(),
+              transactionId: _transactionId.value,
+            ),
+            CreatePostException.fromError,
+          )
+          .map((row) => PostId(row.$id))
+          .timedOut(_timeout, CreatePostTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'StagedPostsClient',
+              method: 'createPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
 
   /// Stages the change of the columns set in [payload] on the post with
   /// [postId].
@@ -666,22 +691,34 @@ class StagedPostsClient {
     Option<List<String>> permissions = const Option.none(),
   }) =>
       TaskEither<UpdatePostException, PostUpdatePayload>.fromPredicate(
-        payload,
-        (value) => value.isNotEmpty || permissions.isSome(),
-        (_) => const UpdatePostNothingToUpdate(),
-      ).flatMap(
-        (value) => TaskEither.tryCatch(() async {
-          await _tablesDB.updateRow(
-            databaseId: _databaseId,
-            tableId: PostsClient._postsTableId,
-            rowId: postId.value,
-            data: value.toData(),
-            permissions: permissions.toNullable(),
-            transactionId: _transactionId.value,
+            payload,
+            (value) => value.isNotEmpty || permissions.isSome(),
+            (_) => const UpdatePostNothingToUpdate(),
+          )
+          .flatMap(
+            (value) => TaskEither.tryCatch(() async {
+              await _tablesDB.updateRow(
+                databaseId: _databaseId,
+                tableId: PostsClient._postsTableId,
+                rowId: postId.value,
+                data: value.toData(),
+                permissions: permissions.toNullable(),
+                transactionId: _transactionId.value,
+              );
+              return unit;
+            }, UpdatePostException.fromError),
+          )
+          .timedOut(_timeout, UpdatePostTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedPostsClient',
+              method: 'updatePost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
           );
-          return unit;
-        }, UpdatePostException.fromError),
-      );
 
   /// Stages the creation of the post with [postId] from [payload], or the
   /// replacement of its columns when it already exists.
@@ -690,17 +727,29 @@ class StagedPostsClient {
     required PostCreatePayload payload,
 
     Option<List<String>> permissions = const Option.none(),
-  }) => TaskEither.tryCatch(() async {
-    await _tablesDB.upsertRow(
-      databaseId: _databaseId,
-      tableId: PostsClient._postsTableId,
-      rowId: postId.value,
-      data: payload.toData(),
-      permissions: permissions.toNullable(),
-      transactionId: _transactionId.value,
-    );
-    return unit;
-  }, UpsertPostException.fromError);
+  }) =>
+      TaskEither.tryCatch(() async {
+            await _tablesDB.upsertRow(
+              databaseId: _databaseId,
+              tableId: PostsClient._postsTableId,
+              rowId: postId.value,
+              data: payload.toData(),
+              permissions: permissions.toNullable(),
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          }, UpsertPostException.fromError)
+          .timedOut(_timeout, UpsertPostTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedPostsClient',
+              method: 'upsertPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 
   /// Stages adding [by] to [column] of the post with [postId].
   ///
@@ -710,18 +759,30 @@ class StagedPostsClient {
     required NumColumn<PostDocument, num> column,
     num by = 1,
     Option<num> max = const Option.none(),
-  }) => TaskEither.tryCatch(() async {
-    await _tablesDB.incrementRowColumn(
-      databaseId: _databaseId,
-      tableId: PostsClient._postsTableId,
-      rowId: postId.value,
-      column: column.key,
-      value: by.toDouble(),
-      max: max.map((value) => value.toDouble()).toNullable(),
-      transactionId: _transactionId.value,
-    );
-    return unit;
-  }, IncrementPostException.fromError);
+  }) =>
+      TaskEither.tryCatch(() async {
+            await _tablesDB.incrementRowColumn(
+              databaseId: _databaseId,
+              tableId: PostsClient._postsTableId,
+              rowId: postId.value,
+              column: column.key,
+              value: by.toDouble(),
+              max: max.map((value) => value.toDouble()).toNullable(),
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          }, IncrementPostException.fromError)
+          .timedOut(_timeout, IncrementPostTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedPostsClient',
+              method: 'incrementPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 
   /// Stages subtracting [by] from [column] of the post with [postId].
   ///
@@ -731,32 +792,55 @@ class StagedPostsClient {
     required NumColumn<PostDocument, num> column,
     num by = 1,
     Option<num> min = const Option.none(),
-  }) => TaskEither.tryCatch(() async {
-    await _tablesDB.decrementRowColumn(
-      databaseId: _databaseId,
-      tableId: PostsClient._postsTableId,
-      rowId: postId.value,
-      column: column.key,
-      value: by.toDouble(),
-      min: min.map((value) => value.toDouble()).toNullable(),
-      transactionId: _transactionId.value,
-    );
-    return unit;
-  }, DecrementPostException.fromError);
+  }) =>
+      TaskEither.tryCatch(() async {
+            await _tablesDB.decrementRowColumn(
+              databaseId: _databaseId,
+              tableId: PostsClient._postsTableId,
+              rowId: postId.value,
+              column: column.key,
+              value: by.toDouble(),
+              min: min.map((value) => value.toDouble()).toNullable(),
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          }, DecrementPostException.fromError)
+          .timedOut(_timeout, DecrementPostTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedPostsClient',
+              method: 'decrementPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 
   /// Stages the deletion of the post with [postId].
   ///
   /// The row is deleted when the transaction is committed.
   TaskEither<DeletePostException, Unit> deletePost({required PostId postId}) =>
       TaskEither.tryCatch(() async {
-        await _tablesDB.deleteRow(
-          databaseId: _databaseId,
-          tableId: PostsClient._postsTableId,
-          rowId: postId.value,
-          transactionId: _transactionId.value,
-        );
-        return unit;
-      }, DeletePostException.fromError);
+            await _tablesDB.deleteRow(
+              databaseId: _databaseId,
+              tableId: PostsClient._postsTableId,
+              rowId: postId.value,
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          }, DeletePostException.fromError)
+          .timedOut(_timeout, DeletePostTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedPostsClient',
+              method: 'deletePost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 }
 
 Either<MappingFailure, PostDocument> _toPostDocument(Row row) =>

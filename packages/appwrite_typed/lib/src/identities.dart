@@ -81,8 +81,8 @@ sealed class GetIdentitiesException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class GetIdentitiesNoConnection extends GetIdentitiesException {
   /// Creates a [GetIdentitiesNoConnection].
   const GetIdentitiesNoConnection();
@@ -150,7 +150,7 @@ final class GetIdentitiesRateLimited extends GetIdentitiesException {
   String toString() => 'GetIdentitiesRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class GetIdentitiesUnexpected extends GetIdentitiesException {
   /// Creates a [GetIdentitiesUnexpected].
   const GetIdentitiesUnexpected(this.error, this.stackTrace);
@@ -186,8 +186,8 @@ sealed class RemoveIdentityException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or no answer in time. Nothing says whether the request got
-/// through.
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
 final class RemoveIdentityNoConnection extends RemoveIdentityException {
   /// Creates a [RemoveIdentityNoConnection].
   const RemoveIdentityNoConnection();
@@ -252,7 +252,7 @@ final class RemoveIdentityRateLimited extends RemoveIdentityException {
   String toString() => 'RemoveIdentityRateLimited()';
 }
 
-/// Anything else, including a lost connection.
+/// Anything else.
 final class RemoveIdentityUnexpected extends RemoveIdentityException {
   /// Creates a [RemoveIdentityUnexpected].
   const RemoveIdentityUnexpected(this.error, this.stackTrace);

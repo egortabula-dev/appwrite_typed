@@ -259,7 +259,13 @@ class OrdersClient {
   ///
   /// The transaction is opened and committed by `TransactionsClient.run`.
   StagedOrdersClient staged(TransactionId transactionId) =>
-      StagedOrdersClient._(_tablesDB, _databaseId, transactionId);
+      StagedOrdersClient._(
+        _tablesDB,
+        _databaseId,
+        transactionId,
+        _observer,
+        _timeout,
+      );
 }
 
 /// The write operations of [OrdersClient] staged in a transaction.
@@ -275,7 +281,15 @@ class StagedOrdersClient {
     this._tablesDB,
     this._databaseId,
     this._transactionId,
+    this._observer,
+    this._timeout,
   );
+
+  /// The observer of the client these operations come from.
+  final Option<ClientObserver> _observer;
+
+  /// The time limit of the client these operations come from.
+  final Option<Duration> _timeout;
 
   final TablesDB _tablesDB;
   final String _databaseId;
@@ -291,17 +305,29 @@ class StagedOrdersClient {
     required OrderCreatePayload payload,
     required String ownerId,
     Option<OrderId> orderId = const Option.none(),
-  }) => TaskEither.tryCatch(
-    () => _tablesDB.createRow(
-      databaseId: _databaseId,
-      tableId: OrdersClient._ordersTableId,
-      rowId: orderId.map((id) => id.value).getOrElse(ID.unique),
-      data: payload.toData(),
-      permissions: RowPermissions.usersRead(ownerId: ownerId),
-      transactionId: _transactionId.value,
-    ),
-    CreateOrderException.fromError,
-  ).map((row) => OrderId(row.$id));
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.createRow(
+              databaseId: _databaseId,
+              tableId: OrdersClient._ordersTableId,
+              rowId: orderId.map((id) => id.value).getOrElse(ID.unique),
+              data: payload.toData(),
+              permissions: RowPermissions.usersRead(ownerId: ownerId),
+              transactionId: _transactionId.value,
+            ),
+            CreateOrderException.fromError,
+          )
+          .map((row) => OrderId(row.$id))
+          .timedOut(_timeout, CreateOrderTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'StagedOrdersClient',
+              method: 'createOrder',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+            ),
+          );
 
   /// Stages the change of the columns set in [payload] on the order with
   /// [orderId].
@@ -313,37 +339,61 @@ class StagedOrdersClient {
     required OrderUpdatePayload payload,
   }) =>
       TaskEither<UpdateOrderException, OrderUpdatePayload>.fromPredicate(
-        payload,
-        (value) => value.isNotEmpty,
-        (_) => const UpdateOrderNothingToUpdate(),
-      ).flatMap(
-        (value) => TaskEither.tryCatch(() async {
-          await _tablesDB.updateRow(
-            databaseId: _databaseId,
-            tableId: OrdersClient._ordersTableId,
-            rowId: orderId.value,
-            data: value.toData(),
+            payload,
+            (value) => value.isNotEmpty,
+            (_) => const UpdateOrderNothingToUpdate(),
+          )
+          .flatMap(
+            (value) => TaskEither.tryCatch(() async {
+              await _tablesDB.updateRow(
+                databaseId: _databaseId,
+                tableId: OrdersClient._ordersTableId,
+                rowId: orderId.value,
+                data: value.toData(),
 
-            transactionId: _transactionId.value,
+                transactionId: _transactionId.value,
+              );
+              return unit;
+            }, UpdateOrderException.fromError),
+          )
+          .timedOut(_timeout, UpdateOrderTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedOrdersClient',
+              method: 'updateOrder',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+              itemId: Some(orderId.value),
+            ),
           );
-          return unit;
-        }, UpdateOrderException.fromError),
-      );
 
   /// Stages the deletion of the order with [orderId].
   ///
   /// The row is deleted when the transaction is committed.
   TaskEither<DeleteOrderException, Unit> deleteOrder({
     required OrderId orderId,
-  }) => TaskEither.tryCatch(() async {
-    await _tablesDB.deleteRow(
-      databaseId: _databaseId,
-      tableId: OrdersClient._ordersTableId,
-      rowId: orderId.value,
-      transactionId: _transactionId.value,
-    );
-    return unit;
-  }, DeleteOrderException.fromError);
+  }) =>
+      TaskEither.tryCatch(() async {
+            await _tablesDB.deleteRow(
+              databaseId: _databaseId,
+              tableId: OrdersClient._ordersTableId,
+              rowId: orderId.value,
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          }, DeleteOrderException.fromError)
+          .timedOut(_timeout, DeleteOrderTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedOrdersClient',
+              method: 'deleteOrder',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+              itemId: Some(orderId.value),
+            ),
+          );
 }
 
 Either<MappingFailure, OrderDocument> _toOrderDocument(Row row) =>

@@ -53,15 +53,13 @@ Read a generated `pubspec.yaml` first: it is the truth for versions.
   compiling, even in an otherwise pure-Dart repository package.
 - **`generate` owns the package directory**: `lib/`, `pubspec.yaml` and
   `analysis_options.yaml` are rewritten on each run. Never hand-edit them.
-- **Pub workspace (also under melos).** The rewritten pubspec has no
-  `resolution: workspace`, so a generated package cannot stay a workspace
-  member: the root `pub get` fails with "is included in the workspace … but
-  does not have `resolution: workspace`". Keep generated packages **out of**
-  the root `workspace:` list and depend on them by `path`; they resolve on
-  their own (`generate` runs `flutter pub get` inside each). A workspace
-  member (a repository package) may depend by `path` on such a non-member
-  (tried, works). When you delete a hand-written client package, remove its
-  `workspace:` entry too. Melos without a workspace was not tried.
+- **Pub workspace (also under melos).** With `workspace: true` in the spec
+  the generated pubspec says `resolution: workspace`; list the package under
+  `workspace:` of the root `pubspec.yaml` yourself and run the root
+  `pub get`. Without the key the package resolves on its own and must stay
+  out of that list (a workspace member may still depend on it by `path`).
+  When you delete a hand-written client package, remove its `workspace:`
+  entry too. Melos without a workspace was not tried.
 - **Root-level `dart format .` / `flutter analyze`** also walk generated
   packages. Never let a formatter rewrite them: if the app's formatter
   settings differ from theirs, exclude those directories.
@@ -108,7 +106,7 @@ database id come from the app's existing environment configuration.
 | table with `watch` in the spec | the same and `realtime` (required) |
 | bucket | `storage`, `transferTimeout`; `realtime` with `watch` |
 | auth | `account`, optional `store` |
-| `TransactionsClient` (from the core) | `tablesDB` only: no observer, no timeout |
+| `TransactionsClient` (from the core) | `tablesDB` |
 
 Check each generated constructor; the analyzer reports a missing `realtime`.
 
@@ -139,7 +137,7 @@ return (
     timeout: timeout,
     transferTimeout: const Some(Duration(minutes: 5)), // default: no limit
   ),
-  transactions: TransactionsClient(tablesDB: tablesDB), // nothing else
+  transactions: TransactionsClient(tablesDB: tablesDB, observer: observer),
 );
 ```
 
@@ -156,8 +154,10 @@ text lines: `observer: Some(LineObserver(logger.d))` does for plain logging.
 - Pass the same observer to **every** client: there is no global setting.
 - It receives a `ClientCall` (client, method, target, row or file id) and, on
   failure, the typed failure. It does not receive argument values, stream
-  events (only listen and close), changes of `AuthClient.state`, calls staged
-  in a transaction, or `TransactionsClient.run`. What it throws is swallowed.
+  events (only listen and close), or changes of `AuthClient.state`. Calls
+  staged in a transaction are reported like any other call of their client;
+  `TransactionsClient` reports `open`, `commit` and `rollback` with the
+  target kind `transaction`. What it throws is swallowed.
 - **Keeping "no connection" out of crash reports.** Failures are values:
   nothing reaches a crash reporter unless you send it. Send only `…Unexpected`
   (it carries `error` and `stackTrace`); log the rest. The families share no
@@ -193,11 +193,12 @@ README «Ответ не пришёл вовремя»; its table says what each
   method, even one that makes two requests. `timeout: const None()` removes it.
 - Bucket clients have a second one, `transferTimeout`, for the calls that move
   file content. Its default is no limit; set one when the app's files are small.
-- Exempt: `signInWithOAuth` (the user is in a browser), streams, and (not in
-  the README, read from the code) `TransactionsClient.run` and staged calls.
-  Limit a transaction yourself: the core's `timedOut` works on any task, e.g.
-  `transactions.run(…).timedOut(const Some(Duration(seconds: 30)),
-  OrdersTimedOut.new)`.
+- Exempt: `signInWithOAuth` (the user is in a browser) and streams.
+- A transaction has no limit as a whole. Each request of it has one: a
+  staged call takes the `timeout` of its client and fails with the
+  `TimedOut` variant of its own failure; opening, committing and rolling
+  back take the `timeout` of `TransactionsClient` and fail with
+  `TransactionTimedOut`.
 - The limit ends the waiting, not the request: after `TimedOut` a write may
   still have been applied.
 

@@ -488,8 +488,13 @@ class UsersClient {
   /// [transactionId] instead of applied at once.
   ///
   /// The transaction is opened and committed by `TransactionsClient.run`.
-  StagedUsersClient staged(TransactionId transactionId) =>
-      StagedUsersClient._(_tablesDB, _databaseId, transactionId);
+  StagedUsersClient staged(TransactionId transactionId) => StagedUsersClient._(
+    _tablesDB,
+    _databaseId,
+    transactionId,
+    _observer,
+    _timeout,
+  );
 }
 
 /// The write operations of [UsersClient] staged in a transaction.
@@ -505,7 +510,15 @@ class StagedUsersClient {
     this._tablesDB,
     this._databaseId,
     this._transactionId,
+    this._observer,
+    this._timeout,
   );
+
+  /// The observer of the client these operations come from.
+  final Option<ClientObserver> _observer;
+
+  /// The time limit of the client these operations come from.
+  final Option<Duration> _timeout;
 
   final TablesDB _tablesDB;
   final String _databaseId;
@@ -522,17 +535,29 @@ class StagedUsersClient {
 
     Option<UserId> userId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) => TaskEither.tryCatch(
-    () => _tablesDB.createRow(
-      databaseId: _databaseId,
-      tableId: UsersClient._usersTableId,
-      rowId: userId.map((id) => id.value).getOrElse(ID.unique),
-      data: payload.toData(),
-      permissions: permissions.toNullable(),
-      transactionId: _transactionId.value,
-    ),
-    CreateUserException.fromError,
-  ).map((row) => UserId(row.$id));
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.createRow(
+              databaseId: _databaseId,
+              tableId: UsersClient._usersTableId,
+              rowId: userId.map((id) => id.value).getOrElse(ID.unique),
+              data: payload.toData(),
+              permissions: permissions.toNullable(),
+              transactionId: _transactionId.value,
+            ),
+            CreateUserException.fromError,
+          )
+          .map((row) => UserId(row.$id))
+          .timedOut(_timeout, CreateUserTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'StagedUsersClient',
+              method: 'createUser',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+          );
 
   /// Stages the change of the columns set in [payload] on the user with
   /// [userId].
@@ -545,36 +570,59 @@ class StagedUsersClient {
     Option<List<String>> permissions = const Option.none(),
   }) =>
       TaskEither<UpdateUserException, UserUpdatePayload>.fromPredicate(
-        payload,
-        (value) => value.isNotEmpty || permissions.isSome(),
-        (_) => const UpdateUserNothingToUpdate(),
-      ).flatMap(
-        (value) => TaskEither.tryCatch(() async {
-          await _tablesDB.updateRow(
-            databaseId: _databaseId,
-            tableId: UsersClient._usersTableId,
-            rowId: userId.value,
-            data: value.toData(),
-            permissions: permissions.toNullable(),
-            transactionId: _transactionId.value,
+            payload,
+            (value) => value.isNotEmpty || permissions.isSome(),
+            (_) => const UpdateUserNothingToUpdate(),
+          )
+          .flatMap(
+            (value) => TaskEither.tryCatch(() async {
+              await _tablesDB.updateRow(
+                databaseId: _databaseId,
+                tableId: UsersClient._usersTableId,
+                rowId: userId.value,
+                data: value.toData(),
+                permissions: permissions.toNullable(),
+                transactionId: _transactionId.value,
+              );
+              return unit;
+            }, UpdateUserException.fromError),
+          )
+          .timedOut(_timeout, UpdateUserTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedUsersClient',
+              method: 'updateUser',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+              itemId: Some(userId.value),
+            ),
           );
-          return unit;
-        }, UpdateUserException.fromError),
-      );
 
   /// Stages the deletion of the user with [userId].
   ///
   /// The row is deleted when the transaction is committed.
   TaskEither<DeleteUserException, Unit> deleteUser({required UserId userId}) =>
       TaskEither.tryCatch(() async {
-        await _tablesDB.deleteRow(
-          databaseId: _databaseId,
-          tableId: UsersClient._usersTableId,
-          rowId: userId.value,
-          transactionId: _transactionId.value,
-        );
-        return unit;
-      }, DeleteUserException.fromError);
+            await _tablesDB.deleteRow(
+              databaseId: _databaseId,
+              tableId: UsersClient._usersTableId,
+              rowId: userId.value,
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          }, DeleteUserException.fromError)
+          .timedOut(_timeout, DeleteUserTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedUsersClient',
+              method: 'deleteUser',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+              itemId: Some(userId.value),
+            ),
+          );
 }
 
 Either<MappingFailure, UserDocument> _toUserDocument(Row row) =>

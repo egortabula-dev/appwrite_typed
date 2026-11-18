@@ -232,6 +232,41 @@ packages:
       expect(project.packages.single.output, 'blog_client');
     });
 
+    test('is rejected when a key is misspelled or out of place', () {
+      expect(
+        () => ProjectSpec.fromYaml('$source\nendpont: https://example.com'),
+        _fails('The spec: unknown key `endpont`'),
+      );
+      expect(
+        () => ProjectSpec.fromYaml('$source\nauth:\n  methods: [anonymous]'),
+        _fails('go under a package'),
+      );
+      expect(
+        () => ProjectSpec.fromYaml(
+          source.replaceFirst('description: People.', 'tabels: {}'),
+        ),
+        _fails('Package `people_client`: unknown key `tabels`'),
+      );
+      expect(
+        () => ProjectSpec.fromYaml(
+          source.replaceFirst('people_client', 'People-Client'),
+        ),
+        _fails('the name of a package is lower case'),
+      );
+    });
+
+    test('marks the packages as members of a workspace', () {
+      // Act
+      final own = source.replaceFirst(
+        'output: generated/library',
+        'workspace: false',
+      );
+      final project = ProjectSpec.fromYaml('$own\nworkspace: true');
+
+      // Assert
+      expect(project.packages.map((p) => p.isWorkspaceMember), [true, false]);
+    });
+
     test('is rejected when it mixes both shapes', () {
       expect(
         () => ProjectSpec.fromYaml('$source\ntables:\n  authors: {}'),
@@ -1412,7 +1447,7 @@ $body
         _fails('the client does not upload'),
       );
       expect(
-        () => generateWith('package_extra: {}'),
+        () => generateWith(''),
         _fails('needs a `tables` mapping, a `buckets` mapping'),
       );
     });
@@ -2197,10 +2232,8 @@ $auth
       expect(source, contains('required String ownerId,'));
       expect(source, contains('required String teamId,'));
       expect(
-        source,
-        contains(
-          'RowPermissions.teamRead(ownerId: ownerId, teamId: teamId)',
-        ),
+        _squashed(source),
+        contains('RowPermissions.teamRead(ownerId:ownerId,teamId:teamId,)'),
       );
     });
 

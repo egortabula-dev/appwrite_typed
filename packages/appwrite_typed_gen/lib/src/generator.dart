@@ -120,7 +120,16 @@ Map<String, String> generate(
           untimed: const {},
           transfers: const {},
         ),
+        // The staged operations of the client: the same table, the
+        // observer and the limit of the client itself.
+        'Staged${table.client}': (
+          kind: 'table',
+          id: table.id,
+          untimed: const {},
+          transfers: const {},
+        ),
       },
+      wired: {'Staged${table.client}'},
     );
   }
   final buckets = [
@@ -265,7 +274,7 @@ publish_to: none
 
 environment:
   sdk: ^3.12.0
-
+${spec.isWorkspaceMember ? '\nresolution: workspace\n' : ''}
 dependencies:
   appwrite: $appwriteSdkVersion
   appwrite_typed:${_core(spec, corePath)}
@@ -291,12 +300,22 @@ List<String> generateToDisk(String specPath) {
   final root = p.dirname(p.absolute(specPath));
   final project = ProjectSpec.fromYaml(File(specPath).readAsStringSync());
   final snapshotFile = File(p.join(root, project.snapshot));
-  if (!snapshotFile.existsSync()) {
+  // A spec with no tables and no buckets, such as one with `auth` alone,
+  // reads nothing from the schema, so it needs no snapshot.
+  final needsSnapshot =
+      project.tableIds.isNotEmpty || project.bucketIds.isNotEmpty;
+  if (needsSnapshot && !snapshotFile.existsSync()) {
     throw GenerationException(
       'No schema snapshot at ${snapshotFile.path}. Pull the schema first.',
     );
   }
-  final snapshot = Snapshot.fromJson(snapshotFile.readAsStringSync());
+  final snapshot = snapshotFile.existsSync()
+      ? Snapshot.fromJson(snapshotFile.readAsStringSync())
+      : Snapshot(
+          appwrite: project.appwrite,
+          databaseId: project.database ?? '',
+          tables: const [],
+        );
   // Generate everything before writing anything: a mistake in one package
   // must not leave the others half updated.
   final generated =
