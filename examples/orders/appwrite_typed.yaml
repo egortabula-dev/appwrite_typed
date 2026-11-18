@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# Спека пакета orders_client.
+#
+# Модели, типы и стандартные методы выводятся из схемы сервера
+# (schema.snapshot.json). Здесь только то, чего в схеме нет.
+
+appwrite: "2.7"
+snapshot: schema.snapshot.json
+
+package:
+  name: orders_client
+  description: Client for the orders table.
+  output: orders_client
+  core:
+    path: ../../packages/appwrite_typed
+
+tables:
+  orders:
+    # Права строки задаёт клиент: заказ видят вошедшие пользователи, меняет
+    # и удаляет его владелец. createOrder требует ownerId и проставляет права
+    # сам, передать их руками или забыть нельзя.
+    permissions: usersRead
+
+    # Заказ читается вместе с клиентом целиком.
+    relations:
+      customer: all
+    queries:
+      getUnpaidOrdersByCustomer:
+        doc: |
+          Reads the unpaid orders of the customer with [customerId], the ones
+          to deliver soonest first.
+        where:
+          - isPaid == false
+          - customer.$id == $customerId
+        orderBy:
+          - deliverAt asc
+
+  customers:
+    client: false

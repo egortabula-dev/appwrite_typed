@@ -1,0 +1,307 @@
+import 'package:appwrite/appwrite.dart';
+import 'package:fpdart/fpdart.dart';
+
+/// A typed filter over the rows of the table modelled by [R].
+///
+/// Filters are only produced by column references, so a filter for one table
+/// cannot be passed to the client of another.
+///
+/// There are three kinds, each a subtype of the previous one:
+///
+/// * [Filter] — anything a read accepts, including a filter by a column of a
+///   related row;
+/// * [ColumnFilter] — a filter on the columns of the row itself, which can
+///   also go inside [Filter.or] and [Filter.and];
+/// * [EventFilter] — a filter realtime understands too.
+base class Filter<R> {
+  const Filter._(this._build);
+
+  /// Matches rows that satisfy at least one of [filters].
+  ///
+  /// A filter by a column of a related row cannot be one of them: the server
+  /// refuses it inside a group. Put it next to the group instead.
+  static ColumnFilter<R> or<R>(List<ColumnFilter<R>> filters) => ColumnFilter._(
+    (prefix) => Query.or([for (final f in filters) f.toQuery(prefix)]),
+  );
+
+  /// Matches rows that satisfy every one of [filters].
+  ///
+  /// A filter by a column of a related row cannot be one of them: the server
+  /// refuses it inside a group. Put it next to the group instead.
+  static ColumnFilter<R> and<R>(List<ColumnFilter<R>> filters) =>
+      ColumnFilter._(
+        (prefix) => Query.and([for (final f in filters) f.toQuery(prefix)]),
+      );
+
+  final String Function(String prefix) _build;
+
+  /// The Appwrite query string, with column keys under [prefix].
+  String toQuery([String prefix = '']) => _build(prefix);
+}
+
+/// A filter on the columns of the row itself, not on a related row.
+///
+/// Only these can be joined with [Filter.or] and [Filter.and].
+base class ColumnFilter<R> extends Filter<R> {
+  const ColumnFilter._(super._build) : super._();
+}
+
+/// A filter that can also narrow a realtime subscription.
+///
+/// Realtime understands fewer filters than a read does: comparisons with a
+/// value, checks for null, and `or` and `and` over those. Filters by text
+/// (`startsWith`, `contains`, `search`), `between`, filters over arrays and
+/// filters by a related row are not among them: the server refuses the first
+/// kinds and never matches the last, so a stream of row events does not
+/// accept them.
+final class EventFilter<R> extends ColumnFilter<R> {
+  const EventFilter._(super._build) : super._();
+
+  /// Matches when at least one of [filters] matches.
+  factory EventFilter.or(List<EventFilter<R>> filters) => EventFilter._(
+    (prefix) => Query.or([for (final f in filters) f.toQuery(prefix)]),
+  );
+
+  /// Matches when every one of [filters] matches.
+  factory EventFilter.and(List<EventFilter<R>> filters) => EventFilter._(
+    (prefix) => Query.and([for (final f in filters) f.toQuery(prefix)]),
+  );
+}
+
+/// A typed sort order over the rows of the table modelled by [R].
+final class Sort<R> {
+  const Sort._(this._query);
+
+  /// Random order.
+  factory Sort.random() => Sort._(Query.orderRandom());
+
+  final String _query;
+
+  /// The Appwrite query string.
+  String toQuery() => _query;
+}
+
+/// A reference to a column of the table modelled by [R] holding values of [V].
+base class Column<R, V extends Object> {
+  /// Creates a reference to the column stored under [key].
+  const Column(this.key);
+
+  /// The column key on the server.
+  final String key;
+
+  /// Converts a Dart value to the form Appwrite expects in a query.
+  Object encode(V value) => value;
+
+  /// Rows where the column equals [value].
+  EventFilter<R> equal(V value) =>
+      EventFilter._((p) => Query.equal('$p$key', encode(value)));
+
+  /// Rows where the column differs from [value].
+  EventFilter<R> notEqual(V value) =>
+      EventFilter._((p) => Query.notEqual('$p$key', encode(value)));
+
+  /// Rows where the column equals any of [values].
+  EventFilter<R> isIn(List<V> values) =>
+      EventFilter._((p) => Query.equal('$p$key', values.map(encode).toList()));
+
+  /// Rows where the column has no value.
+  EventFilter<R> isNull() => EventFilter._((p) => Query.isNull('$p$key'));
+
+  /// Rows where the column has a value.
+  EventFilter<R> isNotNull() => EventFilter._((p) => Query.isNotNull('$p$key'));
+
+  /// Ascending order by this column.
+  Sort<R> get asc => Sort._(Query.orderAsc(key));
+
+  /// Descending order by this column.
+  Sort<R> get desc => Sort._(Query.orderDesc(key));
+}
+
+/// A column whose values can be compared: numbers and dates.
+base class ComparableColumn<R, V extends Object> extends Column<R, V> {
+  /// Creates a reference to the column stored under [key].
+  const ComparableColumn(super.key);
+
+  /// Rows where the column is greater than [value].
+  EventFilter<R> greaterThan(V value) =>
+      EventFilter._((p) => Query.greaterThan('$p$key', encode(value)));
+
+  /// Rows where the column is greater than or equal to [value].
+  EventFilter<R> greaterThanEqual(V value) =>
+      EventFilter._((p) => Query.greaterThanEqual('$p$key', encode(value)));
+
+  /// Rows where the column is less than [value].
+  EventFilter<R> lessThan(V value) =>
+      EventFilter._((p) => Query.lessThan('$p$key', encode(value)));
+
+  /// Rows where the column is less than or equal to [value].
+  EventFilter<R> lessThanEqual(V value) =>
+      EventFilter._((p) => Query.lessThanEqual('$p$key', encode(value)));
+
+  /// Rows where the column lies between [start] and [end], inclusive.
+  ColumnFilter<R> between(V start, V end) => ColumnFilter._(
+    (p) => Query.between('$p$key', encode(start), encode(end)),
+  );
+
+  /// Rows where the column lies outside [start] and [end].
+  ColumnFilter<R> notBetween(V start, V end) => ColumnFilter._(
+    (p) => Query.notBetween('$p$key', encode(start), encode(end)),
+  );
+}
+
+/// An integer or floating-point column.
+final class NumColumn<R, V extends num> extends ComparableColumn<R, V> {
+  /// Creates a reference to the column stored under [key].
+  const NumColumn(super.key);
+}
+
+/// A date and time column.
+final class DateTimeColumn<R> extends ComparableColumn<R, DateTime> {
+  /// Creates a reference to the column stored under [key].
+  const DateTimeColumn(super.key);
+
+  @override
+  Object encode(DateTime value) => value.toUtc().toIso8601String();
+}
+
+/// A text column.
+final class StringColumn<R> extends Column<R, String> {
+  /// Creates a reference to the column stored under [key].
+  const StringColumn(super.key);
+
+  /// Rows where the column starts with [value].
+  ColumnFilter<R> startsWith(String value) =>
+      ColumnFilter._((p) => Query.startsWith('$p$key', value));
+
+  /// Rows where the column ends with [value].
+  ColumnFilter<R> endsWith(String value) =>
+      ColumnFilter._((p) => Query.endsWith('$p$key', value));
+
+  /// Rows where the column contains [value] as a substring.
+  ColumnFilter<R> contains(String value) =>
+      ColumnFilter._((p) => Query.contains('$p$key', value));
+
+  /// Rows where the column does not start with [value].
+  ColumnFilter<R> notStartsWith(String value) =>
+      ColumnFilter._((p) => Query.notStartsWith('$p$key', value));
+
+  /// Rows where the column does not end with [value].
+  ColumnFilter<R> notEndsWith(String value) =>
+      ColumnFilter._((p) => Query.notEndsWith('$p$key', value));
+
+  /// Rows where the column does not contain [value] as a substring.
+  ColumnFilter<R> notContains(String value) =>
+      ColumnFilter._((p) => Query.notContains('$p$key', value));
+
+  /// Rows where the column matches the regular expression [pattern].
+  ColumnFilter<R> regex(String pattern) =>
+      ColumnFilter._((p) => Query.regex('$p$key', pattern));
+
+  /// Rows matching a full-text search for [value].
+  ///
+  /// Requires a full-text index on the column.
+  ColumnFilter<R> search(String value) =>
+      ColumnFilter._((p) => Query.search('$p$key', value));
+
+  /// Rows not matching a full-text search for [value].
+  ///
+  /// Requires a full-text index on the column.
+  ColumnFilter<R> notSearch(String value) =>
+      ColumnFilter._((p) => Query.notSearch('$p$key', value));
+}
+
+/// A boolean column.
+final class BoolColumn<R> extends Column<R, bool> {
+  /// Creates a reference to the column stored under [key].
+  const BoolColumn(super.key);
+}
+
+/// An enum column.
+final class EnumColumn<R, E extends Enum> extends Column<R, E> {
+  /// Creates a reference to the column stored under [key].
+  ///
+  /// The second argument converts an enum constant to its value on the
+  /// server.
+  const EnumColumn(super.key, this._toValue);
+
+  final String Function(E value) _toValue;
+
+  @override
+  Object encode(E value) => _toValue(value);
+}
+
+/// The row id column.
+final class IdColumn<R, I extends Object> extends Column<R, I> {
+  /// Creates a reference to the `$id` column.
+  const IdColumn() : super(r'$id');
+}
+
+/// An array column holding elements of [V].
+final class ListColumn<R, V extends Object> {
+  /// Creates a reference to the column stored under [key].
+  const ListColumn(this.key);
+
+  /// The column key on the server.
+  final String key;
+
+  /// Rows whose array contains [value].
+  ColumnFilter<R> contains(V value) =>
+      ColumnFilter._((p) => Query.containsAny('$p$key', [value]));
+
+  /// Rows whose array does not contain [value].
+  ColumnFilter<R> notContains(V value) =>
+      ColumnFilter._((p) => Query.notContains('$p$key', value));
+
+  /// Rows whose array contains at least one of [values].
+  ColumnFilter<R> containsAny(List<V> values) =>
+      ColumnFilter._((p) => Query.containsAny('$p$key', values));
+
+  /// Rows whose array contains every one of [values].
+  ColumnFilter<R> containsAll(List<V> values) =>
+      ColumnFilter._((p) => Query.containsAll('$p$key', values));
+}
+
+/// A relationship column pointing at the table modelled by [T].
+final class RelationColumn<R, T> {
+  /// Creates a reference to the relationship stored under [key].
+  const RelationColumn(this.key);
+
+  /// The column key on the server.
+  final String key;
+
+  /// Rows whose related row satisfies [filter].
+  Filter<R> where(Filter<T> filter) =>
+      Filter._((p) => filter.toQuery('$p$key.'));
+
+  /// Rows that have no related row.
+  ColumnFilter<R> isNull() => ColumnFilter._((p) => Query.isNull('$p$key'));
+
+  /// Rows that have a related row.
+  ColumnFilter<R> isNotNull() =>
+      ColumnFilter._((p) => Query.isNotNull('$p$key'));
+
+  /// The select expression that loads the related row with all its columns.
+  String get selectAll => '$key.*';
+}
+
+/// Builds the `queries` argument of a read call.
+///
+/// [select] lists the columns and related rows to load. The id type [I] must
+/// be an extension type over [String].
+List<String> rowQueries<R, I extends Object>({
+  required List<String> select,
+  List<Filter<R>> where = const [],
+  List<Sort<R>> orderBy = const [],
+  Option<int> limit = const Option.none(),
+  Option<int> offset = const Option.none(),
+  Option<I> cursorAfter = const Option.none(),
+  Option<I> cursorBefore = const Option.none(),
+}) => [
+  Query.select(select),
+  for (final filter in where) filter.toQuery(),
+  for (final sort in orderBy) sort.toQuery(),
+  if (limit case Some(:final value)) Query.limit(value),
+  if (offset case Some(:final value)) Query.offset(value),
+  if (cursorAfter case Some(:final value)) Query.cursorAfter(value as String),
+  if (cursorBefore case Some(:final value)) Query.cursorBefore(value as String),
+];

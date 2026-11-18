@@ -1,0 +1,20 @@
+{
+  "appwrite": "2.7",
+  "databaseId": "main",
+  "tables": [
+    {
+      "$id": "products",
+      "columns": [
+        {"key": "title", "type": "varchar", "size": 255, "required": true, "array": false, "default": null, "description": "The name shown in the catalog."},
+        {"key": "sku", "type": "varchar", "size": 64, "required": true, "array": false, "default": null},
+        {"key": "price", "type": "double", "required": true, "array": false, "min": 0, "max": 1000000, "default": null},
+        {"key": "stock", "type": "integer", "required": false, "array": false, "min": 0, "max": 9223372036854775807, "default": 0},
+        {"key": "kind", "type": "string", "format": "enum", "elements": ["physical", "digital", "gift-card"], "required": false, "array": false, "default": "physical"},
+        {"key": "is_active", "type": "boolean", "required": false, "array": false, "default": true},
+        {"key": "currency", "type": "varchar", "size": 3, "required": false, "array": false, "default": "RUB"},
+        {"key": "released_at", "type": "datetime", "required": false, "array": false, "default": null},
+        {"key": "site_url", "type": "string", "format": "url", "required": false, "array": false, "default": null}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1194 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "appwrite_typed_gen spec",
+  "type": "object",
+  "required": [
+    "appwrite"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "appwrite": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$",
+      "description": "The Appwrite release line of the server, as major.minor. Must be the line of the generator."
+    },
+    "endpoint": {
+      "type": "string",
+      "description": "The API endpoint the schema is pulled from, such as https://example.com/v1."
+    },
+    "project": {
+      "type": "string",
+      "description": "The id of the project the schema is pulled from."
+    },
+    "database": {
+      "type": "string",
+      "description": "The id of the database the tables belong to."
+    },
+    "snapshot": {
+      "type": "string",
+      "default": "schema.snapshot.json",
+      "description": "The path of the schema snapshot, relative to the spec."
+    },
+    "package": {
+      "type": "object",
+      "required": [
+        "name",
+        "output"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "The name of the generated package."
+        },
+        "description": {
+          "type": "string"
+        },
+        "output": {
+          "type": "string",
+          "description": "The directory of the generated package, relative to the spec."
+        },
+        "core": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "path": {
+              "type": "string",
+              "description": "The path of a local checkout of appwrite_typed, relative to the spec."
+            }
+          }
+        }
+      }
+    },
+    "tables": {
+      "type": "object",
+      "description": "The tables to generate code for, by table id. A table a relationship points at must be listed too.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "description": "The singular name classes are built from, such as Order. Defaults to the singular of the table id."
+          },
+          "plural": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "description": "The plural name, such as Orders. Defaults to the table id."
+          },
+          "client": {
+            "type": "boolean",
+            "default": true,
+            "description": "false generates the models only."
+          },
+          "operations": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "get",
+                "list",
+                "create",
+                "update",
+                "upsert",
+                "increment",
+                "decrement",
+                "delete",
+                "watch"
+              ]
+            },
+            "description": "The operations the client offers. Defaults to get, list, create, update and delete; upsert, increment, decrement and watch are generated only when listed. watch adds realtime streams of row events and makes the client take a Realtime. Named queries are always generated."
+          },
+          "columns": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            },
+            "description": "The columns this package works with. The row model holds only these, reads ask the server only for these, and write payloads set only these. Defaults to every column. Filters can still use any column."
+          },
+          "relations": {
+            "type": "object",
+            "description": "How much of the related row the read methods load, by relationship column key. Default: id for one related row, none for many.",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "enum": [
+                    "none",
+                    "id",
+                    "all"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Column keys of the related table to load."
+                }
+              ]
+            }
+          },
+          "list": {
+            "enum": [
+              "partial"
+            ],
+            "default": "partial",
+            "description": "How list methods treat rows that fail to decode."
+          },
+          "queries": {
+            "type": "object",
+            "description": "Named queries, by method name.",
+            "additionalProperties": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "doc": {
+                  "type": "string",
+                  "description": "The doc comment of the method."
+                },
+                "where": {
+                  "type": "array",
+                  "description": "Filters, all of which must hold. Each is `<column> <operator> <value>` or a group under `or` or `and`.",
+                  "items": {
+                    "$ref": "#/$defs/condition"
+                  }
+                },
+                "orderBy": {
+                  "type": "array",
+                  "description": "`<column> asc`, `<column> desc` or `random`.",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "model": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Za-z0-9]*$",
+                  "description": "The name of a model of the query's own, without the Document suffix: PostPreview gives PostPreviewDocument. Required with columns or relations. Queries that declare the same model the same way share one class."
+                },
+                "columns": {
+                  "type": "array",
+                  "minItems": 1,
+                  "uniqueItems": true,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The columns of the query's own model. The server is asked only for these."
+                },
+                "relations": {
+                  "type": "object",
+                  "description": "How the query's own model loads relationships.",
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "none",
+                          "id",
+                          "all"
+                        ]
+                      },
+                      {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Column keys of the related table to load."
+                      }
+                    ]
+                  }
+                },
+                "by": {
+                  "enum": [
+                    "id"
+                  ],
+                  "description": "Read one row by its id, in the query's own model, instead of a page of rows. Needs `model`; cannot have `where` or `orderBy`."
+                }
+              }
+            }
+          },
+          "permissions": {
+            "description": "The row permissions of every row the client creates. A name of a ready-made set, or a description by action. create and upsert then ask for the ids the permissions depend on instead of taking permissions, and update no longer changes them. Without this key the caller passes permissions with each call.",
+            "oneOf": [
+              {
+                "enum": [
+                  "private",
+                  "publicRead",
+                  "usersRead",
+                  "teamRead",
+                  "team",
+                  "readOnly"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "read": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    }
+                  },
+                  "update": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    }
+                  },
+                  "delete": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    }
+                  },
+                  "write": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    },
+                    "description": "Shorthand for update and delete."
+                  }
+                }
+              }
+            ]
+          },
+          "aggregates": {
+            "type": "object",
+            "description": "Aggregate queries, by method name: counts, sums and the like over the rows, optionally by group.",
+            "additionalProperties": {
+              "type": "object",
+              "required": [
+                "model",
+                "select"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "doc": {
+                  "type": "string",
+                  "description": "The doc comment of the method."
+                },
+                "model": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Za-z0-9]*$",
+                  "description": "The name of the class that holds one result."
+                },
+                "select": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "description": "What to compute: the name of each result to a function of a column. Functions: count, countDistinct, sum, avg, min, max, stddev, variance. Example: averageAge: avg(age), count: count(*).",
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                },
+                "where": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/condition"
+                  },
+                  "description": "Filters that pick the rows to compute over, in the language of named queries."
+                },
+                "groupBy": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Column keys to group the rows by. The method then returns one result per group."
+                },
+                "having": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Conditions on the results that pick the groups: `<result> <operator> <number or $parameter>`."
+                },
+                "orderBy": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "`<result or grouped column> asc` or `desc`."
+                }
+              }
+            }
+          },
+          "files": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Text columns that hold the id of a file: column key to the id of a bucket declared under `buckets` of the same package. The column gets the id type of the bucket in the models, the payloads and the filters."
+          }
+        }
+      }
+    },
+    "core": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The path of a local checkout of appwrite_typed, relative to the spec."
+        }
+      },
+      "description": "The runtime package for every package of a multi-package spec."
+    },
+    "packages": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Several packages from one spec, by package name. Use this or `package` with `tables`, not both.",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "output": {
+            "type": "string",
+            "description": "The directory of the package, relative to the spec. Defaults to the package name."
+          },
+          "core": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string",
+                "description": "The path of a local checkout of appwrite_typed, relative to the spec."
+              }
+            }
+          },
+          "tables": {
+            "type": "object",
+            "description": "The tables to generate code for, by table id. A table a relationship points at must be listed too.",
+            "minProperties": 1,
+            "additionalProperties": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Za-z0-9]*$",
+                  "description": "The singular name classes are built from, such as Order. Defaults to the singular of the table id."
+                },
+                "plural": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Za-z0-9]*$",
+                  "description": "The plural name, such as Orders. Defaults to the table id."
+                },
+                "client": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "false generates the models only."
+                },
+                "operations": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "get",
+                      "list",
+                      "create",
+                      "update",
+                      "delete"
+                    ]
+                  },
+                  "description": "The operations the client offers. Defaults to all five. Named queries are always generated."
+                },
+                "relations": {
+                  "type": "object",
+                  "description": "How much of the related row the read methods load, by relationship column key. Default: id for one related row, none for many.",
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "enum": [
+                          "none",
+                          "id",
+                          "all"
+                        ]
+                      },
+                      {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "Column keys of the related table to load."
+                      }
+                    ]
+                  }
+                },
+                "list": {
+                  "enum": [
+                    "partial"
+                  ],
+                  "default": "partial",
+                  "description": "How list methods treat rows that fail to decode."
+                },
+                "queries": {
+                  "type": "object",
+                  "description": "Named queries, by method name.",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "doc": {
+                        "type": "string",
+                        "description": "The doc comment of the method."
+                      },
+                      "where": {
+                        "type": "array",
+                        "description": "Filters, all of which must hold. Each is `<column> <operator> <value>` or a group under `or` or `and`.",
+                        "items": {
+                          "$ref": "#/$defs/condition"
+                        }
+                      },
+                      "orderBy": {
+                        "type": "array",
+                        "description": "`<column> asc`, `<column> desc` or `random`.",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "files": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "Text columns that hold the id of a file: column key to the id of a bucket declared under `buckets` of the same package. The column gets the id type of the bucket in the models, the payloads and the filters."
+                }
+              }
+            }
+          },
+          "buckets": {
+            "type": "object",
+            "description": "The storage buckets to generate clients for, by bucket id. Their settings (size limit, allowed extensions) come from the server into the schema snapshot.",
+            "additionalProperties": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "model": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Za-z0-9]*$",
+                  "description": "The singular name of a file of the bucket: PostImage gives PostImageId, PostImageFile and uploadPostImage. Defaults to the singular of the bucket id."
+                },
+                "plural": {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Za-z0-9]*$",
+                  "description": "The plural name: PostImages gives PostImagesClient and getPostImages. Defaults to the bucket id."
+                },
+                "operations": {
+                  "type": "array",
+                  "uniqueItems": true,
+                  "items": {
+                    "enum": [
+                      "upload",
+                      "get",
+                      "list",
+                      "update",
+                      "delete",
+                      "download",
+                      "view",
+                      "preview",
+                      "watch"
+                    ]
+                  },
+                  "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
+                },
+                "permissions": {
+                  "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "private",
+                        "publicRead",
+                        "usersRead",
+                        "teamRead",
+                        "team",
+                        "readOnly"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "minProperties": 1,
+                      "properties": {
+                        "read": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                          }
+                        },
+                        "update": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                          }
+                        },
+                        "delete": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                          }
+                        },
+                        "write": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string",
+                            "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                          },
+                          "description": "Shorthand for update and delete."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "auth": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "methods"
+            ],
+            "description": "The client of the account of the user: signing up, in and out, the stream of the state, and what the user changes about the account. Nothing of it is pulled from the server.",
+            "properties": {
+              "methods": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "The ways to sign in the client offers: an email and a password, a code sent by email, a code sent by SMS, a link sent by email, an anonymous account, OAuth providers through the browser, ID tokens of Google and Apple obtained natively, and a token issued by a server of the application.",
+                "items": {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "emailPassword",
+                        "emailOtp",
+                        "phoneOtp",
+                        "magicUrl",
+                        "anonymous",
+                        "customToken"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "oauthBrowser"
+                      ],
+                      "properties": {
+                        "oauthBrowser": {
+                          "description": "Sign-in through the BROWSER of the system: the page of the provider opens, the user signs in there and comes back. Adds `signInWithOAuth` and the enum `AuthOAuthProvider` of the listed providers. Each must be turned on in the project. For the native sign-in, without a browser, use `oauthNative`; a provider may be listed under both.",
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "enum": [
+                              "amazon",
+                              "apple",
+                              "appwrite",
+                              "auth0",
+                              "authentik",
+                              "autodesk",
+                              "bitbucket",
+                              "bitly",
+                              "box",
+                              "cloudflare",
+                              "dailymotion",
+                              "discord",
+                              "disqus",
+                              "dropbox",
+                              "etsy",
+                              "facebook",
+                              "figma",
+                              "fusionauth",
+                              "github",
+                              "gitlab",
+                              "google",
+                              "huggingface",
+                              "kakao",
+                              "keycloak",
+                              "kick",
+                              "linkedin",
+                              "microsoft",
+                              "naver",
+                              "notion",
+                              "oidc",
+                              "okta",
+                              "paypal",
+                              "paypalSandbox",
+                              "podio",
+                              "resend",
+                              "salesforce",
+                              "slack",
+                              "spotify",
+                              "stripe",
+                              "tiktok",
+                              "tradeshift",
+                              "tradeshiftBox",
+                              "twitch",
+                              "vipps",
+                              "vippsSandbox",
+                              "webflow",
+                              "wordpress",
+                              "x",
+                              "yahoo",
+                              "yammer",
+                              "yandex",
+                              "zoho",
+                              "zoom"
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "oauthNative"
+                      ],
+                      "properties": {
+                        "oauthNative": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "oneOf": [
+                              {
+                                "enum": [
+                                  "google",
+                                  "apple"
+                                ],
+                                "description": "The server takes the ID tokens of this provider by itself."
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "minProperties": 1,
+                                "maxProperties": 1,
+                                "properties": {
+                                  "yandex": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "required": [
+                                      "clientId"
+                                    ],
+                                    "properties": {
+                                      "clientId": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "description": "The id of the application at Yandex OAuth. The deployed function refuses the tokens issued for any other application."
+                                      }
+                                    },
+                                    "description": "Yandex. The server does not take its tokens, so the client sends the token to the function `appwrite-typed-auth`: run `awgen deploy` to put it on the server. Adds `signInWithYandex`."
+                                  }
+                                }
+                              }
+                            ]
+                          },
+                          "description": "NATIVE sign-in, without a browser: the application shows the system sheet of the provider with its own package, gets a token and gives it to the client. Adds one method per provider: `signInWithGoogle`, `signInWithApple`, `signInWithYandex`. google and apple are written as names, and native sign-in must be turned on for each in the project. yandex is written with its settings, `- yandex: {clientId: ...}`, and needs `awgen deploy`. For the sign-in through the browser use `oauthBrowser`; a provider may be listed under both."
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "labels": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                },
+                "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
+              },
+              "prefs": {
+                "type": "object",
+                "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
+                "additionalProperties": {
+                  "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "string",
+                        "int",
+                        "double",
+                        "bool"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "string",
+                            "int",
+                            "double",
+                            "bool",
+                            "enum"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The values of an enum."
+                        },
+                        "default": {
+                          "description": "The value for an account that has not set the preference."
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "features": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "emailVerification",
+                    "phoneVerification",
+                    "passwordRecovery",
+                    "mfa",
+                    "identities",
+                    "jwt",
+                    "push",
+                    "memberships"
+                  ]
+                },
+                "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), and the teams of the account (memberships)."
+              }
+            }
+          }
+        }
+      }
+    },
+    "buckets": {
+      "type": "object",
+      "description": "The storage buckets to generate clients for, by bucket id. Their settings (size limit, allowed extensions) come from the server into the schema snapshot.",
+      "additionalProperties": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "description": "The singular name of a file of the bucket: PostImage gives PostImageId, PostImageFile and uploadPostImage. Defaults to the singular of the bucket id."
+          },
+          "plural": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "description": "The plural name: PostImages gives PostImagesClient and getPostImages. Defaults to the bucket id."
+          },
+          "operations": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "upload",
+                "get",
+                "list",
+                "update",
+                "delete",
+                "download",
+                "view",
+                "preview",
+                "watch"
+              ]
+            },
+            "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
+          },
+          "permissions": {
+            "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",
+            "oneOf": [
+              {
+                "enum": [
+                  "private",
+                  "publicRead",
+                  "usersRead",
+                  "teamRead",
+                  "team",
+                  "readOnly"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "read": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    }
+                  },
+                  "update": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    }
+                  },
+                  "delete": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    }
+                  },
+                  "write": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    },
+                    "description": "Shorthand for update and delete."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "methods"
+      ],
+      "description": "The client of the account of the user: signing up, in and out, the stream of the state, and what the user changes about the account. Nothing of it is pulled from the server.",
+      "properties": {
+        "methods": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "The ways to sign in the client offers: an email and a password, a code sent by email, a code sent by SMS, a link sent by email, an anonymous account, OAuth providers through the browser, ID tokens of Google and Apple obtained natively, and a token issued by a server of the application.",
+          "items": {
+            "oneOf": [
+              {
+                "enum": [
+                  "emailPassword",
+                  "emailOtp",
+                  "phoneOtp",
+                  "magicUrl",
+                  "anonymous",
+                  "customToken"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "oauthBrowser"
+                ],
+                "properties": {
+                  "oauthBrowser": {
+                    "description": "Sign-in through the BROWSER of the system: the page of the provider opens, the user signs in there and comes back. Adds `signInWithOAuth` and the enum `AuthOAuthProvider` of the listed providers. Each must be turned on in the project. For the native sign-in, without a browser, use `oauthNative`; a provider may be listed under both.",
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": [
+                        "amazon",
+                        "apple",
+                        "appwrite",
+                        "auth0",
+                        "authentik",
+                        "autodesk",
+                        "bitbucket",
+                        "bitly",
+                        "box",
+                        "cloudflare",
+                        "dailymotion",
+                        "discord",
+                        "disqus",
+                        "dropbox",
+                        "etsy",
+                        "facebook",
+                        "figma",
+                        "fusionauth",
+                        "github",
+                        "gitlab",
+                        "google",
+                        "huggingface",
+                        "kakao",
+                        "keycloak",
+                        "kick",
+                        "linkedin",
+                        "microsoft",
+                        "naver",
+                        "notion",
+                        "oidc",
+                        "okta",
+                        "paypal",
+                        "paypalSandbox",
+                        "podio",
+                        "resend",
+                        "salesforce",
+                        "slack",
+                        "spotify",
+                        "stripe",
+                        "tiktok",
+                        "tradeshift",
+                        "tradeshiftBox",
+                        "twitch",
+                        "vipps",
+                        "vippsSandbox",
+                        "webflow",
+                        "wordpress",
+                        "x",
+                        "yahoo",
+                        "yammer",
+                        "yandex",
+                        "zoho",
+                        "zoom"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "oauthNative"
+                ],
+                "properties": {
+                  "oauthNative": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "oneOf": [
+                        {
+                          "enum": [
+                            "google",
+                            "apple"
+                          ],
+                          "description": "The server takes the ID tokens of this provider by itself."
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "minProperties": 1,
+                          "maxProperties": 1,
+                          "properties": {
+                            "yandex": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "clientId"
+                              ],
+                              "properties": {
+                                "clientId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The id of the application at Yandex OAuth. The deployed function refuses the tokens issued for any other application."
+                                }
+                              },
+                              "description": "Yandex. The server does not take its tokens, so the client sends the token to the function `appwrite-typed-auth`: run `awgen deploy` to put it on the server. Adds `signInWithYandex`."
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "description": "NATIVE sign-in, without a browser: the application shows the system sheet of the provider with its own package, gets a token and gives it to the client. Adds one method per provider: `signInWithGoogle`, `signInWithApple`, `signInWithYandex`. google and apple are written as names, and native sign-in must be turned on for each in the project. yandex is written with its settings, `- yandex: {clientId: ...}`, and needs `awgen deploy`. For the sign-in through the browser use `oauthBrowser`; a provider may be listed under both."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "labels": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
+        },
+        "prefs": {
+          "type": "object",
+          "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
+          "additionalProperties": {
+            "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+            "oneOf": [
+              {
+                "enum": [
+                  "string",
+                  "int",
+                  "double",
+                  "bool"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "string",
+                      "int",
+                      "double",
+                      "bool",
+                      "enum"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The values of an enum."
+                  },
+                  "default": {
+                    "description": "The value for an account that has not set the preference."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "features": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "emailVerification",
+              "phoneVerification",
+              "passwordRecovery",
+              "mfa",
+              "identities",
+              "jwt",
+              "push",
+              "memberships"
+            ]
+          },
+          "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), and the teams of the account (memberships)."
+        }
+      }
+    }
+  },
+  "oneOf": [
+    {
+      "required": [
+        "package"
+      ],
+      "anyOf": [
+        {
+          "required": [
+            "tables"
+          ]
+        },
+        {
+          "required": [
+            "buckets"
+          ]
+        },
+        {
+          "required": [
+            "auth"
+          ]
+        }
+      ]
+    },
+    {
+      "required": [
+        "packages"
+      ]
+    }
+  ],
+  "$defs": {
+    "condition": {
+      "description": "A filter `<column> <operator> <value>`, where a value is a literal or a $parameter; or a group: `or` or `and` with a list of filters.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "maxProperties": 1,
+          "properties": {
+            "or": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "description": "At least one of the filters must hold."
+            },
+            "and": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "$ref": "#/$defs/condition"
+              },
+              "description": "Every filter must hold. Useful inside `or`."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

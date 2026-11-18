@@ -1,0 +1,646 @@
+import 'package:appwrite_typed_gen/src/emit/aggregates.dart';
+import 'package:appwrite_typed_gen/src/emit/exceptions.dart';
+import 'package:appwrite_typed_gen/src/emit/queries.dart';
+import 'package:appwrite_typed_gen/src/ir.dart';
+import 'package:appwrite_typed_gen/src/names.dart';
+
+/// `postPreview` for `PostPreviewDocument`: the stem of the names of what
+/// the client keeps for a shape of its own.
+String _stem(ViewIR view) =>
+    camel(view.name.substring(0, view.name.length - 'Document'.length));
+
+String _namedQuery(QueryIR query, TableIR t, String list, String tableId) {
+  final view = t.viewOf(query.spec);
+  if (query.spec.byId) return _rowQuery(query, t, view, tableId);
+  final doc = query.spec.doc.isEmpty
+      ? 'Reads a page of ${t.nouns} selected by `${query.spec.name}`.'
+      : query.spec.doc;
+  final where = query.where.isEmpty
+      ? ''
+      : 'where: [${query.where.map((e) => '$e,').join()}],';
+  final orderBy = query.orderBy.isEmpty
+      ? ''
+      : 'orderBy: [${query.orderBy.map((e) => '$e,').join()}],';
+  final head =
+      '''
+  ${docComment(doc, indent: 2)}
+  TaskEither<Get${t.plural}Exception, PartialList<${view.name}>>
+  ${query.spec.name}({
+    ${query.parameters.entries.map((p) => 'required ${p.value} ${p.key},').join('\n')}
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<${t.idType}> cursorAfter = const Option.none(),
+    Option<${t.idType}> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>''';
+  if (view == t.view) {
+    return '''
+$head $list(
+    $where
+    $orderBy
+    limit: limit,
+    offset: offset,
+    cursorAfter: cursorAfter,
+    cursorBefore: cursorBefore,
+    countTotal: countTotal,
+    cacheFor: cacheFor,
+  );
+''';
+  }
+  // A shape of its own cannot go through the list method, which returns the
+  // row model of the table: the query asks the server itself.
+  return '''
+$head
+      TaskEither.tryCatch(
+        () => _tablesDB.listRows(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          queries: rowQueries<${t.rowType}, ${t.idType}>(
+            select: _${_stem(view)}Select,
+            $where
+            $orderBy
+            limit: Option.of(limit),
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+          ),
+          total: countTotal,
+          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+        ),
+        Get${t.plural}Exception.fromError,
+      ).map(
+        (rowList) => rowList.rows
+            .map(_to${view.name})
+            .toPartialList(
+              total: countTotal ? Option.of(rowList.total) : const Option.none(),
+            ),
+      );
+''';
+}
+
+/// A named query that reads one row by its id in a shape of its own.
+String _rowQuery(QueryIR query, TableIR t, ViewIR view, String tableId) {
+  final id = '${camel(t.model)}Id';
+  final get = Operation.get.prefix(t);
+  final doc = query.spec.doc.isEmpty
+      ? 'Reads the ${t.noun} with [$id] as ${article(view.name)} '
+            '[${view.name}].'
+      : query.spec.doc;
+  return '''
+  ${docComment(doc, indent: 2)}
+  TaskEither<${get}Exception, ${view.name}> ${query.spec.name}({
+    required ${t.idType} $id,
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.getRow(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          rowId: $id.value,
+          queries: rowQueries<${t.rowType}, ${t.idType}>(
+            select: _${_stem(view)}Select,
+          ),
+        ),
+        ${get}Exception.fromError,
+      ).chainEither(
+        (row) => _to${view.name}(row).mapLeft(${get}MalformedRow.new),
+      );
+''';
+}
+
+String _mapper(ViewIR view) =>
+    '''
+Either<MappingFailure, ${view.name}> _to${view.name}(Row row) =>
+    Either.tryCatch(
+      () => ${view.name}.fromMap(row.toModelMap()),
+      (error, stackTrace) => MappingFailure(
+        itemId: row.\$id,
+        error: error,
+        stackTrace: stackTrace,
+      ),
+    );
+''';
+
+/// `orders_client.dart`.
+String emitClient(TableIR t, String package) {
+  final id = '${camel(t.model)}Id';
+  final tableId = '_${camel(t.plural)}TableId';
+  final toDocument = '_to${t.document}';
+  final select = t.view.select.map(literal).join(', ');
+  final get = Operation.get.prefix(t);
+  final list = Operation.list.prefix(t);
+  final create = Operation.create.prefix(t);
+  final update = Operation.update.prefix(t);
+  final delete = Operation.delete.prefix(t);
+  final upsert = Operation.upsert.prefix(t);
+  final offered = Operation.of(t).toSet();
+  final queries = [for (final q in t.spec.queries) QueryIR(q, t)];
+  final aggregates = [for (final a in t.spec.aggregates) AggregateIR(a, t)];
+  // Named queries run through the list method. When the spec does not offer
+  // it, it is still generated, but private.
+  final hasList =
+      offered.contains(Operation.list) ||
+      queries.any((query) => t.viewOf(query.spec) == t.view);
+  final listMethod = offered.contains(Operation.list)
+      ? camel(list)
+      : '_${camel(list)}';
+  final reads = offered.contains(Operation.get) || hasList;
+  // The mapper of the row model is needed by whatever returns it.
+  final decodesRow =
+      reads ||
+      offered.contains(Operation.create) ||
+      offered.contains(Operation.update) ||
+      offered.contains(Operation.upsert) ||
+      offered.contains(Operation.increment) ||
+      offered.contains(Operation.decrement);
+  final decodes = decodesRow || t.slices.isNotEmpty || aggregates.isNotEmpty;
+
+  // With a permission policy in the spec the client sets the permissions of
+  // a new row itself and asks for whom; without one the caller passes them.
+  final policy = t.spec.permissions;
+  final requiredWriteParameters = [
+    for (final parameter in policy?.parameters ?? const <String>[])
+      'required String $parameter,',
+  ].join('\n');
+  final optionalWriteParameters = policy == null
+      ? 'Option<List<String>> permissions = const Option.none(),'
+      : '';
+  final writeParameters = '$requiredWriteParameters\n$optionalWriteParameters';
+  final writeArgument = policy == null
+      ? 'permissions: permissions.toNullable(),'
+      : 'permissions: ${policy.expression},';
+  final policyNames = switch (policy?.parameters ?? const <String>[]) {
+    [] => '',
+    [final one] => ' from [$one]',
+    [...final most, final last] =>
+      ' from ${most.map((p) => '[$p]').join(', ')} and [$last]',
+  };
+  final writeDoc = policy == null
+      ? ''
+      : '///\n${docComment(policy.label == 'custom' ? 'The row gets the permissions the spec describes for this table, built$policyNames.' : 'The row gets the `${policy.label}` permissions the spec sets for this table, built$policyNames.', indent: 2)}';
+  final updateParameters = policy == null
+      ? '${t.updatePayload} payload = const ${t.updatePayload}(),\n'
+            'Option<List<String>> permissions = const Option.none(),'
+      : 'required ${t.updatePayload} payload,';
+  final updateCheck = policy == null
+      ? 'value.isNotEmpty || permissions.isSome()'
+      : 'value.isNotEmpty';
+  final updateArgument = policy == null
+      ? 'permissions: permissions.toNullable(),'
+      : '';
+  final updateDoc = policy == null
+      ? '///\n/// Pass [permissions] to replace the permissions of the row. '
+            'They can be\n/// changed on their own, with an empty [payload].'
+      : '///\n/// The permissions of the row are set by the spec and are not '
+            'changed here.';
+
+  final methods = [
+    if (offered.contains(Operation.get))
+      '''
+  /// Reads the ${t.noun} with [$id].
+  TaskEither<${get}Exception, ${t.document}> ${camel(get)}({
+    required ${t.idType} $id,
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.getRow(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          rowId: $id.value,
+          queries: rowQueries<${t.document}, ${t.idType}>(select: _select),
+        ),
+        ${get}Exception.fromError,
+      ).chainEither(
+        (row) => $toDocument(row).mapLeft(${get}MalformedRow.new),
+      );
+''',
+    if (hasList)
+      '''
+  /// Reads a page of ${t.nouns} matching every filter in [where].
+  ///
+  /// Rows that fail to decode do not fail the page: they are reported in
+  /// [PartialList.failures].
+  ///
+  /// Pass `countTotal: false` to spare the server counting every matching
+  /// row: [PartialList.total] is then `None`. Pass [cacheFor] to let the
+  /// server answer repeated identical requests from its cache for that long.
+  TaskEither<${list}Exception, PartialList<${t.document}>> $listMethod({
+    List<Filter<${t.document}>> where = const [],
+    List<Sort<${t.document}>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<${t.idType}> cursorAfter = const Option.none(),
+    Option<${t.idType}> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.listRows(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          queries: rowQueries(
+            select: _select,
+            where: where,
+            orderBy: orderBy,
+            limit: Option.of(limit),
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+          ),
+          total: countTotal,
+          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+        ),
+        ${list}Exception.fromError,
+      ).map(
+        (rowList) => rowList.rows
+            .map($toDocument)
+            .toPartialList(
+              total: countTotal ? Option.of(rowList.total) : const Option.none(),
+            ),
+      );
+''',
+    for (final query in queries) _namedQuery(query, t, listMethod, tableId),
+    for (final aggregate in aggregates) aggregate.emitMethod(tableId),
+    if (t.eventView case final events?) ...[
+      '''
+  /// Watches the ${t.nouns}: emits an event every time one is created,
+  /// changed, upserted or deleted.
+  ///
+  /// [where] narrows the events on the server to the rows matching every
+  /// filter. A row that stops matching after a change sends no event. Only
+  /// the filters realtime understands are accepted: see [EventFilter].
+  ///
+  /// The subscription opens when the stream is listened to and closes when
+  /// the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error.
+  Stream<RowEventResult<${t.idType}, ${events.name}>> watch${t.plural}({
+    List<EventFilter<${t.rowType}>> where = const [],
+  }) => watchRows(
+    realtime: _realtime,
+    channels: [Channel.tablesdb(_databaseId).table($tableId).row()],
+    queries: [for (final filter in where) filter.toQuery()],
+    toId: ${t.idType}.new,
+    fromMap: ${events.name}.fromMap,
+  );
+''',
+      '''
+  /// Watches the ${t.noun} with [$id]: emits an event every time it is
+  /// changed, upserted or deleted.
+  ///
+  /// The subscription opens when the stream is listened to and closes when
+  /// the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error.
+  Stream<RowEventResult<${t.idType}, ${events.name}>> watch${t.model}({
+    required ${t.idType} $id,
+  }) => watchRows(
+    realtime: _realtime,
+    channels: [
+      Channel.tablesdb(_databaseId).table($tableId).row($id.value),
+    ],
+    toId: ${t.idType}.new,
+    fromMap: ${events.name}.fromMap,
+  );
+''',
+    ],
+    if (offered.contains(Operation.create))
+      '''
+  /// Creates ${article(t.noun)} ${t.noun} from [payload].
+  ///
+  /// Pass [$id] to make a retry safe: a repeated call then fails with
+  /// [${create}AlreadyExists] instead of creating a duplicate.${writeDoc.isEmpty ? '' : '\n  $writeDoc'}
+  TaskEither<${create}Exception, ${t.document}> ${camel(create)}({
+    required ${t.createPayload} payload,
+    $requiredWriteParameters
+    Option<${t.idType}> $id = const Option.none(),
+    $optionalWriteParameters
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.createRow(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          rowId: $id.map((id) => id.value).getOrElse(ID.unique),
+          data: payload.toData(),
+          $writeArgument
+        ),
+        ${create}Exception.fromError,
+      ).chainEither(
+        (row) => $toDocument(row).mapLeft(${create}MalformedRow.new),
+      );
+''',
+    if (offered.contains(Operation.update))
+      '''
+  /// Changes the columns set in [payload] on the ${t.noun} with [$id].
+  $updateDoc
+  TaskEither<${update}Exception, ${t.document}> ${camel(update)}({
+    required ${t.idType} $id,
+    $updateParameters
+  }) =>
+      TaskEither<${update}Exception, ${t.updatePayload}>.fromPredicate(
+            payload,
+            (value) => $updateCheck,
+            (_) => const ${update}NothingToUpdate(),
+          )
+          .flatMap(
+            (value) => TaskEither.tryCatch(
+              () => _tablesDB.updateRow(
+                databaseId: _databaseId,
+                tableId: $tableId,
+                rowId: $id.value,
+                data: value.toData(),
+                $updateArgument
+              ),
+              ${update}Exception.fromError,
+            ),
+          )
+          .chainEither(
+            (row) => $toDocument(row).mapLeft(${update}MalformedRow.new),
+          );
+''',
+    if (offered.contains(Operation.upsert))
+      '''
+  /// Creates the ${t.noun} with [$id] from [payload], or replaces its columns
+  /// when it already exists.
+  ///
+  /// [payload] must hold every required column either way. An optional
+  /// column it leaves out keeps the value an existing row has; to clear it,
+  /// update the row.
+  TaskEither<${upsert}Exception, ${t.document}> ${camel(upsert)}({
+    required ${t.idType} $id,
+    required ${t.createPayload} payload,
+    $writeParameters
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.upsertRow(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          rowId: $id.value,
+          data: payload.toData(),
+          $writeArgument
+        ),
+        ${upsert}Exception.fromError,
+      ).chainEither(
+        (row) => $toDocument(row).mapLeft(${upsert}MalformedRow.new),
+      );
+''',
+    for (final (operation, word, bound, sdk) in [
+      (Operation.increment, 'Adds [by] to', 'max', 'incrementRowColumn'),
+      (Operation.decrement, 'Subtracts [by] from', 'min', 'decrementRowColumn'),
+    ])
+      if (offered.contains(operation))
+        '''
+  ${docComment('$word [column] of the ${t.noun} with [$id] in one step on the server, so that concurrent changes are not lost.\n\nThe value never goes past the bound of the column. Pass [$bound] to stop earlier. Either way the call then fails with [${operation.prefix(t)}LimitReached] and changes nothing.', indent: 2)}
+  TaskEither<${operation.prefix(t)}Exception, ${t.document}>
+  ${operation.method(t)}({
+    required ${t.idType} $id,
+    required NumColumn<${t.rowType}, num> column,
+    num by = 1,
+    Option<num> $bound = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.$sdk(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          rowId: $id.value,
+          column: column.key,
+          value: by.toDouble(),
+          $bound: $bound.map((value) => value.toDouble()).toNullable(),
+        ),
+        ${operation.prefix(t)}Exception.fromError,
+      ).chainEither(
+        (row) => $toDocument(row)
+            .mapLeft(${operation.prefix(t)}MalformedRow.new),
+      );
+''',
+    if (offered.contains(Operation.delete))
+      '''
+  /// Deletes the ${t.noun} with [$id].
+  TaskEither<${delete}Exception, Unit> ${camel(delete)}({
+    required ${t.idType} $id,
+  }) => TaskEither.tryCatch(
+    () async {
+      await _tablesDB.deleteRow(
+        databaseId: _databaseId,
+        tableId: $tableId,
+        rowId: $id.value,
+      );
+      return unit;
+    },
+    ${delete}Exception.fromError,
+  );
+''',
+  ];
+
+  final writes = [
+    Operation.create,
+    Operation.update,
+    Operation.upsert,
+    Operation.increment,
+    Operation.decrement,
+    Operation.delete,
+  ].where(offered.contains).toList();
+  final staged = 'Staged${t.client}';
+  if (writes.isNotEmpty) {
+    methods.add('''
+  /// The write operations of this client, staged in the transaction
+  /// [transactionId] instead of applied at once.
+  ///
+  /// The transaction is opened and committed by `TransactionsClient.run`.
+  $staged staged(TransactionId transactionId) =>
+      $staged._(_tablesDB, _databaseId, transactionId);
+''');
+  }
+  final stagedMethods = [
+    if (offered.contains(Operation.create))
+      '''
+  /// Stages the creation of ${article(t.noun)} ${t.noun} from [payload] and
+  /// returns the id the row will have.
+  ///
+  /// The row does not exist until the transaction is committed. The server
+  /// checks the values at that moment too: a wrong value fails the commit,
+  /// not this call.
+  TaskEither<${create}Exception, ${t.idType}> ${camel(create)}({
+    required ${t.createPayload} payload,
+    $requiredWriteParameters
+    Option<${t.idType}> $id = const Option.none(),
+    $optionalWriteParameters
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.createRow(
+          databaseId: _databaseId,
+          tableId: ${t.client}.$tableId,
+          rowId: $id.map((id) => id.value).getOrElse(ID.unique),
+          data: payload.toData(),
+          $writeArgument
+          transactionId: _transactionId.value,
+        ),
+        ${create}Exception.fromError,
+      ).map((row) => ${t.idType}(row.\$id));
+''',
+    if (offered.contains(Operation.update))
+      '''
+  /// Stages the change of the columns set in [payload] on the ${t.noun} with
+  /// [$id].
+  ///
+  /// The change is applied when the transaction is committed, and the values
+  /// are checked at that moment.
+  TaskEither<${update}Exception, Unit> ${camel(update)}({
+    required ${t.idType} $id,
+    $updateParameters
+  }) =>
+      TaskEither<${update}Exception, ${t.updatePayload}>.fromPredicate(
+        payload,
+        (value) => $updateCheck,
+        (_) => const ${update}NothingToUpdate(),
+      ).flatMap(
+        (value) => TaskEither.tryCatch(
+          () async {
+            await _tablesDB.updateRow(
+              databaseId: _databaseId,
+              tableId: ${t.client}.$tableId,
+              rowId: $id.value,
+              data: value.toData(),
+              $updateArgument
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          },
+          ${update}Exception.fromError,
+        ),
+      );
+''',
+    if (offered.contains(Operation.upsert))
+      '''
+  /// Stages the creation of the ${t.noun} with [$id] from [payload], or the
+  /// replacement of its columns when it already exists.
+  TaskEither<${upsert}Exception, Unit> ${camel(upsert)}({
+    required ${t.idType} $id,
+    required ${t.createPayload} payload,
+    $writeParameters
+  }) => TaskEither.tryCatch(
+    () async {
+      await _tablesDB.upsertRow(
+        databaseId: _databaseId,
+        tableId: ${t.client}.$tableId,
+        rowId: $id.value,
+        data: payload.toData(),
+        $writeArgument
+        transactionId: _transactionId.value,
+      );
+      return unit;
+    },
+    ${upsert}Exception.fromError,
+  );
+''',
+    for (final (operation, word, bound, sdk) in [
+      (Operation.increment, 'adding [by] to', 'max', 'incrementRowColumn'),
+      (
+        Operation.decrement,
+        'subtracting [by] from',
+        'min',
+        'decrementRowColumn',
+      ),
+    ])
+      if (offered.contains(operation))
+        '''
+  ${docComment('Stages $word [column] of the ${t.noun} with [$id].\n\nThe change is applied when the transaction is committed.', indent: 2)}
+  TaskEither<${operation.prefix(t)}Exception, Unit> ${operation.method(t)}({
+    required ${t.idType} $id,
+    required NumColumn<${t.rowType}, num> column,
+    num by = 1,
+    Option<num> $bound = const Option.none(),
+  }) => TaskEither.tryCatch(
+    () async {
+      await _tablesDB.$sdk(
+        databaseId: _databaseId,
+        tableId: ${t.client}.$tableId,
+        rowId: $id.value,
+        column: column.key,
+        value: by.toDouble(),
+        $bound: $bound.map((value) => value.toDouble()).toNullable(),
+        transactionId: _transactionId.value,
+      );
+      return unit;
+    },
+    ${operation.prefix(t)}Exception.fromError,
+  );
+''',
+    if (offered.contains(Operation.delete))
+      '''
+  /// Stages the deletion of the ${t.noun} with [$id].
+  ///
+  /// The row is deleted when the transaction is committed.
+  TaskEither<${delete}Exception, Unit> ${camel(delete)}({
+    required ${t.idType} $id,
+  }) => TaskEither.tryCatch(
+    () async {
+      await _tablesDB.deleteRow(
+        databaseId: _databaseId,
+        tableId: ${t.client}.$tableId,
+        rowId: $id.value,
+        transactionId: _transactionId.value,
+      );
+      return unit;
+    },
+    ${delete}Exception.fromError,
+  );
+''',
+  ];
+  final stagedClass = writes.isEmpty
+      ? ''
+      : '''
+/// The write operations of [${t.client}] staged in a transaction.
+///
+/// Obtained from [${t.client}.staged]. Nothing staged here is applied, or
+/// visible to other reads, until the transaction is committed; if it is
+/// rolled back or its commit fails, none of it happens.
+///
+/// A staged call returns no row: the row the server answers with is not
+/// complete before the commit. Read it afterwards if it is needed.
+class $staged {
+  const $staged._(this._tablesDB, this._databaseId, this._transactionId);
+
+  final TablesDB _tablesDB;
+  final String _databaseId;
+  final TransactionId _transactionId;
+
+${stagedMethods.join('\n')}
+}
+''';
+
+  final uris = {
+    'package:appwrite/appwrite.dart',
+    if (decodes) 'package:appwrite/models.dart',
+    if (decodes || writes.isNotEmpty || t.watches)
+      'package:appwrite_typed/appwrite_typed.dart',
+    'package:fpdart/fpdart.dart',
+    'package:$package/src/exceptions/exceptions.dart',
+    'package:$package/src/models/models.dart',
+  };
+  return '''
+${imports(uris)}
+
+/// Client for the `${t.id}` table.
+class ${t.client} {
+  /// Creates ${article(t.client)} [${t.client}].
+  const ${t.client}({
+    required this._tablesDB,
+    required this._databaseId,
+    ${t.watches ? 'required this._realtime,' : ''}
+  });
+
+  static const $tableId = '${t.id}';
+
+  ${reads ? '/// ${t.view.hasChosenColumns ? 'The columns chosen in the spec' : 'Every column of the row'}, and what the spec loads through\n/// its relationships.\nstatic const _select = [$select];\n' : ''}
+  ${t.slices.values.map((view) => '/// What the queries returning [${view.name}] ask the server for.\nstatic const _${_stem(view)}Select = [${view.select.map(literal).join(', ')}];\n').join('\n')}
+  final TablesDB _tablesDB;
+  final String _databaseId;
+  ${t.watches ? 'final Realtime _realtime;' : ''}
+
+${methods.join('\n')}
+}
+
+$stagedClass
+${decodesRow ? _mapper(t.view) : ''}
+${t.slices.values.map(_mapper).join('\n')}
+${aggregates.map((aggregate) => aggregate.emitMapper()).join('\n')}
+''';
+}

@@ -1,0 +1,66 @@
+import 'package:dart_mappable/dart_mappable.dart';
+import 'package:fpdart/fpdart.dart';
+
+/// Stands in an encoded map for an [Option] field holding `None`.
+///
+/// [OptionHook] removes these entries before the map leaves the class.
+final class _Absent {
+  const _Absent();
+}
+
+/// Teaches `dart_mappable` to read and write fpdart [Option] fields.
+///
+/// Reading: a present value decodes to `Some`. A missing or `null` value
+/// never reaches this mapper: the field falls back to its
+/// `const Option.none()` default.
+///
+/// Writing: `None` means the key is left out of the map, `Some(value)` writes
+/// the value. A value that is itself an [Option] can write `null`:
+/// `Some(None)`. A write payload relies on this to tell "leave the column
+/// alone" from "clear the column"; `dart_mappable` alone either keeps every
+/// `null` or drops every `null`.
+///
+/// Leaving a key out takes two steps, because a field mapper cannot remove
+/// its own key: this mapper marks the field, and [OptionHook] on the class
+/// drops the marked keys. Every class that uses this mapper must use the
+/// hook as well.
+///
+/// There is one mapper for models and payloads alike on purpose:
+/// `dart_mappable` keeps custom mappers in one global registry by type, so a
+/// second mapper for [Option] would replace this one.
+class OptionMapper extends SimpleMapper1<Option<dynamic>> {
+  /// Creates an [OptionMapper].
+  const OptionMapper();
+
+  @override
+  Option<A> decode<A>(Object value) =>
+      Option.of(MapperContainer.globals.fromValue<A>(value));
+
+  @override
+  Object? encode<A>(Option<A> self) => switch (self) {
+    None() => const _Absent(),
+    Some(value: final Option<dynamic> inner) =>
+      inner.map(MapperContainer.globals.toValue<dynamic>).toNullable(),
+    Some(:final value) => MapperContainer.globals.toValue<A>(value),
+  };
+
+  @override
+  Function get typeFactory =>
+      <T>(Object? Function<V>() f) => f<Option<T>>();
+}
+
+/// Drops the keys of `None` fields from the encoded map of a class.
+///
+/// See [OptionMapper].
+class OptionHook extends MappingHook {
+  /// Creates an [OptionHook].
+  const OptionHook();
+
+  @override
+  Object? afterEncode(Object? value) => switch (value) {
+    final Map<String, dynamic> map => Map.of(
+      map,
+    )..removeWhere((_, value) => value is _Absent),
+    _ => value,
+  };
+}

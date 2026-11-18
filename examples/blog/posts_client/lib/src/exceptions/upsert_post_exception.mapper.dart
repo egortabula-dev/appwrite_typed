@@ -1,0 +1,288 @@
+// coverage:ignore-file
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format off
+// ignore_for_file: type=lint
+// ignore_for_file: invalid_use_of_protected_member
+// ignore_for_file: unused_element, unnecessary_cast, override_on_non_overriding_member
+// ignore_for_file: strict_raw_type, inference_failure_on_untyped_parameter
+
+part of 'upsert_post_exception.dart';
+
+class UpsertPostExceptionMapper extends ClassMapperBase<UpsertPostException> {
+  UpsertPostExceptionMapper._();
+
+  static UpsertPostExceptionMapper? _instance;
+  static UpsertPostExceptionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpsertPostExceptionMapper._());
+      UpsertPostUniqueViolationMapper.ensureInitialized();
+      UpsertPostForbiddenMapper.ensureInitialized();
+      UpsertPostRejectedMapper.ensureInitialized();
+      UpsertPostMalformedRowMapper.ensureInitialized();
+      UpsertPostRateLimitedMapper.ensureInitialized();
+      UpsertPostUnexpectedMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostException';
+
+  @override
+  final MappableFields<UpsertPostException> fields = const {};
+
+  static UpsertPostException _instantiate(DecodingData data) {
+    throw MapperException.missingConstructor('UpsertPostException');
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostExceptionMappable {}
+
+class UpsertPostUniqueViolationMapper
+    extends ClassMapperBase<UpsertPostUniqueViolation> {
+  UpsertPostUniqueViolationMapper._();
+
+  static UpsertPostUniqueViolationMapper? _instance;
+  static UpsertPostUniqueViolationMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = UpsertPostUniqueViolationMapper._(),
+      );
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostUniqueViolation';
+
+  @override
+  final MappableFields<UpsertPostUniqueViolation> fields = const {};
+
+  static UpsertPostUniqueViolation _instantiate(DecodingData data) {
+    return UpsertPostUniqueViolation();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostUniqueViolationMappable {
+  @override
+  String toString() {
+    return UpsertPostUniqueViolationMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostUniqueViolation,
+    );
+  }
+}
+
+class UpsertPostForbiddenMapper extends ClassMapperBase<UpsertPostForbidden> {
+  UpsertPostForbiddenMapper._();
+
+  static UpsertPostForbiddenMapper? _instance;
+  static UpsertPostForbiddenMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpsertPostForbiddenMapper._());
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostForbidden';
+
+  @override
+  final MappableFields<UpsertPostForbidden> fields = const {};
+
+  static UpsertPostForbidden _instantiate(DecodingData data) {
+    return UpsertPostForbidden();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostForbiddenMappable {
+  @override
+  String toString() {
+    return UpsertPostForbiddenMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostForbidden,
+    );
+  }
+}
+
+class UpsertPostRejectedMapper extends ClassMapperBase<UpsertPostRejected> {
+  UpsertPostRejectedMapper._();
+
+  static UpsertPostRejectedMapper? _instance;
+  static UpsertPostRejectedMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpsertPostRejectedMapper._());
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostRejected';
+
+  static Option<String> _$message(UpsertPostRejected v) => v.message;
+  static const Field<UpsertPostRejected, Option<String>> _f$message = Field(
+    'message',
+    _$message,
+  );
+
+  @override
+  final MappableFields<UpsertPostRejected> fields = const {
+    #message: _f$message,
+  };
+
+  static UpsertPostRejected _instantiate(DecodingData data) {
+    return UpsertPostRejected(data.dec(_f$message));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostRejectedMappable {
+  @override
+  String toString() {
+    return UpsertPostRejectedMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostRejected,
+    );
+  }
+}
+
+class UpsertPostMalformedRowMapper
+    extends ClassMapperBase<UpsertPostMalformedRow> {
+  UpsertPostMalformedRowMapper._();
+
+  static UpsertPostMalformedRowMapper? _instance;
+  static UpsertPostMalformedRowMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpsertPostMalformedRowMapper._());
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostMalformedRow';
+
+  static MappingFailure _$failure(UpsertPostMalformedRow v) => v.failure;
+  static const Field<UpsertPostMalformedRow, MappingFailure> _f$failure = Field(
+    'failure',
+    _$failure,
+  );
+
+  @override
+  final MappableFields<UpsertPostMalformedRow> fields = const {
+    #failure: _f$failure,
+  };
+
+  static UpsertPostMalformedRow _instantiate(DecodingData data) {
+    return UpsertPostMalformedRow(data.dec(_f$failure));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostMalformedRowMappable {
+  @override
+  String toString() {
+    return UpsertPostMalformedRowMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostMalformedRow,
+    );
+  }
+}
+
+class UpsertPostRateLimitedMapper
+    extends ClassMapperBase<UpsertPostRateLimited> {
+  UpsertPostRateLimitedMapper._();
+
+  static UpsertPostRateLimitedMapper? _instance;
+  static UpsertPostRateLimitedMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpsertPostRateLimitedMapper._());
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostRateLimited';
+
+  @override
+  final MappableFields<UpsertPostRateLimited> fields = const {};
+
+  static UpsertPostRateLimited _instantiate(DecodingData data) {
+    return UpsertPostRateLimited();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostRateLimitedMappable {
+  @override
+  String toString() {
+    return UpsertPostRateLimitedMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostRateLimited,
+    );
+  }
+}
+
+class UpsertPostUnexpectedMapper extends ClassMapperBase<UpsertPostUnexpected> {
+  UpsertPostUnexpectedMapper._();
+
+  static UpsertPostUnexpectedMapper? _instance;
+  static UpsertPostUnexpectedMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpsertPostUnexpectedMapper._());
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostUnexpected';
+
+  static Object _$error(UpsertPostUnexpected v) => v.error;
+  static const Field<UpsertPostUnexpected, Object> _f$error = Field(
+    'error',
+    _$error,
+  );
+  static StackTrace _$stackTrace(UpsertPostUnexpected v) => v.stackTrace;
+  static const Field<UpsertPostUnexpected, StackTrace> _f$stackTrace = Field(
+    'stackTrace',
+    _$stackTrace,
+  );
+
+  @override
+  final MappableFields<UpsertPostUnexpected> fields = const {
+    #error: _f$error,
+    #stackTrace: _f$stackTrace,
+  };
+
+  static UpsertPostUnexpected _instantiate(DecodingData data) {
+    return UpsertPostUnexpected(data.dec(_f$error), data.dec(_f$stackTrace));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostUnexpectedMappable {
+  @override
+  String toString() {
+    return UpsertPostUnexpectedMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostUnexpected,
+    );
+  }
+}
+

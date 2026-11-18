@@ -1,0 +1,222 @@
+// coverage:ignore-file
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format off
+// ignore_for_file: type=lint
+// ignore_for_file: invalid_use_of_protected_member
+// ignore_for_file: unused_element, unnecessary_cast, override_on_non_overriding_member
+// ignore_for_file: strict_raw_type, inference_failure_on_untyped_parameter
+
+part of 'post_create_payload.dart';
+
+class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
+  PostCreatePayloadMapper._();
+
+  static PostCreatePayloadMapper? _instance;
+  static PostCreatePayloadMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = PostCreatePayloadMapper._());
+      MapperContainer.globals.useAll([OptionMapper()]);
+      PostTypeMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'PostCreatePayload';
+
+  static String _$title(PostCreatePayload v) => v.title;
+  static const Field<PostCreatePayload, String> _f$title = Field(
+    'title',
+    _$title,
+  );
+  static int _$views(PostCreatePayload v) => v.views;
+  static const Field<PostCreatePayload, int> _f$views = Field('views', _$views);
+  static int _$likes(PostCreatePayload v) => v.likes;
+  static const Field<PostCreatePayload, int> _f$likes = Field('likes', _$likes);
+  static PostType _$type(PostCreatePayload v) => v.type;
+  static const Field<PostCreatePayload, PostType> _f$type = Field(
+    'type',
+    _$type,
+  );
+  static Option<String> _$body(PostCreatePayload v) => v.body;
+  static const Field<PostCreatePayload, Option<String>> _f$body = Field(
+    'body',
+    _$body,
+    opt: true,
+    def: const Option.none(),
+  );
+  static Option<String> _$videoId(PostCreatePayload v) => v.videoId;
+  static const Field<PostCreatePayload, Option<String>> _f$videoId = Field(
+    'videoId',
+    _$videoId,
+    opt: true,
+    def: const Option.none(),
+  );
+  static Option<PostImageId> _$imageId(PostCreatePayload v) => v.imageId;
+  static const Field<PostCreatePayload, Option<PostImageId>> _f$imageId = Field(
+    'imageId',
+    _$imageId,
+    opt: true,
+    def: const Option.none(),
+  );
+  static Option<AuthorId> _$user(PostCreatePayload v) => v.user;
+  static const Field<PostCreatePayload, Option<AuthorId>> _f$user = Field(
+    'user',
+    _$user,
+    opt: true,
+    def: const Option.none(),
+  );
+
+  @override
+  final MappableFields<PostCreatePayload> fields = const {
+    #title: _f$title,
+    #views: _f$views,
+    #likes: _f$likes,
+    #type: _f$type,
+    #body: _f$body,
+    #videoId: _f$videoId,
+    #imageId: _f$imageId,
+    #user: _f$user,
+  };
+
+  @override
+  final MappingHook hook = const OptionHook();
+  static PostCreatePayload _instantiate(DecodingData data) {
+    return PostCreatePayload(
+      title: data.dec(_f$title),
+      views: data.dec(_f$views),
+      likes: data.dec(_f$likes),
+      type: data.dec(_f$type),
+      body: data.dec(_f$body),
+      videoId: data.dec(_f$videoId),
+      imageId: data.dec(_f$imageId),
+      user: data.dec(_f$user),
+    );
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin PostCreatePayloadMappable {
+  String toJson() {
+    return PostCreatePayloadMapper.ensureInitialized()
+        .encodeJson<PostCreatePayload>(this as PostCreatePayload);
+  }
+
+  Map<String, dynamic> toMap() {
+    return PostCreatePayloadMapper.ensureInitialized()
+        .encodeMap<PostCreatePayload>(this as PostCreatePayload);
+  }
+
+  PostCreatePayloadCopyWith<
+    PostCreatePayload,
+    PostCreatePayload,
+    PostCreatePayload
+  >
+  get copyWith =>
+      _PostCreatePayloadCopyWithImpl<PostCreatePayload, PostCreatePayload>(
+        this as PostCreatePayload,
+        $identity,
+        $identity,
+      );
+  @override
+  String toString() {
+    return PostCreatePayloadMapper.ensureInitialized().stringifyValue(
+      this as PostCreatePayload,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return PostCreatePayloadMapper.ensureInitialized().equalsValue(
+      this as PostCreatePayload,
+      other,
+    );
+  }
+
+  @override
+  int get hashCode {
+    return PostCreatePayloadMapper.ensureInitialized().hashValue(
+      this as PostCreatePayload,
+    );
+  }
+}
+
+extension PostCreatePayloadValueCopy<$R, $Out>
+    on ObjectCopyWith<$R, PostCreatePayload, $Out> {
+  PostCreatePayloadCopyWith<$R, PostCreatePayload, $Out>
+  get $asPostCreatePayload => $base.as(
+    (v, t, t2) => _PostCreatePayloadCopyWithImpl<$R, $Out>(v, t, t2),
+  );
+}
+
+abstract class PostCreatePayloadCopyWith<
+  $R,
+  $In extends PostCreatePayload,
+  $Out
+>
+    implements ClassCopyWith<$R, $In, $Out> {
+  $R call({
+    String? title,
+    int? views,
+    int? likes,
+    PostType? type,
+    Option<String>? body,
+    Option<String>? videoId,
+    Option<PostImageId>? imageId,
+    Option<AuthorId>? user,
+  });
+  PostCreatePayloadCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(
+    Then<$Out2, $R2> t,
+  );
+}
+
+class _PostCreatePayloadCopyWithImpl<$R, $Out>
+    extends ClassCopyWithBase<$R, PostCreatePayload, $Out>
+    implements PostCreatePayloadCopyWith<$R, PostCreatePayload, $Out> {
+  _PostCreatePayloadCopyWithImpl(super.value, super.then, super.then2);
+
+  @override
+  late final ClassMapperBase<PostCreatePayload> $mapper =
+      PostCreatePayloadMapper.ensureInitialized();
+  @override
+  $R call({
+    String? title,
+    int? views,
+    int? likes,
+    PostType? type,
+    Option<String>? body,
+    Option<String>? videoId,
+    Option<PostImageId>? imageId,
+    Option<AuthorId>? user,
+  }) => $apply(
+    FieldCopyWithData({
+      if (title != null) #title: title,
+      if (views != null) #views: views,
+      if (likes != null) #likes: likes,
+      if (type != null) #type: type,
+      if (body != null) #body: body,
+      if (videoId != null) #videoId: videoId,
+      if (imageId != null) #imageId: imageId,
+      if (user != null) #user: user,
+    }),
+  );
+  @override
+  PostCreatePayload $make(CopyWithData data) => PostCreatePayload(
+    title: data.get(#title, or: $value.title),
+    views: data.get(#views, or: $value.views),
+    likes: data.get(#likes, or: $value.likes),
+    type: data.get(#type, or: $value.type),
+    body: data.get(#body, or: $value.body),
+    videoId: data.get(#videoId, or: $value.videoId),
+    imageId: data.get(#imageId, or: $value.imageId),
+    user: data.get(#user, or: $value.user),
+  );
+
+  @override
+  PostCreatePayloadCopyWith<$R2, PostCreatePayload, $Out2> $chain<$R2, $Out2>(
+    Then<$Out2, $R2> t,
+  ) => _PostCreatePayloadCopyWithImpl<$R2, $Out2>($value, $cast, t);
+}
+

@@ -1,0 +1,373 @@
+import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/schema.dart';
+import 'package:appwrite_typed_gen/src/spec.dart';
+
+const _core = 'package:appwrite_typed/appwrite_typed.dart';
+
+/// A storage bucket resolved to Dart names.
+class BucketIR {
+  /// Resolves [spec] against the settings of the bucket in the snapshot.
+  BucketIR({required this.spec, required this.schema})
+    : model = spec.modelName,
+      plural = spec.plural ?? pascal(spec.id) {
+    if (has('preview') && !schema.hasTransformations) {
+      throw GenerationException(
+        'Bucket `$id`: the spec lists `preview`, but image transformations '
+        'are disabled on the bucket. Enable them on the server and pull the '
+        'schema again, or remove `preview` from `operations`.',
+      );
+    }
+  }
+
+  /// The bucket part of the spec.
+  final BucketSpec spec;
+
+  /// The settings of the bucket.
+  final BucketSchema schema;
+
+  /// The singular name of a file, such as `PostImage`.
+  final String model;
+
+  /// The plural name, such as `PostImages`.
+  final String plural;
+
+  /// The bucket id.
+  String get id => schema.id;
+
+  /// `PostImageId`.
+  String get idType => '${model}Id';
+
+  /// `PostImageFile`.
+  String get fileType => '${model}File';
+
+  /// `PostImageFields`.
+  String get fields => '${model}Fields';
+
+  /// `PostImagesClient`.
+  String get client => '${plural}Client';
+
+  /// `post_image`.
+  String get file => snake(model);
+
+  /// `postImageId`.
+  String get idParameter => '${camel(model)}Id';
+
+  /// Whether the client offers [operation].
+  bool has(String operation) => spec.operations.contains(operation);
+
+  /// The names of the methods of the client.
+  List<String> get methods => [
+    if (has('upload')) 'upload$model',
+    if (has('get')) 'get$model',
+    if (has('list')) 'get$plural',
+    if (has('update')) 'update$model',
+    if (has('delete')) 'delete$model',
+    if (has('download')) 'download$model',
+    if (has('view')) 'view$model',
+    if (has('preview')) 'preview$model',
+    if (has('watch')) ...['watch$plural', 'watch$model'],
+    'viewUrl',
+    'downloadUrl',
+    if (schema.hasTransformations) 'previewUrl',
+  ];
+
+  /// `post_image_id.dart`.
+  String emitId() =>
+      '''
+/// The id of a file in the `$id` bucket.
+extension type const $idType(String value) implements Object {}
+''';
+
+  /// `post_image_file.dart`.
+  String emitFile(String package) =>
+      '''
+${imports({_core, 'package:$package/src/models/${file}_id.dart'})}
+
+/// The description of a file of the `$id` bucket.
+typedef $fileType = StoredFile<$idType>;
+
+/// Typed references to what the files of the `$id` bucket can be filtered
+/// and sorted by.
+abstract final class $fields {
+  /// The file id.
+  static const id = IdColumn<$fileType, $idType>();
+
+  /// When the file was uploaded.
+  static const createdAt = DateTimeColumn<$fileType>(r'\$createdAt');
+
+  /// When the file was last changed.
+  static const updatedAt = DateTimeColumn<$fileType>(r'\$updatedAt');
+
+  /// The file name.
+  static const name = StringColumn<$fileType>('name');
+
+  /// The MIME type the server detected.
+  static const mimeType = StringColumn<$fileType>('mimeType');
+
+  /// The size of the file as it was uploaded, in bytes.
+  static const size = NumColumn<$fileType, int>('sizeOriginal');
+
+  /// The MD5 hash of the content.
+  static const signature = StringColumn<$fileType>('signature');
+}
+''';
+
+  /// `post_images_client.dart`.
+  String emitClient(String package) {
+    final noun = words(model);
+    final nouns = words(plural);
+    final policy = spec.permissions;
+    final policyParameters = [
+      for (final parameter in policy?.parameters ?? const <String>[])
+        'required String $parameter,',
+    ].join('\n');
+    final uploadPermissions = policy == null
+        ? 'Option<List<String>> permissions = const Option.none(),'
+        : '';
+    final uploadArgument = policy == null
+        ? 'permissions: permissions,'
+        : 'permissions: Option.of(${policy.expression}),';
+    final uploadDoc = policy == null
+        ? ''
+        : '\n  ///\n  /// The file gets the permissions the spec sets for '
+              'this bucket.';
+    final limit = schema.maximumFileSize;
+    final extensions = schema.allowedFileExtensions;
+    final limits = [
+      if (limit != null && limit > 0)
+        'A file can be at most $limit bytes.'
+      else
+        'The bucket sets no limit of its own on the size of a file.',
+      if (extensions.isEmpty)
+        'Any extension is accepted.'
+      else
+        'Accepted extensions: ${extensions.join(', ')}.',
+    ].join(' ');
+    const linkDoc = '''
+  ///
+  /// Nothing is requested. The link carries no session: it opens for whoever
+  /// can read the file as a guest, or with a file [token].''';
+    final methods = [
+      if (has('upload'))
+        '''
+  /// Uploads [file] as ${article(noun)} $noun.
+  ///
+  /// The extension is checked against the bucket before anything is sent,
+  /// and so is the size when the file is given as bytes. Pass [$idParameter]
+  /// to make a retry safe: a repeated call then fails with
+  /// [UploadFileAlreadyExists] instead of uploading a duplicate.$uploadDoc
+  TaskEither<UploadFileException, $fileType> upload$model({
+    required InputFile file,
+    $policyParameters
+    Option<$idType> $idParameter = const Option.none(),
+    $uploadPermissions
+    Option<void Function(UploadProgress progress)> onProgress =
+        const Option.none(),
+  }) => _files.upload(
+    file: file,
+    fileId: $idParameter,
+    $uploadArgument
+    onProgress: onProgress,
+  );
+''',
+      if (has('get'))
+        '''
+  /// Reads the description of the $noun with [$idParameter].
+  TaskEither<GetFileException, $fileType> get$model({
+    required $idType $idParameter,
+  }) => _files.get(fileId: $idParameter);
+''',
+      if (has('list'))
+        '''
+  /// Reads a page of the $nouns matching every filter in [where].
+  ///
+  /// [search] looks for the text in the file names.
+  TaskEither<GetFilesException, PartialList<$fileType>> get$plural({
+    List<Filter<$fileType>> where = const [],
+    List<Sort<$fileType>> orderBy = const [],
+    Option<String> search = const Option.none(),
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<$idType> cursorAfter = const Option.none(),
+    Option<$idType> cursorBefore = const Option.none(),
+    bool countTotal = true,
+  }) => _files.list(
+    where: where,
+    orderBy: orderBy,
+    search: search,
+    limit: limit,
+    offset: offset,
+    cursorAfter: cursorAfter,
+    cursorBefore: cursorBefore,
+    countTotal: countTotal,
+  );
+''',
+      if (has('update'))
+        '''
+  /// Renames the $noun with [$idParameter], replaces its permissions, or
+  /// both.
+  TaskEither<UpdateFileException, $fileType> update$model({
+    required $idType $idParameter,
+    Option<String> name = const Option.none(),
+    Option<List<String>> permissions = const Option.none(),
+  }) => _files.update(
+    fileId: $idParameter,
+    name: name,
+    permissions: permissions,
+  );
+''',
+      if (has('delete'))
+        '''
+  /// Deletes the $noun with [$idParameter].
+  TaskEither<DeleteFileException, Unit> delete$model({
+    required $idType $idParameter,
+  }) => _files.delete(fileId: $idParameter);
+''',
+      if (has('download'))
+        '''
+  /// Reads the content of the $noun with [$idParameter], as a browser would
+  /// save it.
+  TaskEither<ReadFileException, Uint8List> download$model({
+    required $idType $idParameter,
+    Option<String> token = const Option.none(),
+  }) => _files.download(fileId: $idParameter, token: token);
+''',
+      if (has('view'))
+        '''
+  /// Reads the content of the $noun with [$idParameter], as a browser would
+  /// show it.
+  TaskEither<ReadFileException, Uint8List> view$model({
+    required $idType $idParameter,
+    Option<String> token = const Option.none(),
+  }) => _files.view(fileId: $idParameter, token: token);
+''',
+      if (has('preview'))
+        '''
+  /// Reads a rendered preview of the $noun with [$idParameter].
+  TaskEither<ReadFileException, Uint8List> preview$model({
+    required $idType $idParameter,
+    ImagePreview preview = const ImagePreview(),
+    Option<String> token = const Option.none(),
+  }) => _files.preview(
+    fileId: $idParameter,
+    preview: preview,
+    token: token,
+  );
+''',
+      if (has('watch')) ...[
+        '''
+  /// Watches the $nouns: emits an event every time one is uploaded,
+  /// changed or deleted.
+  ///
+  /// [where] narrows the events on the server to the files matching every
+  /// filter. Only the filters realtime understands are accepted: see
+  /// [EventFilter].
+  ///
+  /// The subscription opens when the stream is listened to and closes when
+  /// the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error.
+  Stream<FileEventResult<$idType>> watch$plural({
+    List<EventFilter<$fileType>> where = const [],
+  }) => _files.watch(realtime: _realtime, where: where);
+''',
+        '''
+  /// Watches the $noun with [$idParameter]: emits an event every time it is
+  /// changed or deleted.
+  ///
+  /// The subscription opens when the stream is listened to and closes when
+  /// the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error.
+  Stream<FileEventResult<$idType>> watch$model({
+    required $idType $idParameter,
+  }) => _files.watch(realtime: _realtime, fileId: Option.of($idParameter));
+''',
+      ],
+      '''
+  /// The direct link that shows the $noun with [$idParameter]: an address
+  /// for `Image.network`, a player or a browser.
+$linkDoc
+  Uri viewUrl({
+    required $idType $idParameter,
+    Option<String> token = const Option.none(),
+  }) => _files.url(
+    fileId: $idParameter,
+    link: FileLink.view,
+    token: token,
+  );
+''',
+      '''
+  /// The direct link that saves the $noun with [$idParameter] as a file.
+$linkDoc
+  Uri downloadUrl({
+    required $idType $idParameter,
+    Option<String> token = const Option.none(),
+  }) => _files.url(
+    fileId: $idParameter,
+    link: FileLink.download,
+    token: token,
+  );
+''',
+      if (schema.hasTransformations)
+        '''
+  /// The direct link to a rendered preview of the $noun with
+  /// [$idParameter].
+$linkDoc
+  Uri previewUrl({
+    required $idType $idParameter,
+    ImagePreview preview = const ImagePreview(),
+    Option<String> token = const Option.none(),
+  }) => _files.url(
+    fileId: $idParameter,
+    link: FileLink.preview,
+    preview: preview,
+    token: token,
+  );
+''',
+    ];
+    final readsBytes = has('download') || has('view') || has('preview');
+    final uris = {
+      if (readsBytes) 'dart:typed_data',
+      'package:appwrite/appwrite.dart',
+      _core,
+      'package:fpdart/fpdart.dart',
+      'package:$package/src/models/models.dart',
+    };
+    return '''
+${imports(uris)}
+
+/// Client for the files of the `$id` bucket.
+///
+${docComment(limits)}
+class $client {
+  /// Creates ${article(client)} [$client].
+  $client({
+    required Storage storage,
+    ${has('watch') ? 'required this._realtime,' : ''}
+  }) : _files = BucketFiles(
+        storage: storage,
+        bucketId: bucketId,
+        toId: $idType.new,
+        ${limit != null && limit > 0 ? 'maximumFileSize: const Option.of(maximumFileSize),' : ''}
+        ${extensions.isEmpty ? '' : 'allowedExtensions: allowedExtensions,'}
+      );
+
+  /// The id of the bucket.
+  static const bucketId = ${literal(id)};
+
+  /// The largest file the bucket accepts, in bytes; 0 when the bucket sets
+  /// no limit of its own.
+  static const maximumFileSize = ${limit ?? 0};
+
+  /// The extensions the bucket accepts, lower case and without the dot;
+  /// empty when any will do.
+  static const allowedExtensions = <String>[${extensions.map(literal).join(', ')}];
+
+  final BucketFiles<$idType> _files;
+  ${has('watch') ? 'final Realtime _realtime;' : ''}
+
+${methods.join('\n')}
+}
+''';
+  }
+}

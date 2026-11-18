@@ -1,0 +1,279 @@
+# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# Один проект — одна спека. Настройки сервера и снимок схемы общие, а на
+# пакеты клиенты разложены по смыслу. Команда sync обновляет все пакеты.
+
+appwrite: "2.7"
+endpoint: https://appwrite.egortabula.dev/v1
+project: testproject
+database: production
+
+# Локальное ядро для всех пакетов. Без этого — версия с pub.
+core:
+  path: ../../packages/appwrite_typed
+
+packages:
+  users_client:
+    description: Client for the users table.
+    tables:
+      users:
+        # Какие методы CRUD нужны клиенту. Без этого ключа генерируются все пять.
+        # Убери строку из списка — метод, его payload и его ошибки исчезнут.
+        operations:
+          - get
+          - list
+          - create
+          - update
+          - delete
+
+        # Агрегации: подсчёты по строкам таблицы одним запросом. У каждой своя
+        # модель результата. Без groupBy результат один, с groupBy — по одному
+        # на группу.
+        aggregates:
+          getUserStats:
+            doc: Computes the statistics of the users of at least [minAge] years.
+            model: UserStats
+            select:
+              count: count(*)
+              genders: countDistinct(gender)
+              averageAge: avg(age)
+              youngest: min(age)
+              oldest: max(age)
+              totalHeight: sum(height)
+              firstCreatedAt: min($createdAt)
+            where:
+              - age >= $minAge
+
+          countUsersByGender:
+            doc: Counts the users of each gender, the largest group first.
+            model: UsersByGender
+            groupBy: [gender]
+            select:
+              count: count(*)
+              averageAge: avg(age)
+            having:
+              - count >= $minCount
+            orderBy:
+              - count desc
+
+        # Именованные запросы. Параметры ($name) объявлять не нужно: их типы
+        # выводятся из колонок.
+        queries:
+          getAdults:
+            doc: Reads the users who are 18 or older, the youngest first.
+            where:
+              - age >= 18
+            orderBy:
+              - age asc
+
+          findUsersByName:
+            doc: Reads the users whose name contains [name].
+            where:
+              - name contains $name
+            orderBy:
+              - name asc
+
+          getMen:
+            doc: Reads the male users.
+            where:
+              - gender == male
+
+          getWomen:
+            doc: Reads the female users.
+            where:
+              - gender == female
+
+          getUsersByGender:
+            doc: Reads the users of the given [gender].
+            where:
+              - gender == $gender
+
+          getAdultsByName:
+            doc: Reads the users of at least [minAge] years whose name starts with [prefix].
+            where:
+              - age >= $minAge
+              - name startsWith $prefix
+            orderBy:
+              - name asc
+
+  posts_client:
+    description: Client for the posts table.
+    # Бакеты Storage. Настройки бакета (предельный размер, допустимые
+    # расширения) берутся с сервера в снимок, в спеке только имена и набор
+    # операций. Прямые ссылки на файл генерируются всегда.
+    buckets:
+      images:
+        model: PostImage
+        plural: PostImages
+        # watch добавляет потоки событий Realtime по файлам; клиент тогда
+        # принимает ещё и Realtime.
+        operations:
+          [upload, get, list, update, delete, download, view, preview, watch]
+
+    tables:
+      posts:
+        # Кроме обычных пяти операций включены upsert и атомарные счётчики.
+        # По умолчанию их нет: без ключа operations генерируются get, list,
+        # create, update и delete.
+        # Колонка хранит id файла из бакета: поле получает тип id этого
+        # бакета вместо строки.
+        files:
+          imageId: images
+
+        operations:
+          - get
+          - list
+          - create
+          - update
+          - upsert
+          - increment
+          - decrement
+          - delete
+          - watch         # потоки событий Realtime: watchPosts и watchPost
+
+        # Что читать у автора вместе с постом. Варианты:
+        #   id            — только id автора (по умолчанию для связи к одной строке)
+        #   none          — ничего, поля в модели не будет
+        #   all           — всю строку автора
+        #   [name, ...]   — id и перечисленные колонки
+        relations:
+          user: [name, gender]
+
+        queries:
+          # Срезы: у запроса своя модель с меньшим набором колонок. Лента
+          # постов не тянет текст поста, только заголовок, счётчики и имя
+          # автора. Два запроса с одной моделью делят один класс.
+          getPostPreviews:
+            doc: Reads the previews of the posts, the most viewed first.
+            model: PostPreview
+            columns: [title, views, likes, user]
+            relations:
+              user: [name]
+            orderBy:
+              - views desc
+
+          getPostPreviewsByType:
+            doc: Reads the previews of the posts of the given [type].
+            model: PostPreview
+            columns: [title, views, likes, user]
+            relations:
+              user: [name]
+            where:
+              - type == $type
+
+          # Срез для чтения одной строки: `by: id`. Карточка поста читает
+          # текст и об авторе больше, чем лента.
+          getPostCard:
+            doc: Reads the post with [postId] for its own page.
+            by: id
+            model: PostCard
+            columns: [title, body, views, likes, type, user]
+            relations:
+              user: [name, gender, bio]
+
+          getPostsByUser:
+            doc: Reads the posts of the user with [userId], the most viewed first.
+            where:
+              - user.$id == $userId
+            orderBy:
+              - views desc
+
+          # Условия в where объединяются через «и». Группа под or или and
+          # задаёт другое объединение; группы вкладываются друг в друга.
+          # Фильтр по связанной строке (user.name) внутрь группы класть
+          # нельзя: сервер его там не принимает. Рядом с группой — можно.
+          getLikedOrViewedPosts:
+            doc: >-
+              Reads the posts liked at least [minLikes] times, together with
+              the posts of the [type] viewed at least [minViews] times, the
+              most viewed first.
+            where:
+              - or:
+                  - likes >= $minLikes
+                  - and:
+                      - views >= $minViews
+                      - type == $type
+            orderBy:
+              - views desc
+
+      # Та же таблица users, что и в users_client, но для блога это «автор»:
+      # три колонки и только чтение. Полный клиент пользователей живёт в
+      # users_client.
+      users:
+        model: Author
+        plural: Authors
+        columns: [name, bio, social]
+        operations: [get, list]
+        queries:
+          findAuthorsByName:
+            doc: Reads the authors whose name starts with [prefix].
+            where:
+              - name startsWith $prefix
+            orderBy:
+              - name asc
+
+  # Авторизация: клиент аккаунта пользователя. У аккаунта нет схемы на
+  # сервере, поэтому в снимок отсюда ничего не забирается. В спеке — способы
+  # входа и то, что у проектов разное: метки и настройки пользователя.
+  auth_client:
+    description: Client for the account of the user.
+    auth:
+      # Способы входа: почта и пароль, код на почту, ссылка на почту,
+      # анонимный вход, OAuth. В клиенте появляются методы только
+      # перечисленных.
+      methods:
+        - emailPassword
+        - emailOtp
+        # Вход по коду из SMS. На сервере должен быть настроен SMS-провайдер.
+        - phoneOtp
+        - magicUrl
+        - anonymous
+        # Вход ЧЕРЕЗ БРАУЗЕР системы: открывается страница провайдера.
+        # Даёт метод signInWithOAuth(provider: ...). Годится любой провайдер
+        # Appwrite; каждый должен быть включён в проекте в консоли.
+        - oauthBrowser: [google, apple, yandex, github]
+        # НАТИВНЫЙ вход, без браузера: приложение показывает системный лист
+        # Google или Apple их пакетами и отдаёт клиенту ID-токен.
+        # Даёт методы signInWithGoogle и signInWithApple. Только google и
+        # apple; у провайдера в консоли должен быть включён нативный вход.
+        # Один провайдер можно указать в обоих списках.
+        # Яндекс сервер Appwrite сам не принимает: его токен проверяет общая
+        # функция, которую разворачивает `awgen deploy`. clientId —
+        # id приложения в Яндекс OAuth: токены других приложений функция
+        # отклоняет. Даёт метод signInWithYandex.
+        - oauthNative:
+            - google
+            - apple
+            - yandex: {clientId: 8cb5a2c753d2462da461fc2dc74047a1}
+        # Вход по токену, который выпустил свой сервер: путь для Яндекса и
+        # любого провайдера, чьи токены Appwrite не принимает.
+        - customToken
+
+      # Что ещё умеет клиент: подтверждение почты и восстановление пароля,
+      # каждое и кодом, и ссылкой.
+      # phoneVerification — смена телефона и его подтверждение кодом из SMS.
+      # mfa — второй фактор: аутентификатор, вызовы, коды восстановления.
+      # identities — список привязанных аккаунтов провайдеров и отвязка.
+      features:
+        - emailVerification
+        - phoneVerification
+        - passwordRecovery
+        - mfa
+        - identities
+        # jwt — короткий токен, которым пользователь представляется своему
+        # бэкенду или функции.
+        - jwt
+        # push — регистрация устройства для пуш-уведомлений.
+        - push
+        # memberships — команды, в которых состоит аккаунт.
+        - memberships
+
+      # Метки, которые приложение знает. Приходят как Set<AuthLabel>; метка,
+      # которой здесь нет, складывается отдельно и разбор не роняет.
+      labels: [admin, premium]
+
+      # Настройки пользователя: класс AuthPrefs вместо Map. Настройка без
+      # default — Option.
+      prefs:
+        theme: { type: enum, values: [light, dark], default: light }
+        locale: string
+        onboarded: { type: bool, default: false }

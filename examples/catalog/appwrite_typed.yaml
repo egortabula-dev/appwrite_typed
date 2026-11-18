@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# Вторая таблица: проверка, что генератор не привязан к orders.
+# Ключи в snake_case, значения по умолчанию, enum с дефисом, без связей,
+# клиент только на чтение.
+
+appwrite: "2.7"
+
+package:
+  name: products_client
+  description: Client for the products table.
+  output: products_client
+  core:
+    path: ../../packages/appwrite_typed
+
+tables:
+  products:
+    # Каталог только читается: методов записи в клиенте не будет.
+    operations: [get, list]
+    queries:
+      getActiveProductsOfKinds:
+        where:
+          - is_active == true
+          - kind in $kinds
+          - price <= $maxPrice
+          - title startsWith 'A'
+        orderBy:
+          - price asc
+          - $createdAt desc
+      getGiftCards:
+        doc: Reads the gift cards that are still in stock.
+        where:
+          - kind == gift-card
+          - stock > 0

@@ -1,0 +1,649 @@
+import 'package:appwrite/appwrite.dart';
+import 'package:appwrite/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:mocktail/mocktail.dart';
+import 'package:orders_client/orders_client.dart';
+
+class _MockTablesDB extends Mock implements TablesDB {}
+
+Map<String, dynamic> _orderMap({
+  String id = 'order-1',
+  Object? status = 'placed',
+  Object? customer,
+}) => {
+  r'$id': id,
+  r'$sequence': '1',
+  r'$tableId': 'orders',
+  r'$databaseId': 'db',
+  r'$createdAt': '2026-11-01T10:00:00.000+00:00',
+  r'$updatedAt': '2026-11-02T10:00:00.000+00:00',
+  r'$permissions': <String>[],
+  'number': 'A-100',
+  'total': 1500.5,
+  'itemsCount': 3,
+  'status': status,
+  'isPaid': true,
+  'tags': ['gift'],
+  'comment': null,
+  'deliverAt': '2026-11-20T09:00:00.000+00:00',
+  'customer': customer,
+};
+
+const _customerMap = <String, dynamic>{
+  r'$id': 'customer-1',
+  r'$createdAt': '2026-10-01T10:00:00.000+00:00',
+  r'$updatedAt': '2026-10-01T10:00:00.000+00:00',
+  'name': 'Ada',
+  'email': 'ada@example.com',
+};
+
+void main() {
+  late _MockTablesDB tablesDB;
+  late OrdersClient client;
+
+  setUp(() {
+    tablesDB = _MockTablesDB();
+    client = OrdersClient(tablesDB: tablesDB, databaseId: 'db');
+  });
+
+  group('getOrder', () {
+    void stub(Object result) {
+      final call = when(
+        () => tablesDB.getRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: 'order-1',
+          queries: any(named: 'queries'),
+        ),
+      );
+      if (result is Row) {
+        call.thenAnswer((_) async => result);
+      } else {
+        call.thenThrow(result);
+      }
+    }
+
+    test('decodes columns, system fields and the related row', () async {
+      // Arrange
+      stub(Row.fromMap(_orderMap(customer: _customerMap)));
+
+      // Act
+      final result = await client
+          .getOrder(orderId: const OrderId('order-1'))
+          .run();
+
+      // Assert
+      final order = result.getOrElse((l) => fail('unexpected $l'));
+      expect(order.id, const OrderId('order-1'));
+      expect(order.createdAt, DateTime.utc(2026, 11, 1, 10));
+      expect(order.number, 'A-100');
+      expect(order.total, 1500.5);
+      expect(order.itemsCount, 3);
+      expect(order.status, OrderStatus.placed);
+      expect(order.isPaid, isTrue);
+      expect(order.tags, ['gift']);
+      expect(order.comment, const Option<String>.none());
+      expect(order.deliverAt, Option.of(DateTime.utc(2026, 11, 20, 9)));
+      expect(
+        order.customer.map((c) => (c.id, c.name, c.email)),
+        const Option.of((
+          CustomerId('customer-1'),
+          'Ada',
+          Option.of('ada@example.com'),
+        )),
+      );
+    });
+
+    test('asks the server to load the related row', () async {
+      // Arrange
+      stub(Row.fromMap(_orderMap()));
+
+      // Act
+      await client.getOrder(orderId: const OrderId('order-1')).run();
+
+      // Assert
+      final queries =
+          verify(
+                () => tablesDB.getRow(
+                  databaseId: 'db',
+                  tableId: 'orders',
+                  rowId: 'order-1',
+                  queries: captureAny(named: 'queries'),
+                ),
+              ).captured.single
+              as List<String>;
+      expect(queries, [
+        Query.select(['*', 'customer.*']),
+      ]);
+    });
+
+    test('returns GetOrderNotFound on 404', () async {
+      // Arrange
+      stub(AppwriteException('', 404, 'row_not_found'));
+
+      // Act
+      final result = await client
+          .getOrder(orderId: const OrderId('order-1'))
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<GetOrderNotFound>());
+    });
+
+    test('returns GetOrderForbidden on 401', () async {
+      // Arrange
+      stub(AppwriteException('', 401));
+
+      // Act
+      final result = await client
+          .getOrder(orderId: const OrderId('order-1'))
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<GetOrderForbidden>());
+    });
+
+    test('returns GetOrderMalformedRow when the schema drifted', () async {
+      // Arrange
+      stub(Row.fromMap(_orderMap(status: 'refunded')));
+
+      // Act
+      final result = await client
+          .getOrder(orderId: const OrderId('order-1'))
+          .run();
+
+      // Assert
+      expect(
+        result.getLeft().toNullable(),
+        isA<GetOrderMalformedRow>().having(
+          (e) => e.failure.itemId,
+          'itemId',
+          'order-1',
+        ),
+      );
+    });
+
+    test('returns GetOrderUnexpected on an unknown error', () async {
+      // Arrange
+      stub(Exception('boom'));
+
+      // Act
+      final result = await client
+          .getOrder(orderId: const OrderId('order-1'))
+          .run();
+
+      // Assert
+      final exception = result.getLeft().toNullable();
+      expect(exception, isA<GetOrderUnexpected>());
+      expect(exception.toString(), contains('GetOrderUnexpected'));
+    });
+  });
+
+  group('getOrders', () {
+    List<String> capturedQueries() =>
+        verify(
+              () => tablesDB.listRows(
+                databaseId: 'db',
+                tableId: 'orders',
+                queries: captureAny(named: 'queries'),
+                total: any(named: 'total'),
+              ),
+            ).captured.single
+            as List<String>;
+
+    void stubRows(List<Map<String, dynamic>> rows, {int? total}) =>
+        when(
+          () => tablesDB.listRows(
+            databaseId: 'db',
+            tableId: 'orders',
+            queries: any(named: 'queries'),
+            total: any(named: 'total'),
+          ),
+        ).thenAnswer(
+          (_) async => RowList(
+            total: total ?? rows.length,
+            rows: rows.map(Row.fromMap).toList(),
+          ),
+        );
+
+    test('keeps good rows and reports the broken ones', () async {
+      // Arrange
+      stubRows([
+        _orderMap(),
+        _orderMap(id: 'order-2', status: 'refunded'),
+      ], total: 40);
+
+      // Act
+      final result = await client.getOrders().run();
+
+      // Assert
+      final page = result.getOrElse((l) => fail('unexpected $l'));
+      expect(page.items.map((o) => o.id), [const OrderId('order-1')]);
+      expect(page.failures.map((f) => f.itemId), ['order-2']);
+      expect(page.total, const Option.of(40));
+      expect(page.isComplete, isFalse);
+    });
+
+    test('translates typed filters, sorting and paging to queries', () async {
+      // Arrange
+      stubRows([]);
+
+      // Act
+      await client
+          .getOrders(
+            where: [
+              OrderFields.status.isIn([OrderStatus.placed, OrderStatus.draft]),
+              OrderFields.total.greaterThan(1000),
+              OrderFields.deliverAt.lessThan(DateTime.utc(2026, 12)),
+              OrderFields.tags.contains('gift'),
+              OrderFields.customer.where(CustomerFields.name.startsWith('A')),
+              Filter.or([
+                OrderFields.comment.isNull(),
+                OrderFields.number.equal('A-100'),
+              ]),
+            ],
+            orderBy: [OrderFields.createdAt.desc],
+            limit: 10,
+            cursorAfter: const Option.of(OrderId('order-9')),
+          )
+          .run();
+
+      // Assert
+      expect(capturedQueries(), [
+        Query.select(['*', 'customer.*']),
+        Query.equal('status', ['placed', 'draft']),
+        Query.greaterThan('total', 1000.0),
+        Query.lessThan('deliverAt', '2026-12-01T00:00:00.000Z'),
+        Query.containsAny('tags', ['gift']),
+        Query.startsWith('customer.name', 'A'),
+        Query.or([Query.isNull('comment'), Query.equal('number', 'A-100')]),
+        Query.orderDesc(r'$createdAt'),
+        Query.limit(10),
+        Query.cursorAfter('order-9'),
+      ]);
+    });
+
+    test('getUnpaidOrdersByCustomer builds its fixed query', () async {
+      // Arrange
+      stubRows([]);
+
+      // Act
+      await client
+          .getUnpaidOrdersByCustomer(
+            customerId: const CustomerId('customer-1'),
+          )
+          .run();
+
+      // Assert
+      expect(capturedQueries(), [
+        Query.select(['*', 'customer.*']),
+        Query.equal('isPaid', false),
+        Query.equal(r'customer.$id', 'customer-1'),
+        Query.orderAsc('deliverAt'),
+        Query.limit(25),
+      ]);
+    });
+
+    test('returns GetOrdersRejected on 400', () async {
+      // Arrange
+      when(
+        () => tablesDB.listRows(
+          databaseId: 'db',
+          tableId: 'orders',
+          queries: any(named: 'queries'),
+          total: any(named: 'total'),
+        ),
+      ).thenThrow(AppwriteException('Index not found', 400));
+
+      // Act
+      final result = await client.getOrders().run();
+
+      // Assert
+      expect(
+        result.getLeft().toNullable(),
+        isA<GetOrdersRejected>().having(
+          (e) => e.message,
+          'message',
+          const Option.of('Index not found'),
+        ),
+      );
+    });
+  });
+
+  group('error classification', () {
+    AppwriteException error(int code, String type) =>
+        AppwriteException('', code, type);
+    const stack = StackTrace.empty;
+
+    test('a 404 that is not about the row is not NotFound', () {
+      expect(
+        GetOrderException.fromError(error(404, 'table_not_found'), stack),
+        isA<GetOrderUnexpected>(),
+      );
+      expect(
+        UpdateOrderException.fromError(error(404, 'database_not_found'), stack),
+        isA<UpdateOrderUnexpected>(),
+      );
+      expect(
+        DeleteOrderException.fromError(error(404, 'row_not_found'), stack),
+        isA<DeleteOrderNotFound>(),
+      );
+    });
+
+    test('409 is split by its cause', () {
+      expect(
+        CreateOrderException.fromError(error(409, 'row_already_exists'), stack),
+        isA<CreateOrderAlreadyExists>(),
+      );
+      expect(
+        CreateOrderException.fromError(
+          error(409, 'row_unique_constraint_violation'),
+          stack,
+        ),
+        isA<CreateOrderUniqueViolation>(),
+      );
+      expect(
+        UpdateOrderException.fromError(
+          error(409, 'row_unique_constraint_violation'),
+          stack,
+        ),
+        isA<UpdateOrderUniqueViolation>(),
+      );
+      expect(
+        UpdateOrderException.fromError(
+          error(409, 'row_update_conflict'),
+          stack,
+        ),
+        isA<UpdateOrderConflict>(),
+      );
+    });
+
+    test('a restricted delete is not a permission error', () {
+      expect(
+        DeleteOrderException.fromError(
+          error(403, 'row_delete_restricted'),
+          stack,
+        ),
+        isA<DeleteOrderRestricted>(),
+      );
+      expect(
+        DeleteOrderException.fromError(error(403, 'user_blocked'), stack),
+        isA<DeleteOrderForbidden>(),
+      );
+    });
+
+    test('a dead cursor is told apart from a rejected query', () {
+      expect(
+        GetOrdersException.fromError(
+          error(400, 'general_cursor_not_found'),
+          stack,
+        ),
+        isA<GetOrdersCursorNotFound>(),
+      );
+      expect(
+        GetOrdersException.fromError(
+          error(400, 'general_query_invalid'),
+          stack,
+        ),
+        isA<GetOrdersRejected>(),
+      );
+    });
+
+    test('429 is RateLimited in every method', () {
+      final e = error(429, 'general_rate_limit_exceeded');
+      expect(
+        GetOrderException.fromError(e, stack),
+        isA<GetOrderRateLimited>(),
+      );
+      expect(
+        GetOrdersException.fromError(e, stack),
+        isA<GetOrdersRateLimited>(),
+      );
+      expect(
+        CreateOrderException.fromError(e, stack),
+        isA<CreateOrderRateLimited>(),
+      );
+      expect(
+        UpdateOrderException.fromError(e, stack),
+        isA<UpdateOrderRateLimited>(),
+      );
+      expect(
+        DeleteOrderException.fromError(e, stack),
+        isA<DeleteOrderRateLimited>(),
+      );
+    });
+  });
+
+  group('query operators', () {
+    test('cover the official filters for scalar and array columns', () {
+      expect(
+        [
+          OrderFields.number.notStartsWith('A'),
+          OrderFields.number.notEndsWith('0'),
+          OrderFields.number.notContains('X'),
+          OrderFields.number.regex('^A-'),
+          OrderFields.comment.notSearch('late'),
+          OrderFields.total.notBetween(10, 20),
+          OrderFields.tags.notContains('gift'),
+          OrderFields.tags.containsAll(['a', 'b']),
+        ].map((f) => f.toQuery()),
+        [
+          Query.notStartsWith('number', 'A'),
+          Query.notEndsWith('number', '0'),
+          Query.notContains('number', 'X'),
+          Query.regex('number', '^A-'),
+          Query.notSearch('comment', 'late'),
+          Query.notBetween('total', 10.0, 20.0),
+          Query.notContains('tags', 'gift'),
+          Query.containsAll('tags', ['a', 'b']),
+        ],
+      );
+      expect(Sort<OrderDocument>.random().toQuery(), Query.orderRandom());
+    });
+  });
+
+  group('createOrder', () {
+    const payload = OrderCreatePayload(
+      number: 'A-100',
+      total: 1500.5,
+      itemsCount: 3,
+      status: OrderStatus.placed,
+      customer: Option.of(CustomerId('customer-1')),
+    );
+
+    test('sends typed data and returns the created order', () async {
+      // Arrange
+      when(
+        () => tablesDB.createRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: 'order-1',
+          data: any(named: 'data'),
+          permissions: any(named: 'permissions'),
+        ),
+      ).thenAnswer((_) async => Row.fromMap(_orderMap()));
+
+      // Act
+      final result = await client
+          .createOrder(
+            payload: payload,
+            ownerId: 'user-1',
+            orderId: const Option.of(OrderId('order-1')),
+          )
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isNull);
+      final data =
+          verify(
+                () => tablesDB.createRow(
+                  databaseId: 'db',
+                  tableId: 'orders',
+                  rowId: 'order-1',
+                  data: captureAny(named: 'data'),
+                  // The permissions come from the policy of the spec.
+                  permissions: RowPermissions.usersRead(ownerId: 'user-1'),
+                ),
+              ).captured.single
+              as Map<String, dynamic>;
+      expect(data, {
+        'number': 'A-100',
+        'total': 1500.5,
+        'itemsCount': 3,
+        'status': 'placed',
+        'isPaid': false,
+        'tags': <String>[],
+        'customer': 'customer-1',
+      });
+    });
+
+    test('generates a new id on every run', () async {
+      // Arrange
+      when(
+        () => tablesDB.createRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: any(named: 'rowId'),
+          data: any(named: 'data'),
+          permissions: any(named: 'permissions'),
+        ),
+      ).thenAnswer((_) async => Row.fromMap(_orderMap()));
+      final task = client.createOrder(payload: payload, ownerId: 'user-1');
+
+      // Act
+      await task.run();
+      await task.run();
+
+      // Assert
+      final ids = verify(
+        () => tablesDB.createRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: captureAny(named: 'rowId'),
+          data: any(named: 'data'),
+          permissions: any(named: 'permissions'),
+        ),
+      ).captured;
+      expect(ids.toSet(), hasLength(2));
+    });
+
+    test('returns CreateOrderAlreadyExists on 409', () async {
+      // Arrange
+      when(
+        () => tablesDB.createRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: any(named: 'rowId'),
+          data: any(named: 'data'),
+          permissions: any(named: 'permissions'),
+        ),
+      ).thenThrow(AppwriteException('', 409, 'row_already_exists'));
+
+      // Act
+      final result = await client
+          .createOrder(payload: payload, ownerId: 'user-1')
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<CreateOrderAlreadyExists>());
+    });
+
+    test('payloads with equal fields are equal', () {
+      expect(payload, payload.copyWith());
+    });
+  });
+
+  group('updateOrder', () {
+    test('sends only the changed columns and clears optional ones', () async {
+      // Arrange
+      when(
+        () => tablesDB.updateRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: 'order-1',
+          data: any(named: 'data'),
+        ),
+      ).thenAnswer((_) async => Row.fromMap(_orderMap()));
+
+      // Act
+      final result = await client
+          .updateOrder(
+            orderId: const OrderId('order-1'),
+            payload: const OrderUpdatePayload(
+              status: Option.of(OrderStatus.shipped),
+              comment: Option.of(Option.none()),
+            ),
+          )
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isNull);
+      final data =
+          verify(
+                () => tablesDB.updateRow(
+                  databaseId: 'db',
+                  tableId: 'orders',
+                  rowId: 'order-1',
+                  data: captureAny(named: 'data'),
+                ),
+              ).captured.single
+              as Map<String, dynamic>;
+      expect(data, {'status': 'shipped', 'comment': null});
+    });
+
+    test('rejects an empty payload before any request', () async {
+      // Act
+      final result = await client
+          .updateOrder(
+            orderId: const OrderId('order-1'),
+            payload: const OrderUpdatePayload(),
+          )
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<UpdateOrderNothingToUpdate>());
+      verifyZeroInteractions(tablesDB);
+    });
+  });
+
+  group('deleteOrder', () {
+    test('returns unit on success', () async {
+      // Arrange
+      when(
+        () => tablesDB.deleteRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: 'order-1',
+        ),
+      ).thenAnswer((_) async {});
+
+      // Act
+      final result = await client
+          .deleteOrder(orderId: const OrderId('order-1'))
+          .run();
+
+      // Assert
+      expect(result, const Right<DeleteOrderException, Unit>(unit));
+    });
+
+    test('returns DeleteOrderNotFound on 404', () async {
+      // Arrange
+      when(
+        () => tablesDB.deleteRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: 'order-1',
+        ),
+      ).thenThrow(AppwriteException('', 404, 'row_not_found'));
+
+      // Act
+      final result = await client
+          .deleteOrder(orderId: const OrderId('order-1'))
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<DeleteOrderNotFound>());
+    });
+  });
+}

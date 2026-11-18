@@ -1,0 +1,301 @@
+import 'dart:io';
+
+import 'package:appwrite_typed_gen/src/emit/aggregates.dart';
+import 'package:appwrite_typed_gen/src/emit/auth.dart';
+import 'package:appwrite_typed_gen/src/emit/buckets.dart';
+import 'package:appwrite_typed_gen/src/emit/client.dart';
+import 'package:appwrite_typed_gen/src/emit/exceptions.dart';
+import 'package:appwrite_typed_gen/src/emit/models.dart';
+import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/ir.dart';
+import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/schema.dart';
+import 'package:appwrite_typed_gen/src/spec.dart';
+import 'package:dart_style/dart_style.dart';
+import 'package:path/path.dart' as p;
+
+/// The Appwrite release line this generator emits code for, as `major.minor`.
+///
+/// The generator version repeats it.
+const appwriteServerVersion = '2.7';
+
+/// The exact SDK version generated packages depend on.
+const appwriteSdkVersion = '28.4.0';
+
+/// Generates the package described by [spec] from [snapshot].
+///
+/// Returns the files of the package: path relative to the package root to
+/// content. [corePath] is the path of the runtime package relative to the
+/// package root, when it is used from a local checkout. [version] is the
+/// version to write to the manifest.
+Map<String, String> generate(
+  Spec spec,
+  Snapshot snapshot, {
+  String? corePath,
+  String? version,
+}) {
+  if (spec.appwrite != appwriteServerVersion) {
+    throw GenerationException(
+      'This generator emits code for Appwrite $appwriteServerVersion, but the '
+      'spec targets Appwrite ${spec.appwrite}. Use the generator of the '
+      '${spec.appwrite} line.',
+    );
+  }
+  final tables = resolve(spec, snapshot);
+  final package = spec.packageName;
+  final clients = tables.where((table) => table.spec.hasClient).toList();
+  final dart = <String, String>{};
+
+  for (final table in tables) {
+    final models = 'lib/src/models/${table.file}';
+    dart['${models}_id.dart'] = emitId(table);
+    for (final view in [
+      if (table.hasDocument) table.view,
+      ...table.slices.values,
+      if (table.eventView case final events? when events != table.view) events,
+    ]) {
+      dart['lib/src/models/${view.file}.dart'] = emitDocument(view, package);
+      for (final relation in table.relations) {
+        if (view.loadOf(relation).mode != RelationLoadMode.columns) continue;
+        dart['lib/src/models/${snake(view.projection(relation))}.dart'] =
+            emitProjection(view, relation, package);
+      }
+    }
+    dart['${models}_fields.dart'] = emitFields(table, package);
+    for (final column in table.enums) {
+      dart['lib/src/models/${snake(column.enumName)}.dart'] = emitEnum(column);
+    }
+  }
+  for (final table in clients) {
+    final models = 'lib/src/models/${table.file}';
+    final operations = Operation.of(table);
+    // Every operation, named query and aggregate becomes a method of one
+    // class, so their names must differ.
+    final methods = <String>{'staged'};
+    for (final name in [
+      for (final operation in operations) operation.method(table),
+      if (table.watches) ...['watch${table.plural}', 'watch${table.model}'],
+      for (final query in table.spec.queries) query.name,
+      for (final aggregate in table.spec.aggregates) aggregate.name,
+    ]) {
+      if (!methods.add(name)) {
+        throw GenerationException(
+          'Table `${table.id}`: two methods of the client would be named '
+          '`$name`. Rename the query or the aggregate in the spec.',
+        );
+      }
+    }
+    if (operations.contains(Operation.create) ||
+        operations.contains(Operation.upsert)) {
+      dart['${models}_create_payload.dart'] = emitCreatePayload(table, package);
+    }
+    if (operations.contains(Operation.update)) {
+      dart['${models}_update_payload.dart'] = emitUpdatePayload(table, package);
+    }
+    for (final operation in Operation.withFailureTypes(table)) {
+      dart['lib/src/exceptions/${operation.file(table)}.dart'] = emitException(
+        operation,
+        table,
+      );
+    }
+    for (final spec in table.spec.aggregates) {
+      final aggregate = AggregateIR(spec, table);
+      final path = 'lib/src/models/${snake(aggregate.model)}.dart';
+      if (dart.containsKey(path)) {
+        throw GenerationException(
+          'Aggregate `${table.id}.${spec.name}`: the model '
+          '`${aggregate.model}` has the name of another generated class. '
+          'Choose another name.',
+        );
+      }
+      dart[path] = aggregate.emitModel(package);
+    }
+    dart['lib/src/${snake(table.client)}.dart'] = emitClient(table, package);
+  }
+  final buckets = [
+    for (final bucket in spec.buckets)
+      BucketIR(spec: bucket, schema: snapshot.bucket(bucket.id)),
+  ];
+  for (final bucket in buckets) {
+    final at = 'Bucket `${bucket.id}`';
+    final names = <String>{};
+    for (final method in bucket.methods) {
+      if (!names.add(method)) {
+        throw GenerationException(
+          '$at: two methods of the client would be named `$method`. Set '
+          '`model` and `plural` of the bucket to different names.',
+        );
+      }
+    }
+    final files = {
+      'lib/src/models/${bucket.file}_id.dart': bucket.emitId(),
+      'lib/src/models/${bucket.file}_file.dart': bucket.emitFile(package),
+      'lib/src/${snake(bucket.client)}.dart': bucket.emitClient(package),
+    };
+    for (final MapEntry(key: path, value: source) in files.entries) {
+      if (dart.containsKey(path)) {
+        throw GenerationException(
+          '$at: its `${p.basename(path)}` has the name of a file generated '
+          'for a table or another bucket. Set `model` and `plural` of the '
+          'bucket to names nothing else uses.',
+        );
+      }
+      dart[path] = source;
+    }
+  }
+  if (spec.auth case final auth?) {
+    for (final MapEntry(key: path, value: source) in AuthIR(
+      auth,
+    ).emit(package).entries) {
+      if (dart.containsKey(path)) {
+        throw GenerationException(
+          '`auth`: its `${p.basename(path)}` has the name of a file '
+          'generated for a table or a bucket. Rename the model of that table '
+          'or bucket.',
+        );
+      }
+      dart[path] = source;
+    }
+  }
+  for (final folder in ['models', 'exceptions']) {
+    final files =
+        dart.keys
+            .where((path) => p.dirname(path) == 'lib/src/$folder')
+            .map(p.basename)
+            .toList()
+          ..sort();
+    if (files.isEmpty) continue;
+    dart['lib/src/$folder/$folder.dart'] = files
+        .map((file) => "export '$file';")
+        .join('\n');
+  }
+  dart['lib/$package.dart'] = [
+    '/// ${spec.packageDescription}',
+    'library;',
+    '',
+    "export 'package:appwrite_typed/appwrite_typed.dart';",
+    for (final path in [
+      if (clients.isNotEmpty) 'src/exceptions/exceptions.dart',
+      'src/models/models.dart',
+      for (final table in clients) 'src/${snake(table.client)}.dart',
+      for (final bucket in buckets) 'src/${snake(bucket.client)}.dart',
+      if (spec.auth != null) 'src/auth_client.dart',
+    ]..sort())
+      "export '$path';",
+  ].join('\n');
+
+  final formatter = DartFormatter(
+    languageVersion: DartFormatter.latestLanguageVersion,
+  );
+  const header =
+      '// Generated by appwrite_typed_gen for Appwrite $appwriteServerVersion.\n'
+      '// Do not edit by hand: the next run overwrites this file.\n\n';
+  return {
+    for (final MapEntry(key: path, value: source) in dart.entries)
+      path: _format(formatter, path, header + source),
+    'analysis_options.yaml': _analysisOptions,
+    'pubspec.yaml': _pubspec(spec, corePath: corePath, version: version),
+  };
+}
+
+String _format(DartFormatter formatter, String path, String source) {
+  try {
+    return formatter.format(source);
+  } on FormatterException catch (error) {
+    throw GenerationException(
+      'The generator produced invalid Dart for $path. This is a bug in the '
+      'generator.\n${error.message()}',
+    );
+  }
+}
+
+const _analysisOptions = '''
+include: package:very_good_analysis/analysis_options.yaml
+
+analyzer:
+  exclude:
+    - "**/*.mapper.dart"
+''';
+
+String _pubspec(Spec spec, {String? corePath, String? version}) =>
+    '''
+name: ${spec.packageName}
+description: ${spec.packageDescription}
+version: ${version ?? '$appwriteServerVersion.0'}
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  appwrite: $appwriteSdkVersion
+  appwrite_typed:${corePath == null ? ' $appwriteServerVersion.0' : '\n    path: $corePath'}
+  dart_mappable: ^4.10.0
+  flutter:
+    sdk: flutter
+  fpdart: ^1.2.0
+
+dev_dependencies:
+  build_runner: ^2.15.1
+  dart_mappable_builder: ^4.10.1
+  flutter_test:
+    sdk: flutter
+  mocktail: ^1.0.5
+  very_good_analysis: ^10.3.0
+''';
+
+/// Reads the spec at [specPath] and writes every package it describes to
+/// disk.
+///
+/// Returns the directories of the packages.
+List<String> generateToDisk(String specPath) {
+  final root = p.dirname(p.absolute(specPath));
+  final project = ProjectSpec.fromYaml(File(specPath).readAsStringSync());
+  final snapshotFile = File(p.join(root, project.snapshot));
+  if (!snapshotFile.existsSync()) {
+    throw GenerationException(
+      'No schema snapshot at ${snapshotFile.path}. Pull the schema first.',
+    );
+  }
+  final snapshot = Snapshot.fromJson(snapshotFile.readAsStringSync());
+  // Generate everything before writing anything: a mistake in one package
+  // must not leave the others half updated.
+  final generated =
+      {
+        for (final spec in project.packages)
+          p.normalize(p.join(root, spec.output)): spec,
+      }.map((output, spec) {
+        final manifest = File(p.join(output, 'pubspec.yaml'));
+        return MapEntry(
+          output,
+          generate(
+            spec,
+            snapshot,
+            corePath: switch (spec.corePath) {
+              final String path => p.relative(p.join(root, path), from: output),
+              null => null,
+            },
+            version: manifest.existsSync()
+                ? RegExp(
+                    r'^version: (\S+)$',
+                    multiLine: true,
+                  ).firstMatch(manifest.readAsStringSync())?.group(1)
+                : null,
+          ),
+        );
+      });
+  for (final MapEntry(key: output, value: files) in generated.entries) {
+    _write(output, files);
+  }
+  return generated.keys.toList();
+}
+
+void _write(String output, Map<String, String> files) {
+  final lib = Directory(p.join(output, 'lib'));
+  if (lib.existsSync()) lib.deleteSync(recursive: true);
+  for (final MapEntry(key: path, value: content) in files.entries) {
+    File(p.join(output, path))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(content);
+  }
+}

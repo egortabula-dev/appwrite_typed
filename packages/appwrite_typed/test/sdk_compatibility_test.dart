@@ -1,0 +1,178 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:test/test.dart';
+
+/// Query methods the typed columns and the client produce.
+const _supported = {
+  'equal', 'notEqual', 'lessThan', 'lessThanEqual', 'greaterThan',
+  'greaterThanEqual', 'between', 'notBetween', 'isNull', 'isNotNull',
+  'startsWith', 'notStartsWith', 'endsWith', 'notEndsWith', 'contains',
+  'notContains', 'containsAny', 'containsAll', 'search', 'notSearch',
+  'regex', 'or', 'and', 'select', 'orderAsc', 'orderDesc', 'orderRandom',
+  'limit', 'offset', 'cursorAfter', 'cursorBefore', //
+};
+
+/// Shorthands of the SDK for comparisons the typed columns already express.
+const _expressedOtherwise = {
+  'createdBefore', 'createdAfter', 'createdBetween', //
+  'updatedBefore', 'updatedAfter', 'updatedBetween',
+};
+
+/// Query methods the generator writes into the aggregate methods of the
+/// clients it generates.
+const _aggregates = {
+  'count', 'countDistinct', 'sum', 'avg', 'min', 'max', 'stddev', 'variance',
+  'groupBy', 'having', //
+};
+
+/// Query methods that are deliberately not supported.
+///
+/// Every one of them must be listed in the README of the repository.
+const _unsupported = {
+  'exists', 'notExists', 'elemMatch', 'relationship', //
+  'stddevPop', 'stddevSamp', 'varPop', 'varSamp', 'bitAnd', 'bitOr',
+  'bitXor', 'distinct', //
+  'join', 'leftJoin', 'rightJoin', 'fullOuterJoin', 'crossJoin', 'on', //
+  'distanceEqual', 'distanceNotEqual', 'distanceGreaterThan',
+  'distanceLessThan', 'intersects', 'notIntersects', 'crosses', 'notCrosses',
+  'overlaps', 'notOverlaps', 'touches', 'notTouches', 'covers', 'notCovers',
+  'spatialEquals', 'notSpatialEquals', //
+  'vectorDot', 'vectorCosine', 'vectorEuclidean',
+};
+
+/// Reads a library file of the resolved `appwrite` package.
+String _sdkSource(String path) {
+  final config =
+      jsonDecode(File('.dart_tool/package_config.json').readAsStringSync())
+          as Map<String, dynamic>;
+  final package = (config['packages'] as List<dynamic>)
+      .cast<Map<String, dynamic>>()
+      .firstWhere((p) => p['name'] == 'appwrite');
+  final root = Uri.parse('${package['rootUri']}/');
+  return File.fromUri(root.resolve('lib/$path')).readAsStringSync();
+}
+
+String _librarySources() => Directory('lib')
+    .listSync(recursive: true)
+    .whereType<File>()
+    .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('.mapper.dart'))
+    .map((f) => f.readAsStringSync())
+    .join('\n');
+
+void main() {
+  group('Appwrite SDK compatibility', () {
+    test('every Query method of the SDK is classified', () {
+      // Arrange
+      final source = _sdkSource('query.dart');
+      final sdkMethods = RegExp(
+        r'static String ([a-z]\w*)\(',
+      ).allMatches(source).map((m) => m.group(1)!).toSet();
+
+      // Act
+      final classified = {
+        ..._supported,
+        ..._expressedOtherwise,
+        ..._aggregates,
+        ..._unsupported,
+      };
+
+      // Assert
+      expect(
+        sdkMethods.difference(classified),
+        isEmpty,
+        reason:
+            'The SDK has Query methods this package knows nothing about. '
+            'Support them or add them to the unsupported list and the README.',
+      );
+      expect(
+        classified.difference(sdkMethods),
+        isEmpty,
+        reason: 'These Query methods no longer exist in the SDK.',
+      );
+    });
+
+    test('every supported Query method is really used', () {
+      // Arrange
+      final sources = _librarySources();
+
+      // Act
+      final unused = _supported.where((m) => !sources.contains('Query.$m('));
+
+      // Assert
+      expect(unused, isEmpty);
+    });
+
+    test('every aggregate Query method is written by the generator', () {
+      // Arrange
+      final generator = File(
+        '../appwrite_typed_gen/lib/src/emit/aggregates.dart',
+      ).readAsStringSync();
+
+      // Act
+      final missing = _aggregates.where(
+        (method) => !RegExp('\\b$method\\b').hasMatch(generator),
+      );
+
+      // Assert
+      expect(missing, isEmpty);
+    });
+
+    test('every unsupported Query method is listed in the README', () {
+      // Arrange
+      final readme = File('../../README.md').readAsStringSync();
+
+      // Act
+      final missing = _unsupported.where((m) => !readme.contains('`$m`'));
+
+      // Assert
+      expect(missing, isEmpty);
+    });
+
+    test('the pinned SDK targets the declared Appwrite release line', () {
+      // Arrange
+      final source = _sdkSource('src/client_io.dart');
+
+      // Act
+      final responseFormat = RegExp(
+        "'X-Appwrite-Response-Format': '([^']+)'",
+      ).firstMatch(source)!.group(1)!;
+
+      // Assert
+      expect(responseFormat, startsWith('$appwriteServerVersion.'));
+    });
+
+    test('the package version repeats the Appwrite release line', () {
+      // Arrange
+      final pubspec = File('pubspec.yaml').readAsStringSync();
+
+      // Act
+      final version = RegExp(
+        r'^version: (\S+)$',
+        multiLine: true,
+      ).firstMatch(pubspec)!.group(1)!;
+
+      // Assert
+      expect(version, startsWith('$appwriteServerVersion.'));
+    });
+  });
+
+  group('OAuth providers', () {
+    test('the generator knows exactly the providers of the SDK', () {
+      // Arrange
+      final spec = File(
+        '../appwrite_typed_gen/lib/src/spec.dart',
+      ).readAsStringSync();
+      final list = spec.substring(
+        spec.indexOf('static const allOAuthProviders = ['),
+      );
+      final known = RegExp(
+        "'([A-Za-z0-9]+)'",
+      ).allMatches(list.substring(0, list.indexOf('];'))).map((m) => m[1]);
+
+      // Assert
+      expect(known.toSet(), OAuthProvider.values.map((p) => p.value).toSet());
+    });
+  });
+}

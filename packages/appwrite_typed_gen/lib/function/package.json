@@ -1,0 +1,6 @@
+{
+  "name": "appwrite-typed-auth",
+  "private": true,
+  "type": "module",
+  "main": "src/main.js"
+}

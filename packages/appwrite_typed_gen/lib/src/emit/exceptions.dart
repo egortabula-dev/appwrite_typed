@@ -1,0 +1,358 @@
+import 'package:appwrite_typed_gen/src/ir.dart';
+import 'package:appwrite_typed_gen/src/names.dart';
+
+/// What a variant carries.
+enum _Payload { none, message, failure, error }
+
+class _Variant {
+  const _Variant(
+    this.name,
+    this.doc, {
+    this.match,
+    this.payload = _Payload.none,
+  });
+
+  final String name;
+  final String doc;
+
+  /// The `AppwriteException` pattern, or null when the variant does not come
+  /// from an SDK error.
+  final String? match;
+  final _Payload payload;
+}
+
+String _type(String name) =>
+    "AppwriteException(type: 'row_$name' || 'document_$name')";
+
+const _forbidden = 'AppwriteException(code: 401 || 403)';
+
+const _rateLimited = _Variant(
+  'RateLimited',
+  'Too many requests: the rate limit of the endpoint is exceeded.',
+  match: 'AppwriteException(code: 429)',
+);
+
+const _unexpected = _Variant(
+  'Unexpected',
+  'Unexpected error catch-all, network errors included.',
+  payload: _Payload.error,
+);
+
+_Variant _notFound(TableIR t) => _Variant(
+  'NotFound',
+  'No ${t.noun} with the requested id exists, or it is not readable.',
+  match: _type('not_found'),
+);
+
+_Variant _malformed(String row) => _Variant(
+  'MalformedRow',
+  '$row arrived but did not decode: the model is out of sync with the '
+      'table schema.',
+  payload: _Payload.failure,
+);
+
+const _uniqueViolation = _Variant(
+  'UniqueViolation',
+  'A value repeats one that a unique index requires to be unique.',
+  match:
+      "AppwriteException(type: 'row_unique_constraint_violation' || "
+      "'document_unique_constraint_violation')",
+);
+
+const _rejectedData = _Variant(
+  'Rejected',
+  'The server rejected the data: a value is out of range or malformed.',
+  match: 'AppwriteException(code: 400, :final message)',
+  payload: _Payload.message,
+);
+
+/// The operations a client offers.
+enum Operation {
+  /// Read one row.
+  get,
+
+  /// Read a page of rows.
+  list,
+
+  /// Create a row.
+  create,
+
+  /// Update a row.
+  update,
+
+  /// Create a row or replace its columns.
+  upsert,
+
+  /// Add to a numeric column.
+  increment,
+
+  /// Subtract from a numeric column.
+  decrement,
+
+  /// Delete a row.
+  delete,
+
+  /// Compute over rows: the aggregate queries of the spec. Not listed under
+  /// `operations`; a client has it when the spec declares aggregates.
+  aggregate;
+
+  /// `GetOrder`, `GetOrders`, `CreateOrder` and so on.
+  String prefix(TableIR table) => switch (this) {
+    Operation.list => 'Get${table.plural}',
+    Operation.aggregate => 'Aggregate${table.plural}',
+    _ => '${pascal(name)}${table.model}',
+  };
+
+  /// `getOrder`, `getOrders`, `createOrder` and so on.
+  String method(TableIR table) => camel(prefix(table));
+
+  /// `get_order_exception`.
+  String file(TableIR table) => '${snake(prefix(table))}_exception';
+
+  /// The operations the client of [table] offers, in declaration order.
+  static List<Operation> of(TableIR table) => [
+    for (final operation in values)
+      if (table.spec.operations.contains(operation.name)) operation,
+  ];
+
+  /// The operations whose failure types the package of [table] needs.
+  ///
+  /// A named query fails the way the operation it performs does, so it needs
+  /// the failure type of `list`, or of `get` when it reads one row by its
+  /// id, even when the client does not offer that operation itself.
+  static List<Operation> withFailureTypes(TableIR table) => [
+    for (final operation in values)
+      if (table.spec.operations.contains(operation.name) ||
+          (operation == list && table.spec.queries.any((q) => !q.byId)) ||
+          (operation == get && table.spec.queries.any((q) => q.byId)) ||
+          (operation == aggregate && table.spec.aggregates.isNotEmpty))
+        operation,
+  ];
+}
+
+List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
+  Operation.get => [
+    _notFound(t),
+    _Variant(
+      'Forbidden',
+      'The current user is not allowed to read ${t.nouns}.',
+      match: _forbidden,
+    ),
+    _malformed('The row'),
+    _rateLimited,
+    _unexpected,
+  ],
+  Operation.list => [
+    _Variant(
+      'Forbidden',
+      'The current user is not allowed to read ${t.nouns}.',
+      match: _forbidden,
+    ),
+    const _Variant(
+      'CursorNotFound',
+      'The row the cursor points at no longer exists: restart the paging.',
+      match: "AppwriteException(type: 'general_cursor_not_found')",
+    ),
+    const _Variant(
+      'Rejected',
+      'The server rejected the query, for example because a filtered or '
+          'searched column has no index.',
+      match: 'AppwriteException(code: 400, :final message)',
+      payload: _Payload.message,
+    ),
+    _rateLimited,
+    _unexpected,
+  ],
+  Operation.create => [
+    _uniqueViolation,
+    const _Variant(
+      'AlreadyExists',
+      'A row with the requested id already exists.',
+      match: 'AppwriteException(code: 409)',
+    ),
+    _Variant(
+      'Forbidden',
+      'The current user is not allowed to create ${t.nouns}.',
+      match: _forbidden,
+    ),
+    _rejectedData,
+    _malformed('The created row'),
+    _rateLimited,
+    _unexpected,
+  ],
+  Operation.update => [
+    const _Variant(
+      'NothingToUpdate',
+      'The call sets no column and no permissions, so there is nothing '
+          'to send.',
+    ),
+    _notFound(t),
+    _uniqueViolation,
+    _Variant(
+      'Conflict',
+      'The row on the server is newer than the one being written.',
+      match: _type('update_conflict'),
+    ),
+    _Variant(
+      'Forbidden',
+      'The current user is not allowed to update this ${t.noun}.',
+      match: _forbidden,
+    ),
+    _rejectedData,
+    _malformed('The updated row'),
+    _rateLimited,
+    _unexpected,
+  ],
+  Operation.upsert => [
+    _uniqueViolation,
+    _Variant(
+      'Forbidden',
+      'The current user is not allowed to create or update this '
+          '${t.noun}.',
+      match: _forbidden,
+    ),
+    _rejectedData,
+    _malformed('The written row'),
+    _rateLimited,
+    _unexpected,
+  ],
+  Operation.increment || Operation.decrement => [
+    _notFound(t),
+    _Variant(
+      'LimitReached',
+      operation == Operation.increment
+          ? 'The column is at its maximum: the bound of the column, or '
+                'the one passed to the call.'
+          : 'The column is at its minimum: the bound of the column, or '
+                'the one passed to the call.',
+      match:
+          "AppwriteException(type: 'column_limit_exceeded' || "
+          "'attribute_limit_exceeded')",
+    ),
+    _Variant(
+      'Forbidden',
+      'The current user is not allowed to update this ${t.noun}.',
+      match: _forbidden,
+    ),
+    const _Variant(
+      'Rejected',
+      'The server rejected the change, for example because the column '
+          'does not hold a number.',
+      match: 'AppwriteException(code: 400, :final message)',
+      payload: _Payload.message,
+    ),
+    _malformed('The updated row'),
+    _rateLimited,
+    _unexpected,
+  ],
+  Operation.aggregate => [
+    _Variant(
+      'Forbidden',
+      'The current user is not allowed to read ${t.nouns}.',
+      match: _forbidden,
+    ),
+    const _Variant(
+      'Rejected',
+      'The server rejected the query.',
+      match: 'AppwriteException(code: 400, :final message)',
+      payload: _Payload.message,
+    ),
+    _malformed('The result'),
+    _rateLimited,
+    _unexpected,
+  ],
+  Operation.delete => [
+    _notFound(t),
+    _Variant(
+      'Restricted',
+      'The ${t.noun} is referenced by another row through a relationship '
+          'that restricts deletion.',
+      match: _type('delete_restricted'),
+    ),
+    _Variant(
+      'Forbidden',
+      'The current user is not allowed to delete this ${t.noun}.',
+      match: _forbidden,
+    ),
+    _rateLimited,
+    _unexpected,
+  ],
+};
+
+/// `get_order_exception.dart` and its siblings.
+String emitException(Operation operation, TableIR table) {
+  final prefix = operation.prefix(table);
+  final sealed = '${prefix}Exception';
+  final variants = _variants(operation, table);
+  final payloads = variants.map((v) => v.payload).toSet();
+  final uris = {
+    'package:appwrite/appwrite.dart',
+    'package:dart_mappable/dart_mappable.dart',
+    if (payloads.contains(_Payload.failure))
+      'package:appwrite_typed/appwrite_typed.dart',
+    if (payloads.contains(_Payload.message)) 'package:fpdart/fpdart.dart',
+  };
+  final intro = operation == Operation.aggregate
+      ? 'The ways the aggregate methods of the ${table.nouns} client can '
+            'fail.'
+      : operation == Operation.list
+      ? 'The ways the list methods of the ${table.nouns} client can fail.\n\n'
+            'Rows that fail to decode are not an error of these methods: they '
+            'are returned next to the decoded ones.'
+      : 'The ways `${operation.method(table)}` can fail.';
+
+  String construct(_Variant v) => switch (v.payload) {
+    _Payload.message => '$prefix${v.name}(Option.fromNullable(message))',
+    _ => 'const $prefix${v.name}()',
+  };
+
+  String declare(_Variant v) {
+    final name = '$prefix${v.name}';
+    final body = switch (v.payload) {
+      _Payload.none => 'const $name();',
+      _Payload.message =>
+        'const $name(this.message);\n\n'
+            '/// The reason reported by the server.\n'
+            'final Option<String> message;',
+      _Payload.failure =>
+        'const $name(this.failure);\n\n'
+            '/// Which row failed to decode and why.\n'
+            'final MappingFailure failure;',
+      _Payload.error =>
+        'const $name(this.error, this.stackTrace);\n\n'
+            '/// The original error object.\n'
+            'final Object error;\n\n'
+            '/// The stack trace of the error.\n'
+            'final StackTrace stackTrace;',
+    };
+    return '''
+${docComment(v.doc)}
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class $name extends $sealed with ${name}Mappable {
+  /// Creates ${article(name)} [$name].
+  $body
+}
+''';
+  }
+
+  return '''
+${imports(uris)}
+
+part '${operation.file(table)}.mapper.dart';
+
+${docComment(intro)}
+@MappableClass(generateMethods: GenerateMethods.stringify)
+sealed class $sealed with ${sealed}Mappable implements Exception {
+  const $sealed();
+
+  /// Classifies an error thrown by the SDK call.
+  static $sealed fromError(Object error, StackTrace stackTrace) =>
+      switch (error) {
+        ${variants.where((v) => v.match != null).map((v) => '${v.match} => ${construct(v)},').join('\n')}
+        _ => ${prefix}Unexpected(error, stackTrace),
+      };
+}
+
+${variants.map(declare).join('\n')}
+''';
+}

@@ -1,0 +1,27 @@
+{
+  "appwrite": "2.7",
+  "databaseId": "main",
+  "tables": [
+    {
+      "$id": "customers",
+      "columns": [
+        {"key": "name", "type": "varchar", "size": 128, "required": true, "array": false, "default": null},
+        {"key": "email", "type": "string", "format": "email", "required": false, "array": false, "default": null}
+      ]
+    },
+    {
+      "$id": "orders",
+      "columns": [
+        {"key": "number", "type": "varchar", "size": 32, "required": true, "array": false, "default": null},
+        {"key": "total", "type": "double", "required": true, "array": false, "min": 0, "max": 1.7976931348623157e308, "default": null},
+        {"key": "itemsCount", "type": "integer", "required": true, "array": false, "min": 1, "max": 9223372036854775807, "default": null},
+        {"key": "status", "type": "string", "format": "enum", "elements": ["draft", "placed", "shipped", "cancelled"], "required": true, "array": false, "default": null},
+        {"key": "isPaid", "type": "boolean", "required": false, "array": false, "default": false},
+        {"key": "tags", "type": "varchar", "size": 32, "required": false, "array": true, "default": null},
+        {"key": "comment", "type": "text", "required": false, "array": false, "default": null},
+        {"key": "deliverAt", "type": "datetime", "required": false, "array": false, "default": null},
+        {"key": "customer", "type": "relationship", "required": false, "array": false, "relatedTable": "customers", "relationType": "manyToOne", "twoWay": false, "twoWayKey": "orders", "onDelete": "setNull", "side": "parent"}
+      ]
+    }
+  ]
+}

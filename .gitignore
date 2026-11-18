@@ -1,0 +1,27 @@
+# Dart and Flutter
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+coverage/
+
+# Lock files of the packages; the example application keeps its own.
+/packages/*/pubspec.lock
+/examples/*/*_client/pubspec.lock
+
+# iOS build products of the example application
+Pods/
+.symlinks/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+# Editors and the system
+.idea/
+.vscode/
+*.iml
+.DS_Store
+
+# Tools
+.impeccable/

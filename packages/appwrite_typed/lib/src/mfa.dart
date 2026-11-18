@@ -1,0 +1,520 @@
+import 'package:appwrite/appwrite.dart';
+import 'package:appwrite/models.dart' as models;
+import 'package:appwrite_typed/src/mapping_failure.dart';
+import 'package:fpdart/fpdart.dart';
+
+/// A second factor: a way to prove, besides the first sign-in, that the
+/// user is who they say.
+enum MfaFactor {
+  /// A code from an authenticator application.
+  totp('totp'),
+
+  /// A code the server sends to the email of the account.
+  email('email'),
+
+  /// A code the server sends by SMS to the phone of the account.
+  phone('phone'),
+
+  /// One of the recovery codes of the account. Each works once.
+  recoveryCode('recoverycode');
+
+  const MfaFactor(this.value);
+
+  /// The name the server gives to this factor.
+  final String value;
+
+  /// The factors [factors] says the account can use.
+  static Set<MfaFactor> available(models.MfaFactors factors) => {
+    if (factors.totp) MfaFactor.totp,
+    if (factors.email) MfaFactor.email,
+    if (factors.phone) MfaFactor.phone,
+    if (factors.recoveryCode) MfaFactor.recoveryCode,
+  };
+}
+
+/// A second-factor challenge the server started, waiting for its code.
+///
+/// Returned by the method that starts the challenge and accepted only by the
+/// method that confirms it, so the two calls cannot be mismatched.
+final class MfaChallenge {
+  /// Creates an [MfaChallenge].
+  const MfaChallenge({
+    required this.id,
+    required this.factor,
+    required this.expiresAt,
+  });
+
+  /// The id of the challenge.
+  final String id;
+
+  /// The factor the code is expected from.
+  final MfaFactor factor;
+
+  /// When the challenge stops working.
+  final DateTime expiresAt;
+
+  @override
+  String toString() => 'MfaChallenge($factor, expiresAt: $expiresAt)';
+}
+
+/// What an authenticator application needs to start giving codes for the
+/// account. The authenticator is not in use until a code from it confirms
+/// it.
+final class MfaAuthenticatorSetup {
+  /// Creates an [MfaAuthenticatorSetup].
+  const MfaAuthenticatorSetup({required this.secret, required this.uri});
+
+  /// The secret, for typing it into the application by hand.
+  final String secret;
+
+  /// The `otpauth://` address with the secret: show it as a QR code.
+  final Uri uri;
+
+  @override
+  String toString() => 'MfaAuthenticatorSetup()';
+}
+
+/// The ways reading the second factors of the account can fail.
+sealed class GetMfaFactorsException implements Exception {
+  const GetMfaFactorsException();
+
+  /// Classifies an error thrown by the SDK call.
+  static GetMfaFactorsException fromError(
+    Object error,
+    StackTrace stackTrace,
+  ) => switch (error) {
+    AppwriteException(code: 401) => const GetMfaFactorsNotSignedIn(),
+    AppwriteException(code: 429) => const GetMfaFactorsRateLimited(),
+    _ => GetMfaFactorsUnexpected(error, stackTrace),
+  };
+}
+
+/// Nobody is signed in.
+final class GetMfaFactorsNotSignedIn extends GetMfaFactorsException {
+  /// Creates a [GetMfaFactorsNotSignedIn].
+  const GetMfaFactorsNotSignedIn();
+
+  @override
+  String toString() => 'GetMfaFactorsNotSignedIn()';
+}
+
+/// Too many requests: try again later.
+final class GetMfaFactorsRateLimited extends GetMfaFactorsException {
+  /// Creates a [GetMfaFactorsRateLimited].
+  const GetMfaFactorsRateLimited();
+
+  @override
+  String toString() => 'GetMfaFactorsRateLimited()';
+}
+
+/// Anything else, including a lost connection.
+final class GetMfaFactorsUnexpected extends GetMfaFactorsException {
+  /// Creates a [GetMfaFactorsUnexpected].
+  const GetMfaFactorsUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'GetMfaFactorsUnexpected($error)';
+}
+
+/// The ways starting a second-factor challenge can fail.
+sealed class StartMfaChallengeException implements Exception {
+  const StartMfaChallengeException();
+
+  /// Classifies an error thrown by the SDK call.
+  static StartMfaChallengeException fromError(
+    Object error,
+    StackTrace stackTrace,
+  ) => switch (error) {
+    AppwriteException(type: 'user_phone_not_found') =>
+      const StartMfaChallengeNoPhone(),
+    AppwriteException(type: 'user_email_not_verified') =>
+      const StartMfaChallengeEmailNotVerified(),
+    AppwriteException(type: 'general_smtp_disabled') =>
+      const StartMfaChallengeMailUnavailable(),
+    AppwriteException(type: 'general_phone_disabled') =>
+      const StartMfaChallengeSmsUnavailable(),
+    AppwriteException(code: 401) => const StartMfaChallengeNotSignedIn(),
+    AppwriteException(code: 429) => const StartMfaChallengeRateLimited(),
+    AppwriteException(code: 400, :final message) => StartMfaChallengeRejected(
+      Option.fromNullable(message),
+    ),
+    _ => StartMfaChallengeUnexpected(error, stackTrace),
+  };
+}
+
+/// The email of the account is not verified, so it cannot be a factor.
+final class StartMfaChallengeEmailNotVerified
+    extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeEmailNotVerified].
+  const StartMfaChallengeEmailNotVerified();
+
+  @override
+  String toString() => 'StartMfaChallengeEmailNotVerified()';
+}
+
+/// The server cannot send email: SMTP is not set up on it.
+final class StartMfaChallengeMailUnavailable
+    extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeMailUnavailable].
+  const StartMfaChallengeMailUnavailable();
+
+  @override
+  String toString() => 'StartMfaChallengeMailUnavailable()';
+}
+
+/// The account has no phone to send the code to.
+final class StartMfaChallengeNoPhone extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeNoPhone].
+  const StartMfaChallengeNoPhone();
+
+  @override
+  String toString() => 'StartMfaChallengeNoPhone()';
+}
+
+/// Nobody is signed in.
+final class StartMfaChallengeNotSignedIn extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeNotSignedIn].
+  const StartMfaChallengeNotSignedIn();
+
+  @override
+  String toString() => 'StartMfaChallengeNotSignedIn()';
+}
+
+/// Too many requests: try again later.
+final class StartMfaChallengeRateLimited extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeRateLimited].
+  const StartMfaChallengeRateLimited();
+
+  @override
+  String toString() => 'StartMfaChallengeRateLimited()';
+}
+
+/// The server refused the request as invalid.
+final class StartMfaChallengeRejected extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeRejected].
+  const StartMfaChallengeRejected(this.message);
+
+  /// What the server said.
+  final Option<String> message;
+
+  @override
+  String toString() => 'StartMfaChallengeRejected($message)';
+}
+
+/// The server cannot send SMS: no SMS provider is set up on it.
+final class StartMfaChallengeSmsUnavailable extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeSmsUnavailable].
+  const StartMfaChallengeSmsUnavailable();
+
+  @override
+  String toString() => 'StartMfaChallengeSmsUnavailable()';
+}
+
+/// Anything else, including a lost connection.
+final class StartMfaChallengeUnexpected extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeUnexpected].
+  const StartMfaChallengeUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'StartMfaChallengeUnexpected($error)';
+}
+
+/// The ways confirming a second-factor challenge can fail.
+sealed class ConfirmMfaChallengeException implements Exception {
+  const ConfirmMfaChallengeException();
+
+  /// Classifies an error thrown by the SDK call.
+  static ConfirmMfaChallengeException fromError(
+    Object error,
+    StackTrace stackTrace,
+  ) => switch (error) {
+    AppwriteException(type: 'user_invalid_token') =>
+      const ConfirmMfaChallengeInvalidCode(),
+    AppwriteException(code: 401) => const ConfirmMfaChallengeNotSignedIn(),
+    AppwriteException(code: 429) => const ConfirmMfaChallengeRateLimited(),
+    AppwriteException(code: 400, :final message) => ConfirmMfaChallengeRejected(
+      Option.fromNullable(message),
+    ),
+    _ => ConfirmMfaChallengeUnexpected(error, stackTrace),
+  };
+}
+
+/// The code is wrong, was used already or has expired. A code of an
+/// authenticator works once: wait for the next one.
+final class ConfirmMfaChallengeInvalidCode
+    extends ConfirmMfaChallengeException {
+  /// Creates a [ConfirmMfaChallengeInvalidCode].
+  const ConfirmMfaChallengeInvalidCode();
+
+  @override
+  String toString() => 'ConfirmMfaChallengeInvalidCode()';
+}
+
+/// The server answered, but the account it described could not be read.
+final class ConfirmMfaChallengeMalformedUser
+    extends ConfirmMfaChallengeException {
+  /// Creates a [ConfirmMfaChallengeMalformedUser].
+  const ConfirmMfaChallengeMalformedUser(this.failure);
+
+  /// The account that failed and why.
+  final MappingFailure failure;
+
+  @override
+  String toString() => 'ConfirmMfaChallengeMalformedUser($failure)';
+}
+
+/// Nobody is signed in.
+final class ConfirmMfaChallengeNotSignedIn
+    extends ConfirmMfaChallengeException {
+  /// Creates a [ConfirmMfaChallengeNotSignedIn].
+  const ConfirmMfaChallengeNotSignedIn();
+
+  @override
+  String toString() => 'ConfirmMfaChallengeNotSignedIn()';
+}
+
+/// Too many requests: try again later.
+final class ConfirmMfaChallengeRateLimited
+    extends ConfirmMfaChallengeException {
+  /// Creates a [ConfirmMfaChallengeRateLimited].
+  const ConfirmMfaChallengeRateLimited();
+
+  @override
+  String toString() => 'ConfirmMfaChallengeRateLimited()';
+}
+
+/// The server refused the request as invalid.
+final class ConfirmMfaChallengeRejected extends ConfirmMfaChallengeException {
+  /// Creates a [ConfirmMfaChallengeRejected].
+  const ConfirmMfaChallengeRejected(this.message);
+
+  /// What the server said.
+  final Option<String> message;
+
+  @override
+  String toString() => 'ConfirmMfaChallengeRejected($message)';
+}
+
+/// Anything else, including a lost connection.
+final class ConfirmMfaChallengeUnexpected extends ConfirmMfaChallengeException {
+  /// Creates a [ConfirmMfaChallengeUnexpected].
+  const ConfirmMfaChallengeUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'ConfirmMfaChallengeUnexpected($error)';
+}
+
+/// The ways adding, confirming or removing the authenticator of the
+/// account can fail.
+sealed class MfaAuthenticatorException implements Exception {
+  const MfaAuthenticatorException();
+
+  /// Classifies an error thrown by the SDK call.
+  static MfaAuthenticatorException fromError(
+    Object error,
+    StackTrace stackTrace,
+  ) => switch (error) {
+    AppwriteException(type: 'user_invalid_token') =>
+      const MfaAuthenticatorInvalidCode(),
+    AppwriteException(type: 'user_authenticator_not_found') =>
+      const MfaAuthenticatorNotFound(),
+    AppwriteException(type: 'user_challenge_required') =>
+      const MfaAuthenticatorChallengeRequired(),
+    AppwriteException(type: 'user_more_factors_required') =>
+      const MfaAuthenticatorMfaRequired(),
+    AppwriteException(code: 401) => const MfaAuthenticatorNotSignedIn(),
+    AppwriteException(code: 429) => const MfaAuthenticatorRateLimited(),
+    AppwriteException(code: 400, :final message) => MfaAuthenticatorRejected(
+      Option.fromNullable(message),
+    ),
+    _ => MfaAuthenticatorUnexpected(error, stackTrace),
+  };
+}
+
+/// The session has not passed a second factor yet, and the server asks for
+/// one before this: start a challenge and confirm it, then try again.
+final class MfaAuthenticatorChallengeRequired
+    extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorChallengeRequired].
+  const MfaAuthenticatorChallengeRequired();
+
+  @override
+  String toString() => 'MfaAuthenticatorChallengeRequired()';
+}
+
+/// The code is wrong, was used already or has expired. A code of an
+/// authenticator works once: wait for the next one.
+final class MfaAuthenticatorInvalidCode extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorInvalidCode].
+  const MfaAuthenticatorInvalidCode();
+
+  @override
+  String toString() => 'MfaAuthenticatorInvalidCode()';
+}
+
+/// The sign-in is not finished: the second factor is still to be
+/// confirmed.
+final class MfaAuthenticatorMfaRequired extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorMfaRequired].
+  const MfaAuthenticatorMfaRequired();
+
+  @override
+  String toString() => 'MfaAuthenticatorMfaRequired()';
+}
+
+/// The account has no authenticator: add one first.
+final class MfaAuthenticatorNotFound extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorNotFound].
+  const MfaAuthenticatorNotFound();
+
+  @override
+  String toString() => 'MfaAuthenticatorNotFound()';
+}
+
+/// Nobody is signed in.
+final class MfaAuthenticatorNotSignedIn extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorNotSignedIn].
+  const MfaAuthenticatorNotSignedIn();
+
+  @override
+  String toString() => 'MfaAuthenticatorNotSignedIn()';
+}
+
+/// Too many requests: try again later.
+final class MfaAuthenticatorRateLimited extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorRateLimited].
+  const MfaAuthenticatorRateLimited();
+
+  @override
+  String toString() => 'MfaAuthenticatorRateLimited()';
+}
+
+/// The server refused the request as invalid.
+final class MfaAuthenticatorRejected extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorRejected].
+  const MfaAuthenticatorRejected(this.message);
+
+  /// What the server said.
+  final Option<String> message;
+
+  @override
+  String toString() => 'MfaAuthenticatorRejected($message)';
+}
+
+/// Anything else, including a lost connection.
+final class MfaAuthenticatorUnexpected extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorUnexpected].
+  const MfaAuthenticatorUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'MfaAuthenticatorUnexpected($error)';
+}
+
+/// The ways creating, reading or regenerating the recovery codes of the
+/// account can fail.
+sealed class MfaRecoveryCodesException implements Exception {
+  const MfaRecoveryCodesException();
+
+  /// Classifies an error thrown by the SDK call.
+  static MfaRecoveryCodesException fromError(
+    Object error,
+    StackTrace stackTrace,
+  ) => switch (error) {
+    AppwriteException(type: 'user_challenge_required') =>
+      const MfaRecoveryCodesChallengeRequired(),
+    AppwriteException(type: 'user_more_factors_required') =>
+      const MfaRecoveryCodesMfaRequired(),
+    AppwriteException(type: 'user_recovery_codes_already_exists') =>
+      const MfaRecoveryCodesAlreadyExist(),
+    AppwriteException(code: 401) => const MfaRecoveryCodesNotSignedIn(),
+    AppwriteException(code: 429) => const MfaRecoveryCodesRateLimited(),
+    _ => MfaRecoveryCodesUnexpected(error, stackTrace),
+  };
+}
+
+/// The account has recovery codes already: read them or regenerate them.
+final class MfaRecoveryCodesAlreadyExist extends MfaRecoveryCodesException {
+  /// Creates a [MfaRecoveryCodesAlreadyExist].
+  const MfaRecoveryCodesAlreadyExist();
+
+  @override
+  String toString() => 'MfaRecoveryCodesAlreadyExist()';
+}
+
+/// The session has not passed a second factor yet, and the server asks for
+/// one before this: start a challenge and confirm it, then try again.
+final class MfaRecoveryCodesChallengeRequired
+    extends MfaRecoveryCodesException {
+  /// Creates a [MfaRecoveryCodesChallengeRequired].
+  const MfaRecoveryCodesChallengeRequired();
+
+  @override
+  String toString() => 'MfaRecoveryCodesChallengeRequired()';
+}
+
+/// The sign-in is not finished: the second factor is still to be
+/// confirmed.
+final class MfaRecoveryCodesMfaRequired extends MfaRecoveryCodesException {
+  /// Creates a [MfaRecoveryCodesMfaRequired].
+  const MfaRecoveryCodesMfaRequired();
+
+  @override
+  String toString() => 'MfaRecoveryCodesMfaRequired()';
+}
+
+/// Nobody is signed in.
+final class MfaRecoveryCodesNotSignedIn extends MfaRecoveryCodesException {
+  /// Creates a [MfaRecoveryCodesNotSignedIn].
+  const MfaRecoveryCodesNotSignedIn();
+
+  @override
+  String toString() => 'MfaRecoveryCodesNotSignedIn()';
+}
+
+/// Too many requests: try again later.
+final class MfaRecoveryCodesRateLimited extends MfaRecoveryCodesException {
+  /// Creates a [MfaRecoveryCodesRateLimited].
+  const MfaRecoveryCodesRateLimited();
+
+  @override
+  String toString() => 'MfaRecoveryCodesRateLimited()';
+}
+
+/// Anything else, including a lost connection.
+final class MfaRecoveryCodesUnexpected extends MfaRecoveryCodesException {
+  /// Creates a [MfaRecoveryCodesUnexpected].
+  const MfaRecoveryCodesUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'MfaRecoveryCodesUnexpected($error)';
+}

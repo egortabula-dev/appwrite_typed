@@ -1,0 +1,579 @@
+import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/mapping_failure.dart';
+import 'package:fpdart/fpdart.dart';
+
+/// The id of a push target.
+extension type const PushTargetId(String value) implements Object {}
+
+/// A device the server can send push notifications of the account to: the
+/// token the push service of the device gave the application, registered
+/// with the account.
+final class AuthPushTarget<I> {
+  /// Creates an [AuthPushTarget].
+  const AuthPushTarget({
+    required this.id,
+    required this.userId,
+    required this.token,
+    required this.providerId,
+    required this.isExpired,
+    required this.registeredAt,
+  });
+
+  /// The id of the target.
+  final PushTargetId id;
+
+  /// The account the target belongs to.
+  final I userId;
+
+  /// The token of the device at its push service: FCM or APNs.
+  final String token;
+
+  /// The messaging provider of the project the target is bound to, when it
+  /// is bound to one.
+  final Option<String> providerId;
+
+  /// Whether the push service has refused the token: register a fresh one.
+  final bool isExpired;
+
+  /// When the target was registered.
+  final DateTime registeredAt;
+
+  @override
+  String toString() => 'AuthPushTarget(id: $id, isExpired: $isExpired)';
+}
+
+/// The id of a team.
+extension type const TeamId(String value) implements Object {}
+
+/// The id of a membership.
+extension type const MembershipId(String value) implements Object {}
+
+/// The place of an account in a team.
+final class AuthMembership<I> {
+  /// Creates an [AuthMembership].
+  const AuthMembership({
+    required this.id,
+    required this.userId,
+    required this.teamId,
+    required this.teamName,
+    required this.roles,
+    required this.isConfirmed,
+    required this.invitedAt,
+    required this.joinedAt,
+  });
+
+  /// The id of the membership.
+  final MembershipId id;
+
+  /// The account that is a member.
+  final I userId;
+
+  /// The team.
+  final TeamId teamId;
+
+  /// The name of the team.
+  final String teamName;
+
+  /// The roles of the account in the team, such as `owner`.
+  final Set<String> roles;
+
+  /// Whether the invitation was accepted. Until then the membership gives
+  /// no rights.
+  final bool isConfirmed;
+
+  /// When the account was invited.
+  final DateTime invitedAt;
+
+  /// When the invitation was accepted, when it was.
+  final Option<DateTime> joinedAt;
+
+  @override
+  String toString() =>
+      'AuthMembership(teamId: $teamId, roles: $roles, '
+      'isConfirmed: $isConfirmed)';
+}
+
+/// The ways deactivating the account can fail.
+sealed class DeactivateAccountException implements Exception {
+  const DeactivateAccountException();
+
+  /// Classifies an error thrown by the SDK call.
+  static DeactivateAccountException fromError(
+    Object error,
+    StackTrace stackTrace,
+  ) => switch (error) {
+    AppwriteException(type: 'user_blocked') => const DeactivateAccountBlocked(),
+    AppwriteException(type: 'user_more_factors_required') =>
+      const DeactivateAccountMfaRequired(),
+    AppwriteException(code: 401) => const DeactivateAccountNotSignedIn(),
+    AppwriteException(code: 429) => const DeactivateAccountRateLimited(),
+    _ => DeactivateAccountUnexpected(error, stackTrace),
+  };
+}
+
+/// The account is blocked.
+final class DeactivateAccountBlocked extends DeactivateAccountException {
+  /// Creates a [DeactivateAccountBlocked].
+  const DeactivateAccountBlocked();
+
+  @override
+  String toString() => 'DeactivateAccountBlocked()';
+}
+
+/// The sign-in is not finished: the second factor is still to be
+/// confirmed.
+final class DeactivateAccountMfaRequired extends DeactivateAccountException {
+  /// Creates a [DeactivateAccountMfaRequired].
+  const DeactivateAccountMfaRequired();
+
+  @override
+  String toString() => 'DeactivateAccountMfaRequired()';
+}
+
+/// Nobody is signed in.
+final class DeactivateAccountNotSignedIn extends DeactivateAccountException {
+  /// Creates a [DeactivateAccountNotSignedIn].
+  const DeactivateAccountNotSignedIn();
+
+  @override
+  String toString() => 'DeactivateAccountNotSignedIn()';
+}
+
+/// Too many requests: try again later.
+final class DeactivateAccountRateLimited extends DeactivateAccountException {
+  /// Creates a [DeactivateAccountRateLimited].
+  const DeactivateAccountRateLimited();
+
+  @override
+  String toString() => 'DeactivateAccountRateLimited()';
+}
+
+/// Anything else, including a lost connection.
+final class DeactivateAccountUnexpected extends DeactivateAccountException {
+  /// Creates a [DeactivateAccountUnexpected].
+  const DeactivateAccountUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'DeactivateAccountUnexpected($error)';
+}
+
+/// The ways reading one session of the account can fail.
+sealed class GetSessionException implements Exception {
+  const GetSessionException();
+
+  /// Classifies an error thrown by the SDK call.
+  static GetSessionException fromError(Object error, StackTrace stackTrace) =>
+      switch (error) {
+        AppwriteException(type: 'user_blocked') => const GetSessionBlocked(),
+        AppwriteException(type: 'user_more_factors_required') =>
+          const GetSessionMfaRequired(),
+        AppwriteException(code: 404) => const GetSessionNotFound(),
+        AppwriteException(code: 401) => const GetSessionNotSignedIn(),
+        AppwriteException(code: 429) => const GetSessionRateLimited(),
+        _ => GetSessionUnexpected(error, stackTrace),
+      };
+}
+
+/// The account is blocked.
+final class GetSessionBlocked extends GetSessionException {
+  /// Creates a [GetSessionBlocked].
+  const GetSessionBlocked();
+
+  @override
+  String toString() => 'GetSessionBlocked()';
+}
+
+/// The server answered, but the session it described could not be read.
+final class GetSessionMalformed extends GetSessionException {
+  /// Creates a [GetSessionMalformed].
+  const GetSessionMalformed(this.failure);
+
+  /// The session that failed and why.
+  final MappingFailure failure;
+
+  @override
+  String toString() => 'GetSessionMalformed($failure)';
+}
+
+/// The sign-in is not finished: the second factor is still to be
+/// confirmed.
+final class GetSessionMfaRequired extends GetSessionException {
+  /// Creates a [GetSessionMfaRequired].
+  const GetSessionMfaRequired();
+
+  @override
+  String toString() => 'GetSessionMfaRequired()';
+}
+
+/// The account has no session with this id.
+final class GetSessionNotFound extends GetSessionException {
+  /// Creates a [GetSessionNotFound].
+  const GetSessionNotFound();
+
+  @override
+  String toString() => 'GetSessionNotFound()';
+}
+
+/// Nobody is signed in.
+final class GetSessionNotSignedIn extends GetSessionException {
+  /// Creates a [GetSessionNotSignedIn].
+  const GetSessionNotSignedIn();
+
+  @override
+  String toString() => 'GetSessionNotSignedIn()';
+}
+
+/// Too many requests: try again later.
+final class GetSessionRateLimited extends GetSessionException {
+  /// Creates a [GetSessionRateLimited].
+  const GetSessionRateLimited();
+
+  @override
+  String toString() => 'GetSessionRateLimited()';
+}
+
+/// Anything else, including a lost connection.
+final class GetSessionUnexpected extends GetSessionException {
+  /// Creates a [GetSessionUnexpected].
+  const GetSessionUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'GetSessionUnexpected($error)';
+}
+
+/// The ways refreshing a session can fail.
+sealed class RefreshSessionException implements Exception {
+  const RefreshSessionException();
+
+  /// Classifies an error thrown by the SDK call.
+  static RefreshSessionException fromError(
+    Object error,
+    StackTrace stackTrace,
+  ) => switch (error) {
+    AppwriteException(type: 'user_blocked') => const RefreshSessionBlocked(),
+    AppwriteException(type: 'user_more_factors_required') =>
+      const RefreshSessionMfaRequired(),
+    AppwriteException(
+      type: 'user_oauth2_unauthorized' ||
+          'user_oauth2_bad_request' ||
+          'user_oauth2_provider_error' ||
+          'project_provider_disabled',
+      :final message,
+    ) =>
+      RefreshSessionProviderFailed(Option.fromNullable(message)),
+    AppwriteException(code: 404) => const RefreshSessionNotFound(),
+    AppwriteException(code: 401) => const RefreshSessionNotSignedIn(),
+    AppwriteException(code: 429) => const RefreshSessionRateLimited(),
+    AppwriteException(code: 400, :final message) => RefreshSessionRejected(
+      Option.fromNullable(message),
+    ),
+    _ => RefreshSessionUnexpected(error, stackTrace),
+  };
+}
+
+/// The account is blocked.
+final class RefreshSessionBlocked extends RefreshSessionException {
+  /// Creates a [RefreshSessionBlocked].
+  const RefreshSessionBlocked();
+
+  @override
+  String toString() => 'RefreshSessionBlocked()';
+}
+
+/// The server answered, but the session it described could not be read.
+final class RefreshSessionMalformed extends RefreshSessionException {
+  /// Creates a [RefreshSessionMalformed].
+  const RefreshSessionMalformed(this.failure);
+
+  /// The session that failed and why.
+  final MappingFailure failure;
+
+  @override
+  String toString() => 'RefreshSessionMalformed($failure)';
+}
+
+/// The sign-in is not finished: the second factor is still to be
+/// confirmed.
+final class RefreshSessionMfaRequired extends RefreshSessionException {
+  /// Creates a [RefreshSessionMfaRequired].
+  const RefreshSessionMfaRequired();
+
+  @override
+  String toString() => 'RefreshSessionMfaRequired()';
+}
+
+/// The account has no session with this id.
+final class RefreshSessionNotFound extends RefreshSessionException {
+  /// Creates a [RefreshSessionNotFound].
+  const RefreshSessionNotFound();
+
+  @override
+  String toString() => 'RefreshSessionNotFound()';
+}
+
+/// Nobody is signed in.
+final class RefreshSessionNotSignedIn extends RefreshSessionException {
+  /// Creates a [RefreshSessionNotSignedIn].
+  const RefreshSessionNotSignedIn();
+
+  @override
+  String toString() => 'RefreshSessionNotSignedIn()';
+}
+
+/// The provider refused to refresh its tokens, or the session was not
+/// started through a provider.
+final class RefreshSessionProviderFailed extends RefreshSessionException {
+  /// Creates a [RefreshSessionProviderFailed].
+  const RefreshSessionProviderFailed(this.message);
+
+  /// What the server said.
+  final Option<String> message;
+
+  @override
+  String toString() => 'RefreshSessionProviderFailed($message)';
+}
+
+/// Too many requests: try again later.
+final class RefreshSessionRateLimited extends RefreshSessionException {
+  /// Creates a [RefreshSessionRateLimited].
+  const RefreshSessionRateLimited();
+
+  @override
+  String toString() => 'RefreshSessionRateLimited()';
+}
+
+/// The server refused the request as invalid.
+final class RefreshSessionRejected extends RefreshSessionException {
+  /// Creates a [RefreshSessionRejected].
+  const RefreshSessionRejected(this.message);
+
+  /// What the server said.
+  final Option<String> message;
+
+  @override
+  String toString() => 'RefreshSessionRejected($message)';
+}
+
+/// Anything else, including a lost connection.
+final class RefreshSessionUnexpected extends RefreshSessionException {
+  /// Creates a [RefreshSessionUnexpected].
+  const RefreshSessionUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'RefreshSessionUnexpected($error)';
+}
+
+/// The ways registering, updating or removing a push target can fail.
+sealed class PushTargetException implements Exception {
+  const PushTargetException();
+
+  /// Classifies an error thrown by the SDK call.
+  static PushTargetException fromError(Object error, StackTrace stackTrace) =>
+      switch (error) {
+        AppwriteException(type: 'user_blocked') => const PushTargetBlocked(),
+        AppwriteException(type: 'user_more_factors_required') =>
+          const PushTargetMfaRequired(),
+        AppwriteException(code: 409) => const PushTargetAlreadyExists(),
+        AppwriteException(code: 404) => const PushTargetNotFound(),
+        AppwriteException(code: 401) => const PushTargetNotSignedIn(),
+        AppwriteException(code: 429) => const PushTargetRateLimited(),
+        AppwriteException(code: 400, :final message) => PushTargetRejected(
+          Option.fromNullable(message),
+        ),
+        _ => PushTargetUnexpected(error, stackTrace),
+      };
+}
+
+/// A push target with this id exists already.
+final class PushTargetAlreadyExists extends PushTargetException {
+  /// Creates a [PushTargetAlreadyExists].
+  const PushTargetAlreadyExists();
+
+  @override
+  String toString() => 'PushTargetAlreadyExists()';
+}
+
+/// The account is blocked.
+final class PushTargetBlocked extends PushTargetException {
+  /// Creates a [PushTargetBlocked].
+  const PushTargetBlocked();
+
+  @override
+  String toString() => 'PushTargetBlocked()';
+}
+
+/// The server answered, but the target it described could not be read.
+final class PushTargetMalformed extends PushTargetException {
+  /// Creates a [PushTargetMalformed].
+  const PushTargetMalformed(this.failure);
+
+  /// The target that failed and why.
+  final MappingFailure failure;
+
+  @override
+  String toString() => 'PushTargetMalformed($failure)';
+}
+
+/// The sign-in is not finished: the second factor is still to be
+/// confirmed.
+final class PushTargetMfaRequired extends PushTargetException {
+  /// Creates a [PushTargetMfaRequired].
+  const PushTargetMfaRequired();
+
+  @override
+  String toString() => 'PushTargetMfaRequired()';
+}
+
+/// The account has no push target with this id.
+final class PushTargetNotFound extends PushTargetException {
+  /// Creates a [PushTargetNotFound].
+  const PushTargetNotFound();
+
+  @override
+  String toString() => 'PushTargetNotFound()';
+}
+
+/// Nobody is signed in.
+final class PushTargetNotSignedIn extends PushTargetException {
+  /// Creates a [PushTargetNotSignedIn].
+  const PushTargetNotSignedIn();
+
+  @override
+  String toString() => 'PushTargetNotSignedIn()';
+}
+
+/// Too many requests: try again later.
+final class PushTargetRateLimited extends PushTargetException {
+  /// Creates a [PushTargetRateLimited].
+  const PushTargetRateLimited();
+
+  @override
+  String toString() => 'PushTargetRateLimited()';
+}
+
+/// The server refused the request as invalid.
+final class PushTargetRejected extends PushTargetException {
+  /// Creates a [PushTargetRejected].
+  const PushTargetRejected(this.message);
+
+  /// What the server said.
+  final Option<String> message;
+
+  @override
+  String toString() => 'PushTargetRejected($message)';
+}
+
+/// Anything else, including a lost connection.
+final class PushTargetUnexpected extends PushTargetException {
+  /// Creates a [PushTargetUnexpected].
+  const PushTargetUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'PushTargetUnexpected($error)';
+}
+
+/// The ways listing the teams of the account can fail.
+sealed class GetMembershipsException implements Exception {
+  const GetMembershipsException();
+
+  /// Classifies an error thrown by the SDK call.
+  static GetMembershipsException fromError(
+    Object error,
+    StackTrace stackTrace,
+  ) => switch (error) {
+    AppwriteException(type: 'user_blocked') => const GetMembershipsBlocked(),
+    AppwriteException(type: 'user_more_factors_required') =>
+      const GetMembershipsMfaRequired(),
+    AppwriteException(code: 401) => const GetMembershipsNotSignedIn(),
+    AppwriteException(code: 429) => const GetMembershipsRateLimited(),
+    _ => GetMembershipsUnexpected(error, stackTrace),
+  };
+}
+
+/// The account is blocked.
+final class GetMembershipsBlocked extends GetMembershipsException {
+  /// Creates a [GetMembershipsBlocked].
+  const GetMembershipsBlocked();
+
+  @override
+  String toString() => 'GetMembershipsBlocked()';
+}
+
+/// The server answered, but the membership it described could not be read.
+final class GetMembershipsMalformed extends GetMembershipsException {
+  /// Creates a [GetMembershipsMalformed].
+  const GetMembershipsMalformed(this.failure);
+
+  /// The membership that failed and why.
+  final MappingFailure failure;
+
+  @override
+  String toString() => 'GetMembershipsMalformed($failure)';
+}
+
+/// The sign-in is not finished: the second factor is still to be
+/// confirmed.
+final class GetMembershipsMfaRequired extends GetMembershipsException {
+  /// Creates a [GetMembershipsMfaRequired].
+  const GetMembershipsMfaRequired();
+
+  @override
+  String toString() => 'GetMembershipsMfaRequired()';
+}
+
+/// Nobody is signed in.
+final class GetMembershipsNotSignedIn extends GetMembershipsException {
+  /// Creates a [GetMembershipsNotSignedIn].
+  const GetMembershipsNotSignedIn();
+
+  @override
+  String toString() => 'GetMembershipsNotSignedIn()';
+}
+
+/// Too many requests: try again later.
+final class GetMembershipsRateLimited extends GetMembershipsException {
+  /// Creates a [GetMembershipsRateLimited].
+  const GetMembershipsRateLimited();
+
+  @override
+  String toString() => 'GetMembershipsRateLimited()';
+}
+
+/// Anything else, including a lost connection.
+final class GetMembershipsUnexpected extends GetMembershipsException {
+  /// Creates a [GetMembershipsUnexpected].
+  const GetMembershipsUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  final Object error;
+
+  /// The stack trace of the original error.
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'GetMembershipsUnexpected($error)';
+}

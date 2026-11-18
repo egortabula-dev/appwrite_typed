@@ -1,0 +1,22 @@
+name: auth_check_app
+description: Manual check of the browser sign-in of auth_client.
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  appwrite: 28.4.0
+  fpdart: ^1.2.0
+  auth_client:
+    path: ../auth_client
+  flutter:
+    sdk: flutter
+  yandex_login_sdk: ^1.0.2
+
+dev_dependencies:
+  very_good_analysis: ^10.3.0
+
+flutter:
+  uses-material-design: true

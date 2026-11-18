@@ -1,0 +1,223 @@
+{
+  "appwrite": "2.7",
+  "databaseId": "production",
+  "tables": [
+    {
+      "$id": "users",
+      "columns": [
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "elements": [
+            "male",
+            "female",
+            "other"
+          ],
+          "format": "enum",
+          "key": "gender",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "name",
+          "required": true,
+          "size": 255,
+          "type": "varchar"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "format": "email",
+          "key": "email",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "phone_number",
+          "required": false,
+          "size": 11,
+          "type": "varchar"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "bio",
+          "required": false,
+          "type": "mediumtext"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "key": "age",
+          "max": 140,
+          "min": 12,
+          "required": true,
+          "type": "integer"
+        },
+        {
+          "array": true,
+          "default": null,
+          "description": "",
+          "format": "url",
+          "key": "social",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "job",
+          "required": false,
+          "type": "text"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "key": "has_kids",
+          "required": true,
+          "type": "boolean"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "key": "height",
+          "max": 300,
+          "min": 1,
+          "required": true,
+          "type": "double"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "key": "inn_number",
+          "max": 12,
+          "min": 12,
+          "required": true,
+          "type": "integer"
+        }
+      ]
+    },
+    {
+      "$id": "posts",
+      "columns": [
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "title",
+          "required": true,
+          "size": 255,
+          "type": "varchar"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "body",
+          "required": false,
+          "type": "mediumtext"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "key": "views",
+          "max": 9223372036854775807,
+          "min": 0,
+          "required": true,
+          "type": "integer"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "key": "likes",
+          "max": 9223372036854775807,
+          "min": 0,
+          "required": true,
+          "type": "integer"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "elements": [
+            "text",
+            "image",
+            "video"
+          ],
+          "format": "enum",
+          "key": "type",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "videoId",
+          "required": false,
+          "size": 255,
+          "type": "varchar"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "imageId",
+          "required": false,
+          "size": 255,
+          "type": "varchar"
+        },
+        {
+          "array": false,
+          "description": "",
+          "key": "user",
+          "onDelete": "setNull",
+          "relatedTable": "users",
+          "relationType": "manyToOne",
+          "required": false,
+          "side": "parent",
+          "twoWay": false,
+          "twoWayKey": "posts",
+          "type": "relationship"
+        }
+      ]
+    }
+  ],
+  "buckets": [
+    {
+      "$id": "images",
+      "allowedFileExtensions": [],
+      "antivirus": true,
+      "compression": "none",
+      "enabled": true,
+      "encryption": true,
+      "fileSecurity": true,
+      "maximumFileSize": 30000000,
+      "transformations": true
+    }
+  ]
+}
