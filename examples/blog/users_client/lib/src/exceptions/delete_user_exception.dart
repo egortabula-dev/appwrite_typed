@@ -2,6 +2,7 @@
 // Do not edit by hand: the next run overwrites this file.
 
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 
 part 'delete_user_exception.mapper.dart';
@@ -16,6 +17,7 @@ sealed class DeleteUserException
   /// Classifies an error thrown by the SDK call.
   static DeleteUserException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const DeleteUserNoConnection(),
         AppwriteException(type: 'row_not_found' || 'document_not_found') =>
           const DeleteUserNotFound(),
         AppwriteException(
@@ -26,6 +28,15 @@ sealed class DeleteUserException
         AppwriteException(code: 429) => const DeleteUserRateLimited(),
         _ => DeleteUserUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DeleteUserNoConnection extends DeleteUserException
+    with DeleteUserNoConnectionMappable {
+  /// Creates a [DeleteUserNoConnection].
+  const DeleteUserNoConnection();
 }
 
 /// No user with the requested id exists, or it is not readable.
@@ -61,7 +72,7 @@ class DeleteUserRateLimited extends DeleteUserException
   const DeleteUserRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteUserUnexpected extends DeleteUserException
     with DeleteUserUnexpectedMappable {

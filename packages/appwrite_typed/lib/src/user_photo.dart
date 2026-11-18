@@ -1,4 +1,5 @@
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/connection.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The format of a user photo.
@@ -110,6 +111,7 @@ sealed class GetUserPhotoException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static GetUserPhotoException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetUserPhotoNoConnection(),
         AppwriteException(code: 404) => const GetUserPhotoNotFound(),
         AppwriteException(code: 429) => const GetUserPhotoRateLimited(),
         AppwriteException(code: 400, :final message) => GetUserPhotoRejected(
@@ -117,6 +119,17 @@ sealed class GetUserPhotoException implements Exception {
         ),
         _ => GetUserPhotoUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class GetUserPhotoNoConnection extends GetUserPhotoException {
+  /// Creates a [GetUserPhotoNoConnection].
+  const GetUserPhotoNoConnection();
+
+  @override
+  String toString() => 'GetUserPhotoNoConnection()';
 }
 
 /// There is no user with this id.

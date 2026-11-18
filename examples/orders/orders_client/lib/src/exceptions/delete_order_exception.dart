@@ -2,6 +2,7 @@
 // Do not edit by hand: the next run overwrites this file.
 
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 
 part 'delete_order_exception.mapper.dart';
@@ -16,6 +17,7 @@ sealed class DeleteOrderException
   /// Classifies an error thrown by the SDK call.
   static DeleteOrderException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const DeleteOrderNoConnection(),
         AppwriteException(type: 'row_not_found' || 'document_not_found') =>
           const DeleteOrderNotFound(),
         AppwriteException(
@@ -26,6 +28,15 @@ sealed class DeleteOrderException
         AppwriteException(code: 429) => const DeleteOrderRateLimited(),
         _ => DeleteOrderUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DeleteOrderNoConnection extends DeleteOrderException
+    with DeleteOrderNoConnectionMappable {
+  /// Creates a [DeleteOrderNoConnection].
+  const DeleteOrderNoConnection();
 }
 
 /// No order with the requested id exists, or it is not readable.
@@ -61,7 +72,7 @@ class DeleteOrderRateLimited extends DeleteOrderException
   const DeleteOrderRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteOrderUnexpected extends DeleteOrderException
     with DeleteOrderUnexpectedMappable {

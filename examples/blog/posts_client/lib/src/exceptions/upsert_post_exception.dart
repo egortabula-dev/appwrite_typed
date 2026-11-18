@@ -18,6 +18,7 @@ sealed class UpsertPostException
   /// Classifies an error thrown by the SDK call.
   static UpsertPostException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const UpsertPostNoConnection(),
         AppwriteException(
           type: 'row_unique_constraint_violation' ||
               'document_unique_constraint_violation',
@@ -30,6 +31,15 @@ sealed class UpsertPostException
         AppwriteException(code: 429) => const UpsertPostRateLimited(),
         _ => UpsertPostUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpsertPostNoConnection extends UpsertPostException
+    with UpsertPostNoConnectionMappable {
+  /// Creates an [UpsertPostNoConnection].
+  const UpsertPostNoConnection();
 }
 
 /// A value repeats one that a unique index requires to be unique.
@@ -79,7 +89,7 @@ class UpsertPostRateLimited extends UpsertPostException
   const UpsertPostRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertPostUnexpected extends UpsertPostException
     with UpsertPostUnexpectedMappable {

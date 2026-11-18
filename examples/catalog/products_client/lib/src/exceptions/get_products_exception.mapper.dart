@@ -15,6 +15,7 @@ class GetProductsExceptionMapper extends ClassMapperBase<GetProductsException> {
   static GetProductsExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = GetProductsExceptionMapper._());
+      GetProductsNoConnectionMapper.ensureInitialized();
       GetProductsForbiddenMapper.ensureInitialized();
       GetProductsCursorNotFoundMapper.ensureInitialized();
       GetProductsRejectedMapper.ensureInitialized();
@@ -39,6 +40,44 @@ class GetProductsExceptionMapper extends ClassMapperBase<GetProductsException> {
 }
 
 mixin GetProductsExceptionMappable {}
+
+class GetProductsNoConnectionMapper
+    extends ClassMapperBase<GetProductsNoConnection> {
+  GetProductsNoConnectionMapper._();
+
+  static GetProductsNoConnectionMapper? _instance;
+  static GetProductsNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = GetProductsNoConnectionMapper._(),
+      );
+      GetProductsExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetProductsNoConnection';
+
+  @override
+  final MappableFields<GetProductsNoConnection> fields = const {};
+
+  static GetProductsNoConnection _instantiate(DecodingData data) {
+    return GetProductsNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetProductsNoConnectionMappable {
+  @override
+  String toString() {
+    return GetProductsNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as GetProductsNoConnection,
+    );
+  }
+}
 
 class GetProductsForbiddenMapper extends ClassMapperBase<GetProductsForbidden> {
   GetProductsForbiddenMapper._();

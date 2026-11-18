@@ -17,12 +17,22 @@ sealed class GetAuthorException
   /// Classifies an error thrown by the SDK call.
   static GetAuthorException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetAuthorNoConnection(),
         AppwriteException(type: 'row_not_found' || 'document_not_found') =>
           const GetAuthorNotFound(),
         AppwriteException(code: 401 || 403) => const GetAuthorForbidden(),
         AppwriteException(code: 429) => const GetAuthorRateLimited(),
         _ => GetAuthorUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetAuthorNoConnection extends GetAuthorException
+    with GetAuthorNoConnectionMappable {
+  /// Creates a [GetAuthorNoConnection].
+  const GetAuthorNoConnection();
 }
 
 /// No author with the requested id exists, or it is not readable.
@@ -61,7 +71,7 @@ class GetAuthorRateLimited extends GetAuthorException
   const GetAuthorRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorUnexpected extends GetAuthorException
     with GetAuthorUnexpectedMappable {

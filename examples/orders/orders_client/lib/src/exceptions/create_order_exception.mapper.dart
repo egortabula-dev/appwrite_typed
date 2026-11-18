@@ -15,6 +15,7 @@ class CreateOrderExceptionMapper extends ClassMapperBase<CreateOrderException> {
   static CreateOrderExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = CreateOrderExceptionMapper._());
+      CreateOrderNoConnectionMapper.ensureInitialized();
       CreateOrderUniqueViolationMapper.ensureInitialized();
       CreateOrderAlreadyExistsMapper.ensureInitialized();
       CreateOrderForbiddenMapper.ensureInitialized();
@@ -41,6 +42,44 @@ class CreateOrderExceptionMapper extends ClassMapperBase<CreateOrderException> {
 }
 
 mixin CreateOrderExceptionMappable {}
+
+class CreateOrderNoConnectionMapper
+    extends ClassMapperBase<CreateOrderNoConnection> {
+  CreateOrderNoConnectionMapper._();
+
+  static CreateOrderNoConnectionMapper? _instance;
+  static CreateOrderNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = CreateOrderNoConnectionMapper._(),
+      );
+      CreateOrderExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreateOrderNoConnection';
+
+  @override
+  final MappableFields<CreateOrderNoConnection> fields = const {};
+
+  static CreateOrderNoConnection _instantiate(DecodingData data) {
+    return CreateOrderNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreateOrderNoConnectionMappable {
+  @override
+  String toString() {
+    return CreateOrderNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as CreateOrderNoConnection,
+    );
+  }
+}
 
 class CreateOrderUniqueViolationMapper
     extends ClassMapperBase<CreateOrderUniqueViolation> {

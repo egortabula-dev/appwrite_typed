@@ -15,6 +15,7 @@ class UpdateOrderExceptionMapper extends ClassMapperBase<UpdateOrderException> {
   static UpdateOrderExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UpdateOrderExceptionMapper._());
+      UpdateOrderNoConnectionMapper.ensureInitialized();
       UpdateOrderNothingToUpdateMapper.ensureInitialized();
       UpdateOrderNotFoundMapper.ensureInitialized();
       UpdateOrderUniqueViolationMapper.ensureInitialized();
@@ -43,6 +44,44 @@ class UpdateOrderExceptionMapper extends ClassMapperBase<UpdateOrderException> {
 }
 
 mixin UpdateOrderExceptionMappable {}
+
+class UpdateOrderNoConnectionMapper
+    extends ClassMapperBase<UpdateOrderNoConnection> {
+  UpdateOrderNoConnectionMapper._();
+
+  static UpdateOrderNoConnectionMapper? _instance;
+  static UpdateOrderNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = UpdateOrderNoConnectionMapper._(),
+      );
+      UpdateOrderExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdateOrderNoConnection';
+
+  @override
+  final MappableFields<UpdateOrderNoConnection> fields = const {};
+
+  static UpdateOrderNoConnection _instantiate(DecodingData data) {
+    return UpdateOrderNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdateOrderNoConnectionMappable {
+  @override
+  String toString() {
+    return UpdateOrderNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as UpdateOrderNoConnection,
+    );
+  }
+}
 
 class UpdateOrderNothingToUpdateMapper
     extends ClassMapperBase<UpdateOrderNothingToUpdate> {

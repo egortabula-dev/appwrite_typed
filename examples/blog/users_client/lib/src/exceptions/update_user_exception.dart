@@ -18,6 +18,7 @@ sealed class UpdateUserException
   /// Classifies an error thrown by the SDK call.
   static UpdateUserException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const UpdateUserNoConnection(),
         AppwriteException(type: 'row_not_found' || 'document_not_found') =>
           const UpdateUserNotFound(),
         AppwriteException(
@@ -36,6 +37,15 @@ sealed class UpdateUserException
         AppwriteException(code: 429) => const UpdateUserRateLimited(),
         _ => UpdateUserUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdateUserNoConnection extends UpdateUserException
+    with UpdateUserNoConnectionMappable {
+  /// Creates an [UpdateUserNoConnection].
+  const UpdateUserNoConnection();
 }
 
 /// The call sets no column and no permissions, so there is nothing to send.
@@ -109,7 +119,7 @@ class UpdateUserRateLimited extends UpdateUserException
   const UpdateUserRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateUserUnexpected extends UpdateUserException
     with UpdateUserUnexpectedMappable {

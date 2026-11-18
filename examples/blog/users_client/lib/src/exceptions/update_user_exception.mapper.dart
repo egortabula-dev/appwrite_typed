@@ -15,6 +15,7 @@ class UpdateUserExceptionMapper extends ClassMapperBase<UpdateUserException> {
   static UpdateUserExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UpdateUserExceptionMapper._());
+      UpdateUserNoConnectionMapper.ensureInitialized();
       UpdateUserNothingToUpdateMapper.ensureInitialized();
       UpdateUserNotFoundMapper.ensureInitialized();
       UpdateUserUniqueViolationMapper.ensureInitialized();
@@ -43,6 +44,42 @@ class UpdateUserExceptionMapper extends ClassMapperBase<UpdateUserException> {
 }
 
 mixin UpdateUserExceptionMappable {}
+
+class UpdateUserNoConnectionMapper
+    extends ClassMapperBase<UpdateUserNoConnection> {
+  UpdateUserNoConnectionMapper._();
+
+  static UpdateUserNoConnectionMapper? _instance;
+  static UpdateUserNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpdateUserNoConnectionMapper._());
+      UpdateUserExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdateUserNoConnection';
+
+  @override
+  final MappableFields<UpdateUserNoConnection> fields = const {};
+
+  static UpdateUserNoConnection _instantiate(DecodingData data) {
+    return UpdateUserNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdateUserNoConnectionMappable {
+  @override
+  String toString() {
+    return UpdateUserNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as UpdateUserNoConnection,
+    );
+  }
+}
 
 class UpdateUserNothingToUpdateMapper
     extends ClassMapperBase<UpdateUserNothingToUpdate> {

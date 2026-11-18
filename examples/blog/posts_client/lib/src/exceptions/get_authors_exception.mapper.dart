@@ -15,6 +15,7 @@ class GetAuthorsExceptionMapper extends ClassMapperBase<GetAuthorsException> {
   static GetAuthorsExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = GetAuthorsExceptionMapper._());
+      GetAuthorsNoConnectionMapper.ensureInitialized();
       GetAuthorsForbiddenMapper.ensureInitialized();
       GetAuthorsCursorNotFoundMapper.ensureInitialized();
       GetAuthorsRejectedMapper.ensureInitialized();
@@ -39,6 +40,42 @@ class GetAuthorsExceptionMapper extends ClassMapperBase<GetAuthorsException> {
 }
 
 mixin GetAuthorsExceptionMappable {}
+
+class GetAuthorsNoConnectionMapper
+    extends ClassMapperBase<GetAuthorsNoConnection> {
+  GetAuthorsNoConnectionMapper._();
+
+  static GetAuthorsNoConnectionMapper? _instance;
+  static GetAuthorsNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetAuthorsNoConnectionMapper._());
+      GetAuthorsExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetAuthorsNoConnection';
+
+  @override
+  final MappableFields<GetAuthorsNoConnection> fields = const {};
+
+  static GetAuthorsNoConnection _instantiate(DecodingData data) {
+    return GetAuthorsNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetAuthorsNoConnectionMappable {
+  @override
+  String toString() {
+    return GetAuthorsNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as GetAuthorsNoConnection,
+    );
+  }
+}
 
 class GetAuthorsForbiddenMapper extends ClassMapperBase<GetAuthorsForbidden> {
   GetAuthorsForbiddenMapper._();

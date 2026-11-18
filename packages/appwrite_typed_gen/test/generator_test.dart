@@ -1756,6 +1756,34 @@ $auth
       expect(observed, declared);
     });
 
+    test('every failure type of a table has a NoConnection variant, '
+        'matched before anything else', () {
+      // Act
+      final files = generate(
+        Spec.fromYaml(
+          File('../../examples/orders/appwrite_typed.yaml').readAsStringSync(),
+        ),
+        Snapshot.fromJson(
+          File('../../examples/orders/schema.snapshot.json').readAsStringSync(),
+        ),
+      );
+      final exceptions = {
+        for (final MapEntry(key: path, value: source) in files.entries)
+          if (path.endsWith('_exception.dart')) path: source,
+      };
+
+      // Assert
+      expect(exceptions, isNotEmpty);
+      for (final MapEntry(key: path, value: source) in exceptions.entries) {
+        expect(
+          _squashed(source),
+          contains('switch(error){_whenisNoConnection(error)=>const'),
+          reason: path,
+        );
+        expect(source, contains('NoConnection extends'), reason: path);
+      }
+    });
+
     test('turns labels into an enum that keeps the server value', () {
       // Act
       final labels = generateWith(full)['lib/src/models/auth_label.dart']!;

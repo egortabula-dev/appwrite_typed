@@ -17,12 +17,22 @@ sealed class GetUserException
   /// Classifies an error thrown by the SDK call.
   static GetUserException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetUserNoConnection(),
         AppwriteException(type: 'row_not_found' || 'document_not_found') =>
           const GetUserNotFound(),
         AppwriteException(code: 401 || 403) => const GetUserForbidden(),
         AppwriteException(code: 429) => const GetUserRateLimited(),
         _ => GetUserUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetUserNoConnection extends GetUserException
+    with GetUserNoConnectionMappable {
+  /// Creates a [GetUserNoConnection].
+  const GetUserNoConnection();
 }
 
 /// No user with the requested id exists, or it is not readable.
@@ -59,7 +69,7 @@ class GetUserRateLimited extends GetUserException
   const GetUserRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUserUnexpected extends GetUserException
     with GetUserUnexpectedMappable {

@@ -15,6 +15,7 @@ class CreatePostExceptionMapper extends ClassMapperBase<CreatePostException> {
   static CreatePostExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = CreatePostExceptionMapper._());
+      CreatePostNoConnectionMapper.ensureInitialized();
       CreatePostUniqueViolationMapper.ensureInitialized();
       CreatePostAlreadyExistsMapper.ensureInitialized();
       CreatePostForbiddenMapper.ensureInitialized();
@@ -41,6 +42,42 @@ class CreatePostExceptionMapper extends ClassMapperBase<CreatePostException> {
 }
 
 mixin CreatePostExceptionMappable {}
+
+class CreatePostNoConnectionMapper
+    extends ClassMapperBase<CreatePostNoConnection> {
+  CreatePostNoConnectionMapper._();
+
+  static CreatePostNoConnectionMapper? _instance;
+  static CreatePostNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = CreatePostNoConnectionMapper._());
+      CreatePostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreatePostNoConnection';
+
+  @override
+  final MappableFields<CreatePostNoConnection> fields = const {};
+
+  static CreatePostNoConnection _instantiate(DecodingData data) {
+    return CreatePostNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreatePostNoConnectionMappable {
+  @override
+  String toString() {
+    return CreatePostNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as CreatePostNoConnection,
+    );
+  }
+}
 
 class CreatePostUniqueViolationMapper
     extends ClassMapperBase<CreatePostUniqueViolation> {

@@ -20,6 +20,7 @@ sealed class DecrementPostException
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const DecrementPostNoConnection(),
     AppwriteException(type: 'row_not_found' || 'document_not_found') =>
       const DecrementPostNotFound(),
     AppwriteException(
@@ -33,6 +34,15 @@ sealed class DecrementPostException
     AppwriteException(code: 429) => const DecrementPostRateLimited(),
     _ => DecrementPostUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DecrementPostNoConnection extends DecrementPostException
+    with DecrementPostNoConnectionMappable {
+  /// Creates a [DecrementPostNoConnection].
+  const DecrementPostNoConnection();
 }
 
 /// No post with the requested id exists, or it is not readable.
@@ -92,7 +102,7 @@ class DecrementPostRateLimited extends DecrementPostException
   const DecrementPostRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementPostUnexpected extends DecrementPostException
     with DecrementPostUnexpectedMappable {

@@ -1,4 +1,5 @@
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:appwrite_typed/src/mfa.dart';
 import 'package:flutter/services.dart';
@@ -24,12 +25,24 @@ sealed class GetAuthUserException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static GetAuthUserException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetAuthUserNoConnection(),
         AppwriteException(type: 'user_blocked') => const GetAuthUserBlocked(),
         AppwriteException(type: 'user_more_factors_required') =>
           const GetAuthUserMfaRequired({}),
         AppwriteException(code: 429) => const GetAuthUserRateLimited(),
         _ => GetAuthUserUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class GetAuthUserNoConnection extends GetAuthUserException {
+  /// Creates a [GetAuthUserNoConnection].
+  const GetAuthUserNoConnection();
+
+  @override
+  String toString() => 'GetAuthUserNoConnection()';
 }
 
 /// The first step of the sign-in is done, and the account asks for a second
@@ -97,6 +110,7 @@ sealed class SignUpException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static SignUpException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const SignUpNoConnection(),
         AppwriteException(type: 'user_count_exceeded') =>
           const SignUpUserLimitReached(),
         AppwriteException(type: 'user_auth_method_unsupported') =>
@@ -115,6 +129,17 @@ sealed class SignUpException implements Exception {
         ),
         _ => SignUpUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class SignUpNoConnection extends SignUpException {
+  /// Creates a [SignUpNoConnection].
+  const SignUpNoConnection();
+
+  @override
+  String toString() => 'SignUpNoConnection()';
 }
 
 /// The project has as many users as it is allowed to have.
@@ -224,6 +249,7 @@ sealed class SignInException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static SignInException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const SignInNoConnection(),
         AppwriteException(type: 'project_provider_disabled') =>
           const SignInProviderDisabled(),
         PlatformException(code: 'CANCELED') => const SignInCancelled(),
@@ -256,6 +282,17 @@ sealed class SignInException implements Exception {
         ),
         _ => SignInUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class SignInNoConnection extends SignInException {
+  /// Creates a [SignInNoConnection].
+  const SignInNoConnection();
+
+  @override
+  String toString() => 'SignInNoConnection()';
 }
 
 /// The first step of the sign-in is done, and the account asks for a second
@@ -430,12 +467,24 @@ sealed class SignOutException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static SignOutException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const SignOutNoConnection(),
         AppwriteException(type: 'user_blocked') => const SignOutBlocked(),
         AppwriteException(code: 404) => const SignOutNotFound(),
         AppwriteException(code: 401) => const SignOutNotSignedIn(),
         AppwriteException(code: 429) => const SignOutRateLimited(),
         _ => SignOutUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class SignOutNoConnection extends SignOutException {
+  /// Creates a [SignOutNoConnection].
+  const SignOutNoConnection();
+
+  @override
+  String toString() => 'SignOutNoConnection()';
 }
 
 /// The account is blocked.
@@ -496,11 +545,23 @@ sealed class GetSessionsException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static GetSessionsException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetSessionsNoConnection(),
         AppwriteException(type: 'user_blocked') => const GetSessionsBlocked(),
         AppwriteException(code: 401) => const GetSessionsNotSignedIn(),
         AppwriteException(code: 429) => const GetSessionsRateLimited(),
         _ => GetSessionsUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class GetSessionsNoConnection extends GetSessionsException {
+  /// Creates a [GetSessionsNoConnection].
+  const GetSessionsNoConnection();
+
+  @override
+  String toString() => 'GetSessionsNoConnection()';
 }
 
 /// The account is blocked.
@@ -567,6 +628,7 @@ sealed class UpdateAuthUserException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const UpdateAuthUserNoConnection(),
     AppwriteException(type: 'password_recently_used') =>
       const UpdateAuthUserWeakPassword(PasswordProblem.recentlyUsed),
     AppwriteException(type: 'password_personal_data') =>
@@ -584,6 +646,17 @@ sealed class UpdateAuthUserException implements Exception {
     ),
     _ => UpdateAuthUserUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class UpdateAuthUserNoConnection extends UpdateAuthUserException {
+  /// Creates a [UpdateAuthUserNoConnection].
+  const UpdateAuthUserNoConnection();
+
+  @override
+  String toString() => 'UpdateAuthUserNoConnection()';
 }
 
 /// The server refused the password as unsafe; [problem] says why. This check

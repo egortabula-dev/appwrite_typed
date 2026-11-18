@@ -11,6 +11,7 @@ export 'src/auth_exceptions.dart';
 export 'src/auth_store.dart';
 export 'src/auth_token_exceptions.dart';
 export 'src/bucket_files.dart';
+export 'src/connection.dart';
 export 'src/file_exceptions.dart';
 export 'src/file_urls.dart';
 export 'src/identities.dart';

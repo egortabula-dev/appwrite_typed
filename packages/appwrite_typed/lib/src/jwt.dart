@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/auth.dart';
+import 'package:appwrite_typed/src/connection.dart';
 
 /// A short-lived token that proves to another server who the user is.
 ///
@@ -40,6 +41,7 @@ sealed class CreateJwtException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static CreateJwtException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const CreateJwtNoConnection(),
         AppwriteException(type: 'user_blocked') => const CreateJwtBlocked(),
         AppwriteException(type: 'user_more_factors_required') =>
           const CreateJwtMfaRequired(),
@@ -47,6 +49,17 @@ sealed class CreateJwtException implements Exception {
         AppwriteException(code: 429) => const CreateJwtRateLimited(),
         _ => CreateJwtUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class CreateJwtNoConnection extends CreateJwtException {
+  /// Creates a [CreateJwtNoConnection].
+  const CreateJwtNoConnection();
+
+  @override
+  String toString() => 'CreateJwtNoConnection()';
 }
 
 /// The account is blocked.

@@ -15,6 +15,7 @@ class UpdatePostExceptionMapper extends ClassMapperBase<UpdatePostException> {
   static UpdatePostExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UpdatePostExceptionMapper._());
+      UpdatePostNoConnectionMapper.ensureInitialized();
       UpdatePostNothingToUpdateMapper.ensureInitialized();
       UpdatePostNotFoundMapper.ensureInitialized();
       UpdatePostUniqueViolationMapper.ensureInitialized();
@@ -43,6 +44,42 @@ class UpdatePostExceptionMapper extends ClassMapperBase<UpdatePostException> {
 }
 
 mixin UpdatePostExceptionMappable {}
+
+class UpdatePostNoConnectionMapper
+    extends ClassMapperBase<UpdatePostNoConnection> {
+  UpdatePostNoConnectionMapper._();
+
+  static UpdatePostNoConnectionMapper? _instance;
+  static UpdatePostNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpdatePostNoConnectionMapper._());
+      UpdatePostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdatePostNoConnection';
+
+  @override
+  final MappableFields<UpdatePostNoConnection> fields = const {};
+
+  static UpdatePostNoConnection _instantiate(DecodingData data) {
+    return UpdatePostNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdatePostNoConnectionMappable {
+  @override
+  String toString() {
+    return UpdatePostNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as UpdatePostNoConnection,
+    );
+  }
+}
 
 class UpdatePostNothingToUpdateMapper
     extends ClassMapperBase<UpdatePostNothingToUpdate> {

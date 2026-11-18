@@ -34,8 +34,16 @@ const _rateLimited = _Variant(
 
 const _unexpected = _Variant(
   'Unexpected',
-  'Unexpected error catch-all, network errors included.',
+  'Unexpected error catch-all.',
   payload: _Payload.error,
+);
+
+const _noConnection = _Variant(
+  'NoConnection',
+  'The server could not be reached: no network, a refused or broken '
+      'connection, or no answer in time. Nothing says whether the request '
+      'got through.',
+  match: '_ when isNoConnection(error)',
 );
 
 _Variant _notFound(TableIR t) => _Variant(
@@ -283,13 +291,13 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
 String emitException(Operation operation, TableIR table) {
   final prefix = operation.prefix(table);
   final sealed = '${prefix}Exception';
-  final variants = _variants(operation, table);
+  // Before the rest: an unreachable server has no status code to match.
+  final variants = [_noConnection, ..._variants(operation, table)];
   final payloads = variants.map((v) => v.payload).toSet();
   final uris = {
     'package:appwrite/appwrite.dart',
     'package:dart_mappable/dart_mappable.dart',
-    if (payloads.contains(_Payload.failure))
-      'package:appwrite_typed/appwrite_typed.dart',
+    'package:appwrite_typed/appwrite_typed.dart',
     if (payloads.contains(_Payload.message)) 'package:fpdart/fpdart.dart',
   };
   final intro = operation == Operation.aggregate

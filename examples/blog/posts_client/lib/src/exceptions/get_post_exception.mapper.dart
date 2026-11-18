@@ -15,6 +15,7 @@ class GetPostExceptionMapper extends ClassMapperBase<GetPostException> {
   static GetPostExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = GetPostExceptionMapper._());
+      GetPostNoConnectionMapper.ensureInitialized();
       GetPostNotFoundMapper.ensureInitialized();
       GetPostForbiddenMapper.ensureInitialized();
       GetPostMalformedRowMapper.ensureInitialized();
@@ -39,6 +40,41 @@ class GetPostExceptionMapper extends ClassMapperBase<GetPostException> {
 }
 
 mixin GetPostExceptionMappable {}
+
+class GetPostNoConnectionMapper extends ClassMapperBase<GetPostNoConnection> {
+  GetPostNoConnectionMapper._();
+
+  static GetPostNoConnectionMapper? _instance;
+  static GetPostNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetPostNoConnectionMapper._());
+      GetPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetPostNoConnection';
+
+  @override
+  final MappableFields<GetPostNoConnection> fields = const {};
+
+  static GetPostNoConnection _instantiate(DecodingData data) {
+    return GetPostNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetPostNoConnectionMappable {
+  @override
+  String toString() {
+    return GetPostNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as GetPostNoConnection,
+    );
+  }
+}
 
 class GetPostNotFoundMapper extends ClassMapperBase<GetPostNotFound> {
   GetPostNotFoundMapper._();

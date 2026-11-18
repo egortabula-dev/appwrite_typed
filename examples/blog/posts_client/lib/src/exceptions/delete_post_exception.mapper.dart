@@ -15,6 +15,7 @@ class DeletePostExceptionMapper extends ClassMapperBase<DeletePostException> {
   static DeletePostExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = DeletePostExceptionMapper._());
+      DeletePostNoConnectionMapper.ensureInitialized();
       DeletePostNotFoundMapper.ensureInitialized();
       DeletePostRestrictedMapper.ensureInitialized();
       DeletePostForbiddenMapper.ensureInitialized();
@@ -39,6 +40,42 @@ class DeletePostExceptionMapper extends ClassMapperBase<DeletePostException> {
 }
 
 mixin DeletePostExceptionMappable {}
+
+class DeletePostNoConnectionMapper
+    extends ClassMapperBase<DeletePostNoConnection> {
+  DeletePostNoConnectionMapper._();
+
+  static DeletePostNoConnectionMapper? _instance;
+  static DeletePostNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = DeletePostNoConnectionMapper._());
+      DeletePostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'DeletePostNoConnection';
+
+  @override
+  final MappableFields<DeletePostNoConnection> fields = const {};
+
+  static DeletePostNoConnection _instantiate(DecodingData data) {
+    return DeletePostNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin DeletePostNoConnectionMappable {
+  @override
+  String toString() {
+    return DeletePostNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as DeletePostNoConnection,
+    );
+  }
+}
 
 class DeletePostNotFoundMapper extends ClassMapperBase<DeletePostNotFound> {
   DeletePostNotFoundMapper._();

@@ -17,12 +17,22 @@ sealed class GetOrderException
   /// Classifies an error thrown by the SDK call.
   static GetOrderException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetOrderNoConnection(),
         AppwriteException(type: 'row_not_found' || 'document_not_found') =>
           const GetOrderNotFound(),
         AppwriteException(code: 401 || 403) => const GetOrderForbidden(),
         AppwriteException(code: 429) => const GetOrderRateLimited(),
         _ => GetOrderUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetOrderNoConnection extends GetOrderException
+    with GetOrderNoConnectionMappable {
+  /// Creates a [GetOrderNoConnection].
+  const GetOrderNoConnection();
 }
 
 /// No order with the requested id exists, or it is not readable.
@@ -60,7 +70,7 @@ class GetOrderRateLimited extends GetOrderException
   const GetOrderRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrderUnexpected extends GetOrderException
     with GetOrderUnexpectedMappable {

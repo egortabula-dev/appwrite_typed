@@ -1,4 +1,5 @@
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -102,6 +103,7 @@ sealed class DeactivateAccountException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const DeactivateAccountNoConnection(),
     AppwriteException(type: 'user_blocked') => const DeactivateAccountBlocked(),
     AppwriteException(type: 'user_more_factors_required') =>
       const DeactivateAccountMfaRequired(),
@@ -109,6 +111,17 @@ sealed class DeactivateAccountException implements Exception {
     AppwriteException(code: 429) => const DeactivateAccountRateLimited(),
     _ => DeactivateAccountUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class DeactivateAccountNoConnection extends DeactivateAccountException {
+  /// Creates a [DeactivateAccountNoConnection].
+  const DeactivateAccountNoConnection();
+
+  @override
+  String toString() => 'DeactivateAccountNoConnection()';
 }
 
 /// The account is blocked.
@@ -170,6 +183,7 @@ sealed class GetSessionException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static GetSessionException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetSessionNoConnection(),
         AppwriteException(type: 'user_blocked') => const GetSessionBlocked(),
         AppwriteException(type: 'user_more_factors_required') =>
           const GetSessionMfaRequired(),
@@ -178,6 +192,17 @@ sealed class GetSessionException implements Exception {
         AppwriteException(code: 429) => const GetSessionRateLimited(),
         _ => GetSessionUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class GetSessionNoConnection extends GetSessionException {
+  /// Creates a [GetSessionNoConnection].
+  const GetSessionNoConnection();
+
+  @override
+  String toString() => 'GetSessionNoConnection()';
 }
 
 /// The account is blocked.
@@ -262,6 +287,7 @@ sealed class RefreshSessionException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const RefreshSessionNoConnection(),
     AppwriteException(type: 'user_blocked') => const RefreshSessionBlocked(),
     AppwriteException(type: 'user_more_factors_required') =>
       const RefreshSessionMfaRequired(),
@@ -281,6 +307,17 @@ sealed class RefreshSessionException implements Exception {
     ),
     _ => RefreshSessionUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class RefreshSessionNoConnection extends RefreshSessionException {
+  /// Creates a [RefreshSessionNoConnection].
+  const RefreshSessionNoConnection();
+
+  @override
+  String toString() => 'RefreshSessionNoConnection()';
 }
 
 /// The account is blocked.
@@ -388,6 +425,7 @@ sealed class PushTargetException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static PushTargetException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const PushTargetNoConnection(),
         AppwriteException(type: 'user_blocked') => const PushTargetBlocked(),
         AppwriteException(type: 'user_more_factors_required') =>
           const PushTargetMfaRequired(),
@@ -400,6 +438,17 @@ sealed class PushTargetException implements Exception {
         ),
         _ => PushTargetUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class PushTargetNoConnection extends PushTargetException {
+  /// Creates a [PushTargetNoConnection].
+  const PushTargetNoConnection();
+
+  @override
+  String toString() => 'PushTargetNoConnection()';
 }
 
 /// A push target with this id exists already.
@@ -505,6 +554,7 @@ sealed class GetMembershipsException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const GetMembershipsNoConnection(),
     AppwriteException(type: 'user_blocked') => const GetMembershipsBlocked(),
     AppwriteException(type: 'user_more_factors_required') =>
       const GetMembershipsMfaRequired(),
@@ -512,6 +562,17 @@ sealed class GetMembershipsException implements Exception {
     AppwriteException(code: 429) => const GetMembershipsRateLimited(),
     _ => GetMembershipsUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class GetMembershipsNoConnection extends GetMembershipsException {
+  /// Creates a [GetMembershipsNoConnection].
+  const GetMembershipsNoConnection();
+
+  @override
+  String toString() => 'GetMembershipsNoConnection()';
 }
 
 /// The account is blocked.

@@ -2,6 +2,7 @@
 // Do not edit by hand: the next run overwrites this file.
 
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -20,6 +21,7 @@ sealed class GetProductsException
   /// Classifies an error thrown by the SDK call.
   static GetProductsException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetProductsNoConnection(),
         AppwriteException(code: 401 || 403) => const GetProductsForbidden(),
         AppwriteException(type: 'general_cursor_not_found') =>
           const GetProductsCursorNotFound(),
@@ -29,6 +31,15 @@ sealed class GetProductsException
         AppwriteException(code: 429) => const GetProductsRateLimited(),
         _ => GetProductsUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetProductsNoConnection extends GetProductsException
+    with GetProductsNoConnectionMappable {
+  /// Creates a [GetProductsNoConnection].
+  const GetProductsNoConnection();
 }
 
 /// The current user is not allowed to read products.
@@ -67,7 +78,7 @@ class GetProductsRateLimited extends GetProductsException
   const GetProductsRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductsUnexpected extends GetProductsException
     with GetProductsUnexpectedMappable {

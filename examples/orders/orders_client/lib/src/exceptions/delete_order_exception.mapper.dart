@@ -15,6 +15,7 @@ class DeleteOrderExceptionMapper extends ClassMapperBase<DeleteOrderException> {
   static DeleteOrderExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = DeleteOrderExceptionMapper._());
+      DeleteOrderNoConnectionMapper.ensureInitialized();
       DeleteOrderNotFoundMapper.ensureInitialized();
       DeleteOrderRestrictedMapper.ensureInitialized();
       DeleteOrderForbiddenMapper.ensureInitialized();
@@ -39,6 +40,44 @@ class DeleteOrderExceptionMapper extends ClassMapperBase<DeleteOrderException> {
 }
 
 mixin DeleteOrderExceptionMappable {}
+
+class DeleteOrderNoConnectionMapper
+    extends ClassMapperBase<DeleteOrderNoConnection> {
+  DeleteOrderNoConnectionMapper._();
+
+  static DeleteOrderNoConnectionMapper? _instance;
+  static DeleteOrderNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = DeleteOrderNoConnectionMapper._(),
+      );
+      DeleteOrderExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'DeleteOrderNoConnection';
+
+  @override
+  final MappableFields<DeleteOrderNoConnection> fields = const {};
+
+  static DeleteOrderNoConnection _instantiate(DecodingData data) {
+    return DeleteOrderNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin DeleteOrderNoConnectionMappable {
+  @override
+  String toString() {
+    return DeleteOrderNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as DeleteOrderNoConnection,
+    );
+  }
+}
 
 class DeleteOrderNotFoundMapper extends ClassMapperBase<DeleteOrderNotFound> {
   DeleteOrderNotFoundMapper._();

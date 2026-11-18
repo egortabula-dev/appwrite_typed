@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/auth_exceptions.dart';
+import 'package:appwrite_typed/src/connection.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways asking for a code or a link that verifies the email can fail.
@@ -11,6 +12,8 @@ sealed class RequestEmailVerificationException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) =>
+      const RequestEmailVerificationNoConnection(),
     AppwriteException(type: 'user_blocked') =>
       const RequestEmailVerificationBlocked(),
     AppwriteException(type: 'general_smtp_disabled') =>
@@ -25,6 +28,18 @@ sealed class RequestEmailVerificationException implements Exception {
       ),
     _ => RequestEmailVerificationUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class RequestEmailVerificationNoConnection
+    extends RequestEmailVerificationException {
+  /// Creates a [RequestEmailVerificationNoConnection].
+  const RequestEmailVerificationNoConnection();
+
+  @override
+  String toString() => 'RequestEmailVerificationNoConnection()';
 }
 
 /// The account is blocked.
@@ -116,6 +131,8 @@ sealed class ConfirmEmailVerificationException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) =>
+      const ConfirmEmailVerificationNoConnection(),
     AppwriteException(type: 'user_invalid_token' || 'user_not_found') =>
       const ConfirmEmailVerificationInvalidToken(),
     AppwriteException(code: 429) => const ConfirmEmailVerificationRateLimited(),
@@ -125,6 +142,18 @@ sealed class ConfirmEmailVerificationException implements Exception {
       ),
     _ => ConfirmEmailVerificationUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class ConfirmEmailVerificationNoConnection
+    extends ConfirmEmailVerificationException {
+  /// Creates a [ConfirmEmailVerificationNoConnection].
+  const ConfirmEmailVerificationNoConnection();
+
+  @override
+  String toString() => 'ConfirmEmailVerificationNoConnection()';
 }
 
 /// The code or the link is wrong, was used already or has expired.
@@ -189,6 +218,7 @@ sealed class RequestRecoveryException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const RequestRecoveryNoConnection(),
     AppwriteException(type: 'general_smtp_disabled') =>
       const RequestRecoveryMailUnavailable(),
     AppwriteException(code: 429) => const RequestRecoveryRateLimited(),
@@ -197,6 +227,17 @@ sealed class RequestRecoveryException implements Exception {
     ),
     _ => RequestRecoveryUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class RequestRecoveryNoConnection extends RequestRecoveryException {
+  /// Creates a [RequestRecoveryNoConnection].
+  const RequestRecoveryNoConnection();
+
+  @override
+  String toString() => 'RequestRecoveryNoConnection()';
 }
 
 /// The server cannot send email: SMTP is not set up on it.
@@ -254,6 +295,7 @@ sealed class ConfirmRecoveryException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const ConfirmRecoveryNoConnection(),
     AppwriteException(type: 'password_recently_used') =>
       const ConfirmRecoveryWeakPassword(PasswordProblem.recentlyUsed),
     AppwriteException(type: 'password_personal_data') =>
@@ -268,6 +310,17 @@ sealed class ConfirmRecoveryException implements Exception {
     ),
     _ => ConfirmRecoveryUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class ConfirmRecoveryNoConnection extends ConfirmRecoveryException {
+  /// Creates a [ConfirmRecoveryNoConnection].
+  const ConfirmRecoveryNoConnection();
+
+  @override
+  String toString() => 'ConfirmRecoveryNoConnection()';
 }
 
 /// The server refused the password as unsafe; [problem] says why. This check
@@ -348,6 +401,7 @@ sealed class RequestSignInException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const RequestSignInNoConnection(),
     AppwriteException(type: 'general_smtp_disabled') =>
       const RequestSignInMailUnavailable(),
     AppwriteException(type: 'general_phone_disabled') =>
@@ -362,6 +416,17 @@ sealed class RequestSignInException implements Exception {
     ),
     _ => RequestSignInUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class RequestSignInNoConnection extends RequestSignInException {
+  /// Creates a [RequestSignInNoConnection].
+  const RequestSignInNoConnection();
+
+  @override
+  String toString() => 'RequestSignInNoConnection()';
 }
 
 /// The server cannot send SMS: no SMS provider is set up on it.
@@ -448,6 +513,8 @@ sealed class RequestPhoneVerificationException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) =>
+      const RequestPhoneVerificationNoConnection(),
     AppwriteException(type: 'user_blocked') =>
       const RequestPhoneVerificationBlocked(),
     AppwriteException(type: 'general_phone_disabled') =>
@@ -464,6 +531,18 @@ sealed class RequestPhoneVerificationException implements Exception {
       ),
     _ => RequestPhoneVerificationUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class RequestPhoneVerificationNoConnection
+    extends RequestPhoneVerificationException {
+  /// Creates a [RequestPhoneVerificationNoConnection].
+  const RequestPhoneVerificationNoConnection();
+
+  @override
+  String toString() => 'RequestPhoneVerificationNoConnection()';
 }
 
 /// The account is blocked.
@@ -564,6 +643,8 @@ sealed class ConfirmPhoneVerificationException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) =>
+      const ConfirmPhoneVerificationNoConnection(),
     AppwriteException(type: 'user_invalid_token' || 'user_not_found') =>
       const ConfirmPhoneVerificationInvalidToken(),
     AppwriteException(code: 429) => const ConfirmPhoneVerificationRateLimited(),
@@ -573,6 +654,18 @@ sealed class ConfirmPhoneVerificationException implements Exception {
       ),
     _ => ConfirmPhoneVerificationUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class ConfirmPhoneVerificationNoConnection
+    extends ConfirmPhoneVerificationException {
+  /// Creates a [ConfirmPhoneVerificationNoConnection].
+  const ConfirmPhoneVerificationNoConnection();
+
+  @override
+  String toString() => 'ConfirmPhoneVerificationNoConnection()';
 }
 
 /// The code is wrong, was used already or has expired.

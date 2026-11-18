@@ -15,6 +15,7 @@ class GetUsersExceptionMapper extends ClassMapperBase<GetUsersException> {
   static GetUsersExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = GetUsersExceptionMapper._());
+      GetUsersNoConnectionMapper.ensureInitialized();
       GetUsersForbiddenMapper.ensureInitialized();
       GetUsersCursorNotFoundMapper.ensureInitialized();
       GetUsersRejectedMapper.ensureInitialized();
@@ -39,6 +40,41 @@ class GetUsersExceptionMapper extends ClassMapperBase<GetUsersException> {
 }
 
 mixin GetUsersExceptionMappable {}
+
+class GetUsersNoConnectionMapper extends ClassMapperBase<GetUsersNoConnection> {
+  GetUsersNoConnectionMapper._();
+
+  static GetUsersNoConnectionMapper? _instance;
+  static GetUsersNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetUsersNoConnectionMapper._());
+      GetUsersExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetUsersNoConnection';
+
+  @override
+  final MappableFields<GetUsersNoConnection> fields = const {};
+
+  static GetUsersNoConnection _instantiate(DecodingData data) {
+    return GetUsersNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetUsersNoConnectionMappable {
+  @override
+  String toString() {
+    return GetUsersNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as GetUsersNoConnection,
+    );
+  }
+}
 
 class GetUsersForbiddenMapper extends ClassMapperBase<GetUsersForbidden> {
   GetUsersForbiddenMapper._();

@@ -20,6 +20,7 @@ sealed class IncrementPostException
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const IncrementPostNoConnection(),
     AppwriteException(type: 'row_not_found' || 'document_not_found') =>
       const IncrementPostNotFound(),
     AppwriteException(
@@ -33,6 +34,15 @@ sealed class IncrementPostException
     AppwriteException(code: 429) => const IncrementPostRateLimited(),
     _ => IncrementPostUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class IncrementPostNoConnection extends IncrementPostException
+    with IncrementPostNoConnectionMappable {
+  /// Creates an [IncrementPostNoConnection].
+  const IncrementPostNoConnection();
 }
 
 /// No post with the requested id exists, or it is not readable.
@@ -92,7 +102,7 @@ class IncrementPostRateLimited extends IncrementPostException
   const IncrementPostRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class IncrementPostUnexpected extends IncrementPostException
     with IncrementPostUnexpectedMappable {

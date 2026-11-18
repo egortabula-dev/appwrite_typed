@@ -17,12 +17,22 @@ sealed class GetPostException
   /// Classifies an error thrown by the SDK call.
   static GetPostException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetPostNoConnection(),
         AppwriteException(type: 'row_not_found' || 'document_not_found') =>
           const GetPostNotFound(),
         AppwriteException(code: 401 || 403) => const GetPostForbidden(),
         AppwriteException(code: 429) => const GetPostRateLimited(),
         _ => GetPostUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetPostNoConnection extends GetPostException
+    with GetPostNoConnectionMappable {
+  /// Creates a [GetPostNoConnection].
+  const GetPostNoConnection();
 }
 
 /// No post with the requested id exists, or it is not readable.
@@ -59,7 +69,7 @@ class GetPostRateLimited extends GetPostException
   const GetPostRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostUnexpected extends GetPostException
     with GetPostUnexpectedMappable {

@@ -1,4 +1,5 @@
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -69,6 +70,7 @@ sealed class GetIdentitiesException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const GetIdentitiesNoConnection(),
     AppwriteException(type: 'user_blocked') => const GetIdentitiesBlocked(),
     AppwriteException(type: 'user_more_factors_required') =>
       const GetIdentitiesMfaRequired(),
@@ -76,6 +78,17 @@ sealed class GetIdentitiesException implements Exception {
     AppwriteException(code: 429) => const GetIdentitiesRateLimited(),
     _ => GetIdentitiesUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class GetIdentitiesNoConnection extends GetIdentitiesException {
+  /// Creates a [GetIdentitiesNoConnection].
+  const GetIdentitiesNoConnection();
+
+  @override
+  String toString() => 'GetIdentitiesNoConnection()';
 }
 
 /// The account is blocked.
@@ -150,6 +163,7 @@ sealed class RemoveIdentityException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const RemoveIdentityNoConnection(),
     AppwriteException(type: 'user_blocked') => const RemoveIdentityBlocked(),
     AppwriteException(type: 'user_more_factors_required') =>
       const RemoveIdentityMfaRequired(),
@@ -158,6 +172,17 @@ sealed class RemoveIdentityException implements Exception {
     AppwriteException(code: 429) => const RemoveIdentityRateLimited(),
     _ => RemoveIdentityUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class RemoveIdentityNoConnection extends RemoveIdentityException {
+  /// Creates a [RemoveIdentityNoConnection].
+  const RemoveIdentityNoConnection();
+
+  @override
+  String toString() => 'RemoveIdentityNoConnection()';
 }
 
 /// The account is blocked.

@@ -2,6 +2,7 @@
 // Do not edit by hand: the next run overwrites this file.
 
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -20,6 +21,7 @@ sealed class GetAuthorsException
   /// Classifies an error thrown by the SDK call.
   static GetAuthorsException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetAuthorsNoConnection(),
         AppwriteException(code: 401 || 403) => const GetAuthorsForbidden(),
         AppwriteException(type: 'general_cursor_not_found') =>
           const GetAuthorsCursorNotFound(),
@@ -29,6 +31,15 @@ sealed class GetAuthorsException
         AppwriteException(code: 429) => const GetAuthorsRateLimited(),
         _ => GetAuthorsUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetAuthorsNoConnection extends GetAuthorsException
+    with GetAuthorsNoConnectionMappable {
+  /// Creates a [GetAuthorsNoConnection].
+  const GetAuthorsNoConnection();
 }
 
 /// The current user is not allowed to read authors.
@@ -67,7 +78,7 @@ class GetAuthorsRateLimited extends GetAuthorsException
   const GetAuthorsRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorsUnexpected extends GetAuthorsException
     with GetAuthorsUnexpectedMappable {

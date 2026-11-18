@@ -17,12 +17,22 @@ sealed class GetProductException
   /// Classifies an error thrown by the SDK call.
   static GetProductException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetProductNoConnection(),
         AppwriteException(type: 'row_not_found' || 'document_not_found') =>
           const GetProductNotFound(),
         AppwriteException(code: 401 || 403) => const GetProductForbidden(),
         AppwriteException(code: 429) => const GetProductRateLimited(),
         _ => GetProductUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetProductNoConnection extends GetProductException
+    with GetProductNoConnectionMappable {
+  /// Creates a [GetProductNoConnection].
+  const GetProductNoConnection();
 }
 
 /// No product with the requested id exists, or it is not readable.
@@ -61,7 +71,7 @@ class GetProductRateLimited extends GetProductException
   const GetProductRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductUnexpected extends GetProductException
     with GetProductUnexpectedMappable {

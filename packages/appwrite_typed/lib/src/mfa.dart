@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
+import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -83,10 +84,22 @@ sealed class GetMfaFactorsException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const GetMfaFactorsNoConnection(),
     AppwriteException(code: 401) => const GetMfaFactorsNotSignedIn(),
     AppwriteException(code: 429) => const GetMfaFactorsRateLimited(),
     _ => GetMfaFactorsUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class GetMfaFactorsNoConnection extends GetMfaFactorsException {
+  /// Creates a [GetMfaFactorsNoConnection].
+  const GetMfaFactorsNoConnection();
+
+  @override
+  String toString() => 'GetMfaFactorsNoConnection()';
 }
 
 /// Nobody is signed in.
@@ -131,6 +144,7 @@ sealed class StartMfaChallengeException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const StartMfaChallengeNoConnection(),
     AppwriteException(type: 'user_phone_not_found') =>
       const StartMfaChallengeNoPhone(),
     AppwriteException(type: 'user_email_not_verified') =>
@@ -146,6 +160,17 @@ sealed class StartMfaChallengeException implements Exception {
     ),
     _ => StartMfaChallengeUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class StartMfaChallengeNoConnection extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeNoConnection].
+  const StartMfaChallengeNoConnection();
+
+  @override
+  String toString() => 'StartMfaChallengeNoConnection()';
 }
 
 /// The email of the account is not verified, so it cannot be a factor.
@@ -240,6 +265,7 @@ sealed class ConfirmMfaChallengeException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const ConfirmMfaChallengeNoConnection(),
     AppwriteException(type: 'user_invalid_token') =>
       const ConfirmMfaChallengeInvalidCode(),
     AppwriteException(code: 401) => const ConfirmMfaChallengeNotSignedIn(),
@@ -249,6 +275,18 @@ sealed class ConfirmMfaChallengeException implements Exception {
     ),
     _ => ConfirmMfaChallengeUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class ConfirmMfaChallengeNoConnection
+    extends ConfirmMfaChallengeException {
+  /// Creates a [ConfirmMfaChallengeNoConnection].
+  const ConfirmMfaChallengeNoConnection();
+
+  @override
+  String toString() => 'ConfirmMfaChallengeNoConnection()';
 }
 
 /// The code is wrong, was used already or has expired. A code of an
@@ -332,6 +370,7 @@ sealed class MfaAuthenticatorException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const MfaAuthenticatorNoConnection(),
     AppwriteException(type: 'user_invalid_token') =>
       const MfaAuthenticatorInvalidCode(),
     AppwriteException(type: 'user_authenticator_not_found') =>
@@ -347,6 +386,17 @@ sealed class MfaAuthenticatorException implements Exception {
     ),
     _ => MfaAuthenticatorUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class MfaAuthenticatorNoConnection extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorNoConnection].
+  const MfaAuthenticatorNoConnection();
+
+  @override
+  String toString() => 'MfaAuthenticatorNoConnection()';
 }
 
 /// The session has not passed a second factor yet, and the server asks for
@@ -444,6 +494,7 @@ sealed class MfaRecoveryCodesException implements Exception {
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const MfaRecoveryCodesNoConnection(),
     AppwriteException(type: 'user_challenge_required') =>
       const MfaRecoveryCodesChallengeRequired(),
     AppwriteException(type: 'user_more_factors_required') =>
@@ -454,6 +505,17 @@ sealed class MfaRecoveryCodesException implements Exception {
     AppwriteException(code: 429) => const MfaRecoveryCodesRateLimited(),
     _ => MfaRecoveryCodesUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class MfaRecoveryCodesNoConnection extends MfaRecoveryCodesException {
+  /// Creates a [MfaRecoveryCodesNoConnection].
+  const MfaRecoveryCodesNoConnection();
+
+  @override
+  String toString() => 'MfaRecoveryCodesNoConnection()';
 }
 
 /// The account has recovery codes already: read them or regenerate them.

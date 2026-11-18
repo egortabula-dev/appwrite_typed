@@ -16,6 +16,7 @@ class DecrementPostExceptionMapper
   static DecrementPostExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = DecrementPostExceptionMapper._());
+      DecrementPostNoConnectionMapper.ensureInitialized();
       DecrementPostNotFoundMapper.ensureInitialized();
       DecrementPostLimitReachedMapper.ensureInitialized();
       DecrementPostForbiddenMapper.ensureInitialized();
@@ -42,6 +43,44 @@ class DecrementPostExceptionMapper
 }
 
 mixin DecrementPostExceptionMappable {}
+
+class DecrementPostNoConnectionMapper
+    extends ClassMapperBase<DecrementPostNoConnection> {
+  DecrementPostNoConnectionMapper._();
+
+  static DecrementPostNoConnectionMapper? _instance;
+  static DecrementPostNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = DecrementPostNoConnectionMapper._(),
+      );
+      DecrementPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'DecrementPostNoConnection';
+
+  @override
+  final MappableFields<DecrementPostNoConnection> fields = const {};
+
+  static DecrementPostNoConnection _instantiate(DecodingData data) {
+    return DecrementPostNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin DecrementPostNoConnectionMappable {
+  @override
+  String toString() {
+    return DecrementPostNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as DecrementPostNoConnection,
+    );
+  }
+}
 
 class DecrementPostNotFoundMapper
     extends ClassMapperBase<DecrementPostNotFound> {

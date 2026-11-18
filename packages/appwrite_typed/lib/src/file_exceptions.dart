@@ -1,4 +1,5 @@
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -9,6 +10,7 @@ sealed class UploadFileException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static UploadFileException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const UploadFileNoConnection(),
         AppwriteException(type: 'storage_file_already_exists') =>
           const UploadFileAlreadyExists(),
         AppwriteException(type: 'storage_invalid_file_size') =>
@@ -22,6 +24,17 @@ sealed class UploadFileException implements Exception {
         ),
         _ => UploadFileUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class UploadFileNoConnection extends UploadFileException {
+  /// Creates a [UploadFileNoConnection].
+  const UploadFileNoConnection();
+
+  @override
+  String toString() => 'UploadFileNoConnection()';
 }
 
 /// A file with this id already exists in the bucket.
@@ -122,12 +135,24 @@ sealed class GetFileException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static GetFileException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetFileNoConnection(),
         AppwriteException(type: 'storage_file_not_found') =>
           const GetFileNotFound(),
         AppwriteException(code: 401 || 403) => const GetFileForbidden(),
         AppwriteException(code: 429) => const GetFileRateLimited(),
         _ => GetFileUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class GetFileNoConnection extends GetFileException {
+  /// Creates a [GetFileNoConnection].
+  const GetFileNoConnection();
+
+  @override
+  String toString() => 'GetFileNoConnection()';
 }
 
 /// There is no such file, or the current user is not allowed to see it: the
@@ -192,6 +217,7 @@ sealed class GetFilesException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static GetFilesException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetFilesNoConnection(),
         AppwriteException(code: 401 || 403) => const GetFilesForbidden(),
         AppwriteException(code: 429) => const GetFilesRateLimited(),
         AppwriteException(code: 400, :final message) => GetFilesRejected(
@@ -199,6 +225,17 @@ sealed class GetFilesException implements Exception {
         ),
         _ => GetFilesUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class GetFilesNoConnection extends GetFilesException {
+  /// Creates a [GetFilesNoConnection].
+  const GetFilesNoConnection();
+
+  @override
+  String toString() => 'GetFilesNoConnection()';
 }
 
 /// The current user is not allowed to do this.
@@ -253,6 +290,7 @@ sealed class UpdateFileException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static UpdateFileException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const UpdateFileNoConnection(),
         AppwriteException(type: 'storage_file_not_found') =>
           const UpdateFileNotFound(),
         AppwriteException(code: 401 || 403) => const UpdateFileForbidden(),
@@ -262,6 +300,17 @@ sealed class UpdateFileException implements Exception {
         ),
         _ => UpdateFileUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class UpdateFileNoConnection extends UpdateFileException {
+  /// Creates a [UpdateFileNoConnection].
+  const UpdateFileNoConnection();
+
+  @override
+  String toString() => 'UpdateFileNoConnection()';
 }
 
 /// There is no such file, or the current user is not allowed to see it: the
@@ -348,12 +397,24 @@ sealed class DeleteFileException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static DeleteFileException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const DeleteFileNoConnection(),
         AppwriteException(type: 'storage_file_not_found') =>
           const DeleteFileNotFound(),
         AppwriteException(code: 401 || 403) => const DeleteFileForbidden(),
         AppwriteException(code: 429) => const DeleteFileRateLimited(),
         _ => DeleteFileUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class DeleteFileNoConnection extends DeleteFileException {
+  /// Creates a [DeleteFileNoConnection].
+  const DeleteFileNoConnection();
+
+  @override
+  String toString() => 'DeleteFileNoConnection()';
 }
 
 /// There is no such file, or the current user is not allowed to see it: the
@@ -407,6 +468,7 @@ sealed class ReadFileException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static ReadFileException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const ReadFileNoConnection(),
         AppwriteException(type: 'storage_file_not_found') =>
           const ReadFileNotFound(),
         AppwriteException(code: 401 || 403) => const ReadFileForbidden(),
@@ -416,6 +478,17 @@ sealed class ReadFileException implements Exception {
         ),
         _ => ReadFileUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class ReadFileNoConnection extends ReadFileException {
+  /// Creates a [ReadFileNoConnection].
+  const ReadFileNoConnection();
+
+  @override
+  String toString() => 'ReadFileNoConnection()';
 }
 
 /// There is no such file, or the current user is not allowed to see it: the

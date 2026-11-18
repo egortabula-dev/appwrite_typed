@@ -20,6 +20,7 @@ sealed class AggregateUsersException
     Object error,
     StackTrace stackTrace,
   ) => switch (error) {
+    _ when isNoConnection(error) => const AggregateUsersNoConnection(),
     AppwriteException(code: 401 || 403) => const AggregateUsersForbidden(),
     AppwriteException(code: 400, :final message) => AggregateUsersRejected(
       Option.fromNullable(message),
@@ -27,6 +28,15 @@ sealed class AggregateUsersException
     AppwriteException(code: 429) => const AggregateUsersRateLimited(),
     _ => AggregateUsersUnexpected(error, stackTrace),
   };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class AggregateUsersNoConnection extends AggregateUsersException
+    with AggregateUsersNoConnectionMappable {
+  /// Creates an [AggregateUsersNoConnection].
+  const AggregateUsersNoConnection();
 }
 
 /// The current user is not allowed to read users.
@@ -68,7 +78,7 @@ class AggregateUsersRateLimited extends AggregateUsersException
   const AggregateUsersRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class AggregateUsersUnexpected extends AggregateUsersException
     with AggregateUsersUnexpectedMappable {

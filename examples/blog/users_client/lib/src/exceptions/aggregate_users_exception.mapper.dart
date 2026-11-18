@@ -18,6 +18,7 @@ class AggregateUsersExceptionMapper
       MapperContainer.globals.use(
         _instance = AggregateUsersExceptionMapper._(),
       );
+      AggregateUsersNoConnectionMapper.ensureInitialized();
       AggregateUsersForbiddenMapper.ensureInitialized();
       AggregateUsersRejectedMapper.ensureInitialized();
       AggregateUsersMalformedRowMapper.ensureInitialized();
@@ -42,6 +43,44 @@ class AggregateUsersExceptionMapper
 }
 
 mixin AggregateUsersExceptionMappable {}
+
+class AggregateUsersNoConnectionMapper
+    extends ClassMapperBase<AggregateUsersNoConnection> {
+  AggregateUsersNoConnectionMapper._();
+
+  static AggregateUsersNoConnectionMapper? _instance;
+  static AggregateUsersNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = AggregateUsersNoConnectionMapper._(),
+      );
+      AggregateUsersExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'AggregateUsersNoConnection';
+
+  @override
+  final MappableFields<AggregateUsersNoConnection> fields = const {};
+
+  static AggregateUsersNoConnection _instantiate(DecodingData data) {
+    return AggregateUsersNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin AggregateUsersNoConnectionMappable {
+  @override
+  String toString() {
+    return AggregateUsersNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as AggregateUsersNoConnection,
+    );
+  }
+}
 
 class AggregateUsersForbiddenMapper
     extends ClassMapperBase<AggregateUsersForbidden> {

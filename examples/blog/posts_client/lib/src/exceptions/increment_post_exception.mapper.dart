@@ -16,6 +16,7 @@ class IncrementPostExceptionMapper
   static IncrementPostExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = IncrementPostExceptionMapper._());
+      IncrementPostNoConnectionMapper.ensureInitialized();
       IncrementPostNotFoundMapper.ensureInitialized();
       IncrementPostLimitReachedMapper.ensureInitialized();
       IncrementPostForbiddenMapper.ensureInitialized();
@@ -42,6 +43,44 @@ class IncrementPostExceptionMapper
 }
 
 mixin IncrementPostExceptionMappable {}
+
+class IncrementPostNoConnectionMapper
+    extends ClassMapperBase<IncrementPostNoConnection> {
+  IncrementPostNoConnectionMapper._();
+
+  static IncrementPostNoConnectionMapper? _instance;
+  static IncrementPostNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = IncrementPostNoConnectionMapper._(),
+      );
+      IncrementPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'IncrementPostNoConnection';
+
+  @override
+  final MappableFields<IncrementPostNoConnection> fields = const {};
+
+  static IncrementPostNoConnection _instantiate(DecodingData data) {
+    return IncrementPostNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin IncrementPostNoConnectionMappable {
+  @override
+  String toString() {
+    return IncrementPostNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as IncrementPostNoConnection,
+    );
+  }
+}
 
 class IncrementPostNotFoundMapper
     extends ClassMapperBase<IncrementPostNotFound> {

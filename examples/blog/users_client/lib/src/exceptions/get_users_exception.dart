@@ -2,6 +2,7 @@
 // Do not edit by hand: the next run overwrites this file.
 
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -20,6 +21,7 @@ sealed class GetUsersException
   /// Classifies an error thrown by the SDK call.
   static GetUsersException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const GetUsersNoConnection(),
         AppwriteException(code: 401 || 403) => const GetUsersForbidden(),
         AppwriteException(type: 'general_cursor_not_found') =>
           const GetUsersCursorNotFound(),
@@ -29,6 +31,15 @@ sealed class GetUsersException
         AppwriteException(code: 429) => const GetUsersRateLimited(),
         _ => GetUsersUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetUsersNoConnection extends GetUsersException
+    with GetUsersNoConnectionMappable {
+  /// Creates a [GetUsersNoConnection].
+  const GetUsersNoConnection();
 }
 
 /// The current user is not allowed to read users.
@@ -66,7 +77,7 @@ class GetUsersRateLimited extends GetUsersException
   const GetUsersRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUsersUnexpected extends GetUsersException
     with GetUsersUnexpectedMappable {

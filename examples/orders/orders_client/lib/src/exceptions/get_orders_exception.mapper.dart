@@ -15,6 +15,7 @@ class GetOrdersExceptionMapper extends ClassMapperBase<GetOrdersException> {
   static GetOrdersExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = GetOrdersExceptionMapper._());
+      GetOrdersNoConnectionMapper.ensureInitialized();
       GetOrdersForbiddenMapper.ensureInitialized();
       GetOrdersCursorNotFoundMapper.ensureInitialized();
       GetOrdersRejectedMapper.ensureInitialized();
@@ -39,6 +40,42 @@ class GetOrdersExceptionMapper extends ClassMapperBase<GetOrdersException> {
 }
 
 mixin GetOrdersExceptionMappable {}
+
+class GetOrdersNoConnectionMapper
+    extends ClassMapperBase<GetOrdersNoConnection> {
+  GetOrdersNoConnectionMapper._();
+
+  static GetOrdersNoConnectionMapper? _instance;
+  static GetOrdersNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetOrdersNoConnectionMapper._());
+      GetOrdersExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetOrdersNoConnection';
+
+  @override
+  final MappableFields<GetOrdersNoConnection> fields = const {};
+
+  static GetOrdersNoConnection _instantiate(DecodingData data) {
+    return GetOrdersNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetOrdersNoConnectionMappable {
+  @override
+  String toString() {
+    return GetOrdersNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as GetOrdersNoConnection,
+    );
+  }
+}
 
 class GetOrdersForbiddenMapper extends ClassMapperBase<GetOrdersForbidden> {
   GetOrdersForbiddenMapper._();

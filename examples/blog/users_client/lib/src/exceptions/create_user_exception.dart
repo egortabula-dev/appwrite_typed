@@ -18,6 +18,7 @@ sealed class CreateUserException
   /// Classifies an error thrown by the SDK call.
   static CreateUserException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const CreateUserNoConnection(),
         AppwriteException(
           type: 'row_unique_constraint_violation' ||
               'document_unique_constraint_violation',
@@ -31,6 +32,15 @@ sealed class CreateUserException
         AppwriteException(code: 429) => const CreateUserRateLimited(),
         _ => CreateUserUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateUserNoConnection extends CreateUserException
+    with CreateUserNoConnectionMappable {
+  /// Creates a [CreateUserNoConnection].
+  const CreateUserNoConnection();
 }
 
 /// A value repeats one that a unique index requires to be unique.
@@ -88,7 +98,7 @@ class CreateUserRateLimited extends CreateUserException
   const CreateUserRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateUserUnexpected extends CreateUserException
     with CreateUserUnexpectedMappable {

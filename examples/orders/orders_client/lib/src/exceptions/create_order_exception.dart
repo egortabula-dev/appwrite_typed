@@ -18,6 +18,7 @@ sealed class CreateOrderException
   /// Classifies an error thrown by the SDK call.
   static CreateOrderException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const CreateOrderNoConnection(),
         AppwriteException(
           type: 'row_unique_constraint_violation' ||
               'document_unique_constraint_violation',
@@ -31,6 +32,15 @@ sealed class CreateOrderException
         AppwriteException(code: 429) => const CreateOrderRateLimited(),
         _ => CreateOrderUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateOrderNoConnection extends CreateOrderException
+    with CreateOrderNoConnectionMappable {
+  /// Creates a [CreateOrderNoConnection].
+  const CreateOrderNoConnection();
 }
 
 /// A value repeats one that a unique index requires to be unique.
@@ -88,7 +98,7 @@ class CreateOrderRateLimited extends CreateOrderException
   const CreateOrderRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateOrderUnexpected extends CreateOrderException
     with CreateOrderUnexpectedMappable {

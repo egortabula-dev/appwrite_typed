@@ -15,6 +15,7 @@ class CreateUserExceptionMapper extends ClassMapperBase<CreateUserException> {
   static CreateUserExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = CreateUserExceptionMapper._());
+      CreateUserNoConnectionMapper.ensureInitialized();
       CreateUserUniqueViolationMapper.ensureInitialized();
       CreateUserAlreadyExistsMapper.ensureInitialized();
       CreateUserForbiddenMapper.ensureInitialized();
@@ -41,6 +42,42 @@ class CreateUserExceptionMapper extends ClassMapperBase<CreateUserException> {
 }
 
 mixin CreateUserExceptionMappable {}
+
+class CreateUserNoConnectionMapper
+    extends ClassMapperBase<CreateUserNoConnection> {
+  CreateUserNoConnectionMapper._();
+
+  static CreateUserNoConnectionMapper? _instance;
+  static CreateUserNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = CreateUserNoConnectionMapper._());
+      CreateUserExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreateUserNoConnection';
+
+  @override
+  final MappableFields<CreateUserNoConnection> fields = const {};
+
+  static CreateUserNoConnection _instantiate(DecodingData data) {
+    return CreateUserNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreateUserNoConnectionMappable {
+  @override
+  String toString() {
+    return CreateUserNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as CreateUserNoConnection,
+    );
+  }
+}
 
 class CreateUserUniqueViolationMapper
     extends ClassMapperBase<CreateUserUniqueViolation> {

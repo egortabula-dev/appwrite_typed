@@ -1,4 +1,5 @@
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/connection.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The id of a transaction that is still open.
@@ -13,6 +14,7 @@ sealed class TransactionException implements Exception {
   /// Classifies an error thrown by the SDK call.
   static TransactionException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const TransactionNoConnection(),
         AppwriteException(type: 'transaction_conflict') =>
           const TransactionConflict(),
         AppwriteException(type: 'transaction_expired') =>
@@ -26,6 +28,17 @@ sealed class TransactionException implements Exception {
         ),
         _ => TransactionUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or no answer in time. Nothing says whether the request got
+/// through.
+final class TransactionNoConnection extends TransactionException {
+  /// Creates a [TransactionNoConnection].
+  const TransactionNoConnection();
+
+  @override
+  String toString() => 'TransactionNoConnection()';
 }
 
 /// The staged operations no longer fit the data: a row they touch was

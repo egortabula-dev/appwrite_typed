@@ -18,6 +18,7 @@ sealed class CreatePostException
   /// Classifies an error thrown by the SDK call.
   static CreatePostException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        _ when isNoConnection(error) => const CreatePostNoConnection(),
         AppwriteException(
           type: 'row_unique_constraint_violation' ||
               'document_unique_constraint_violation',
@@ -31,6 +32,15 @@ sealed class CreatePostException
         AppwriteException(code: 429) => const CreatePostRateLimited(),
         _ => CreatePostUnexpected(error, stackTrace),
       };
+}
+
+/// The server could not be reached: no network, a refused or broken connection,
+/// or no answer in time. Nothing says whether the request got through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreatePostNoConnection extends CreatePostException
+    with CreatePostNoConnectionMappable {
+  /// Creates a [CreatePostNoConnection].
+  const CreatePostNoConnection();
 }
 
 /// A value repeats one that a unique index requires to be unique.
@@ -88,7 +98,7 @@ class CreatePostRateLimited extends CreatePostException
   const CreatePostRateLimited();
 }
 
-/// Unexpected error catch-all, network errors included.
+/// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreatePostUnexpected extends CreatePostException
     with CreatePostUnexpectedMappable {

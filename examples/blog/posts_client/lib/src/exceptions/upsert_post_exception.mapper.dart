@@ -15,6 +15,7 @@ class UpsertPostExceptionMapper extends ClassMapperBase<UpsertPostException> {
   static UpsertPostExceptionMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UpsertPostExceptionMapper._());
+      UpsertPostNoConnectionMapper.ensureInitialized();
       UpsertPostUniqueViolationMapper.ensureInitialized();
       UpsertPostForbiddenMapper.ensureInitialized();
       UpsertPostRejectedMapper.ensureInitialized();
@@ -40,6 +41,42 @@ class UpsertPostExceptionMapper extends ClassMapperBase<UpsertPostException> {
 }
 
 mixin UpsertPostExceptionMappable {}
+
+class UpsertPostNoConnectionMapper
+    extends ClassMapperBase<UpsertPostNoConnection> {
+  UpsertPostNoConnectionMapper._();
+
+  static UpsertPostNoConnectionMapper? _instance;
+  static UpsertPostNoConnectionMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpsertPostNoConnectionMapper._());
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostNoConnection';
+
+  @override
+  final MappableFields<UpsertPostNoConnection> fields = const {};
+
+  static UpsertPostNoConnection _instantiate(DecodingData data) {
+    return UpsertPostNoConnection();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostNoConnectionMappable {
+  @override
+  String toString() {
+    return UpsertPostNoConnectionMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostNoConnection,
+    );
+  }
+}
 
 class UpsertPostUniqueViolationMapper
     extends ClassMapperBase<UpsertPostUniqueViolation> {
