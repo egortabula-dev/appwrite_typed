@@ -41,6 +41,17 @@ final class TransactionNoConnection extends TransactionException {
   String toString() => 'TransactionNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class TransactionTimedOut extends TransactionException {
+  /// Creates a [TransactionTimedOut].
+  const TransactionTimedOut();
+
+  @override
+  String toString() => 'TransactionTimedOut()';
+}
+
 /// The staged operations no longer fit the data: a row they touch was
 /// changed outside the transaction after it was staged, or a staged row has
 /// an id that is already taken. Nothing was applied.

@@ -43,6 +43,16 @@ class CreatePostNoConnection extends CreatePostException
   const CreatePostNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreatePostTimedOut extends CreatePostException
+    with CreatePostTimedOutMappable {
+  /// Creates a [CreatePostTimedOut].
+  const CreatePostTimedOut();
+}
+
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreatePostUniqueViolation extends CreatePostException

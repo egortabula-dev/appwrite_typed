@@ -18,7 +18,7 @@ class PostsClient {
   TaskEither<E, List<Post>> getPosts({Option<PostId> after = const Option.none()}) =>
       _list(after);
 
-  TaskEither<E, Post> pick(bool first) => switch (first) {
+  TaskEither<EException, Post> pick(bool first) => switch (first) {
     true => _first(),
     false => _last(),
   };
@@ -44,7 +44,14 @@ class StagedPostsClient {
 void main() {
   final observed = observe(
     _source,
-    clients: const {'PostsClient': (kind: 'table', id: 'posts')},
+    clients: const {
+      'PostsClient': (
+        kind: 'table',
+        id: 'posts',
+        untimed: {'getPosts'},
+        transfers: {'pick'},
+      ),
+    },
   );
   final squashed = _squashed(observed);
 
@@ -53,7 +60,9 @@ void main() {
       squashed,
       contains(
         'constPostsClient({requiredthis._db,'
-        'this._observer=constOption.none(),});',
+        'this._observer=constOption.none(),'
+        'this._timeout=constSome(defaultCallTimeout),'
+        'this._transferTimeout=constOption.none(),});',
       ),
     );
     expect(observed, contains('final Option<ClientObserver> _observer;'));
@@ -63,7 +72,9 @@ void main() {
     expect(
       squashed,
       contains(
-        'GetPostException.fromError).observed(_observer,ClientCall('
+        'GetPostException.fromError)'
+        '.timedOut(_timeout,GetPostTimedOut.new,)'
+        '.observed(_observer,ClientCall('
         "client:'PostsClient',method:'getPost',"
         "targetKind:CallTargetKind.table,target:'posts',"
         'itemId:Some(postId.value),)',
@@ -83,7 +94,35 @@ void main() {
 
   test('an expression that is not a call is put in parentheses first', () {
     expect(squashed, contains('=>(switch(first){'));
-    expect(squashed, contains('}).observed(_observer,constClientCall('));
+    expect(
+      squashed,
+      contains(
+        '}).timedOut(_transferTimeout,ETimedOut.new,)'
+        '.observed(_observer,constClientCall(',
+      ),
+    );
+  });
+
+  test('the fields for the limits are declared', () {
+    expect(observed, contains('final Option<Duration> _timeout;'));
+    expect(observed, contains('final Option<Duration> _transferTimeout;'));
+  });
+
+  test('an untimed method and a stream get no limit', () {
+    expect(squashed, contains('_list(after).observed('));
+    expect(squashed, contains('_db.watch().observed('));
+  });
+
+  test('a client without transfers has no limit for them', () {
+    final plain = observe(
+      _source,
+      clients: const {
+        'PostsClient': (kind: 'table', id: 'posts', untimed: {}, transfers: {}),
+      },
+    );
+
+    expect(plain, isNot(contains('_transferTimeout')));
+    expect(plain, contains('this._timeout = const Some(defaultCallTimeout),'));
   });
 
   test('a stream is observed like a task', () {
@@ -130,7 +169,9 @@ void main() {
       () => observe(
         'class A { const A({required this.x}); final int x; '
         'TaskEither<E, int> get() { return TaskEither.right(1); } }',
-        clients: const {'A': (kind: 'table', id: 'a')},
+        clients: const {
+          'A': (kind: 'table', id: 'a', untimed: {}, transfers: {}),
+        },
       ),
       throwsA(
         isA<GenerationException>().having(

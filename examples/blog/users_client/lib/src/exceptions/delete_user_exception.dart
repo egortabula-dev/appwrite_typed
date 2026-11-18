@@ -39,6 +39,16 @@ class DeleteUserNoConnection extends DeleteUserException
   const DeleteUserNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DeleteUserTimedOut extends DeleteUserException
+    with DeleteUserTimedOutMappable {
+  /// Creates a [DeleteUserTimedOut].
+  const DeleteUserTimedOut();
+}
+
 /// No user with the requested id exists, or it is not readable.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteUserNotFound extends DeleteUserException

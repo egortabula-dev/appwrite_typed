@@ -17,6 +17,8 @@ class PostImagesClient {
     required Storage storage,
     required this._realtime,
     this._observer = const Option.none(),
+    this._timeout = const Some(defaultCallTimeout),
+    this._transferTimeout = const Option.none(),
   }) : _files = BucketFiles(
          storage: storage,
          bucketId: bucketId,
@@ -26,6 +28,15 @@ class PostImagesClient {
 
   /// Hears about every call of this client, when there is one.
   final Option<ClientObserver> _observer;
+
+  /// How long a call waits for the server before it fails with the
+  /// `TimedOut` variant of its failure. `None` waits for ever.
+  final Option<Duration> _timeout;
+
+  /// The same for the calls that send or fetch the content of a file.
+  /// `None`, the default, waits for ever: a large file over a slow
+  /// network takes minutes.
+  final Option<Duration> _transferTimeout;
 
   /// The id of the bucket.
   static const bucketId = 'images';
@@ -61,6 +72,7 @@ class PostImagesClient {
         permissions: permissions,
         onProgress: onProgress,
       )
+      .timedOut(_transferTimeout, UploadFileTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -76,6 +88,7 @@ class PostImagesClient {
     required PostImageId postImageId,
   }) => _files
       .get(fileId: postImageId)
+      .timedOut(_timeout, GetFileTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -110,6 +123,7 @@ class PostImagesClient {
         cursorBefore: cursorBefore,
         countTotal: countTotal,
       )
+      .timedOut(_timeout, GetFilesTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -128,6 +142,7 @@ class PostImagesClient {
     Option<List<String>> permissions = const Option.none(),
   }) => _files
       .update(fileId: postImageId, name: name, permissions: permissions)
+      .timedOut(_timeout, UpdateFileTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -144,6 +159,7 @@ class PostImagesClient {
     required PostImageId postImageId,
   }) => _files
       .delete(fileId: postImageId)
+      .timedOut(_timeout, DeleteFileTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -162,6 +178,7 @@ class PostImagesClient {
     Option<String> token = const Option.none(),
   }) => _files
       .download(fileId: postImageId, token: token)
+      .timedOut(_transferTimeout, ReadFileTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -180,6 +197,7 @@ class PostImagesClient {
     Option<String> token = const Option.none(),
   }) => _files
       .view(fileId: postImageId, token: token)
+      .timedOut(_transferTimeout, ReadFileTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -198,6 +216,7 @@ class PostImagesClient {
     Option<String> token = const Option.none(),
   }) => _files
       .preview(fileId: postImageId, preview: preview, token: token)
+      .timedOut(_transferTimeout, ReadFileTimedOut.new)
       .observed(
         _observer,
         ClientCall(

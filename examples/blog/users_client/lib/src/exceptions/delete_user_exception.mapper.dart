@@ -16,6 +16,7 @@ class DeleteUserExceptionMapper extends ClassMapperBase<DeleteUserException> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = DeleteUserExceptionMapper._());
       DeleteUserNoConnectionMapper.ensureInitialized();
+      DeleteUserTimedOutMapper.ensureInitialized();
       DeleteUserNotFoundMapper.ensureInitialized();
       DeleteUserRestrictedMapper.ensureInitialized();
       DeleteUserForbiddenMapper.ensureInitialized();
@@ -73,6 +74,41 @@ mixin DeleteUserNoConnectionMappable {
   String toString() {
     return DeleteUserNoConnectionMapper.ensureInitialized().stringifyValue(
       this as DeleteUserNoConnection,
+    );
+  }
+}
+
+class DeleteUserTimedOutMapper extends ClassMapperBase<DeleteUserTimedOut> {
+  DeleteUserTimedOutMapper._();
+
+  static DeleteUserTimedOutMapper? _instance;
+  static DeleteUserTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = DeleteUserTimedOutMapper._());
+      DeleteUserExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'DeleteUserTimedOut';
+
+  @override
+  final MappableFields<DeleteUserTimedOut> fields = const {};
+
+  static DeleteUserTimedOut _instantiate(DecodingData data) {
+    return DeleteUserTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin DeleteUserTimedOutMappable {
+  @override
+  String toString() {
+    return DeleteUserTimedOutMapper.ensureInitialized().stringifyValue(
+      this as DeleteUserTimedOut,
     );
   }
 }

@@ -35,6 +35,15 @@ class GetUserNoConnection extends GetUserException
   const GetUserNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetUserTimedOut extends GetUserException with GetUserTimedOutMappable {
+  /// Creates a [GetUserTimedOut].
+  const GetUserTimedOut();
+}
+
 /// No user with the requested id exists, or it is not readable.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUserNotFound extends GetUserException with GetUserNotFoundMappable {

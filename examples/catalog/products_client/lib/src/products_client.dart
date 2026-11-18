@@ -16,10 +16,15 @@ class ProductsClient {
     required this._databaseId,
 
     this._observer = const Option.none(),
+    this._timeout = const Some(defaultCallTimeout),
   });
 
   /// Hears about every call of this client, when there is one.
   final Option<ClientObserver> _observer;
+
+  /// How long a call waits for the server before it fails with the
+  /// `TimedOut` variant of its failure. `None` waits for ever.
+  final Option<Duration> _timeout;
 
   static const _productsTableId = 'products';
 
@@ -47,6 +52,7 @@ class ProductsClient {
             (row) =>
                 _toProductDocument(row).mapLeft(GetProductMalformedRow.new),
           )
+          .timedOut(_timeout, GetProductTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -103,6 +109,7 @@ class ProductsClient {
                       : const Option.none(),
                 ),
           )
+          .timedOut(_timeout, GetProductsTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -126,28 +133,30 @@ class ProductsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getProducts(
-        where: [
-          ProductFields.isActive.equal(true),
-          ProductFields.kind.isIn(kinds),
-          ProductFields.price.lessThanEqual(maxPrice),
-          ProductFields.title.startsWith('A'),
-        ],
-        orderBy: [ProductFields.price.asc, ProductFields.createdAt.desc],
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'ProductsClient',
-          method: 'getActiveProductsOfKinds',
-          targetKind: CallTargetKind.table,
-          target: 'products',
-        ),
-      );
+            where: [
+              ProductFields.isActive.equal(true),
+              ProductFields.kind.isIn(kinds),
+              ProductFields.price.lessThanEqual(maxPrice),
+              ProductFields.title.startsWith('A'),
+            ],
+            orderBy: [ProductFields.price.asc, ProductFields.createdAt.desc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getActiveProductsOfKinds',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
 
   /// Reads the gift cards that are still in stock.
   TaskEither<GetProductsException, PartialList<ProductDocument>> getGiftCards({
@@ -159,26 +168,28 @@ class ProductsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getProducts(
-        where: [
-          ProductFields.kind.equal(ProductKind.giftCard),
-          ProductFields.stock.greaterThan(0),
-        ],
+            where: [
+              ProductFields.kind.equal(ProductKind.giftCard),
+              ProductFields.stock.greaterThan(0),
+            ],
 
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'ProductsClient',
-          method: 'getGiftCards',
-          targetKind: CallTargetKind.table,
-          target: 'products',
-        ),
-      );
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getGiftCards',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
 }
 
 Either<MappingFailure, ProductDocument> _toProductDocument(Row row) =>

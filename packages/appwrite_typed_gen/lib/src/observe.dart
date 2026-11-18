@@ -5,15 +5,27 @@ import 'package:appwrite_typed_gen/src/errors.dart';
 
 /// What the calls of a client work on: the kind as `CallTargetKind` names
 /// it (`table`, `bucket`, `account`) and the id.
-typedef ObservedTarget = ({String kind, String id});
+///
+/// `untimed` names the methods that get no time limit at all, because a
+/// person is in the middle of them. `transfers` names the ones that move
+/// the content of a file: they take a limit of their own, which is off
+/// unless the application sets it.
+typedef ObservedTarget = ({
+  String kind,
+  String id,
+  Set<String> untimed,
+  Set<String> transfers,
+});
 
 /// Makes every call of the clients in [source] visible to a
-/// `ClientObserver`.
+/// `ClientObserver` and puts a time limit on it.
 ///
 /// [clients] maps the name of a client class to what its calls work on. For
-/// each such class this adds an `observer` parameter to its constructor and
-/// wraps every public method that returns a `TaskEither` or a `Stream` in
-/// `.observed(...)`.
+/// each such class this adds the `observer` and `timeout` parameters to its
+/// constructor, wraps every public method that returns a `TaskEither` or a
+/// `Stream` in `.observed(...)`, and puts the time limit of the client on
+/// every one that returns a `TaskEither`: on running out it fails with the
+/// `TimedOut` variant of the failure type the method declares.
 ///
 /// It works on the finished source and not in the emitters, so a method
 /// cannot be forgotten: whatever an emitter writes is wrapped.
@@ -33,6 +45,22 @@ String observe(
   return edits.apply();
 }
 
+const _observerField =
+    '\n\n  /// Hears about every call of this client, when there is one.\n'
+    '  final Option<ClientObserver> _observer;\n';
+
+const _timeoutField =
+    '\n  /// How long a call waits for the server before it fails with the\n'
+    '  /// `TimedOut` variant of its failure. `None` waits for ever.\n'
+    '  final Option<Duration> _timeout;\n';
+
+const _transferTimeoutField =
+    '\n  /// The same for the calls that send or fetch the content of a '
+    'file.\n'
+    '  /// `None`, the default, waits for ever: a large file over a slow\n'
+    '  /// network takes minutes.\n'
+    '  final Option<Duration> _transferTimeout;\n';
+
 class _Edits extends RecursiveAstVisitor<void> {
   _Edits(this._source, this._clients);
 
@@ -43,7 +71,7 @@ class _Edits extends RecursiveAstVisitor<void> {
   final _edits = <({int offset, int length, String text})>[];
 
   String? _client;
-  var _hasField = false;
+  var _hasFields = false;
 
   String apply() {
     final ordered = [..._edits]..sort((a, b) => b.offset.compareTo(a.offset));
@@ -59,36 +87,43 @@ class _Edits extends RecursiveAstVisitor<void> {
     final name = node.classKeyword.next!.lexeme;
     if (!_clients.containsKey(name)) return;
     _client = name;
-    _hasField = false;
+    _hasFields = false;
     super.visitClassDeclaration(node);
     _client = null;
   }
 
   @override
   void visitConstructorDeclaration(ConstructorDeclaration node) {
-    if (_client == null) return;
+    final client = _client;
+    if (client == null) return;
     final close = node.parameters.rightDelimiter;
     if (close == null) {
       throw GenerationException(
-        'The constructor of $_client has no named parameters to add the '
+        'The constructor of $client has no named parameters to add the '
         'observer to. This is a bug in the generator.',
       );
     }
+    final hasTransfers = _clients[client]!.transfers.isNotEmpty;
     _edits.add((
       offset: close.offset,
       length: 0,
-      text:
-          '${close.previous!.lexeme == ',' ? '' : ','} '
-          'this._observer = const Option.none(),',
+      text: [
+        if (close.previous!.lexeme != ',') ',',
+        ' this._observer = const Option.none(),',
+        ' this._timeout = const Some(defaultCallTimeout),',
+        if (hasTransfers) ' this._transferTimeout = const Option.none(),',
+      ].join(),
     ));
-    if (!_hasField) {
-      _hasField = true;
+    if (!_hasFields) {
+      _hasFields = true;
       _edits.add((
         offset: node.end,
         length: 0,
-        text:
-            '\n\n  /// Hears about every call of this client, when there is '
-            'one.\n  final Option<ClientObserver> _observer;\n',
+        text: [
+          _observerField,
+          _timeoutField,
+          if (hasTransfers) _transferTimeoutField,
+        ].join(),
       ));
     }
   }
@@ -116,13 +151,15 @@ class _Edits extends RecursiveAstVisitor<void> {
     final expression = body.expression;
     final target = _clients[client]!;
     final itemId = _itemId(node);
-    final call =
-        "${itemId == null ? 'const ' : ''}ClientCall("
-        "client: '$client', method: '$method', "
-        'targetKind: CallTargetKind.${target.kind}, '
-        "target: '${target.id}'"
-        "${itemId == null ? '' : ', itemId: Some($itemId.value)'},)";
-    // A chain of calls takes `.observed` as it is; anything else, such as
+    final call = [
+      if (itemId == null) 'const ',
+      "ClientCall(client: '$client', method: '$method', ",
+      'targetKind: CallTargetKind.${target.kind}, ',
+      "target: '${target.id}'",
+      if (itemId != null) ', itemId: Some($itemId.value)',
+      ',)',
+    ].join();
+    // A chain of calls takes a method call as it is; anything else, such as
     // a switch, needs parentheses around it first.
     final isChain =
         expression is MethodInvocation ||
@@ -131,11 +168,26 @@ class _Edits extends RecursiveAstVisitor<void> {
       ..add((
         offset: expression.end,
         length: 0,
-        text:
-            '${isChain ? '' : ')'}'
-            '.observed(_observer, $call)',
+        text: [
+          if (!isChain) ')',
+          _limit(method, returns, target),
+          '.observed(_observer, $call)',
+        ].join(),
       ))
       ..add((offset: expression.offset, length: 0, text: isChain ? '' : '('));
+  }
+
+  /// The call that puts the time limit on [method], or nothing when it gets
+  /// none: a stream, or a method a person is in the middle of.
+  String _limit(String method, String returns, ObservedTarget target) {
+    final family = RegExp(
+      r'^TaskEither<\s*(\w+)Exception\b',
+    ).firstMatch(returns)?.group(1);
+    if (family == null || target.untimed.contains(method)) return '';
+    final limit = target.transfers.contains(method)
+        ? '_transferTimeout'
+        : '_timeout';
+    return '.timedOut($limit, ${family}TimedOut.new,)';
   }
 
   /// The name of the first parameter of [node] that is an id: one whose

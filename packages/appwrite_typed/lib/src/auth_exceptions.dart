@@ -45,6 +45,17 @@ final class GetAuthUserNoConnection extends GetAuthUserException {
   String toString() => 'GetAuthUserNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class GetAuthUserTimedOut extends GetAuthUserException {
+  /// Creates a [GetAuthUserTimedOut].
+  const GetAuthUserTimedOut();
+
+  @override
+  String toString() => 'GetAuthUserTimedOut()';
+}
+
 /// The first step of the sign-in is done, and the account asks for a second
 /// factor: start a challenge for one of [factors] and confirm it.
 final class GetAuthUserMfaRequired extends GetAuthUserException {
@@ -140,6 +151,17 @@ final class SignUpNoConnection extends SignUpException {
 
   @override
   String toString() => 'SignUpNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class SignUpTimedOut extends SignUpException {
+  /// Creates a [SignUpTimedOut].
+  const SignUpTimedOut();
+
+  @override
+  String toString() => 'SignUpTimedOut()';
 }
 
 /// The project has as many users as it is allowed to have.
@@ -293,6 +315,17 @@ final class SignInNoConnection extends SignInException {
 
   @override
   String toString() => 'SignInNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class SignInTimedOut extends SignInException {
+  /// Creates a [SignInTimedOut].
+  const SignInTimedOut();
+
+  @override
+  String toString() => 'SignInTimedOut()';
 }
 
 /// The first step of the sign-in is done, and the account asks for a second
@@ -487,6 +520,17 @@ final class SignOutNoConnection extends SignOutException {
   String toString() => 'SignOutNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class SignOutTimedOut extends SignOutException {
+  /// Creates a [SignOutTimedOut].
+  const SignOutTimedOut();
+
+  @override
+  String toString() => 'SignOutTimedOut()';
+}
+
 /// The account is blocked.
 final class SignOutBlocked extends SignOutException {
   /// Creates a [SignOutBlocked].
@@ -562,6 +606,17 @@ final class GetSessionsNoConnection extends GetSessionsException {
 
   @override
   String toString() => 'GetSessionsNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class GetSessionsTimedOut extends GetSessionsException {
+  /// Creates a [GetSessionsTimedOut].
+  const GetSessionsTimedOut();
+
+  @override
+  String toString() => 'GetSessionsTimedOut()';
 }
 
 /// The account is blocked.
@@ -657,6 +712,17 @@ final class UpdateAuthUserNoConnection extends UpdateAuthUserException {
 
   @override
   String toString() => 'UpdateAuthUserNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class UpdateAuthUserTimedOut extends UpdateAuthUserException {
+  /// Creates a [UpdateAuthUserTimedOut].
+  const UpdateAuthUserTimedOut();
+
+  @override
+  String toString() => 'UpdateAuthUserTimedOut()';
 }
 
 /// The server refused the password as unsafe; [problem] says why. This check

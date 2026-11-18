@@ -16,6 +16,7 @@ class DeletePostExceptionMapper extends ClassMapperBase<DeletePostException> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = DeletePostExceptionMapper._());
       DeletePostNoConnectionMapper.ensureInitialized();
+      DeletePostTimedOutMapper.ensureInitialized();
       DeletePostNotFoundMapper.ensureInitialized();
       DeletePostRestrictedMapper.ensureInitialized();
       DeletePostForbiddenMapper.ensureInitialized();
@@ -73,6 +74,41 @@ mixin DeletePostNoConnectionMappable {
   String toString() {
     return DeletePostNoConnectionMapper.ensureInitialized().stringifyValue(
       this as DeletePostNoConnection,
+    );
+  }
+}
+
+class DeletePostTimedOutMapper extends ClassMapperBase<DeletePostTimedOut> {
+  DeletePostTimedOutMapper._();
+
+  static DeletePostTimedOutMapper? _instance;
+  static DeletePostTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = DeletePostTimedOutMapper._());
+      DeletePostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'DeletePostTimedOut';
+
+  @override
+  final MappableFields<DeletePostTimedOut> fields = const {};
+
+  static DeletePostTimedOut _instantiate(DecodingData data) {
+    return DeletePostTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin DeletePostTimedOutMappable {
+  @override
+  String toString() {
+    return DeletePostTimedOutMapper.ensureInitialized().stringifyValue(
+      this as DeletePostTimedOut,
     );
   }
 }

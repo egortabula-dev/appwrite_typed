@@ -45,6 +45,16 @@ class DecrementPostNoConnection extends DecrementPostException
   const DecrementPostNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DecrementPostTimedOut extends DecrementPostException
+    with DecrementPostTimedOutMappable {
+  /// Creates a [DecrementPostTimedOut].
+  const DecrementPostTimedOut();
+}
+
 /// No post with the requested id exists, or it is not readable.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementPostNotFound extends DecrementPostException

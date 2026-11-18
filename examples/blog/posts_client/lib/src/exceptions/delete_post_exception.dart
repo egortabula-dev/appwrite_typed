@@ -39,6 +39,16 @@ class DeletePostNoConnection extends DeletePostException
   const DeletePostNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DeletePostTimedOut extends DeletePostException
+    with DeletePostTimedOutMappable {
+  /// Creates a [DeletePostTimedOut].
+  const DeletePostTimedOut();
+}
+
 /// No post with the requested id exists, or it is not readable.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeletePostNotFound extends DeletePostException

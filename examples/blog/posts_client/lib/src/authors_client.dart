@@ -16,10 +16,15 @@ class AuthorsClient {
     required this._databaseId,
 
     this._observer = const Option.none(),
+    this._timeout = const Some(defaultCallTimeout),
   });
 
   /// Hears about every call of this client, when there is one.
   final Option<ClientObserver> _observer;
+
+  /// How long a call waits for the server before it fails with the
+  /// `TimedOut` variant of its failure. `None` waits for ever.
+  final Option<Duration> _timeout;
 
   static const _authorsTableId = 'users';
 
@@ -46,6 +51,7 @@ class AuthorsClient {
           .chainEither(
             (row) => _toAuthorDocument(row).mapLeft(GetAuthorMalformedRow.new),
           )
+          .timedOut(_timeout, GetAuthorTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -102,6 +108,7 @@ class AuthorsClient {
                       : const Option.none(),
                 ),
           )
+          .timedOut(_timeout, GetAuthorsTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -124,23 +131,25 @@ class AuthorsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getAuthors(
-        where: [AuthorFields.name.startsWith(prefix)],
-        orderBy: [AuthorFields.name.asc],
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'AuthorsClient',
-          method: 'findAuthorsByName',
-          targetKind: CallTargetKind.table,
-          target: 'users',
-        ),
-      );
+            where: [AuthorFields.name.startsWith(prefix)],
+            orderBy: [AuthorFields.name.asc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetAuthorsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'AuthorsClient',
+              method: 'findAuthorsByName',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+          );
 }
 
 Either<MappingFailure, AuthorDocument> _toAuthorDocument(Row row) =>

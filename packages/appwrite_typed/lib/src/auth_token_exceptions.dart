@@ -42,6 +42,18 @@ final class RequestEmailVerificationNoConnection
   String toString() => 'RequestEmailVerificationNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class RequestEmailVerificationTimedOut
+    extends RequestEmailVerificationException {
+  /// Creates a [RequestEmailVerificationTimedOut].
+  const RequestEmailVerificationTimedOut();
+
+  @override
+  String toString() => 'RequestEmailVerificationTimedOut()';
+}
+
 /// The account is blocked.
 final class RequestEmailVerificationBlocked
     extends RequestEmailVerificationException {
@@ -156,6 +168,18 @@ final class ConfirmEmailVerificationNoConnection
   String toString() => 'ConfirmEmailVerificationNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class ConfirmEmailVerificationTimedOut
+    extends ConfirmEmailVerificationException {
+  /// Creates a [ConfirmEmailVerificationTimedOut].
+  const ConfirmEmailVerificationTimedOut();
+
+  @override
+  String toString() => 'ConfirmEmailVerificationTimedOut()';
+}
+
 /// The code or the link is wrong, was used already or has expired.
 final class ConfirmEmailVerificationInvalidToken
     extends ConfirmEmailVerificationException {
@@ -240,6 +264,17 @@ final class RequestRecoveryNoConnection extends RequestRecoveryException {
   String toString() => 'RequestRecoveryNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class RequestRecoveryTimedOut extends RequestRecoveryException {
+  /// Creates a [RequestRecoveryTimedOut].
+  const RequestRecoveryTimedOut();
+
+  @override
+  String toString() => 'RequestRecoveryTimedOut()';
+}
+
 /// The server cannot send email: SMTP is not set up on it.
 final class RequestRecoveryMailUnavailable extends RequestRecoveryException {
   /// Creates a [RequestRecoveryMailUnavailable].
@@ -321,6 +356,17 @@ final class ConfirmRecoveryNoConnection extends ConfirmRecoveryException {
 
   @override
   String toString() => 'ConfirmRecoveryNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class ConfirmRecoveryTimedOut extends ConfirmRecoveryException {
+  /// Creates a [ConfirmRecoveryTimedOut].
+  const ConfirmRecoveryTimedOut();
+
+  @override
+  String toString() => 'ConfirmRecoveryTimedOut()';
 }
 
 /// The server refused the password as unsafe; [problem] says why. This check
@@ -427,6 +473,17 @@ final class RequestSignInNoConnection extends RequestSignInException {
 
   @override
   String toString() => 'RequestSignInNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class RequestSignInTimedOut extends RequestSignInException {
+  /// Creates a [RequestSignInTimedOut].
+  const RequestSignInTimedOut();
+
+  @override
+  String toString() => 'RequestSignInTimedOut()';
 }
 
 /// The server cannot send SMS: no SMS provider is set up on it.
@@ -543,6 +600,18 @@ final class RequestPhoneVerificationNoConnection
 
   @override
   String toString() => 'RequestPhoneVerificationNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class RequestPhoneVerificationTimedOut
+    extends RequestPhoneVerificationException {
+  /// Creates a [RequestPhoneVerificationTimedOut].
+  const RequestPhoneVerificationTimedOut();
+
+  @override
+  String toString() => 'RequestPhoneVerificationTimedOut()';
 }
 
 /// The account is blocked.
@@ -666,6 +735,18 @@ final class ConfirmPhoneVerificationNoConnection
 
   @override
   String toString() => 'ConfirmPhoneVerificationNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class ConfirmPhoneVerificationTimedOut
+    extends ConfirmPhoneVerificationException {
+  /// Creates a [ConfirmPhoneVerificationTimedOut].
+  const ConfirmPhoneVerificationTimedOut();
+
+  @override
+  String toString() => 'ConfirmPhoneVerificationTimedOut()';
 }
 
 /// The code is wrong, was used already or has expired.

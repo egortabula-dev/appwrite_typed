@@ -102,6 +102,17 @@ final class GetMfaFactorsNoConnection extends GetMfaFactorsException {
   String toString() => 'GetMfaFactorsNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class GetMfaFactorsTimedOut extends GetMfaFactorsException {
+  /// Creates a [GetMfaFactorsTimedOut].
+  const GetMfaFactorsTimedOut();
+
+  @override
+  String toString() => 'GetMfaFactorsTimedOut()';
+}
+
 /// Nobody is signed in.
 final class GetMfaFactorsNotSignedIn extends GetMfaFactorsException {
   /// Creates a [GetMfaFactorsNotSignedIn].
@@ -171,6 +182,17 @@ final class StartMfaChallengeNoConnection extends StartMfaChallengeException {
 
   @override
   String toString() => 'StartMfaChallengeNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class StartMfaChallengeTimedOut extends StartMfaChallengeException {
+  /// Creates a [StartMfaChallengeTimedOut].
+  const StartMfaChallengeTimedOut();
+
+  @override
+  String toString() => 'StartMfaChallengeTimedOut()';
 }
 
 /// The email of the account is not verified, so it cannot be a factor.
@@ -289,6 +311,17 @@ final class ConfirmMfaChallengeNoConnection
   String toString() => 'ConfirmMfaChallengeNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class ConfirmMfaChallengeTimedOut extends ConfirmMfaChallengeException {
+  /// Creates a [ConfirmMfaChallengeTimedOut].
+  const ConfirmMfaChallengeTimedOut();
+
+  @override
+  String toString() => 'ConfirmMfaChallengeTimedOut()';
+}
+
 /// The code is wrong, was used already or has expired. A code of an
 /// authenticator works once: wait for the next one.
 final class ConfirmMfaChallengeInvalidCode
@@ -397,6 +430,17 @@ final class MfaAuthenticatorNoConnection extends MfaAuthenticatorException {
 
   @override
   String toString() => 'MfaAuthenticatorNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class MfaAuthenticatorTimedOut extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorTimedOut].
+  const MfaAuthenticatorTimedOut();
+
+  @override
+  String toString() => 'MfaAuthenticatorTimedOut()';
 }
 
 /// The session has not passed a second factor yet, and the server asks for
@@ -516,6 +560,17 @@ final class MfaRecoveryCodesNoConnection extends MfaRecoveryCodesException {
 
   @override
   String toString() => 'MfaRecoveryCodesNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class MfaRecoveryCodesTimedOut extends MfaRecoveryCodesException {
+  /// Creates a [MfaRecoveryCodesTimedOut].
+  const MfaRecoveryCodesTimedOut();
+
+  @override
+  String toString() => 'MfaRecoveryCodesTimedOut()';
 }
 
 /// The account has recovery codes already: read them or regenerate them.

@@ -17,6 +17,7 @@ class DecrementPostExceptionMapper
     if (_instance == null) {
       MapperContainer.globals.use(_instance = DecrementPostExceptionMapper._());
       DecrementPostNoConnectionMapper.ensureInitialized();
+      DecrementPostTimedOutMapper.ensureInitialized();
       DecrementPostNotFoundMapper.ensureInitialized();
       DecrementPostLimitReachedMapper.ensureInitialized();
       DecrementPostForbiddenMapper.ensureInitialized();
@@ -78,6 +79,42 @@ mixin DecrementPostNoConnectionMappable {
   String toString() {
     return DecrementPostNoConnectionMapper.ensureInitialized().stringifyValue(
       this as DecrementPostNoConnection,
+    );
+  }
+}
+
+class DecrementPostTimedOutMapper
+    extends ClassMapperBase<DecrementPostTimedOut> {
+  DecrementPostTimedOutMapper._();
+
+  static DecrementPostTimedOutMapper? _instance;
+  static DecrementPostTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = DecrementPostTimedOutMapper._());
+      DecrementPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'DecrementPostTimedOut';
+
+  @override
+  final MappableFields<DecrementPostTimedOut> fields = const {};
+
+  static DecrementPostTimedOut _instantiate(DecodingData data) {
+    return DecrementPostTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin DecrementPostTimedOutMappable {
+  @override
+  String toString() {
+    return DecrementPostTimedOutMapper.ensureInitialized().stringifyValue(
+      this as DecrementPostTimedOut,
     );
   }
 }

@@ -35,6 +35,16 @@ class GetAuthorNoConnection extends GetAuthorException
   const GetAuthorNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetAuthorTimedOut extends GetAuthorException
+    with GetAuthorTimedOutMappable {
+  /// Creates a [GetAuthorTimedOut].
+  const GetAuthorTimedOut();
+}
+
 /// No author with the requested id exists, or it is not readable.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorNotFound extends GetAuthorException

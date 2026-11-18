@@ -62,6 +62,17 @@ final class CreateJwtNoConnection extends CreateJwtException {
   String toString() => 'CreateJwtNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class CreateJwtTimedOut extends CreateJwtException {
+  /// Creates a [CreateJwtTimedOut].
+  const CreateJwtTimedOut();
+
+  @override
+  String toString() => 'CreateJwtTimedOut()';
+}
+
 /// The account is blocked.
 final class CreateJwtBlocked extends CreateJwtException {
   /// Creates a [CreateJwtBlocked].

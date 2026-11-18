@@ -113,7 +113,14 @@ Map<String, String> generate(
     }
     dart['lib/src/${snake(table.client)}.dart'] = observe(
       emitClient(table, package),
-      clients: {table.client: (kind: 'table', id: table.id)},
+      clients: {
+        table.client: (
+          kind: 'table',
+          id: table.id,
+          untimed: const {},
+          transfers: const {},
+        ),
+      },
     );
   }
   final buckets = [
@@ -136,7 +143,20 @@ Map<String, String> generate(
       'lib/src/models/${bucket.file}_file.dart': bucket.emitFile(package),
       'lib/src/${snake(bucket.client)}.dart': observe(
         bucket.emitClient(package),
-        clients: {bucket.client: (kind: 'bucket', id: bucket.id)},
+        clients: {
+          bucket.client: (
+            kind: 'bucket',
+            id: bucket.id,
+            untimed: const {},
+            // Sending and fetching the content of a file takes as long as
+            // the file is large.
+            transfers: {
+              for (final method in bucket.methods)
+                if (RegExp('^(upload|download|view|preview)').hasMatch(method))
+                  method,
+            },
+          ),
+        },
       ),
     };
     for (final MapEntry(key: path, value: source) in files.entries) {

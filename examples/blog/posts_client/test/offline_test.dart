@@ -68,4 +68,42 @@ void main() {
 
     expect(result.getLeft().toNullable(), isA<GetFileNoConnection>());
   });
+
+  group('a server that takes the connection and never answers', () {
+    late ServerSocket silent;
+    late PostsClient slow;
+
+    setUp(() async {
+      silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0)
+        ..listen((socket) {});
+      final stalled = Client()
+          .setEndpoint('http://127.0.0.1:${silent.port}/v1')
+          .setProject('any');
+      slow = PostsClient(
+        tablesDB: TablesDB(stalled),
+        databaseId: 'any',
+        realtime: Realtime(stalled),
+        observer: Some(failures),
+        timeout: const Some(Duration(milliseconds: 500)),
+      );
+    });
+
+    tearDown(() => silent.close());
+
+    test('a read gives up at the limit of the client with TimedOut', () async {
+      final watch = Stopwatch()..start();
+
+      final result = await slow.getPost(postId: const PostId('p1')).run();
+
+      expect(result.getLeft().toNullable(), isA<GetPostTimedOut>());
+      expect(watch.elapsedMilliseconds, inInclusiveRange(450, 3000));
+      expect(failures.seen.last, isA<GetPostTimedOut>());
+    });
+
+    test('a write gives up the same way', () async {
+      final result = await slow.deletePost(postId: const PostId('p1')).run();
+
+      expect(result.getLeft().toNullable(), isA<DeletePostTimedOut>());
+    });
+  });
 }

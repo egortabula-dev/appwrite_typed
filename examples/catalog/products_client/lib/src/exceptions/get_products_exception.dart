@@ -42,6 +42,16 @@ class GetProductsNoConnection extends GetProductsException
   const GetProductsNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetProductsTimedOut extends GetProductsException
+    with GetProductsTimedOutMappable {
+  /// Creates a [GetProductsTimedOut].
+  const GetProductsTimedOut();
+}
+
 /// The current user is not allowed to read products.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductsForbidden extends GetProductsException

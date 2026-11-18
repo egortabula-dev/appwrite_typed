@@ -24,6 +24,7 @@ class AuthClient {
     required Account account,
     Option<AuthStore> store = const Option.none(),
     this._observer = const Option.none(),
+    this._timeout = const Some(defaultCallTimeout),
   }) : _auth = AccountAuth(
          store: store,
          account: account,
@@ -35,6 +36,10 @@ class AuthClient {
 
   /// Hears about every call of this client, when there is one.
   final Option<ClientObserver> _observer;
+
+  /// How long a call waits for the server before it fails with the
+  /// `TimedOut` variant of its failure. `None` waits for ever.
+  final Option<Duration> _timeout;
 
   /// The shortest password the server accepts.
   static const minimumPasswordLength = 8;
@@ -54,8 +59,10 @@ class AuthClient {
   ///
   /// Meant for the start of the application. `None` means nobody is signed
   /// in; that is not a failure. On a failure the state stays as it was.
-  TaskEither<GetAuthUserException, Option<AuthUser>> restore() =>
-      _auth.restore().observed(
+  TaskEither<GetAuthUserException, Option<AuthUser>> restore() => _auth
+      .restore()
+      .timedOut(_timeout, GetAuthUserTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -75,6 +82,7 @@ class AuthClient {
     Option<AuthUserId> userId = const Option.none(),
   }) => _auth
       .signUp(email: email, password: password, name: name, userId: userId)
+      .timedOut(_timeout, SignUpTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -99,6 +107,7 @@ class AuthClient {
         password: password,
         duration: duration,
       )
+      .timedOut(_timeout, SignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -121,6 +130,7 @@ class AuthClient {
     Option<AuthUserId> userId = const Option.none(),
   }) => _auth
       .sendSignInCode(email: email, withPhrase: withPhrase, userId: userId)
+      .timedOut(_timeout, RequestSignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -138,6 +148,7 @@ class AuthClient {
     required String code,
   }) => _auth
       .signInWithEmailCode(challenge, code: code)
+      .timedOut(_timeout, SignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -162,6 +173,7 @@ class AuthClient {
     Option<AuthUserId> userId = const Option.none(),
   }) => _auth
       .sendPhoneSignInCode(phone: phone, userId: userId)
+      .timedOut(_timeout, RequestSignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -179,6 +191,7 @@ class AuthClient {
     required String code,
   }) => _auth
       .signInWithPhoneCode(challenge, code: code)
+      .timedOut(_timeout, SignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -207,6 +220,7 @@ class AuthClient {
         withPhrase: withPhrase,
         userId: userId,
       )
+      .timedOut(_timeout, RequestSignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -223,6 +237,7 @@ class AuthClient {
     MagicLinkCallback callback,
   ) => _auth
       .signInWithMagicLink(callback)
+      .timedOut(_timeout, SignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -238,8 +253,10 @@ class AuthClient {
   ///
   /// The account becomes an ordinary one, with the same id, once it is given
   /// an email and a password with [updateEmail].
-  TaskEither<SignInException, AuthUser> signInAnonymously() =>
-      _auth.signInAnonymously().observed(
+  TaskEither<SignInException, AuthUser> signInAnonymously() => _auth
+      .signInAnonymously()
+      .timedOut(_timeout, SignInTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -299,6 +316,7 @@ class AuthClient {
     Option<String> nonce = const Option.none(),
   }) => _auth
       .signInWithGoogle(idToken: idToken, nonce: nonce)
+      .timedOut(_timeout, SignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -325,6 +343,7 @@ class AuthClient {
     Option<String> name = const Option.none(),
   }) => _auth
       .signInWithApple(idToken: idToken, nonce: nonce, name: name)
+      .timedOut(_timeout, SignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -360,6 +379,7 @@ class AuthClient {
         provider: 'yandex',
         token: token,
       )
+      .timedOut(_timeout, SignInTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -382,6 +402,7 @@ class AuthClient {
     required String secret,
   }) => _auth
       .signInWithCustomToken(userId: userId, secret: secret)
+      .timedOut(_timeout, SignInTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -394,20 +415,25 @@ class AuthClient {
       );
 
   /// Ends the current session and announces it on [state].
-  TaskEither<SignOutException, Unit> signOut() => _auth.signOut().observed(
-    _observer,
-    const ClientCall(
-      client: 'AuthClient',
-      method: 'signOut',
-      targetKind: CallTargetKind.account,
-      target: 'account',
-    ),
-  );
+  TaskEither<SignOutException, Unit> signOut() => _auth
+      .signOut()
+      .timedOut(_timeout, SignOutTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signOut',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Ends every session of the account, on every device, and announces it on
   /// [state].
-  TaskEither<SignOutException, Unit> signOutEverywhere() =>
-      _auth.signOutEverywhere().observed(
+  TaskEither<SignOutException, Unit> signOutEverywhere() => _auth
+      .signOutEverywhere()
+      .timedOut(_timeout, SignOutTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -423,8 +449,10 @@ class AuthClient {
   ///
   /// The sessions are ended one after another. When one of them fails, the
   /// ones before it are already ended; calling again ends the rest.
-  TaskEither<SignOutException, int> signOutOtherSessions() =>
-      _auth.signOutOtherSessions().observed(
+  TaskEither<SignOutException, int> signOutOtherSessions() => _auth
+      .signOutOtherSessions()
+      .timedOut(_timeout, SignOutTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -441,6 +469,7 @@ class AuthClient {
     required SessionId sessionId,
   }) => _auth
       .endSession(sessionId: sessionId)
+      .timedOut(_timeout, SignOutTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -453,8 +482,10 @@ class AuthClient {
       );
 
   /// Reads the sessions of the account, on every device.
-  TaskEither<GetSessionsException, List<AuthUserSession>> getSessions() =>
-      _auth.getSessions().observed(
+  TaskEither<GetSessionsException, List<AuthUserSession>> getSessions() => _auth
+      .getSessions()
+      .timedOut(_timeout, GetSessionsTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -470,6 +501,7 @@ class AuthClient {
     Option<SessionId> sessionId = const Option.none(),
   }) => _auth
       .getSession(sessionId: sessionId)
+      .timedOut(_timeout, GetSessionTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -487,6 +519,7 @@ class AuthClient {
     Option<SessionId> sessionId = const Option.none(),
   }) => _auth
       .refreshSession(sessionId: sessionId)
+      .timedOut(_timeout, RefreshSessionTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -503,8 +536,10 @@ class AuthClient {
   ///
   /// The user cannot undo this, and a client cannot delete an account: only
   /// a server key unblocks or deletes it.
-  TaskEither<DeactivateAccountException, Unit> deactivateAccount() =>
-      _auth.deactivateAccount().observed(
+  TaskEither<DeactivateAccountException, Unit> deactivateAccount() => _auth
+      .deactivateAccount()
+      .timedOut(_timeout, DeactivateAccountTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -525,6 +560,7 @@ class AuthClient {
     UserPhoto photo = const UserPhoto(),
   }) => _auth
       .getPhoto(userId: userId, photo: photo)
+      .timedOut(_timeout, GetUserPhotoTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -549,6 +585,7 @@ class AuthClient {
     required String name,
   }) => _auth
       .updateName(name: name)
+      .timedOut(_timeout, UpdateAuthUserTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -569,6 +606,7 @@ class AuthClient {
     required String password,
   }) => _auth
       .updateEmail(email: email, password: password)
+      .timedOut(_timeout, UpdateAuthUserTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -590,6 +628,7 @@ class AuthClient {
         newPassword: newPassword,
         currentPassword: currentPassword,
       )
+      .timedOut(_timeout, UpdateAuthUserTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -606,6 +645,7 @@ class AuthClient {
     required AuthPrefs prefs,
   }) => _auth
       .updatePrefs(prefs: prefs)
+      .timedOut(_timeout, UpdateAuthUserTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -627,6 +667,7 @@ class AuthClient {
   >
   sendEmailVerificationCode({bool withPhrase = false}) => _auth
       .sendEmailVerificationCode(withPhrase: withPhrase)
+      .timedOut(_timeout, RequestEmailVerificationTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -645,6 +686,7 @@ class AuthClient {
     required String code,
   }) => _auth
       .confirmEmailVerificationCode(challenge, code: code)
+      .timedOut(_timeout, ConfirmEmailVerificationTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -663,6 +705,7 @@ class AuthClient {
   TaskEither<RequestEmailVerificationException, DateTime>
   sendEmailVerificationLink({required Uri returnTo}) => _auth
       .sendEmailVerificationLink(returnTo: returnTo)
+      .timedOut(_timeout, RequestEmailVerificationTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -679,6 +722,7 @@ class AuthClient {
     EmailVerificationCallback callback,
   ) => _auth
       .confirmEmailVerification(callback)
+      .timedOut(_timeout, ConfirmEmailVerificationTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -701,6 +745,7 @@ class AuthClient {
     required String password,
   }) => _auth
       .updatePhone(phone: phone, password: password)
+      .timedOut(_timeout, UpdateAuthUserTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -720,15 +765,18 @@ class AuthClient {
     RequestPhoneVerificationException,
     PhoneVerificationChallenge<AuthUserId>
   >
-  sendPhoneVerificationCode() => _auth.sendPhoneVerificationCode().observed(
-    _observer,
-    const ClientCall(
-      client: 'AuthClient',
-      method: 'sendPhoneVerificationCode',
-      targetKind: CallTargetKind.account,
-      target: 'account',
-    ),
-  );
+  sendPhoneVerificationCode() => _auth
+      .sendPhoneVerificationCode()
+      .timedOut(_timeout, RequestPhoneVerificationTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'sendPhoneVerificationCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Verifies the phone with the [code] the user got by SMS for [challenge],
   /// and announces the account on [state].
@@ -738,6 +786,7 @@ class AuthClient {
     required String code,
   }) => _auth
       .confirmPhoneVerificationCode(challenge, code: code)
+      .timedOut(_timeout, ConfirmPhoneVerificationTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -750,8 +799,10 @@ class AuthClient {
 
   /// The second factors the account can use. Works both for a signed-in
   /// account and while a sign-in waits for its second factor.
-  TaskEither<GetMfaFactorsException, Set<MfaFactor>> getMfaFactors() =>
-      _auth.getMfaFactors().observed(
+  TaskEither<GetMfaFactorsException, Set<MfaFactor>> getMfaFactors() => _auth
+      .getMfaFactors()
+      .timedOut(_timeout, GetMfaFactorsTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -772,6 +823,7 @@ class AuthClient {
     required MfaFactor factor,
   }) => _auth
       .startMfaChallenge(factor: factor)
+      .timedOut(_timeout, StartMfaChallengeTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -792,6 +844,7 @@ class AuthClient {
     required String code,
   }) => _auth
       .confirmMfaChallenge(challenge, code: code)
+      .timedOut(_timeout, ConfirmMfaChallengeTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -809,8 +862,10 @@ class AuthClient {
   ///
   /// Add a factor first: an authenticator, a verified email or a verified
   /// phone. The server turns it on even without one.
-  TaskEither<UpdateAuthUserException, AuthUser> enableMfa() =>
-      _auth.enableMfa().observed(
+  TaskEither<UpdateAuthUserException, AuthUser> enableMfa() => _auth
+      .enableMfa()
+      .timedOut(_timeout, UpdateAuthUserTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -822,8 +877,10 @@ class AuthClient {
 
   /// Turns the second factor off for the account and announces it on
   /// [state].
-  TaskEither<UpdateAuthUserException, AuthUser> disableMfa() =>
-      _auth.disableMfa().observed(
+  TaskEither<UpdateAuthUserException, AuthUser> disableMfa() => _auth
+      .disableMfa()
+      .timedOut(_timeout, UpdateAuthUserTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -837,15 +894,18 @@ class AuthClient {
   /// secret to show the user. Calling it again replaces the secret. The
   /// authenticator counts only after [confirmMfaAuthenticator].
   TaskEither<MfaAuthenticatorException, MfaAuthenticatorSetup>
-  addMfaAuthenticator() => _auth.addMfaAuthenticator().observed(
-    _observer,
-    const ClientCall(
-      client: 'AuthClient',
-      method: 'addMfaAuthenticator',
-      targetKind: CallTargetKind.account,
-      target: 'account',
-    ),
-  );
+  addMfaAuthenticator() => _auth
+      .addMfaAuthenticator()
+      .timedOut(_timeout, MfaAuthenticatorTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'addMfaAuthenticator',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Confirms the authenticator with a [code] it shows, and announces the
   /// account on [state].
@@ -853,6 +913,7 @@ class AuthClient {
     required String code,
   }) => _auth
       .confirmMfaAuthenticator(code: code)
+      .timedOut(_timeout, MfaAuthenticatorTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -866,8 +927,10 @@ class AuthClient {
   /// Removes the authenticator from the account. The server asks for a
   /// second factor confirmed in this session first:
   /// [MfaAuthenticatorChallengeRequired] otherwise.
-  TaskEither<MfaAuthenticatorException, Unit> removeMfaAuthenticator() =>
-      _auth.removeMfaAuthenticator().observed(
+  TaskEither<MfaAuthenticatorException, Unit> removeMfaAuthenticator() => _auth
+      .removeMfaAuthenticator()
+      .timedOut(_timeout, MfaAuthenticatorTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
@@ -881,42 +944,51 @@ class AuthClient {
   /// of a second factor. Show them to the user to keep. An account that has
   /// them already gives [MfaRecoveryCodesAlreadyExist].
   TaskEither<MfaRecoveryCodesException, List<String>>
-  createMfaRecoveryCodes() => _auth.createMfaRecoveryCodes().observed(
-    _observer,
-    const ClientCall(
-      client: 'AuthClient',
-      method: 'createMfaRecoveryCodes',
-      targetKind: CallTargetKind.account,
-      target: 'account',
-    ),
-  );
-
-  /// Reads the recovery codes that are left. The server asks for a second
-  /// factor confirmed in this session first:
-  /// [MfaRecoveryCodesChallengeRequired] otherwise.
-  TaskEither<MfaRecoveryCodesException, List<String>> getMfaRecoveryCodes() =>
-      _auth.getMfaRecoveryCodes().observed(
+  createMfaRecoveryCodes() => _auth
+      .createMfaRecoveryCodes()
+      .timedOut(_timeout, MfaRecoveryCodesTimedOut.new)
+      .observed(
         _observer,
         const ClientCall(
           client: 'AuthClient',
-          method: 'getMfaRecoveryCodes',
+          method: 'createMfaRecoveryCodes',
           targetKind: CallTargetKind.account,
           target: 'account',
         ),
       );
 
+  /// Reads the recovery codes that are left. The server asks for a second
+  /// factor confirmed in this session first:
+  /// [MfaRecoveryCodesChallengeRequired] otherwise.
+  TaskEither<MfaRecoveryCodesException, List<String>> getMfaRecoveryCodes() =>
+      _auth
+          .getMfaRecoveryCodes()
+          .timedOut(_timeout, MfaRecoveryCodesTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'AuthClient',
+              method: 'getMfaRecoveryCodes',
+              targetKind: CallTargetKind.account,
+              target: 'account',
+            ),
+          );
+
   /// Replaces the recovery codes with new ones: the old stop working. The
   /// server asks for a second factor confirmed in this session first.
   TaskEither<MfaRecoveryCodesException, List<String>>
-  regenerateMfaRecoveryCodes() => _auth.regenerateMfaRecoveryCodes().observed(
-    _observer,
-    const ClientCall(
-      client: 'AuthClient',
-      method: 'regenerateMfaRecoveryCodes',
-      targetKind: CallTargetKind.account,
-      target: 'account',
-    ),
-  );
+  regenerateMfaRecoveryCodes() => _auth
+      .regenerateMfaRecoveryCodes()
+      .timedOut(_timeout, MfaRecoveryCodesTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'regenerateMfaRecoveryCodes',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Reads the identities of the account: the accounts at OAuth providers
   /// it is linked to. The server links one when the user signs in through a
@@ -925,15 +997,18 @@ class AuthClient {
   /// A provider that signs in through the deployed function, such as Yandex,
   /// is not here: the server keeps no identity for it.
   TaskEither<GetIdentitiesException, List<AuthUserIdentity>> getIdentities() =>
-      _auth.getIdentities().observed(
-        _observer,
-        const ClientCall(
-          client: 'AuthClient',
-          method: 'getIdentities',
-          targetKind: CallTargetKind.account,
-          target: 'account',
-        ),
-      );
+      _auth
+          .getIdentities()
+          .timedOut(_timeout, GetIdentitiesTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'AuthClient',
+              method: 'getIdentities',
+              targetKind: CallTargetKind.account,
+              target: 'account',
+            ),
+          );
 
   /// Removes the identity with [identityId]: unlinks the account from the
   /// provider. The sessions stay; signing in through the provider again
@@ -946,6 +1021,7 @@ class AuthClient {
     required IdentityId identityId,
   }) => _auth
       .removeIdentity(identityId: identityId)
+      .timedOut(_timeout, RemoveIdentityTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -968,6 +1044,7 @@ class AuthClient {
     Option<Duration> lifetime = const Option.none(),
   }) => _auth
       .createJwt(lifetime: lifetime)
+      .timedOut(_timeout, CreateJwtTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -994,6 +1071,7 @@ class AuthClient {
         providerId: providerId,
         targetId: targetId,
       )
+      .timedOut(_timeout, PushTargetTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -1011,6 +1089,7 @@ class AuthClient {
     required String token,
   }) => _auth
       .updatePushTarget(targetId: targetId, token: token)
+      .timedOut(_timeout, PushTargetTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -1028,6 +1107,7 @@ class AuthClient {
     required PushTargetId targetId,
   }) => _auth
       .removePushTarget(targetId: targetId)
+      .timedOut(_timeout, PushTargetTimedOut.new)
       .observed(
         _observer,
         ClientCall(
@@ -1041,15 +1121,18 @@ class AuthClient {
 
   /// Reads the teams the account is a member of, with its roles in each.
   TaskEither<GetMembershipsException, List<AuthUserMembership>>
-  getMemberships() => _auth.getMemberships().observed(
-    _observer,
-    const ClientCall(
-      client: 'AuthClient',
-      method: 'getMemberships',
-      targetKind: CallTargetKind.account,
-      target: 'account',
-    ),
-  );
+  getMemberships() => _auth
+      .getMemberships()
+      .timedOut(_timeout, GetMembershipsTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getMemberships',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sends a code to [email], to reset the password of its account. Nobody
   /// needs to be signed in.
@@ -1058,6 +1141,7 @@ class AuthClient {
   TaskEither<RequestRecoveryException, RecoveryChallenge<AuthUserId>>
   sendRecoveryCode({required String email, bool withPhrase = false}) => _auth
       .sendRecoveryCode(email: email, withPhrase: withPhrase)
+      .timedOut(_timeout, RequestRecoveryTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -1078,6 +1162,7 @@ class AuthClient {
     required String newPassword,
   }) => _auth
       .confirmRecoveryCode(challenge, code: code, newPassword: newPassword)
+      .timedOut(_timeout, ConfirmRecoveryTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -1100,6 +1185,7 @@ class AuthClient {
     required Uri returnTo,
   }) => _auth
       .sendRecoveryLink(email: email, returnTo: returnTo)
+      .timedOut(_timeout, RequestRecoveryTimedOut.new)
       .observed(
         _observer,
         const ClientCall(
@@ -1119,6 +1205,7 @@ class AuthClient {
     required String newPassword,
   }) => _auth
       .confirmRecovery(callback, newPassword: newPassword)
+      .timedOut(_timeout, ConfirmRecoveryTimedOut.new)
       .observed(
         _observer,
         const ClientCall(

@@ -16,6 +16,7 @@ class GetAuthorsExceptionMapper extends ClassMapperBase<GetAuthorsException> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = GetAuthorsExceptionMapper._());
       GetAuthorsNoConnectionMapper.ensureInitialized();
+      GetAuthorsTimedOutMapper.ensureInitialized();
       GetAuthorsForbiddenMapper.ensureInitialized();
       GetAuthorsCursorNotFoundMapper.ensureInitialized();
       GetAuthorsRejectedMapper.ensureInitialized();
@@ -73,6 +74,41 @@ mixin GetAuthorsNoConnectionMappable {
   String toString() {
     return GetAuthorsNoConnectionMapper.ensureInitialized().stringifyValue(
       this as GetAuthorsNoConnection,
+    );
+  }
+}
+
+class GetAuthorsTimedOutMapper extends ClassMapperBase<GetAuthorsTimedOut> {
+  GetAuthorsTimedOutMapper._();
+
+  static GetAuthorsTimedOutMapper? _instance;
+  static GetAuthorsTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetAuthorsTimedOutMapper._());
+      GetAuthorsExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetAuthorsTimedOut';
+
+  @override
+  final MappableFields<GetAuthorsTimedOut> fields = const {};
+
+  static GetAuthorsTimedOut _instantiate(DecodingData data) {
+    return GetAuthorsTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetAuthorsTimedOutMappable {
+  @override
+  String toString() {
+    return GetAuthorsTimedOutMapper.ensureInitialized().stringifyValue(
+      this as GetAuthorsTimedOut,
     );
   }
 }

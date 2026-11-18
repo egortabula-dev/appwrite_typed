@@ -132,6 +132,17 @@ final class GetUserPhotoNoConnection extends GetUserPhotoException {
   String toString() => 'GetUserPhotoNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class GetUserPhotoTimedOut extends GetUserPhotoException {
+  /// Creates a [GetUserPhotoTimedOut].
+  const GetUserPhotoTimedOut();
+
+  @override
+  String toString() => 'GetUserPhotoTimedOut()';
+}
+
 /// There is no user with this id.
 final class GetUserPhotoNotFound extends GetUserPhotoException {
   /// Creates a [GetUserPhotoNotFound].

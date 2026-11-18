@@ -16,6 +16,7 @@ class UpdateUserExceptionMapper extends ClassMapperBase<UpdateUserException> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UpdateUserExceptionMapper._());
       UpdateUserNoConnectionMapper.ensureInitialized();
+      UpdateUserTimedOutMapper.ensureInitialized();
       UpdateUserNothingToUpdateMapper.ensureInitialized();
       UpdateUserNotFoundMapper.ensureInitialized();
       UpdateUserUniqueViolationMapper.ensureInitialized();
@@ -77,6 +78,41 @@ mixin UpdateUserNoConnectionMappable {
   String toString() {
     return UpdateUserNoConnectionMapper.ensureInitialized().stringifyValue(
       this as UpdateUserNoConnection,
+    );
+  }
+}
+
+class UpdateUserTimedOutMapper extends ClassMapperBase<UpdateUserTimedOut> {
+  UpdateUserTimedOutMapper._();
+
+  static UpdateUserTimedOutMapper? _instance;
+  static UpdateUserTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpdateUserTimedOutMapper._());
+      UpdateUserExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdateUserTimedOut';
+
+  @override
+  final MappableFields<UpdateUserTimedOut> fields = const {};
+
+  static UpdateUserTimedOut _instantiate(DecodingData data) {
+    return UpdateUserTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdateUserTimedOutMappable {
+  @override
+  String toString() {
+    return UpdateUserTimedOutMapper.ensureInitialized().stringifyValue(
+      this as UpdateUserTimedOut,
     );
   }
 }

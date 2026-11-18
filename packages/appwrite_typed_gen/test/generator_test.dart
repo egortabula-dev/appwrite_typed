@@ -1744,6 +1744,14 @@ $auth
           "target:'account',),)",
         ),
       );
+      expect(
+        squashed,
+        contains('.timedOut(_timeout,GetAuthUserTimedOut.new).observed('),
+      );
+      expect(
+        client,
+        contains('this._timeout = const Some(defaultCallTimeout),'),
+      );
       // Every public method that returns a task or a stream is wrapped.
       final declared = RegExp(
         r'^  (?:TaskEither|Stream)<[\s\S]*?\n?\s*(\w+)\(',
@@ -1781,7 +1789,30 @@ $auth
           reason: path,
         );
         expect(source, contains('NoConnection extends'), reason: path);
+        expect(source, contains('TimedOut extends'), reason: path);
       }
+    });
+
+    test('signing in through the browser gets no time limit', () {
+      // Act
+      final squashed = _squashed(
+        generateWith(
+          '  methods:\n    - emailPassword\n    - oauthBrowser: [google]',
+        )['lib/src/auth_client.dart']!,
+      );
+
+      // Assert
+      expect(
+        squashed,
+        contains(
+          'scopes:scopes).observed(_observer,constClientCall('
+          "client:'AuthClient',method:'signInWithOAuth',",
+        ),
+      );
+      expect(
+        squashed,
+        contains('.timedOut(_timeout,SignInTimedOut.new).observed('),
+      );
     });
 
     test('turns labels into an enum that keeps the server value', () {

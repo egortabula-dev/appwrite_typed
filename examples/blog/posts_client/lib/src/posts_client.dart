@@ -16,10 +16,15 @@ class PostsClient {
     required this._databaseId,
     required this._realtime,
     this._observer = const Option.none(),
+    this._timeout = const Some(defaultCallTimeout),
   });
 
   /// Hears about every call of this client, when there is one.
   final Option<ClientObserver> _observer;
+
+  /// How long a call waits for the server before it fails with the
+  /// `TimedOut` variant of its failure. `None` waits for ever.
+  final Option<Duration> _timeout;
 
   static const _postsTableId = 'posts';
 
@@ -62,6 +67,7 @@ class PostsClient {
           .chainEither(
             (row) => _toPostDocument(row).mapLeft(GetPostMalformedRow.new),
           )
+          .timedOut(_timeout, GetPostTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -118,6 +124,7 @@ class PostsClient {
                       : const Option.none(),
                 ),
           )
+          .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -165,6 +172,7 @@ class PostsClient {
                       : const Option.none(),
                 ),
           )
+          .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -213,6 +221,7 @@ class PostsClient {
                       : const Option.none(),
                 ),
           )
+          .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -241,6 +250,7 @@ class PostsClient {
           .chainEither(
             (row) => _toPostCardDocument(row).mapLeft(GetPostMalformedRow.new),
           )
+          .timedOut(_timeout, GetPostTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -263,24 +273,26 @@ class PostsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getPosts(
-        where: [PostFields.user.where(AuthorFields.id.equal(userId))],
-        orderBy: [PostFields.views.desc],
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        ClientCall(
-          client: 'PostsClient',
-          method: 'getPostsByUser',
-          targetKind: CallTargetKind.table,
-          target: 'posts',
-          itemId: Some(userId.value),
-        ),
-      );
+            where: [PostFields.user.where(AuthorFields.id.equal(userId))],
+            orderBy: [PostFields.views.desc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetPostsTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'getPostsByUser',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(userId.value),
+            ),
+          );
 
   /// Reads the posts liked at least [minLikes] times, together with the posts
   /// of the [type] viewed at least [minViews] times, the most viewed first.
@@ -297,31 +309,33 @@ class PostsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getPosts(
-        where: [
-          Filter.or<PostDocument>([
-            PostFields.likes.greaterThanEqual(minLikes),
-            Filter.and<PostDocument>([
-              PostFields.views.greaterThanEqual(minViews),
-              PostFields.type.equal(type),
-            ]),
-          ]),
-        ],
-        orderBy: [PostFields.views.desc],
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'PostsClient',
-          method: 'getLikedOrViewedPosts',
-          targetKind: CallTargetKind.table,
-          target: 'posts',
-        ),
-      );
+            where: [
+              Filter.or<PostDocument>([
+                PostFields.likes.greaterThanEqual(minLikes),
+                Filter.and<PostDocument>([
+                  PostFields.views.greaterThanEqual(minViews),
+                  PostFields.type.equal(type),
+                ]),
+              ]),
+            ],
+            orderBy: [PostFields.views.desc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetPostsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getLikedOrViewedPosts',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
 
   /// Watches the posts: emits an event every time one is created,
   /// changed, upserted or deleted.
@@ -402,6 +416,7 @@ class PostsClient {
           .chainEither(
             (row) => _toPostDocument(row).mapLeft(CreatePostMalformedRow.new),
           )
+          .timedOut(_timeout, CreatePostTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -441,6 +456,7 @@ class PostsClient {
           .chainEither(
             (row) => _toPostDocument(row).mapLeft(UpdatePostMalformedRow.new),
           )
+          .timedOut(_timeout, UpdatePostTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -477,6 +493,7 @@ class PostsClient {
           .chainEither(
             (row) => _toPostDocument(row).mapLeft(UpsertPostMalformedRow.new),
           )
+          .timedOut(_timeout, UpsertPostTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -515,6 +532,7 @@ class PostsClient {
             (row) =>
                 _toPostDocument(row).mapLeft(IncrementPostMalformedRow.new),
           )
+          .timedOut(_timeout, IncrementPostTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -553,6 +571,7 @@ class PostsClient {
             (row) =>
                 _toPostDocument(row).mapLeft(DecrementPostMalformedRow.new),
           )
+          .timedOut(_timeout, DecrementPostTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -567,22 +586,24 @@ class PostsClient {
   /// Deletes the post with [postId].
   TaskEither<DeletePostException, Unit> deletePost({required PostId postId}) =>
       TaskEither.tryCatch(() async {
-        await _tablesDB.deleteRow(
-          databaseId: _databaseId,
-          tableId: _postsTableId,
-          rowId: postId.value,
-        );
-        return unit;
-      }, DeletePostException.fromError).observed(
-        _observer,
-        ClientCall(
-          client: 'PostsClient',
-          method: 'deletePost',
-          targetKind: CallTargetKind.table,
-          target: 'posts',
-          itemId: Some(postId.value),
-        ),
-      );
+            await _tablesDB.deleteRow(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              rowId: postId.value,
+            );
+            return unit;
+          }, DeletePostException.fromError)
+          .timedOut(_timeout, DeletePostTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'deletePost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 
   /// The write operations of this client, staged in the transaction
   /// [transactionId] instead of applied at once.

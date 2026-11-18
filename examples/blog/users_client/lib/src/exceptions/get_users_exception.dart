@@ -42,6 +42,15 @@ class GetUsersNoConnection extends GetUsersException
   const GetUsersNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetUsersTimedOut extends GetUsersException with GetUsersTimedOutMappable {
+  /// Creates a [GetUsersTimedOut].
+  const GetUsersTimedOut();
+}
+
 /// The current user is not allowed to read users.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUsersForbidden extends GetUsersException

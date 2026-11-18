@@ -48,6 +48,16 @@ class UpdateOrderNoConnection extends UpdateOrderException
   const UpdateOrderNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdateOrderTimedOut extends UpdateOrderException
+    with UpdateOrderTimedOutMappable {
+  /// Creates an [UpdateOrderTimedOut].
+  const UpdateOrderTimedOut();
+}
+
 /// The call sets no column and no permissions, so there is nothing to send.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateOrderNothingToUpdate extends UpdateOrderException

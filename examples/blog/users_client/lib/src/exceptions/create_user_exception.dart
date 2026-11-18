@@ -43,6 +43,16 @@ class CreateUserNoConnection extends CreateUserException
   const CreateUserNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateUserTimedOut extends CreateUserException
+    with CreateUserTimedOutMappable {
+  /// Creates a [CreateUserTimedOut].
+  const CreateUserTimedOut();
+}
+
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateUserUniqueViolation extends CreateUserException

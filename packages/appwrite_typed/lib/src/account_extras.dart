@@ -124,6 +124,17 @@ final class DeactivateAccountNoConnection extends DeactivateAccountException {
   String toString() => 'DeactivateAccountNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class DeactivateAccountTimedOut extends DeactivateAccountException {
+  /// Creates a [DeactivateAccountTimedOut].
+  const DeactivateAccountTimedOut();
+
+  @override
+  String toString() => 'DeactivateAccountTimedOut()';
+}
+
 /// The account is blocked.
 final class DeactivateAccountBlocked extends DeactivateAccountException {
   /// Creates a [DeactivateAccountBlocked].
@@ -203,6 +214,17 @@ final class GetSessionNoConnection extends GetSessionException {
 
   @override
   String toString() => 'GetSessionNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class GetSessionTimedOut extends GetSessionException {
+  /// Creates a [GetSessionTimedOut].
+  const GetSessionTimedOut();
+
+  @override
+  String toString() => 'GetSessionTimedOut()';
 }
 
 /// The account is blocked.
@@ -318,6 +340,17 @@ final class RefreshSessionNoConnection extends RefreshSessionException {
 
   @override
   String toString() => 'RefreshSessionNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class RefreshSessionTimedOut extends RefreshSessionException {
+  /// Creates a [RefreshSessionTimedOut].
+  const RefreshSessionTimedOut();
+
+  @override
+  String toString() => 'RefreshSessionTimedOut()';
 }
 
 /// The account is blocked.
@@ -451,6 +484,17 @@ final class PushTargetNoConnection extends PushTargetException {
   String toString() => 'PushTargetNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class PushTargetTimedOut extends PushTargetException {
+  /// Creates a [PushTargetTimedOut].
+  const PushTargetTimedOut();
+
+  @override
+  String toString() => 'PushTargetTimedOut()';
+}
+
 /// A push target with this id exists already.
 final class PushTargetAlreadyExists extends PushTargetException {
   /// Creates a [PushTargetAlreadyExists].
@@ -573,6 +617,17 @@ final class GetMembershipsNoConnection extends GetMembershipsException {
 
   @override
   String toString() => 'GetMembershipsNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class GetMembershipsTimedOut extends GetMembershipsException {
+  /// Creates a [GetMembershipsTimedOut].
+  const GetMembershipsTimedOut();
+
+  @override
+  String toString() => 'GetMembershipsTimedOut()';
 }
 
 /// The account is blocked.

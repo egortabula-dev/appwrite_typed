@@ -35,6 +35,15 @@ class GetOrderNoConnection extends GetOrderException
   const GetOrderNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetOrderTimedOut extends GetOrderException with GetOrderTimedOutMappable {
+  /// Creates a [GetOrderTimedOut].
+  const GetOrderTimedOut();
+}
+
 /// No order with the requested id exists, or it is not readable.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrderNotFound extends GetOrderException with GetOrderNotFoundMappable {

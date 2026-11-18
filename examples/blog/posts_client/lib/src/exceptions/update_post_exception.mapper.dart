@@ -16,6 +16,7 @@ class UpdatePostExceptionMapper extends ClassMapperBase<UpdatePostException> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UpdatePostExceptionMapper._());
       UpdatePostNoConnectionMapper.ensureInitialized();
+      UpdatePostTimedOutMapper.ensureInitialized();
       UpdatePostNothingToUpdateMapper.ensureInitialized();
       UpdatePostNotFoundMapper.ensureInitialized();
       UpdatePostUniqueViolationMapper.ensureInitialized();
@@ -77,6 +78,41 @@ mixin UpdatePostNoConnectionMappable {
   String toString() {
     return UpdatePostNoConnectionMapper.ensureInitialized().stringifyValue(
       this as UpdatePostNoConnection,
+    );
+  }
+}
+
+class UpdatePostTimedOutMapper extends ClassMapperBase<UpdatePostTimedOut> {
+  UpdatePostTimedOutMapper._();
+
+  static UpdatePostTimedOutMapper? _instance;
+  static UpdatePostTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpdatePostTimedOutMapper._());
+      UpdatePostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdatePostTimedOut';
+
+  @override
+  final MappableFields<UpdatePostTimedOut> fields = const {};
+
+  static UpdatePostTimedOut _instantiate(DecodingData data) {
+    return UpdatePostTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdatePostTimedOutMappable {
+  @override
+  String toString() {
+    return UpdatePostTimedOutMapper.ensureInitialized().stringifyValue(
+      this as UpdatePostTimedOut,
     );
   }
 }

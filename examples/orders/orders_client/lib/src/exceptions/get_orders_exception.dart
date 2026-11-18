@@ -42,6 +42,16 @@ class GetOrdersNoConnection extends GetOrdersException
   const GetOrdersNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetOrdersTimedOut extends GetOrdersException
+    with GetOrdersTimedOutMappable {
+  /// Creates a [GetOrdersTimedOut].
+  const GetOrdersTimedOut();
+}
+
 /// The current user is not allowed to read orders.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrdersForbidden extends GetOrdersException

@@ -37,6 +37,17 @@ final class UploadFileNoConnection extends UploadFileException {
   String toString() => 'UploadFileNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class UploadFileTimedOut extends UploadFileException {
+  /// Creates a [UploadFileTimedOut].
+  const UploadFileTimedOut();
+
+  @override
+  String toString() => 'UploadFileTimedOut()';
+}
+
 /// A file with this id already exists in the bucket.
 final class UploadFileAlreadyExists extends UploadFileException {
   /// Creates an [UploadFileAlreadyExists].
@@ -155,6 +166,17 @@ final class GetFileNoConnection extends GetFileException {
   String toString() => 'GetFileNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class GetFileTimedOut extends GetFileException {
+  /// Creates a [GetFileTimedOut].
+  const GetFileTimedOut();
+
+  @override
+  String toString() => 'GetFileTimedOut()';
+}
+
 /// There is no such file, or the current user is not allowed to see it: the
 /// server answers the same in both cases.
 final class GetFileNotFound extends GetFileException {
@@ -238,6 +260,17 @@ final class GetFilesNoConnection extends GetFilesException {
   String toString() => 'GetFilesNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class GetFilesTimedOut extends GetFilesException {
+  /// Creates a [GetFilesTimedOut].
+  const GetFilesTimedOut();
+
+  @override
+  String toString() => 'GetFilesTimedOut()';
+}
+
 /// The current user is not allowed to do this.
 final class GetFilesForbidden extends GetFilesException {
   /// Creates a [GetFilesForbidden].
@@ -311,6 +344,17 @@ final class UpdateFileNoConnection extends UpdateFileException {
 
   @override
   String toString() => 'UpdateFileNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class UpdateFileTimedOut extends UpdateFileException {
+  /// Creates a [UpdateFileTimedOut].
+  const UpdateFileTimedOut();
+
+  @override
+  String toString() => 'UpdateFileTimedOut()';
 }
 
 /// There is no such file, or the current user is not allowed to see it: the
@@ -417,6 +461,17 @@ final class DeleteFileNoConnection extends DeleteFileException {
   String toString() => 'DeleteFileNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class DeleteFileTimedOut extends DeleteFileException {
+  /// Creates a [DeleteFileTimedOut].
+  const DeleteFileTimedOut();
+
+  @override
+  String toString() => 'DeleteFileTimedOut()';
+}
+
 /// There is no such file, or the current user is not allowed to see it: the
 /// server answers the same in both cases.
 final class DeleteFileNotFound extends DeleteFileException {
@@ -489,6 +544,17 @@ final class ReadFileNoConnection extends ReadFileException {
 
   @override
   String toString() => 'ReadFileNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class ReadFileTimedOut extends ReadFileException {
+  /// Creates a [ReadFileTimedOut].
+  const ReadFileTimedOut();
+
+  @override
+  String toString() => 'ReadFileTimedOut()';
 }
 
 /// There is no such file, or the current user is not allowed to see it: the

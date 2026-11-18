@@ -16,6 +16,7 @@ class UpdateOrderExceptionMapper extends ClassMapperBase<UpdateOrderException> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UpdateOrderExceptionMapper._());
       UpdateOrderNoConnectionMapper.ensureInitialized();
+      UpdateOrderTimedOutMapper.ensureInitialized();
       UpdateOrderNothingToUpdateMapper.ensureInitialized();
       UpdateOrderNotFoundMapper.ensureInitialized();
       UpdateOrderUniqueViolationMapper.ensureInitialized();
@@ -79,6 +80,41 @@ mixin UpdateOrderNoConnectionMappable {
   String toString() {
     return UpdateOrderNoConnectionMapper.ensureInitialized().stringifyValue(
       this as UpdateOrderNoConnection,
+    );
+  }
+}
+
+class UpdateOrderTimedOutMapper extends ClassMapperBase<UpdateOrderTimedOut> {
+  UpdateOrderTimedOutMapper._();
+
+  static UpdateOrderTimedOutMapper? _instance;
+  static UpdateOrderTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpdateOrderTimedOutMapper._());
+      UpdateOrderExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdateOrderTimedOut';
+
+  @override
+  final MappableFields<UpdateOrderTimedOut> fields = const {};
+
+  static UpdateOrderTimedOut _instantiate(DecodingData data) {
+    return UpdateOrderTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdateOrderTimedOutMappable {
+  @override
+  String toString() {
+    return UpdateOrderTimedOutMapper.ensureInitialized().stringifyValue(
+      this as UpdateOrderTimedOut,
     );
   }
 }

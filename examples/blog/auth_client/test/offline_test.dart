@@ -7,6 +7,7 @@ import 'package:appwrite/appwrite.dart';
 import 'package:auth_client/auth_client.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fpdart/fpdart.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -55,5 +56,29 @@ void main() {
       (await auth.createJwt().run()).getLeft().toNullable(),
       isA<CreateJwtNoConnection>(),
     );
+  });
+
+  test('a server that never answers ends a sign-in at the limit of the '
+      'client with TimedOut', () async {
+    final silent = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    silent.listen((socket) {});
+    addTearDown(silent.close);
+    final auth = AuthClient(
+      account: Account(
+        Client()
+            .setEndpoint('http://127.0.0.1:${silent.port}/v1')
+            .setProject('any'),
+      ),
+      timeout: const Some(Duration(milliseconds: 500)),
+    );
+
+    final signIn = await auth
+        .signInWithEmailPassword(email: 'a@b.c', password: 'secret-123')
+        .run();
+    final restore = await auth.restore().run();
+
+    expect(signIn.getLeft().toNullable(), isA<SignInTimedOut>());
+    expect(restore.getLeft().toNullable(), isA<GetAuthUserTimedOut>());
+    expect(auth.state.value, isA<AuthUnknown<AuthUser>>());
   });
 }

@@ -16,6 +16,7 @@ class UpsertPostExceptionMapper extends ClassMapperBase<UpsertPostException> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UpsertPostExceptionMapper._());
       UpsertPostNoConnectionMapper.ensureInitialized();
+      UpsertPostTimedOutMapper.ensureInitialized();
       UpsertPostUniqueViolationMapper.ensureInitialized();
       UpsertPostForbiddenMapper.ensureInitialized();
       UpsertPostRejectedMapper.ensureInitialized();
@@ -74,6 +75,41 @@ mixin UpsertPostNoConnectionMappable {
   String toString() {
     return UpsertPostNoConnectionMapper.ensureInitialized().stringifyValue(
       this as UpsertPostNoConnection,
+    );
+  }
+}
+
+class UpsertPostTimedOutMapper extends ClassMapperBase<UpsertPostTimedOut> {
+  UpsertPostTimedOutMapper._();
+
+  static UpsertPostTimedOutMapper? _instance;
+  static UpsertPostTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpsertPostTimedOutMapper._());
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostTimedOut';
+
+  @override
+  final MappableFields<UpsertPostTimedOut> fields = const {};
+
+  static UpsertPostTimedOut _instantiate(DecodingData data) {
+    return UpsertPostTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostTimedOutMappable {
+  @override
+  String toString() {
+    return UpsertPostTimedOutMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostTimedOut,
     );
   }
 }

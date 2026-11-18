@@ -16,10 +16,15 @@ class UsersClient {
     required this._databaseId,
 
     this._observer = const Option.none(),
+    this._timeout = const Some(defaultCallTimeout),
   });
 
   /// Hears about every call of this client, when there is one.
   final Option<ClientObserver> _observer;
+
+  /// How long a call waits for the server before it fails with the
+  /// `TimedOut` variant of its failure. `None` waits for ever.
+  final Option<Duration> _timeout;
 
   static const _usersTableId = 'users';
 
@@ -46,6 +51,7 @@ class UsersClient {
           .chainEither(
             (row) => _toUserDocument(row).mapLeft(GetUserMalformedRow.new),
           )
+          .timedOut(_timeout, GetUserTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -102,6 +108,7 @@ class UsersClient {
                       : const Option.none(),
                 ),
           )
+          .timedOut(_timeout, GetUsersTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -122,23 +129,25 @@ class UsersClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getUsers(
-        where: [UserFields.age.greaterThanEqual(18)],
-        orderBy: [UserFields.age.asc],
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'UsersClient',
-          method: 'getAdults',
-          targetKind: CallTargetKind.table,
-          target: 'users',
-        ),
-      );
+            where: [UserFields.age.greaterThanEqual(18)],
+            orderBy: [UserFields.age.asc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetUsersTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getAdults',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+          );
 
   /// Reads the users whose name contains [name].
   TaskEither<GetUsersException, PartialList<UserDocument>> findUsersByName({
@@ -151,23 +160,25 @@ class UsersClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getUsers(
-        where: [UserFields.name.contains(name)],
-        orderBy: [UserFields.name.asc],
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'UsersClient',
-          method: 'findUsersByName',
-          targetKind: CallTargetKind.table,
-          target: 'users',
-        ),
-      );
+            where: [UserFields.name.contains(name)],
+            orderBy: [UserFields.name.asc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetUsersTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'findUsersByName',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+          );
 
   /// Reads the male users.
   TaskEither<GetUsersException, PartialList<UserDocument>> getMen({
@@ -179,23 +190,25 @@ class UsersClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getUsers(
-        where: [UserFields.gender.equal(UserGender.male)],
+            where: [UserFields.gender.equal(UserGender.male)],
 
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'UsersClient',
-          method: 'getMen',
-          targetKind: CallTargetKind.table,
-          target: 'users',
-        ),
-      );
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetUsersTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getMen',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+          );
 
   /// Reads the female users.
   TaskEither<GetUsersException, PartialList<UserDocument>> getWomen({
@@ -207,23 +220,25 @@ class UsersClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getUsers(
-        where: [UserFields.gender.equal(UserGender.female)],
+            where: [UserFields.gender.equal(UserGender.female)],
 
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'UsersClient',
-          method: 'getWomen',
-          targetKind: CallTargetKind.table,
-          target: 'users',
-        ),
-      );
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetUsersTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getWomen',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+          );
 
   /// Reads the users of the given [gender].
   TaskEither<GetUsersException, PartialList<UserDocument>> getUsersByGender({
@@ -236,23 +251,25 @@ class UsersClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getUsers(
-        where: [UserFields.gender.equal(gender)],
+            where: [UserFields.gender.equal(gender)],
 
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'UsersClient',
-          method: 'getUsersByGender',
-          targetKind: CallTargetKind.table,
-          target: 'users',
-        ),
-      );
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetUsersTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getUsersByGender',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+          );
 
   /// Reads the users of at least [minAge] years whose name starts with
   /// [prefix].
@@ -267,26 +284,28 @@ class UsersClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getUsers(
-        where: [
-          UserFields.age.greaterThanEqual(minAge),
-          UserFields.name.startsWith(prefix),
-        ],
-        orderBy: [UserFields.name.asc],
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        const ClientCall(
-          client: 'UsersClient',
-          method: 'getAdultsByName',
-          targetKind: CallTargetKind.table,
-          target: 'users',
-        ),
-      );
+            where: [
+              UserFields.age.greaterThanEqual(minAge),
+              UserFields.name.startsWith(prefix),
+            ],
+            orderBy: [UserFields.name.asc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetUsersTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getAdultsByName',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+          );
 
   /// Computes the statistics of the users of at least [minAge] years.
   TaskEither<AggregateUsersException, UserStats> getUserStats({
@@ -321,6 +340,7 @@ class UsersClient {
                 .flatMap(_toUserStats)
                 .mapLeft(AggregateUsersMalformedRow.new),
           )
+          .timedOut(_timeout, AggregateUsersTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -356,6 +376,7 @@ class UsersClient {
                 .traverseEither(_toUsersByGender)
                 .mapLeft(AggregateUsersMalformedRow.new),
           )
+          .timedOut(_timeout, AggregateUsersTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -389,6 +410,7 @@ class UsersClient {
           .chainEither(
             (row) => _toUserDocument(row).mapLeft(CreateUserMalformedRow.new),
           )
+          .timedOut(_timeout, CreateUserTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -428,6 +450,7 @@ class UsersClient {
           .chainEither(
             (row) => _toUserDocument(row).mapLeft(UpdateUserMalformedRow.new),
           )
+          .timedOut(_timeout, UpdateUserTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -442,22 +465,24 @@ class UsersClient {
   /// Deletes the user with [userId].
   TaskEither<DeleteUserException, Unit> deleteUser({required UserId userId}) =>
       TaskEither.tryCatch(() async {
-        await _tablesDB.deleteRow(
-          databaseId: _databaseId,
-          tableId: _usersTableId,
-          rowId: userId.value,
-        );
-        return unit;
-      }, DeleteUserException.fromError).observed(
-        _observer,
-        ClientCall(
-          client: 'UsersClient',
-          method: 'deleteUser',
-          targetKind: CallTargetKind.table,
-          target: 'users',
-          itemId: Some(userId.value),
-        ),
-      );
+            await _tablesDB.deleteRow(
+              databaseId: _databaseId,
+              tableId: _usersTableId,
+              rowId: userId.value,
+            );
+            return unit;
+          }, DeleteUserException.fromError)
+          .timedOut(_timeout, DeleteUserTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'UsersClient',
+              method: 'deleteUser',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+              itemId: Some(userId.value),
+            ),
+          );
 
   /// The write operations of this client, staged in the transaction
   /// [transactionId] instead of applied at once.

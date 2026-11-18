@@ -19,6 +19,7 @@ class AggregateUsersExceptionMapper
         _instance = AggregateUsersExceptionMapper._(),
       );
       AggregateUsersNoConnectionMapper.ensureInitialized();
+      AggregateUsersTimedOutMapper.ensureInitialized();
       AggregateUsersForbiddenMapper.ensureInitialized();
       AggregateUsersRejectedMapper.ensureInitialized();
       AggregateUsersMalformedRowMapper.ensureInitialized();
@@ -78,6 +79,42 @@ mixin AggregateUsersNoConnectionMappable {
   String toString() {
     return AggregateUsersNoConnectionMapper.ensureInitialized().stringifyValue(
       this as AggregateUsersNoConnection,
+    );
+  }
+}
+
+class AggregateUsersTimedOutMapper
+    extends ClassMapperBase<AggregateUsersTimedOut> {
+  AggregateUsersTimedOutMapper._();
+
+  static AggregateUsersTimedOutMapper? _instance;
+  static AggregateUsersTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = AggregateUsersTimedOutMapper._());
+      AggregateUsersExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'AggregateUsersTimedOut';
+
+  @override
+  final MappableFields<AggregateUsersTimedOut> fields = const {};
+
+  static AggregateUsersTimedOut _instantiate(DecodingData data) {
+    return AggregateUsersTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin AggregateUsersTimedOutMappable {
+  @override
+  String toString() {
+    return AggregateUsersTimedOutMapper.ensureInitialized().stringifyValue(
+      this as AggregateUsersTimedOut,
     );
   }
 }

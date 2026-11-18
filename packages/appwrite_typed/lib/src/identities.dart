@@ -91,6 +91,17 @@ final class GetIdentitiesNoConnection extends GetIdentitiesException {
   String toString() => 'GetIdentitiesNoConnection()';
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class GetIdentitiesTimedOut extends GetIdentitiesException {
+  /// Creates a [GetIdentitiesTimedOut].
+  const GetIdentitiesTimedOut();
+
+  @override
+  String toString() => 'GetIdentitiesTimedOut()';
+}
+
 /// The account is blocked.
 final class GetIdentitiesBlocked extends GetIdentitiesException {
   /// Creates a [GetIdentitiesBlocked].
@@ -183,6 +194,17 @@ final class RemoveIdentityNoConnection extends RemoveIdentityException {
 
   @override
   String toString() => 'RemoveIdentityNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class RemoveIdentityTimedOut extends RemoveIdentityException {
+  /// Creates a [RemoveIdentityTimedOut].
+  const RemoveIdentityTimedOut();
+
+  @override
+  String toString() => 'RemoveIdentityTimedOut()';
 }
 
 /// The account is blocked.

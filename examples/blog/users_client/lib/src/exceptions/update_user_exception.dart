@@ -48,6 +48,16 @@ class UpdateUserNoConnection extends UpdateUserException
   const UpdateUserNoConnection();
 }
 
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may have
+/// gone through.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdateUserTimedOut extends UpdateUserException
+    with UpdateUserTimedOutMappable {
+  /// Creates an [UpdateUserTimedOut].
+  const UpdateUserTimedOut();
+}
+
 /// The call sets no column and no permissions, so there is nothing to send.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateUserNothingToUpdate extends UpdateUserException

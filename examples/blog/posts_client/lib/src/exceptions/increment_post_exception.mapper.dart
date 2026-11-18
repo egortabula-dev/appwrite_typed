@@ -17,6 +17,7 @@ class IncrementPostExceptionMapper
     if (_instance == null) {
       MapperContainer.globals.use(_instance = IncrementPostExceptionMapper._());
       IncrementPostNoConnectionMapper.ensureInitialized();
+      IncrementPostTimedOutMapper.ensureInitialized();
       IncrementPostNotFoundMapper.ensureInitialized();
       IncrementPostLimitReachedMapper.ensureInitialized();
       IncrementPostForbiddenMapper.ensureInitialized();
@@ -78,6 +79,42 @@ mixin IncrementPostNoConnectionMappable {
   String toString() {
     return IncrementPostNoConnectionMapper.ensureInitialized().stringifyValue(
       this as IncrementPostNoConnection,
+    );
+  }
+}
+
+class IncrementPostTimedOutMapper
+    extends ClassMapperBase<IncrementPostTimedOut> {
+  IncrementPostTimedOutMapper._();
+
+  static IncrementPostTimedOutMapper? _instance;
+  static IncrementPostTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = IncrementPostTimedOutMapper._());
+      IncrementPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'IncrementPostTimedOut';
+
+  @override
+  final MappableFields<IncrementPostTimedOut> fields = const {};
+
+  static IncrementPostTimedOut _instantiate(DecodingData data) {
+    return IncrementPostTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin IncrementPostTimedOutMappable {
+  @override
+  String toString() {
+    return IncrementPostTimedOutMapper.ensureInitialized().stringifyValue(
+      this as IncrementPostTimedOut,
     );
   }
 }

@@ -16,10 +16,15 @@ class OrdersClient {
     required this._databaseId,
 
     this._observer = const Option.none(),
+    this._timeout = const Some(defaultCallTimeout),
   });
 
   /// Hears about every call of this client, when there is one.
   final Option<ClientObserver> _observer;
+
+  /// How long a call waits for the server before it fails with the
+  /// `TimedOut` variant of its failure. `None` waits for ever.
+  final Option<Duration> _timeout;
 
   static const _ordersTableId = 'orders';
 
@@ -46,6 +51,7 @@ class OrdersClient {
           .chainEither(
             (row) => _toOrderDocument(row).mapLeft(GetOrderMalformedRow.new),
           )
+          .timedOut(_timeout, GetOrderTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -102,6 +108,7 @@ class OrdersClient {
                       : const Option.none(),
                 ),
           )
+          .timedOut(_timeout, GetOrdersTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -125,27 +132,29 @@ class OrdersClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       getOrders(
-        where: [
-          OrderFields.isPaid.equal(false),
-          OrderFields.customer.where(CustomerFields.id.equal(customerId)),
-        ],
-        orderBy: [OrderFields.deliverAt.asc],
-        limit: limit,
-        offset: offset,
-        cursorAfter: cursorAfter,
-        cursorBefore: cursorBefore,
-        countTotal: countTotal,
-        cacheFor: cacheFor,
-      ).observed(
-        _observer,
-        ClientCall(
-          client: 'OrdersClient',
-          method: 'getUnpaidOrdersByCustomer',
-          targetKind: CallTargetKind.table,
-          target: 'orders',
-          itemId: Some(customerId.value),
-        ),
-      );
+            where: [
+              OrderFields.isPaid.equal(false),
+              OrderFields.customer.where(CustomerFields.id.equal(customerId)),
+            ],
+            orderBy: [OrderFields.deliverAt.asc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetOrdersTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'OrdersClient',
+              method: 'getUnpaidOrdersByCustomer',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+              itemId: Some(customerId.value),
+            ),
+          );
 
   /// Creates an order from [payload].
   ///
@@ -172,6 +181,7 @@ class OrdersClient {
           .chainEither(
             (row) => _toOrderDocument(row).mapLeft(CreateOrderMalformedRow.new),
           )
+          .timedOut(_timeout, CreateOrderTimedOut.new)
           .observed(
             _observer,
             const ClientCall(
@@ -208,6 +218,7 @@ class OrdersClient {
           .chainEither(
             (row) => _toOrderDocument(row).mapLeft(UpdateOrderMalformedRow.new),
           )
+          .timedOut(_timeout, UpdateOrderTimedOut.new)
           .observed(
             _observer,
             ClientCall(
@@ -224,22 +235,24 @@ class OrdersClient {
     required OrderId orderId,
   }) =>
       TaskEither.tryCatch(() async {
-        await _tablesDB.deleteRow(
-          databaseId: _databaseId,
-          tableId: _ordersTableId,
-          rowId: orderId.value,
-        );
-        return unit;
-      }, DeleteOrderException.fromError).observed(
-        _observer,
-        ClientCall(
-          client: 'OrdersClient',
-          method: 'deleteOrder',
-          targetKind: CallTargetKind.table,
-          target: 'orders',
-          itemId: Some(orderId.value),
-        ),
-      );
+            await _tablesDB.deleteRow(
+              databaseId: _databaseId,
+              tableId: _ordersTableId,
+              rowId: orderId.value,
+            );
+            return unit;
+          }, DeleteOrderException.fromError)
+          .timedOut(_timeout, DeleteOrderTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'OrdersClient',
+              method: 'deleteOrder',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+              itemId: Some(orderId.value),
+            ),
+          );
 
   /// The write operations of this client, staged in the transaction
   /// [transactionId] instead of applied at once.

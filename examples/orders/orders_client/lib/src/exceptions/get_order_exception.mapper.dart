@@ -16,6 +16,7 @@ class GetOrderExceptionMapper extends ClassMapperBase<GetOrderException> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = GetOrderExceptionMapper._());
       GetOrderNoConnectionMapper.ensureInitialized();
+      GetOrderTimedOutMapper.ensureInitialized();
       GetOrderNotFoundMapper.ensureInitialized();
       GetOrderForbiddenMapper.ensureInitialized();
       GetOrderMalformedRowMapper.ensureInitialized();
@@ -72,6 +73,41 @@ mixin GetOrderNoConnectionMappable {
   String toString() {
     return GetOrderNoConnectionMapper.ensureInitialized().stringifyValue(
       this as GetOrderNoConnection,
+    );
+  }
+}
+
+class GetOrderTimedOutMapper extends ClassMapperBase<GetOrderTimedOut> {
+  GetOrderTimedOutMapper._();
+
+  static GetOrderTimedOutMapper? _instance;
+  static GetOrderTimedOutMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetOrderTimedOutMapper._());
+      GetOrderExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetOrderTimedOut';
+
+  @override
+  final MappableFields<GetOrderTimedOut> fields = const {};
+
+  static GetOrderTimedOut _instantiate(DecodingData data) {
+    return GetOrderTimedOut();
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetOrderTimedOutMappable {
+  @override
+  String toString() {
+    return GetOrderTimedOutMapper.ensureInitialized().stringifyValue(
+      this as GetOrderTimedOut,
     );
   }
 }

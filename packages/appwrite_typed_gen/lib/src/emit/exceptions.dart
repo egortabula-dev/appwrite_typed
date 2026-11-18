@@ -74,6 +74,13 @@ const _rejectedData = _Variant(
   payload: _Payload.message,
 );
 
+const _timedOut = _Variant(
+  'TimedOut',
+  'No answer came within the time limit of the client. The connection was '
+      'there, so the request has most likely reached the server: a write '
+      'may have gone through.',
+);
+
 /// The operations a client offers.
 enum Operation {
   /// Read one row.
@@ -292,7 +299,11 @@ String emitException(Operation operation, TableIR table) {
   final prefix = operation.prefix(table);
   final sealed = '${prefix}Exception';
   // Before the rest: an unreachable server has no status code to match.
-  final variants = [_noConnection, ..._variants(operation, table)];
+  final variants = [
+    _noConnection,
+    _timedOut,
+    ..._variants(operation, table),
+  ];
   final payloads = variants.map((v) => v.payload).toSet();
   final uris = {
     'package:appwrite/appwrite.dart',
