@@ -23,6 +23,7 @@ class AuthClient {
   AuthClient({
     required Account account,
     Option<AuthStore> store = const Option.none(),
+    this._observer = const Option.none(),
   }) : _auth = AccountAuth(
          store: store,
          account: account,
@@ -31,6 +32,9 @@ class AuthClient {
          fromPrefs: (prefs) => prefs.toMap(),
          toLabel: AuthLabel.fromValue,
        );
+
+  /// Hears about every call of this client, when there is one.
+  final Option<ClientObserver> _observer;
 
   /// The shortest password the server accepts.
   static const minimumPasswordLength = 8;
@@ -51,7 +55,15 @@ class AuthClient {
   /// Meant for the start of the application. `None` means nobody is signed
   /// in; that is not a failure. On a failure the state stays as it was.
   TaskEither<GetAuthUserException, Option<AuthUser>> restore() =>
-      _auth.restore();
+      _auth.restore().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'restore',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Creates an account. Nobody is signed in by it: sign in afterwards.
   ///
@@ -61,12 +73,17 @@ class AuthClient {
     required String password,
     Option<String> name = const Option.none(),
     Option<AuthUserId> userId = const Option.none(),
-  }) => _auth.signUp(
-    email: email,
-    password: password,
-    name: name,
-    userId: userId,
-  );
+  }) => _auth
+      .signUp(email: email, password: password, name: name, userId: userId)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signUp',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in with an email and a password and announces it on [state].
   ///
@@ -76,11 +93,21 @@ class AuthClient {
     required String email,
     required String password,
     Option<Duration> duration = const Option.none(),
-  }) => _auth.signInWithEmailPassword(
-    email: email,
-    password: password,
-    duration: duration,
-  );
+  }) => _auth
+      .signInWithEmailPassword(
+        email: email,
+        password: password,
+        duration: duration,
+      )
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithEmailPassword',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sends a code that signs in to [email].
   ///
@@ -92,18 +119,34 @@ class AuthClient {
     required String email,
     bool withPhrase = false,
     Option<AuthUserId> userId = const Option.none(),
-  }) => _auth.sendSignInCode(
-    email: email,
-    withPhrase: withPhrase,
-    userId: userId,
-  );
+  }) => _auth
+      .sendSignInCode(email: email, withPhrase: withPhrase, userId: userId)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'sendSignInCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in with the [code] the user got for [challenge] and announces it
   /// on [state].
   TaskEither<SignInException, AuthUser> signInWithEmailCode(
     EmailSignInChallenge<AuthUserId> challenge, {
     required String code,
-  }) => _auth.signInWithEmailCode(challenge, code: code);
+  }) => _auth
+      .signInWithEmailCode(challenge, code: code)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithEmailCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sends a code that signs in to [phone] by SMS.
   ///
@@ -117,14 +160,34 @@ class AuthClient {
   sendPhoneSignInCode({
     required String phone,
     Option<AuthUserId> userId = const Option.none(),
-  }) => _auth.sendPhoneSignInCode(phone: phone, userId: userId);
+  }) => _auth
+      .sendPhoneSignInCode(phone: phone, userId: userId)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'sendPhoneSignInCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in with the [code] the user got by SMS for [challenge] and
   /// announces it on [state]. The phone of the account becomes confirmed.
   TaskEither<SignInException, AuthUser> signInWithPhoneCode(
     PhoneSignInChallenge<AuthUserId> challenge, {
     required String code,
-  }) => _auth.signInWithPhoneCode(challenge, code: code);
+  }) => _auth
+      .signInWithPhoneCode(challenge, code: code)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithPhoneCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sends a link that signs in to [email].
   ///
@@ -137,18 +200,38 @@ class AuthClient {
     required Uri returnTo,
     bool withPhrase = false,
     Option<AuthUserId> userId = const Option.none(),
-  }) => _auth.sendMagicLink(
-    email: email,
-    returnTo: returnTo,
-    withPhrase: withPhrase,
-    userId: userId,
-  );
+  }) => _auth
+      .sendMagicLink(
+        email: email,
+        returnTo: returnTo,
+        withPhrase: withPhrase,
+        userId: userId,
+      )
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'sendMagicLink',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in with the link the user came back by and announces it on
   /// [state].
   TaskEither<SignInException, AuthUser> signInWithMagicLink(
     MagicLinkCallback callback,
-  ) => _auth.signInWithMagicLink(callback);
+  ) => _auth
+      .signInWithMagicLink(callback)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithMagicLink',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in without credentials, as a new account with no email, and
   /// announces it on [state].
@@ -156,7 +239,15 @@ class AuthClient {
   /// The account becomes an ordinary one, with the same id, once it is given
   /// an email and a password with [updateEmail].
   TaskEither<SignInException, AuthUser> signInAnonymously() =>
-      _auth.signInAnonymously();
+      _auth.signInAnonymously().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInAnonymously',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in through [provider] and announces it on [state].
   ///
@@ -180,7 +271,17 @@ class AuthClient {
   TaskEither<SignInException, AuthUser> signInWithOAuth({
     required AuthOAuthProvider provider,
     List<String> scopes = const [],
-  }) => _auth.signInWithOAuth(provider: provider.provider, scopes: scopes);
+  }) => _auth
+      .signInWithOAuth(provider: provider.provider, scopes: scopes)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithOAuth',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in with an ID token the application got from Google natively,
   /// for example through Credential Manager on Android, and announces it on
@@ -196,7 +297,17 @@ class AuthClient {
   TaskEither<SignInException, AuthUser> signInWithGoogle({
     required String idToken,
     Option<String> nonce = const Option.none(),
-  }) => _auth.signInWithGoogle(idToken: idToken, nonce: nonce);
+  }) => _auth
+      .signInWithGoogle(idToken: idToken, nonce: nonce)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithGoogle',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in with an ID token the application got from Sign in with Apple,
   /// and announces it on [state]. No browser is involved.
@@ -212,7 +323,17 @@ class AuthClient {
     required String idToken,
     required String nonce,
     Option<String> name = const Option.none(),
-  }) => _auth.signInWithApple(idToken: idToken, nonce: nonce, name: name);
+  }) => _auth
+      .signInWithApple(idToken: idToken, nonce: nonce, name: name)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithApple',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in with [token], which the application got from the SDK of
   /// Yandex, and announces it on [state]. No browser is involved.
@@ -233,11 +354,21 @@ class AuthClient {
   /// use [signInWithOAuth].
   TaskEither<SignInException, AuthUser> signInWithYandex({
     required String token,
-  }) => _auth.signInWithFunction(
-    functionId: 'appwrite-typed-auth',
-    provider: 'yandex',
-    token: token,
-  );
+  }) => _auth
+      .signInWithFunction(
+        functionId: 'appwrite-typed-auth',
+        provider: 'yandex',
+        token: token,
+      )
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithYandex',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Signs in with a secret a server of the application issued for the
   /// account with [userId], and announces it on [state].
@@ -249,15 +380,42 @@ class AuthClient {
   TaskEither<SignInException, AuthUser> signInWithCustomToken({
     required AuthUserId userId,
     required String secret,
-  }) => _auth.signInWithCustomToken(userId: userId, secret: secret);
+  }) => _auth
+      .signInWithCustomToken(userId: userId, secret: secret)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithCustomToken',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+          itemId: Some(userId.value),
+        ),
+      );
 
   /// Ends the current session and announces it on [state].
-  TaskEither<SignOutException, Unit> signOut() => _auth.signOut();
+  TaskEither<SignOutException, Unit> signOut() => _auth.signOut().observed(
+    _observer,
+    const ClientCall(
+      client: 'AuthClient',
+      method: 'signOut',
+      targetKind: CallTargetKind.account,
+      target: 'account',
+    ),
+  );
 
   /// Ends every session of the account, on every device, and announces it on
   /// [state].
   TaskEither<SignOutException, Unit> signOutEverywhere() =>
-      _auth.signOutEverywhere();
+      _auth.signOutEverywhere().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signOutEverywhere',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Ends every session of the account except the current one: signs the
   /// account out on all the other devices. Returns how many sessions were
@@ -266,31 +424,78 @@ class AuthClient {
   /// The sessions are ended one after another. When one of them fails, the
   /// ones before it are already ended; calling again ends the rest.
   TaskEither<SignOutException, int> signOutOtherSessions() =>
-      _auth.signOutOtherSessions();
+      _auth.signOutOtherSessions().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signOutOtherSessions',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Ends the session with [sessionId], which is another session of the
   /// account. The state does not change; to end the current session use
   /// [signOut].
   TaskEither<SignOutException, Unit> endSession({
     required SessionId sessionId,
-  }) => _auth.endSession(sessionId: sessionId);
+  }) => _auth
+      .endSession(sessionId: sessionId)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'AuthClient',
+          method: 'endSession',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+          itemId: Some(sessionId.value),
+        ),
+      );
 
   /// Reads the sessions of the account, on every device.
   TaskEither<GetSessionsException, List<AuthUserSession>> getSessions() =>
-      _auth.getSessions();
+      _auth.getSessions().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getSessions',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Reads one session of the account: the one with [sessionId], or the one
   /// the requests are made with when it is left out.
   TaskEither<GetSessionException, AuthUserSession> getSession({
     Option<SessionId> sessionId = const Option.none(),
-  }) => _auth.getSession(sessionId: sessionId);
+  }) => _auth
+      .getSession(sessionId: sessionId)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getSession',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Refreshes a session: the one with [sessionId], or the current one when
   /// it is left out. For a session started through an OAuth provider the
   /// server asks the provider for a fresh access token.
   TaskEither<RefreshSessionException, AuthUserSession> refreshSession({
     Option<SessionId> sessionId = const Option.none(),
-  }) => _auth.refreshSession(sessionId: sessionId);
+  }) => _auth
+      .refreshSession(sessionId: sessionId)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'refreshSession',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Deactivates the account of the signed-in user and announces
   /// [SignedOut]. The account is blocked: nobody can sign in to it, and its
@@ -299,7 +504,15 @@ class AuthClient {
   /// The user cannot undo this, and a client cannot delete an account: only
   /// a server key unblocks or deletes it.
   TaskEither<DeactivateAccountException, Unit> deactivateAccount() =>
-      _auth.deactivateAccount();
+      _auth.deactivateAccount().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'deactivateAccount',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Reads the photo of a user as the bytes of an image: of [userId], or of
   /// the signed-in user when [userId] is left out.
@@ -310,7 +523,17 @@ class AuthClient {
   TaskEither<GetUserPhotoException, Uint8List> getPhoto({
     Option<AuthUserId> userId = const Option.none(),
     UserPhoto photo = const UserPhoto(),
-  }) => _auth.getPhoto(userId: userId, photo: photo);
+  }) => _auth
+      .getPhoto(userId: userId, photo: photo)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getPhoto',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// The direct link to the photo of [userId], ready for `Image.network`.
   ///
@@ -324,7 +547,17 @@ class AuthClient {
   /// Changes the name of the account and announces it on [state].
   TaskEither<UpdateAuthUserException, AuthUser> updateName({
     required String name,
-  }) => _auth.updateName(name: name);
+  }) => _auth
+      .updateName(name: name)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'updateName',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Changes the email of the account and announces it on [state].
   ///
@@ -334,7 +567,17 @@ class AuthClient {
   TaskEither<UpdateAuthUserException, AuthUser> updateEmail({
     required String email,
     required String password,
-  }) => _auth.updateEmail(email: email, password: password);
+  }) => _auth
+      .updateEmail(email: email, password: password)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'updateEmail',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Changes the password of the account.
   ///
@@ -342,16 +585,36 @@ class AuthClient {
   TaskEither<UpdateAuthUserException, AuthUser> updatePassword({
     required String newPassword,
     required String currentPassword,
-  }) => _auth.updatePassword(
-    newPassword: newPassword,
-    currentPassword: currentPassword,
-  );
+  }) => _auth
+      .updatePassword(
+        newPassword: newPassword,
+        currentPassword: currentPassword,
+      )
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'updatePassword',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Replaces the preferences of the account with [prefs] and announces it
   /// on [state]. The server keeps nothing of the old preferences.
   TaskEither<UpdateAuthUserException, AuthUser> updatePrefs({
     required AuthPrefs prefs,
-  }) => _auth.updatePrefs(prefs: prefs);
+  }) => _auth
+      .updatePrefs(prefs: prefs)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'updatePrefs',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sends a code to the email of the signed-in account, to verify it.
   ///
@@ -362,8 +625,17 @@ class AuthClient {
     RequestEmailVerificationException,
     EmailVerificationChallenge<AuthUserId>
   >
-  sendEmailVerificationCode({bool withPhrase = false}) =>
-      _auth.sendEmailVerificationCode(withPhrase: withPhrase);
+  sendEmailVerificationCode({bool withPhrase = false}) => _auth
+      .sendEmailVerificationCode(withPhrase: withPhrase)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'sendEmailVerificationCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Verifies the email with the [code] the user got for [challenge], and
   /// announces the account on [state].
@@ -371,7 +643,17 @@ class AuthClient {
   confirmEmailVerificationCode(
     EmailVerificationChallenge<AuthUserId> challenge, {
     required String code,
-  }) => _auth.confirmEmailVerificationCode(challenge, code: code);
+  }) => _auth
+      .confirmEmailVerificationCode(challenge, code: code)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'confirmEmailVerificationCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sends a link to the email of the signed-in account, to verify it.
   ///
@@ -379,14 +661,33 @@ class AuthClient {
   /// platform of the project. Give the address the user comes back by to
   /// [AuthCallback.parse]. Returns when the link stops working.
   TaskEither<RequestEmailVerificationException, DateTime>
-  sendEmailVerificationLink({required Uri returnTo}) =>
-      _auth.sendEmailVerificationLink(returnTo: returnTo);
+  sendEmailVerificationLink({required Uri returnTo}) => _auth
+      .sendEmailVerificationLink(returnTo: returnTo)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'sendEmailVerificationLink',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Verifies the email with the link the user came back by, and announces
   /// the account on [state] when somebody is signed in.
   TaskEither<ConfirmEmailVerificationException, Unit> confirmEmailVerification(
     EmailVerificationCallback callback,
-  ) => _auth.confirmEmailVerification(callback);
+  ) => _auth
+      .confirmEmailVerification(callback)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'confirmEmailVerification',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Changes the phone of the account and announces it on [state]. The new
   /// phone is not confirmed: confirm it with [sendPhoneVerificationCode].
@@ -398,7 +699,17 @@ class AuthClient {
   TaskEither<UpdateAuthUserException, AuthUser> updatePhone({
     required String phone,
     required String password,
-  }) => _auth.updatePhone(phone: phone, password: password);
+  }) => _auth
+      .updatePhone(phone: phone, password: password)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'updatePhone',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sends a code by SMS to the phone of the signed-in account, to verify
   /// it.
@@ -409,7 +720,15 @@ class AuthClient {
     RequestPhoneVerificationException,
     PhoneVerificationChallenge<AuthUserId>
   >
-  sendPhoneVerificationCode() => _auth.sendPhoneVerificationCode();
+  sendPhoneVerificationCode() => _auth.sendPhoneVerificationCode().observed(
+    _observer,
+    const ClientCall(
+      client: 'AuthClient',
+      method: 'sendPhoneVerificationCode',
+      targetKind: CallTargetKind.account,
+      target: 'account',
+    ),
+  );
 
   /// Verifies the phone with the [code] the user got by SMS for [challenge],
   /// and announces the account on [state].
@@ -417,12 +736,30 @@ class AuthClient {
   confirmPhoneVerificationCode(
     PhoneVerificationChallenge<AuthUserId> challenge, {
     required String code,
-  }) => _auth.confirmPhoneVerificationCode(challenge, code: code);
+  }) => _auth
+      .confirmPhoneVerificationCode(challenge, code: code)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'confirmPhoneVerificationCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// The second factors the account can use. Works both for a signed-in
   /// account and while a sign-in waits for its second factor.
   TaskEither<GetMfaFactorsException, Set<MfaFactor>> getMfaFactors() =>
-      _auth.getMfaFactors();
+      _auth.getMfaFactors().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getMfaFactors',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Starts a challenge for [factor]. For [MfaFactor.email] and
   /// [MfaFactor.phone] the server sends a code; for an authenticator and a
@@ -433,7 +770,17 @@ class AuthClient {
   /// codes and removing the authenticator.
   TaskEither<StartMfaChallengeException, MfaChallenge> startMfaChallenge({
     required MfaFactor factor,
-  }) => _auth.startMfaChallenge(factor: factor);
+  }) => _auth
+      .startMfaChallenge(factor: factor)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'startMfaChallenge',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Confirms [challenge] with the [code] of its factor, reads the account
   /// and announces it on [state] as [SignedIn].
@@ -443,7 +790,17 @@ class AuthClient {
   TaskEither<ConfirmMfaChallengeException, AuthUser> confirmMfaChallenge(
     MfaChallenge challenge, {
     required String code,
-  }) => _auth.confirmMfaChallenge(challenge, code: code);
+  }) => _auth
+      .confirmMfaChallenge(challenge, code: code)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'confirmMfaChallenge',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Turns the second factor on for the account and announces it on
   /// [state]. From the next sign-in on, signing in fails with
@@ -453,47 +810,113 @@ class AuthClient {
   /// Add a factor first: an authenticator, a verified email or a verified
   /// phone. The server turns it on even without one.
   TaskEither<UpdateAuthUserException, AuthUser> enableMfa() =>
-      _auth.enableMfa();
+      _auth.enableMfa().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'enableMfa',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Turns the second factor off for the account and announces it on
   /// [state].
   TaskEither<UpdateAuthUserException, AuthUser> disableMfa() =>
-      _auth.disableMfa();
+      _auth.disableMfa().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'disableMfa',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Starts adding an authenticator application to the account: returns the
   /// secret to show the user. Calling it again replaces the secret. The
   /// authenticator counts only after [confirmMfaAuthenticator].
   TaskEither<MfaAuthenticatorException, MfaAuthenticatorSetup>
-  addMfaAuthenticator() => _auth.addMfaAuthenticator();
+  addMfaAuthenticator() => _auth.addMfaAuthenticator().observed(
+    _observer,
+    const ClientCall(
+      client: 'AuthClient',
+      method: 'addMfaAuthenticator',
+      targetKind: CallTargetKind.account,
+      target: 'account',
+    ),
+  );
 
   /// Confirms the authenticator with a [code] it shows, and announces the
   /// account on [state].
   TaskEither<MfaAuthenticatorException, Unit> confirmMfaAuthenticator({
     required String code,
-  }) => _auth.confirmMfaAuthenticator(code: code);
+  }) => _auth
+      .confirmMfaAuthenticator(code: code)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'confirmMfaAuthenticator',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Removes the authenticator from the account. The server asks for a
   /// second factor confirmed in this session first:
   /// [MfaAuthenticatorChallengeRequired] otherwise.
   TaskEither<MfaAuthenticatorException, Unit> removeMfaAuthenticator() =>
-      _auth.removeMfaAuthenticator();
+      _auth.removeMfaAuthenticator().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'removeMfaAuthenticator',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Creates the recovery codes of the account: each signs in once in place
   /// of a second factor. Show them to the user to keep. An account that has
   /// them already gives [MfaRecoveryCodesAlreadyExist].
   TaskEither<MfaRecoveryCodesException, List<String>>
-  createMfaRecoveryCodes() => _auth.createMfaRecoveryCodes();
+  createMfaRecoveryCodes() => _auth.createMfaRecoveryCodes().observed(
+    _observer,
+    const ClientCall(
+      client: 'AuthClient',
+      method: 'createMfaRecoveryCodes',
+      targetKind: CallTargetKind.account,
+      target: 'account',
+    ),
+  );
 
   /// Reads the recovery codes that are left. The server asks for a second
   /// factor confirmed in this session first:
   /// [MfaRecoveryCodesChallengeRequired] otherwise.
   TaskEither<MfaRecoveryCodesException, List<String>> getMfaRecoveryCodes() =>
-      _auth.getMfaRecoveryCodes();
+      _auth.getMfaRecoveryCodes().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getMfaRecoveryCodes',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Replaces the recovery codes with new ones: the old stop working. The
   /// server asks for a second factor confirmed in this session first.
   TaskEither<MfaRecoveryCodesException, List<String>>
-  regenerateMfaRecoveryCodes() => _auth.regenerateMfaRecoveryCodes();
+  regenerateMfaRecoveryCodes() => _auth.regenerateMfaRecoveryCodes().observed(
+    _observer,
+    const ClientCall(
+      client: 'AuthClient',
+      method: 'regenerateMfaRecoveryCodes',
+      targetKind: CallTargetKind.account,
+      target: 'account',
+    ),
+  );
 
   /// Reads the identities of the account: the accounts at OAuth providers
   /// it is linked to. The server links one when the user signs in through a
@@ -502,7 +925,15 @@ class AuthClient {
   /// A provider that signs in through the deployed function, such as Yandex,
   /// is not here: the server keeps no identity for it.
   TaskEither<GetIdentitiesException, List<AuthUserIdentity>> getIdentities() =>
-      _auth.getIdentities();
+      _auth.getIdentities().observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getIdentities',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Removes the identity with [identityId]: unlinks the account from the
   /// provider. The sessions stay; signing in through the provider again
@@ -513,7 +944,18 @@ class AuthClient {
   /// its email or phone.
   TaskEither<RemoveIdentityException, Unit> removeIdentity({
     required IdentityId identityId,
-  }) => _auth.removeIdentity(identityId: identityId);
+  }) => _auth
+      .removeIdentity(identityId: identityId)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'AuthClient',
+          method: 'removeIdentity',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+          itemId: Some(identityId.value),
+        ),
+      );
 
   /// Creates a JWT: a short-lived token that proves to another server who
   /// the user is. Send it to the backend of the application or to a
@@ -524,7 +966,17 @@ class AuthClient {
   /// checked before anything is sent: [CreateJwtInvalidLifetime].
   TaskEither<CreateJwtException, AuthUserJwt> createJwt({
     Option<Duration> lifetime = const Option.none(),
-  }) => _auth.createJwt(lifetime: lifetime);
+  }) => _auth
+      .createJwt(lifetime: lifetime)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'createJwt',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Registers the device for the push notifications of the account.
   ///
@@ -536,36 +988,85 @@ class AuthClient {
     required String token,
     Option<String> providerId = const Option.none(),
     Option<PushTargetId> targetId = const Option.none(),
-  }) => _auth.registerPushTarget(
-    token: token,
-    providerId: providerId,
-    targetId: targetId,
-  );
+  }) => _auth
+      .registerPushTarget(
+        token: token,
+        providerId: providerId,
+        targetId: targetId,
+      )
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'registerPushTarget',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Replaces the token of the push target [targetId] with [token]: the
   /// push service gives a new one from time to time.
   TaskEither<PushTargetException, AuthUserPushTarget> updatePushTarget({
     required PushTargetId targetId,
     required String token,
-  }) => _auth.updatePushTarget(targetId: targetId, token: token);
+  }) => _auth
+      .updatePushTarget(targetId: targetId, token: token)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'AuthClient',
+          method: 'updatePushTarget',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+          itemId: Some(targetId.value),
+        ),
+      );
 
   /// Removes the push target [targetId]: the device gets no more push
   /// notifications of the account. Do it before signing out.
   TaskEither<PushTargetException, Unit> removePushTarget({
     required PushTargetId targetId,
-  }) => _auth.removePushTarget(targetId: targetId);
+  }) => _auth
+      .removePushTarget(targetId: targetId)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'AuthClient',
+          method: 'removePushTarget',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+          itemId: Some(targetId.value),
+        ),
+      );
 
   /// Reads the teams the account is a member of, with its roles in each.
   TaskEither<GetMembershipsException, List<AuthUserMembership>>
-  getMemberships() => _auth.getMemberships();
+  getMemberships() => _auth.getMemberships().observed(
+    _observer,
+    const ClientCall(
+      client: 'AuthClient',
+      method: 'getMemberships',
+      targetKind: CallTargetKind.account,
+      target: 'account',
+    ),
+  );
 
   /// Sends a code to [email], to reset the password of its account. Nobody
   /// needs to be signed in.
   ///
   /// The server answers the same whether or not [email] has an account.
   TaskEither<RequestRecoveryException, RecoveryChallenge<AuthUserId>>
-  sendRecoveryCode({required String email, bool withPhrase = false}) =>
-      _auth.sendRecoveryCode(email: email, withPhrase: withPhrase);
+  sendRecoveryCode({required String email, bool withPhrase = false}) => _auth
+      .sendRecoveryCode(email: email, withPhrase: withPhrase)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'sendRecoveryCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sets [newPassword] with the [code] the user got for [challenge]. Nobody
   /// is signed in by it: sign in afterwards.
@@ -575,11 +1076,17 @@ class AuthClient {
     RecoveryChallenge<AuthUserId> challenge, {
     required String code,
     required String newPassword,
-  }) => _auth.confirmRecoveryCode(
-    challenge,
-    code: code,
-    newPassword: newPassword,
-  );
+  }) => _auth
+      .confirmRecoveryCode(challenge, code: code, newPassword: newPassword)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'confirmRecoveryCode',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sends a link to [email], to reset the password of its account. Nobody
   /// needs to be signed in.
@@ -591,7 +1098,17 @@ class AuthClient {
   TaskEither<RequestRecoveryException, DateTime> sendRecoveryLink({
     required String email,
     required Uri returnTo,
-  }) => _auth.sendRecoveryLink(email: email, returnTo: returnTo);
+  }) => _auth
+      .sendRecoveryLink(email: email, returnTo: returnTo)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'sendRecoveryLink',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Sets [newPassword] with the link the user came back by. Nobody is
   /// signed in by it: sign in afterwards.
@@ -600,7 +1117,17 @@ class AuthClient {
   TaskEither<ConfirmRecoveryException, Unit> confirmRecovery(
     RecoveryCallback callback, {
     required String newPassword,
-  }) => _auth.confirmRecovery(callback, newPassword: newPassword);
+  }) => _auth
+      .confirmRecovery(callback, newPassword: newPassword)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'confirmRecovery',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
 
   /// Stops announcing on [state].
   Future<void> close() => _auth.close();

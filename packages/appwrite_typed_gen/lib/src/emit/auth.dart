@@ -1,5 +1,6 @@
 import 'package:appwrite_typed_gen/src/deploy.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 
 const _core = 'package:appwrite_typed/appwrite_typed.dart';
@@ -168,7 +169,10 @@ extension type const AuthUserId(String value) implements Object {}
         'lib/src/models/${snake(enumOf(pref))}.dart': _emitEnum(pref),
     if (hasPrefs) 'lib/src/models/auth_prefs.dart': _emitPrefs(package),
     'lib/src/models/auth_user.dart': _emitUser(package),
-    'lib/src/auth_client.dart': _emitClient(package),
+    'lib/src/auth_client.dart': observe(
+      _emitClient(package),
+      clients: const {'AuthClient': (kind: 'account', id: 'account')},
+    ),
   };
 
   String _emitProviders() =>

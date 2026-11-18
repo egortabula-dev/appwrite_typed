@@ -1,0 +1,235 @@
+import 'dart:async';
+
+import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:test/test.dart';
+
+class _Recorder extends ClientObserver {
+  final events = <String>[];
+
+  @override
+  void onCall(ClientCall call) => events.add('call ${call.name}');
+
+  @override
+  void onSuccess(ClientCall call, Duration took) =>
+      events.add('success ${call.name}');
+
+  @override
+  void onFailure(ClientCall call, Object failure, Duration took) =>
+      events.add('failure ${call.name} $failure');
+
+  @override
+  void onListen(ClientCall call) => events.add('listen ${call.name}');
+
+  @override
+  void onClose(ClientCall call, Duration lasted) =>
+      events.add('close ${call.name}');
+}
+
+class _Throwing extends ClientObserver {
+  @override
+  void onCall(ClientCall call) => throw StateError('observer');
+
+  @override
+  void onSuccess(ClientCall call, Duration took) => throw StateError('o');
+
+  @override
+  void onFailure(ClientCall call, Object failure, Duration took) =>
+      throw StateError('o');
+
+  @override
+  void onListen(ClientCall call) => throw StateError('o');
+
+  @override
+  void onClose(ClientCall call, Duration lasted) => throw StateError('o');
+}
+
+const _call = ClientCall(
+  client: 'PostsClient',
+  method: 'getPost',
+  targetKind: CallTargetKind.table,
+  target: 'posts',
+  itemId: Some('p1'),
+);
+
+void main() {
+  group('ClientCall', () {
+    test('names itself and prints what it works on', () {
+      expect(_call.name, 'PostsClient.getPost');
+      expect('$_call', 'PostsClient.getPost(table posts, p1)');
+      const signOut = ClientCall(
+        client: 'AuthClient',
+        method: 'signOut',
+        targetKind: CallTargetKind.account,
+        target: 'account',
+      );
+      expect('$signOut', 'AuthClient.signOut(account account)');
+    });
+  });
+
+  group('a watched task', () {
+    test('tells the observer the start and the success, in order', () async {
+      // Arrange
+      final recorder = _Recorder();
+      final task = TaskEither<String, int>(() async {
+        recorder.events.add('running');
+        return const Right(1);
+      }).observed(Some(recorder), _call);
+
+      // Act
+      final result = await task.run();
+
+      // Assert
+      expect(result, const Right<String, int>(1));
+      expect(recorder.events, [
+        'call PostsClient.getPost',
+        'running',
+        'success PostsClient.getPost',
+      ]);
+    });
+
+    test('tells the observer the failure the task returned', () async {
+      // Arrange
+      final recorder = _Recorder();
+
+      // Act
+      final result = await TaskEither<String, int>.left(
+        'not found',
+      ).observed(Some(recorder), _call).run();
+
+      // Assert
+      expect(result, const Left<String, int>('not found'));
+      expect(recorder.events.last, 'failure PostsClient.getPost not found');
+    });
+
+    test('tells nothing until it is run, and every time it is run', () async {
+      // Arrange
+      final recorder = _Recorder();
+      final task = TaskEither<String, int>.right(
+        1,
+      ).observed(Some(recorder), _call);
+
+      // Assert
+      expect(recorder.events, isEmpty);
+
+      // Act
+      await task.run();
+      await task.run();
+
+      // Assert
+      expect(recorder.events.where((e) => e.startsWith('call')), hasLength(2));
+    });
+
+    test('is the task itself without an observer', () {
+      // Arrange
+      final task = TaskEither<String, int>.right(1);
+
+      // Act
+      final watched = task.observed(const Option.none(), _call);
+
+      // Assert
+      expect(identical(watched, task), isTrue);
+    });
+
+    test('is not broken by an observer that throws', () async {
+      // Act
+      final ok = await TaskEither<String, int>.right(
+        1,
+      ).observed(Some(_Throwing()), _call).run();
+      final failed = await TaskEither<String, int>.left(
+        'no',
+      ).observed(Some(_Throwing()), _call).run();
+
+      // Assert
+      expect(ok, const Right<String, int>(1));
+      expect(failed, const Left<String, int>('no'));
+    });
+  });
+
+  group('a watched stream', () {
+    test('tells the observer when listening starts and when it is '
+        'cancelled, not the events', () async {
+      // Arrange
+      final recorder = _Recorder();
+      final source = StreamController<int>();
+      final watched = source.stream.observed(Some(recorder), _call);
+
+      // Assert
+      expect(recorder.events, isEmpty);
+
+      // Act
+      final seen = <int>[];
+      final listening = watched.listen(seen.add);
+      source
+        ..add(1)
+        ..add(2);
+      await Future<void>.delayed(Duration.zero);
+      await listening.cancel();
+
+      // Assert
+      expect(seen, [1, 2]);
+      expect(recorder.events, [
+        'listen PostsClient.getPost',
+        'close PostsClient.getPost',
+      ]);
+      expect(source.hasListener, isFalse);
+    });
+
+    test('tells the observer once when the stream ends by itself', () async {
+      // Arrange
+      final recorder = _Recorder();
+
+      // Act
+      final seen = await Stream.fromIterable([
+        1,
+        2,
+      ]).observed(Some(recorder), _call).toList();
+
+      // Assert
+      expect(seen, [1, 2]);
+      expect(recorder.events.where((e) => e.startsWith('close')), hasLength(1));
+    });
+
+    test('passes errors on and survives an observer that throws', () async {
+      // Arrange
+      final watched = Stream<int>.error(
+        StateError('source'),
+      ).observed(Some(_Throwing()), _call);
+
+      // Act and assert
+      await expectLater(watched, emitsError(isA<StateError>()));
+    });
+
+    test('is the stream itself without an observer', () {
+      // Arrange
+      const stream = Stream<int>.empty();
+
+      // Assert
+      expect(
+        identical(stream.observed(const Option.none(), _call), stream),
+        isTrue,
+      );
+    });
+  });
+
+  test('LineObserver writes one line per event', () async {
+    // Arrange
+    final lines = <String>[];
+    final observer = Some(LineObserver(lines.add));
+
+    // Act
+    await TaskEither<String, int>.right(1).observed(observer, _call).run();
+    await TaskEither<String, int>.left('no').observed(observer, _call).run();
+
+    // Assert
+    expect(lines[0], '→ PostsClient.getPost(table posts, p1)');
+    expect(
+      lines[1],
+      matches(r'^✓ PostsClient\.getPost\(table posts, p1\) \d+ ms$'),
+    );
+    expect(
+      lines[3],
+      matches(r'^✗ PostsClient\.getPost\(table posts, p1\) \d+ ms: no$'),
+    );
+  });
+}

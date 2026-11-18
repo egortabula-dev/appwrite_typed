@@ -11,7 +11,15 @@ import 'package:products_client/src/models/models.dart';
 /// Client for the `products` table.
 class ProductsClient {
   /// Creates a [ProductsClient].
-  const ProductsClient({required this._tablesDB, required this._databaseId});
+  const ProductsClient({
+    required this._tablesDB,
+    required this._databaseId,
+
+    this._observer = const Option.none(),
+  });
+
+  /// Hears about every call of this client, when there is one.
+  final Option<ClientObserver> _observer;
 
   static const _productsTableId = 'products';
 
@@ -27,16 +35,28 @@ class ProductsClient {
     required ProductId productId,
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.getRow(
-          databaseId: _databaseId,
-          tableId: _productsTableId,
-          rowId: productId.value,
-          queries: rowQueries<ProductDocument, ProductId>(select: _select),
-        ),
-        GetProductException.fromError,
-      ).chainEither(
-        (row) => _toProductDocument(row).mapLeft(GetProductMalformedRow.new),
-      );
+            () => _tablesDB.getRow(
+              databaseId: _databaseId,
+              tableId: _productsTableId,
+              rowId: productId.value,
+              queries: rowQueries<ProductDocument, ProductId>(select: _select),
+            ),
+            GetProductException.fromError,
+          )
+          .chainEither(
+            (row) =>
+                _toProductDocument(row).mapLeft(GetProductMalformedRow.new),
+          )
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'ProductsClient',
+              method: 'getProduct',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+          );
 
   /// Reads a page of products matching every filter in [where].
   ///
@@ -57,31 +77,41 @@ class ProductsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.listRows(
-          databaseId: _databaseId,
-          tableId: _productsTableId,
-          queries: rowQueries(
-            select: _select,
-            where: where,
-            orderBy: orderBy,
-            limit: Option.of(limit),
-            offset: offset,
-            cursorAfter: cursorAfter,
-            cursorBefore: cursorBefore,
-          ),
-          total: countTotal,
-          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-        ),
-        GetProductsException.fromError,
-      ).map(
-        (rowList) => rowList.rows
-            .map(_toProductDocument)
-            .toPartialList(
-              total: countTotal
-                  ? Option.of(rowList.total)
-                  : const Option.none(),
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _productsTableId,
+              queries: rowQueries(
+                select: _select,
+                where: where,
+                orderBy: orderBy,
+                limit: Option.of(limit),
+                offset: offset,
+                cursorAfter: cursorAfter,
+                cursorBefore: cursorBefore,
+              ),
+              total: countTotal,
+              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
             ),
-      );
+            GetProductsException.fromError,
+          )
+          .map(
+            (rowList) => rowList.rows
+                .map(_toProductDocument)
+                .toPartialList(
+                  total: countTotal
+                      ? Option.of(rowList.total)
+                      : const Option.none(),
+                ),
+          )
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getProducts',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
 
   /// Reads a page of products selected by `getActiveProductsOfKinds`.
   TaskEither<GetProductsException, PartialList<ProductDocument>>
@@ -94,21 +124,30 @@ class ProductsClient {
     Option<ProductId> cursorBefore = const Option.none(),
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
-  }) => getProducts(
-    where: [
-      ProductFields.isActive.equal(true),
-      ProductFields.kind.isIn(kinds),
-      ProductFields.price.lessThanEqual(maxPrice),
-      ProductFields.title.startsWith('A'),
-    ],
-    orderBy: [ProductFields.price.asc, ProductFields.createdAt.desc],
-    limit: limit,
-    offset: offset,
-    cursorAfter: cursorAfter,
-    cursorBefore: cursorBefore,
-    countTotal: countTotal,
-    cacheFor: cacheFor,
-  );
+  }) =>
+      getProducts(
+        where: [
+          ProductFields.isActive.equal(true),
+          ProductFields.kind.isIn(kinds),
+          ProductFields.price.lessThanEqual(maxPrice),
+          ProductFields.title.startsWith('A'),
+        ],
+        orderBy: [ProductFields.price.asc, ProductFields.createdAt.desc],
+        limit: limit,
+        offset: offset,
+        cursorAfter: cursorAfter,
+        cursorBefore: cursorBefore,
+        countTotal: countTotal,
+        cacheFor: cacheFor,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'ProductsClient',
+          method: 'getActiveProductsOfKinds',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+        ),
+      );
 
   /// Reads the gift cards that are still in stock.
   TaskEither<GetProductsException, PartialList<ProductDocument>> getGiftCards({
@@ -118,19 +157,28 @@ class ProductsClient {
     Option<ProductId> cursorBefore = const Option.none(),
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
-  }) => getProducts(
-    where: [
-      ProductFields.kind.equal(ProductKind.giftCard),
-      ProductFields.stock.greaterThan(0),
-    ],
+  }) =>
+      getProducts(
+        where: [
+          ProductFields.kind.equal(ProductKind.giftCard),
+          ProductFields.stock.greaterThan(0),
+        ],
 
-    limit: limit,
-    offset: offset,
-    cursorAfter: cursorAfter,
-    cursorBefore: cursorBefore,
-    countTotal: countTotal,
-    cacheFor: cacheFor,
-  );
+        limit: limit,
+        offset: offset,
+        cursorAfter: cursorAfter,
+        cursorBefore: cursorBefore,
+        countTotal: countTotal,
+        cacheFor: cacheFor,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'ProductsClient',
+          method: 'getGiftCards',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+        ),
+      );
 }
 
 Either<MappingFailure, ProductDocument> _toProductDocument(Row row) =>

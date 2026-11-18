@@ -13,13 +13,19 @@ import 'package:posts_client/src/models/models.dart';
 /// A file can be at most 30000000 bytes. Any extension is accepted.
 class PostImagesClient {
   /// Creates a [PostImagesClient].
-  PostImagesClient({required Storage storage, required this._realtime})
-    : _files = BucketFiles(
-        storage: storage,
-        bucketId: bucketId,
-        toId: PostImageId.new,
-        maximumFileSize: const Option.of(maximumFileSize),
-      );
+  PostImagesClient({
+    required Storage storage,
+    required this._realtime,
+    this._observer = const Option.none(),
+  }) : _files = BucketFiles(
+         storage: storage,
+         bucketId: bucketId,
+         toId: PostImageId.new,
+         maximumFileSize: const Option.of(maximumFileSize),
+       );
+
+  /// Hears about every call of this client, when there is one.
+  final Option<ClientObserver> _observer;
 
   /// The id of the bucket.
   static const bucketId = 'images';
@@ -48,17 +54,38 @@ class PostImagesClient {
     Option<List<String>> permissions = const Option.none(),
     Option<void Function(UploadProgress progress)> onProgress =
         const Option.none(),
-  }) => _files.upload(
-    file: file,
-    fileId: postImageId,
-    permissions: permissions,
-    onProgress: onProgress,
-  );
+  }) => _files
+      .upload(
+        file: file,
+        fileId: postImageId,
+        permissions: permissions,
+        onProgress: onProgress,
+      )
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'PostImagesClient',
+          method: 'uploadPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+        ),
+      );
 
   /// Reads the description of the post image with [postImageId].
   TaskEither<GetFileException, PostImageFile> getPostImage({
     required PostImageId postImageId,
-  }) => _files.get(fileId: postImageId);
+  }) => _files
+      .get(fileId: postImageId)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'getPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+      );
 
   /// Reads a page of the post images matching every filter in [where].
   ///
@@ -72,16 +99,26 @@ class PostImagesClient {
     Option<PostImageId> cursorAfter = const Option.none(),
     Option<PostImageId> cursorBefore = const Option.none(),
     bool countTotal = true,
-  }) => _files.list(
-    where: where,
-    orderBy: orderBy,
-    search: search,
-    limit: limit,
-    offset: offset,
-    cursorAfter: cursorAfter,
-    cursorBefore: cursorBefore,
-    countTotal: countTotal,
-  );
+  }) => _files
+      .list(
+        where: where,
+        orderBy: orderBy,
+        search: search,
+        limit: limit,
+        offset: offset,
+        cursorAfter: cursorAfter,
+        cursorBefore: cursorBefore,
+        countTotal: countTotal,
+      )
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'PostImagesClient',
+          method: 'getPostImages',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+        ),
+      );
 
   /// Renames the post image with [postImageId], replaces its permissions, or
   /// both.
@@ -89,34 +126,88 @@ class PostImagesClient {
     required PostImageId postImageId,
     Option<String> name = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) =>
-      _files.update(fileId: postImageId, name: name, permissions: permissions);
+  }) => _files
+      .update(fileId: postImageId, name: name, permissions: permissions)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'updatePostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+      );
 
   /// Deletes the post image with [postImageId].
   TaskEither<DeleteFileException, Unit> deletePostImage({
     required PostImageId postImageId,
-  }) => _files.delete(fileId: postImageId);
+  }) => _files
+      .delete(fileId: postImageId)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'deletePostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+      );
 
   /// Reads the content of the post image with [postImageId], as a browser would
   /// save it.
   TaskEither<ReadFileException, Uint8List> downloadPostImage({
     required PostImageId postImageId,
     Option<String> token = const Option.none(),
-  }) => _files.download(fileId: postImageId, token: token);
+  }) => _files
+      .download(fileId: postImageId, token: token)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'downloadPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+      );
 
   /// Reads the content of the post image with [postImageId], as a browser would
   /// show it.
   TaskEither<ReadFileException, Uint8List> viewPostImage({
     required PostImageId postImageId,
     Option<String> token = const Option.none(),
-  }) => _files.view(fileId: postImageId, token: token);
+  }) => _files
+      .view(fileId: postImageId, token: token)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'viewPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+      );
 
   /// Reads a rendered preview of the post image with [postImageId].
   TaskEither<ReadFileException, Uint8List> previewPostImage({
     required PostImageId postImageId,
     ImagePreview preview = const ImagePreview(),
     Option<String> token = const Option.none(),
-  }) => _files.preview(fileId: postImageId, preview: preview, token: token);
+  }) => _files
+      .preview(fileId: postImageId, preview: preview, token: token)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'previewPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+      );
 
   /// Watches the post images: emits an event every time one is uploaded,
   /// changed or deleted.
@@ -130,7 +221,17 @@ class PostImagesClient {
   /// never emits an error.
   Stream<FileEventResult<PostImageId>> watchPostImages({
     List<EventFilter<PostImageFile>> where = const [],
-  }) => _files.watch(realtime: _realtime, where: where);
+  }) => _files
+      .watch(realtime: _realtime, where: where)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'PostImagesClient',
+          method: 'watchPostImages',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+        ),
+      );
 
   /// Watches the post image with [postImageId]: emits an event every time it is
   /// changed or deleted.
@@ -140,7 +241,18 @@ class PostImagesClient {
   /// never emits an error.
   Stream<FileEventResult<PostImageId>> watchPostImage({
     required PostImageId postImageId,
-  }) => _files.watch(realtime: _realtime, fileId: Option.of(postImageId));
+  }) => _files
+      .watch(realtime: _realtime, fileId: Option.of(postImageId))
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'watchPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+      );
 
   /// The direct link that shows the post image with [postImageId]: an address
   /// for `Image.network`, a player or a browser.

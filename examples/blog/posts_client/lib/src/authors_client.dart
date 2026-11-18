@@ -11,7 +11,15 @@ import 'package:posts_client/src/models/models.dart';
 /// Client for the `users` table.
 class AuthorsClient {
   /// Creates an [AuthorsClient].
-  const AuthorsClient({required this._tablesDB, required this._databaseId});
+  const AuthorsClient({
+    required this._tablesDB,
+    required this._databaseId,
+
+    this._observer = const Option.none(),
+  });
+
+  /// Hears about every call of this client, when there is one.
+  final Option<ClientObserver> _observer;
 
   static const _authorsTableId = 'users';
 
@@ -27,16 +35,27 @@ class AuthorsClient {
     required AuthorId authorId,
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.getRow(
-          databaseId: _databaseId,
-          tableId: _authorsTableId,
-          rowId: authorId.value,
-          queries: rowQueries<AuthorDocument, AuthorId>(select: _select),
-        ),
-        GetAuthorException.fromError,
-      ).chainEither(
-        (row) => _toAuthorDocument(row).mapLeft(GetAuthorMalformedRow.new),
-      );
+            () => _tablesDB.getRow(
+              databaseId: _databaseId,
+              tableId: _authorsTableId,
+              rowId: authorId.value,
+              queries: rowQueries<AuthorDocument, AuthorId>(select: _select),
+            ),
+            GetAuthorException.fromError,
+          )
+          .chainEither(
+            (row) => _toAuthorDocument(row).mapLeft(GetAuthorMalformedRow.new),
+          )
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'AuthorsClient',
+              method: 'getAuthor',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+              itemId: Some(authorId.value),
+            ),
+          );
 
   /// Reads a page of authors matching every filter in [where].
   ///
@@ -57,31 +76,41 @@ class AuthorsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.listRows(
-          databaseId: _databaseId,
-          tableId: _authorsTableId,
-          queries: rowQueries(
-            select: _select,
-            where: where,
-            orderBy: orderBy,
-            limit: Option.of(limit),
-            offset: offset,
-            cursorAfter: cursorAfter,
-            cursorBefore: cursorBefore,
-          ),
-          total: countTotal,
-          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-        ),
-        GetAuthorsException.fromError,
-      ).map(
-        (rowList) => rowList.rows
-            .map(_toAuthorDocument)
-            .toPartialList(
-              total: countTotal
-                  ? Option.of(rowList.total)
-                  : const Option.none(),
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _authorsTableId,
+              queries: rowQueries(
+                select: _select,
+                where: where,
+                orderBy: orderBy,
+                limit: Option.of(limit),
+                offset: offset,
+                cursorAfter: cursorAfter,
+                cursorBefore: cursorBefore,
+              ),
+              total: countTotal,
+              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
             ),
-      );
+            GetAuthorsException.fromError,
+          )
+          .map(
+            (rowList) => rowList.rows
+                .map(_toAuthorDocument)
+                .toPartialList(
+                  total: countTotal
+                      ? Option.of(rowList.total)
+                      : const Option.none(),
+                ),
+          )
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'AuthorsClient',
+              method: 'getAuthors',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+          );
 
   /// Reads the authors whose name starts with [prefix].
   TaskEither<GetAuthorsException, PartialList<AuthorDocument>>
@@ -93,16 +122,25 @@ class AuthorsClient {
     Option<AuthorId> cursorBefore = const Option.none(),
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
-  }) => getAuthors(
-    where: [AuthorFields.name.startsWith(prefix)],
-    orderBy: [AuthorFields.name.asc],
-    limit: limit,
-    offset: offset,
-    cursorAfter: cursorAfter,
-    cursorBefore: cursorBefore,
-    countTotal: countTotal,
-    cacheFor: cacheFor,
-  );
+  }) =>
+      getAuthors(
+        where: [AuthorFields.name.startsWith(prefix)],
+        orderBy: [AuthorFields.name.asc],
+        limit: limit,
+        offset: offset,
+        cursorAfter: cursorAfter,
+        cursorBefore: cursorBefore,
+        countTotal: countTotal,
+        cacheFor: cacheFor,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthorsClient',
+          method: 'findAuthorsByName',
+          targetKind: CallTargetKind.table,
+          target: 'users',
+        ),
+      );
 }
 
 Either<MappingFailure, AuthorDocument> _toAuthorDocument(Row row) =>

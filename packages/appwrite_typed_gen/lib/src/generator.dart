@@ -9,6 +9,7 @@ import 'package:appwrite_typed_gen/src/emit/models.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 import 'package:dart_style/dart_style.dart';
@@ -110,7 +111,10 @@ Map<String, String> generate(
       }
       dart[path] = aggregate.emitModel(package);
     }
-    dart['lib/src/${snake(table.client)}.dart'] = emitClient(table, package);
+    dart['lib/src/${snake(table.client)}.dart'] = observe(
+      emitClient(table, package),
+      clients: {table.client: (kind: 'table', id: table.id)},
+    );
   }
   final buckets = [
     for (final bucket in spec.buckets)
@@ -130,7 +134,10 @@ Map<String, String> generate(
     final files = {
       'lib/src/models/${bucket.file}_id.dart': bucket.emitId(),
       'lib/src/models/${bucket.file}_file.dart': bucket.emitFile(package),
-      'lib/src/${snake(bucket.client)}.dart': bucket.emitClient(package),
+      'lib/src/${snake(bucket.client)}.dart': observe(
+        bucket.emitClient(package),
+        clients: {bucket.client: (kind: 'bucket', id: bucket.id)},
+      ),
     };
     for (final MapEntry(key: path, value: source) in files.entries) {
       if (dart.containsKey(path)) {

@@ -15,7 +15,11 @@ class PostsClient {
     required this._tablesDB,
     required this._databaseId,
     required this._realtime,
+    this._observer = const Option.none(),
   });
+
+  /// Hears about every call of this client, when there is one.
+  final Option<ClientObserver> _observer;
 
   static const _postsTableId = 'posts';
 
@@ -45,15 +49,29 @@ class PostsClient {
   /// Reads the post with [postId].
   TaskEither<GetPostException, PostDocument> getPost({
     required PostId postId,
-  }) => TaskEither.tryCatch(
-    () => _tablesDB.getRow(
-      databaseId: _databaseId,
-      tableId: _postsTableId,
-      rowId: postId.value,
-      queries: rowQueries<PostDocument, PostId>(select: _select),
-    ),
-    GetPostException.fromError,
-  ).chainEither((row) => _toPostDocument(row).mapLeft(GetPostMalformedRow.new));
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.getRow(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              rowId: postId.value,
+              queries: rowQueries<PostDocument, PostId>(select: _select),
+            ),
+            GetPostException.fromError,
+          )
+          .chainEither(
+            (row) => _toPostDocument(row).mapLeft(GetPostMalformedRow.new),
+          )
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'getPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 
   /// Reads a page of posts matching every filter in [where].
   ///
@@ -74,31 +92,41 @@ class PostsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.listRows(
-          databaseId: _databaseId,
-          tableId: _postsTableId,
-          queries: rowQueries(
-            select: _select,
-            where: where,
-            orderBy: orderBy,
-            limit: Option.of(limit),
-            offset: offset,
-            cursorAfter: cursorAfter,
-            cursorBefore: cursorBefore,
-          ),
-          total: countTotal,
-          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-        ),
-        GetPostsException.fromError,
-      ).map(
-        (rowList) => rowList.rows
-            .map(_toPostDocument)
-            .toPartialList(
-              total: countTotal
-                  ? Option.of(rowList.total)
-                  : const Option.none(),
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              queries: rowQueries(
+                select: _select,
+                where: where,
+                orderBy: orderBy,
+                limit: Option.of(limit),
+                offset: offset,
+                cursorAfter: cursorAfter,
+                cursorBefore: cursorBefore,
+              ),
+              total: countTotal,
+              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
             ),
-      );
+            GetPostsException.fromError,
+          )
+          .map(
+            (rowList) => rowList.rows
+                .map(_toPostDocument)
+                .toPartialList(
+                  total: countTotal
+                      ? Option.of(rowList.total)
+                      : const Option.none(),
+                ),
+          )
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPosts',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
 
   /// Reads the previews of the posts, the most viewed first.
   TaskEither<GetPostsException, PartialList<PostPreviewDocument>>
@@ -111,31 +139,41 @@ class PostsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.listRows(
-          databaseId: _databaseId,
-          tableId: _postsTableId,
-          queries: rowQueries<PostDocument, PostId>(
-            select: _postPreviewSelect,
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              queries: rowQueries<PostDocument, PostId>(
+                select: _postPreviewSelect,
 
-            orderBy: [PostFields.views.desc],
-            limit: Option.of(limit),
-            offset: offset,
-            cursorAfter: cursorAfter,
-            cursorBefore: cursorBefore,
-          ),
-          total: countTotal,
-          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-        ),
-        GetPostsException.fromError,
-      ).map(
-        (rowList) => rowList.rows
-            .map(_toPostPreviewDocument)
-            .toPartialList(
-              total: countTotal
-                  ? Option.of(rowList.total)
-                  : const Option.none(),
+                orderBy: [PostFields.views.desc],
+                limit: Option.of(limit),
+                offset: offset,
+                cursorAfter: cursorAfter,
+                cursorBefore: cursorBefore,
+              ),
+              total: countTotal,
+              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
             ),
-      );
+            GetPostsException.fromError,
+          )
+          .map(
+            (rowList) => rowList.rows
+                .map(_toPostPreviewDocument)
+                .toPartialList(
+                  total: countTotal
+                      ? Option.of(rowList.total)
+                      : const Option.none(),
+                ),
+          )
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostPreviews',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
 
   /// Reads the previews of the posts of the given [type].
   TaskEither<GetPostsException, PartialList<PostPreviewDocument>>
@@ -149,47 +187,70 @@ class PostsClient {
     Option<Duration> cacheFor = const Option.none(),
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.listRows(
-          databaseId: _databaseId,
-          tableId: _postsTableId,
-          queries: rowQueries<PostDocument, PostId>(
-            select: _postPreviewSelect,
-            where: [PostFields.type.equal(type)],
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              queries: rowQueries<PostDocument, PostId>(
+                select: _postPreviewSelect,
+                where: [PostFields.type.equal(type)],
 
-            limit: Option.of(limit),
-            offset: offset,
-            cursorAfter: cursorAfter,
-            cursorBefore: cursorBefore,
-          ),
-          total: countTotal,
-          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-        ),
-        GetPostsException.fromError,
-      ).map(
-        (rowList) => rowList.rows
-            .map(_toPostPreviewDocument)
-            .toPartialList(
-              total: countTotal
-                  ? Option.of(rowList.total)
-                  : const Option.none(),
+                limit: Option.of(limit),
+                offset: offset,
+                cursorAfter: cursorAfter,
+                cursorBefore: cursorBefore,
+              ),
+              total: countTotal,
+              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
             ),
-      );
+            GetPostsException.fromError,
+          )
+          .map(
+            (rowList) => rowList.rows
+                .map(_toPostPreviewDocument)
+                .toPartialList(
+                  total: countTotal
+                      ? Option.of(rowList.total)
+                      : const Option.none(),
+                ),
+          )
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostPreviewsByType',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
 
   /// Reads the post with [postId] for its own page.
   TaskEither<GetPostException, PostCardDocument> getPostCard({
     required PostId postId,
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.getRow(
-          databaseId: _databaseId,
-          tableId: _postsTableId,
-          rowId: postId.value,
-          queries: rowQueries<PostDocument, PostId>(select: _postCardSelect),
-        ),
-        GetPostException.fromError,
-      ).chainEither(
-        (row) => _toPostCardDocument(row).mapLeft(GetPostMalformedRow.new),
-      );
+            () => _tablesDB.getRow(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              rowId: postId.value,
+              queries: rowQueries<PostDocument, PostId>(
+                select: _postCardSelect,
+              ),
+            ),
+            GetPostException.fromError,
+          )
+          .chainEither(
+            (row) => _toPostCardDocument(row).mapLeft(GetPostMalformedRow.new),
+          )
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'getPostCard',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 
   /// Reads the posts of the user with [userId], the most viewed first.
   TaskEither<GetPostsException, PartialList<PostDocument>> getPostsByUser({
@@ -200,16 +261,26 @@ class PostsClient {
     Option<PostId> cursorBefore = const Option.none(),
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
-  }) => getPosts(
-    where: [PostFields.user.where(AuthorFields.id.equal(userId))],
-    orderBy: [PostFields.views.desc],
-    limit: limit,
-    offset: offset,
-    cursorAfter: cursorAfter,
-    cursorBefore: cursorBefore,
-    countTotal: countTotal,
-    cacheFor: cacheFor,
-  );
+  }) =>
+      getPosts(
+        where: [PostFields.user.where(AuthorFields.id.equal(userId))],
+        orderBy: [PostFields.views.desc],
+        limit: limit,
+        offset: offset,
+        cursorAfter: cursorAfter,
+        cursorBefore: cursorBefore,
+        countTotal: countTotal,
+        cacheFor: cacheFor,
+      ).observed(
+        _observer,
+        ClientCall(
+          client: 'PostsClient',
+          method: 'getPostsByUser',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+          itemId: Some(userId.value),
+        ),
+      );
 
   /// Reads the posts liked at least [minLikes] times, together with the posts
   /// of the [type] viewed at least [minViews] times, the most viewed first.
@@ -224,24 +295,33 @@ class PostsClient {
     Option<PostId> cursorBefore = const Option.none(),
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
-  }) => getPosts(
-    where: [
-      Filter.or<PostDocument>([
-        PostFields.likes.greaterThanEqual(minLikes),
-        Filter.and<PostDocument>([
-          PostFields.views.greaterThanEqual(minViews),
-          PostFields.type.equal(type),
-        ]),
-      ]),
-    ],
-    orderBy: [PostFields.views.desc],
-    limit: limit,
-    offset: offset,
-    cursorAfter: cursorAfter,
-    cursorBefore: cursorBefore,
-    countTotal: countTotal,
-    cacheFor: cacheFor,
-  );
+  }) =>
+      getPosts(
+        where: [
+          Filter.or<PostDocument>([
+            PostFields.likes.greaterThanEqual(minLikes),
+            Filter.and<PostDocument>([
+              PostFields.views.greaterThanEqual(minViews),
+              PostFields.type.equal(type),
+            ]),
+          ]),
+        ],
+        orderBy: [PostFields.views.desc],
+        limit: limit,
+        offset: offset,
+        cursorAfter: cursorAfter,
+        cursorBefore: cursorBefore,
+        countTotal: countTotal,
+        cacheFor: cacheFor,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'PostsClient',
+          method: 'getLikedOrViewedPosts',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+        ),
+      );
 
   /// Watches the posts: emits an event every time one is created,
   /// changed, upserted or deleted.
@@ -255,13 +335,22 @@ class PostsClient {
   /// never emits an error.
   Stream<RowEventResult<PostId, PostEventDocument>> watchPosts({
     List<EventFilter<PostDocument>> where = const [],
-  }) => watchRows(
-    realtime: _realtime,
-    channels: [Channel.tablesdb(_databaseId).table(_postsTableId).row()],
-    queries: [for (final filter in where) filter.toQuery()],
-    toId: PostId.new,
-    fromMap: PostEventDocument.fromMap,
-  );
+  }) =>
+      watchRows(
+        realtime: _realtime,
+        channels: [Channel.tablesdb(_databaseId).table(_postsTableId).row()],
+        queries: [for (final filter in where) filter.toQuery()],
+        toId: PostId.new,
+        fromMap: PostEventDocument.fromMap,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'PostsClient',
+          method: 'watchPosts',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+        ),
+      );
 
   /// Watches the post with [postId]: emits an event every time it is
   /// changed, upserted or deleted.
@@ -271,14 +360,24 @@ class PostsClient {
   /// never emits an error.
   Stream<RowEventResult<PostId, PostEventDocument>> watchPost({
     required PostId postId,
-  }) => watchRows(
-    realtime: _realtime,
-    channels: [
-      Channel.tablesdb(_databaseId).table(_postsTableId).row(postId.value),
-    ],
-    toId: PostId.new,
-    fromMap: PostEventDocument.fromMap,
-  );
+  }) =>
+      watchRows(
+        realtime: _realtime,
+        channels: [
+          Channel.tablesdb(_databaseId).table(_postsTableId).row(postId.value),
+        ],
+        toId: PostId.new,
+        fromMap: PostEventDocument.fromMap,
+      ).observed(
+        _observer,
+        ClientCall(
+          client: 'PostsClient',
+          method: 'watchPost',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+          itemId: Some(postId.value),
+        ),
+      );
 
   /// Creates a post from [payload].
   ///
@@ -291,17 +390,27 @@ class PostsClient {
     Option<List<String>> permissions = const Option.none(),
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.createRow(
-          databaseId: _databaseId,
-          tableId: _postsTableId,
-          rowId: postId.map((id) => id.value).getOrElse(ID.unique),
-          data: payload.toData(),
-          permissions: permissions.toNullable(),
-        ),
-        CreatePostException.fromError,
-      ).chainEither(
-        (row) => _toPostDocument(row).mapLeft(CreatePostMalformedRow.new),
-      );
+            () => _tablesDB.createRow(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              rowId: postId.map((id) => id.value).getOrElse(ID.unique),
+              data: payload.toData(),
+              permissions: permissions.toNullable(),
+            ),
+            CreatePostException.fromError,
+          )
+          .chainEither(
+            (row) => _toPostDocument(row).mapLeft(CreatePostMalformedRow.new),
+          )
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'createPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
 
   /// Changes the columns set in [payload] on the post with [postId].
   ///
@@ -331,6 +440,16 @@ class PostsClient {
           )
           .chainEither(
             (row) => _toPostDocument(row).mapLeft(UpdatePostMalformedRow.new),
+          )
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'updatePost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
           );
 
   /// Creates the post with [postId] from [payload], or replaces its columns
@@ -346,17 +465,28 @@ class PostsClient {
     Option<List<String>> permissions = const Option.none(),
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.upsertRow(
-          databaseId: _databaseId,
-          tableId: _postsTableId,
-          rowId: postId.value,
-          data: payload.toData(),
-          permissions: permissions.toNullable(),
-        ),
-        UpsertPostException.fromError,
-      ).chainEither(
-        (row) => _toPostDocument(row).mapLeft(UpsertPostMalformedRow.new),
-      );
+            () => _tablesDB.upsertRow(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              rowId: postId.value,
+              data: payload.toData(),
+              permissions: permissions.toNullable(),
+            ),
+            UpsertPostException.fromError,
+          )
+          .chainEither(
+            (row) => _toPostDocument(row).mapLeft(UpsertPostMalformedRow.new),
+          )
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'upsertPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 
   /// Adds [by] to [column] of the post with [postId] in one step on the server,
   /// so that concurrent changes are not lost.
@@ -371,18 +501,30 @@ class PostsClient {
     Option<num> max = const Option.none(),
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.incrementRowColumn(
-          databaseId: _databaseId,
-          tableId: _postsTableId,
-          rowId: postId.value,
-          column: column.key,
-          value: by.toDouble(),
-          max: max.map((value) => value.toDouble()).toNullable(),
-        ),
-        IncrementPostException.fromError,
-      ).chainEither(
-        (row) => _toPostDocument(row).mapLeft(IncrementPostMalformedRow.new),
-      );
+            () => _tablesDB.incrementRowColumn(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              rowId: postId.value,
+              column: column.key,
+              value: by.toDouble(),
+              max: max.map((value) => value.toDouble()).toNullable(),
+            ),
+            IncrementPostException.fromError,
+          )
+          .chainEither(
+            (row) =>
+                _toPostDocument(row).mapLeft(IncrementPostMalformedRow.new),
+          )
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'incrementPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 
   /// Subtracts [by] from [column] of the post with [postId] in one step on the
   /// server, so that concurrent changes are not lost.
@@ -397,18 +539,30 @@ class PostsClient {
     Option<num> min = const Option.none(),
   }) =>
       TaskEither.tryCatch(
-        () => _tablesDB.decrementRowColumn(
-          databaseId: _databaseId,
-          tableId: _postsTableId,
-          rowId: postId.value,
-          column: column.key,
-          value: by.toDouble(),
-          min: min.map((value) => value.toDouble()).toNullable(),
-        ),
-        DecrementPostException.fromError,
-      ).chainEither(
-        (row) => _toPostDocument(row).mapLeft(DecrementPostMalformedRow.new),
-      );
+            () => _tablesDB.decrementRowColumn(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              rowId: postId.value,
+              column: column.key,
+              value: by.toDouble(),
+              min: min.map((value) => value.toDouble()).toNullable(),
+            ),
+            DecrementPostException.fromError,
+          )
+          .chainEither(
+            (row) =>
+                _toPostDocument(row).mapLeft(DecrementPostMalformedRow.new),
+          )
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'decrementPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
 
   /// Deletes the post with [postId].
   TaskEither<DeletePostException, Unit> deletePost({required PostId postId}) =>
@@ -419,7 +573,16 @@ class PostsClient {
           rowId: postId.value,
         );
         return unit;
-      }, DeletePostException.fromError);
+      }, DeletePostException.fromError).observed(
+        _observer,
+        ClientCall(
+          client: 'PostsClient',
+          method: 'deletePost',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+          itemId: Some(postId.value),
+        ),
+      );
 
   /// The write operations of this client, staged in the transaction
   /// [transactionId] instead of applied at once.

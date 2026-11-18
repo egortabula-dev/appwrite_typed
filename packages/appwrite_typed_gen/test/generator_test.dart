@@ -57,6 +57,10 @@ Matcher _fails(String fragment) => throwsA(
   ),
 );
 
+/// [source] without whitespace: for checks that must not depend on how the
+/// formatter breaks lines.
+String _squashed(String source) => source.replaceAll(RegExp(r'\s+'), '');
+
 void main() {
   group('examples', () {
     for (final example in ['orders', 'catalog', 'blog']) {
@@ -986,7 +990,7 @@ packages:
         contains('final Option<String> body;'),
       );
       expect(client, contains('getLong({'));
-      expect(client, contains('=> getBooks('));
+      expect(_squashed(client), contains('=>getBooks('));
     });
 
     test('shares one model between queries that declare it the same', () {
@@ -1724,6 +1728,34 @@ $auth
       );
     });
 
+    test('every call of the client can be observed', () {
+      // Act
+      final client = generateWith(full)['lib/src/auth_client.dart']!;
+      final squashed = _squashed(client);
+
+      // Assert
+      expect(client, contains('this._observer = const Option.none(),'));
+      expect(client, contains('final Option<ClientObserver> _observer;'));
+      expect(
+        squashed,
+        contains(
+          ".observed(_observer,constClientCall(client:'AuthClient',"
+          "method:'restore',targetKind:CallTargetKind.account,"
+          "target:'account',),)",
+        ),
+      );
+      // Every public method that returns a task or a stream is wrapped.
+      final declared = RegExp(
+        r'^  (?:TaskEither|Stream)<[\s\S]*?\n?\s*(\w+)\(',
+        multiLine: true,
+      ).allMatches(client).map((match) => match.group(1)).toSet();
+      final observed = RegExp(
+        r"method: '(\w+)'",
+      ).allMatches(client).map((match) => match.group(1)).toSet();
+      expect(declared, isNotEmpty);
+      expect(observed, declared);
+    });
+
     test('turns labels into an enum that keeps the server value', () {
       // Act
       final labels = generateWith(full)['lib/src/models/auth_label.dart']!;
@@ -1832,7 +1864,7 @@ $auth
         ),
       );
       expect(
-        client,
+        _squashed(client),
         contains('.table(_authorsTableId).row(authorId.value)'),
       );
       expect(files.keys, isNot(contains(contains('author_event_document'))));
