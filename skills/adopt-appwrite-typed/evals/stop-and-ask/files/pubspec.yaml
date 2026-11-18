@@ -1,0 +1,33 @@
+name: planner_app
+description: Tasks and projects for a small team.
+version: 1.0.0+1
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+workspace:
+  - packages/planner_api_client
+  - packages/planner_repository
+
+dependencies:
+  appwrite: 28.4.0
+  bloc: ^9.0.0
+  equatable: ^2.0.7
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.1
+  planner_api_client:
+    path: packages/planner_api_client
+  planner_repository:
+    path: packages/planner_repository
+
+dev_dependencies:
+  bloc_test: ^10.0.0
+  flutter_test:
+    sdk: flutter
+  mocktail: ^1.0.4
+  very_good_analysis: ^10.0.0
+
+flutter:
+  uses-material-design: true

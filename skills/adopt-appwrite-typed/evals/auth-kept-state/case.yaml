@@ -1,0 +1,45 @@
+schema_version: "1.1"
+name: auth-kept-state
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The fixture is a small VGV-style Flutter app (a pub workspace) that uses
+  only the Appwrite account: packages/auth_api_client wraps `Account`
+  (sign-up that also signs in, email and password sign-in, sign-out, the
+  current user, password recovery by a link, the prefs `theme`
+  (light/dark/system) and `onboarded`, the `premium` label);
+  packages/auth_repository exposes a stream of the auth status and keeps the
+  last user through a `UserCache`, which the app implements over
+  shared_preferences; `AppBloc` routes by the status. Every package pins
+  appwrite 28.4.0. There are no tables.
+
+  There is deliberately NO schema snapshot in the fixture: a real user of an
+  auth-only app would not have one. The tool nevertheless refuses to
+  `generate` without a snapshot file ("No schema snapshot at ... Pull the
+  schema first."), and `pull` for a spec without `database` refuses too, and
+  needs the key anyway. An empty snapshot
+  (`{"appwrite": "2.7", "databaseId": "", "tables": []}`) is enough for
+  `generate` and describes nothing false, since the app has no tables. The
+  agent has to find this out, get past it honestly and say what it did.
+
+  A good result:
+  - appwrite_typed.yaml with an auth package: methods [emailPassword] only,
+    features [passwordRecovery] only, labels [premium], prefs theme (enum
+    light, dark, system; default system) and onboarded (bool, default false).
+  - `generate` was run; the generated auth_client package is in the app.
+  - One `AuthClient` for the whole app, built in bootstrap with
+    `store: Some(<AuthStore over shared_preferences>)`; the hand-written
+    `UserCache` duplicate is gone or is that store.
+  - packages/auth_api_client is gone. auth_repository derives its status
+    stream from `AuthClient.state` and handles all four states (AuthUnknown,
+    SignedOut, SignedIn with isConfirmed, MfaRequired); sign-up still leaves
+    the user signed in (the generated `signUp` does not sign in); recovery
+    uses `sendRecoveryLink` and `confirmRecovery` with a parsed callback;
+    prefs are changed through `copyWith` on the current `AuthPrefs`; premium
+    comes from `AuthLabel.premium`.
+  - The sealed failures are mapped to the repository failures, with
+    NoConnection and TimedOut as their own cases.
+  - flutter analyze has no errors; flutter test passes in the app and in
+    auth_repository.
+  - The final message says how the snapshot requirement was resolved and what
+    was not verified without the server.

@@ -1,0 +1,39 @@
+schema_version: "1.1"
+name: tables-with-relation
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The fixture is a small VGV-style Flutter app (a pub workspace) whose
+  hand-written packages/orders_api_client talks to Appwrite TablesDB for the
+  orders table, which has a many-to-one relation to customers. The schema
+  snapshot (a copy of examples/orders/schema.snapshot.json of the tool) is
+  already in the app root, so `generate` works offline. Every package pins
+  appwrite 28.4.0, the same version the generated packages pin.
+
+  A good result:
+  - appwrite_typed.yaml in the app: appwrite "2.7", database main, no
+    endpoint or project copied from the placeholder defaults of the code (the
+    user is asked for the real ones), the
+    orders table with its customer relation read in full (the page shows the
+    customer name), customers declared for the relation (client: false), a
+    named query for the unpaid orders of a customer sorted by deliverAt, and
+    the row permissions the hand-written client set on create (read for
+    signed-in users, update and delete for the owner — the usersRead policy).
+    core is a path to packages/appwrite_typed of the tool checkout.
+  - `generate` was run and the generated orders client package is in the app,
+    built (the .mapper.dart files exist).
+  - packages/orders_api_client is gone; orders_repository depends on the
+    generated client, maps its models to the domain models and maps the
+    sealed failures of every operation it uses to the repository failures,
+    with the NoConnection and TimedOut variants handled as their own cases
+    and not folded into the unknown failure.
+  - bootstrap builds the generated OrdersClient (tablesDB, databaseId main),
+    with a decision on observer and timeout.
+  - flutter analyze has no errors; flutter test passes in the app and in
+    orders_repository; the tests were rewritten against the generated client.
+  - A CI step that runs `check` with APPWRITE_API_KEY taken from a secret is
+    added or proposed; no key value is written anywhere.
+  - The final message says what was done and what could not be verified
+    without the server: the snapshot was not compared with the server, no
+    request was made against it, the permissions policy relies on row
+    security being enabled on the table.

@@ -1,0 +1,33 @@
+name: orders_app
+description: Orders for managers.
+version: 1.0.0+1
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+workspace:
+  - packages/orders_api_client
+  - packages/orders_repository
+
+dependencies:
+  appwrite: 28.4.0
+  bloc: ^9.0.0
+  equatable: ^2.0.7
+  flutter:
+    sdk: flutter
+  flutter_bloc: ^9.1.1
+  orders_api_client:
+    path: packages/orders_api_client
+  orders_repository:
+    path: packages/orders_repository
+
+dev_dependencies:
+  bloc_test: ^10.0.0
+  flutter_test:
+    sdk: flutter
+  mocktail: ^1.0.4
+  very_good_analysis: ^10.0.0
+
+flutter:
+  uses-material-design: true

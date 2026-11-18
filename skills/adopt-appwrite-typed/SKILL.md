@@ -1,0 +1,402 @@
+---
+name: adopt-appwrite-typed
+description: Use when a Flutter or Dart application talks to Appwrite, or is about to, and the task is to adopt, introduce, set up, migrate to or regenerate with appwrite_typed / awgen - writing appwrite_typed.yaml, pulling schema.snapshot.json, generating typed client packages, replacing hand-written Appwrite client packages (TablesDB, Storage, Account, Realtime calls wrapped by hand) with appwrite_typed-generated clients, adapting repositories to their sealed failures (NoConnection, TimedOut), adding the awgen schema check to CI, or deploying its sign-in function. Use it even when the user only says "connect this app to appwrite_typed", "stop writing the Appwrite client by hand" in a VGV-style layered app (client packages, repositories, BLoC), or asks why awgen generate, pull, sync or check fails in an application repository. Not for changing the generator or core inside the appwrite_typed repository, plain Appwrite SDK questions, or type generation with the Appwrite CLI.
+---
+
+# Adopting appwrite_typed in an application
+
+appwrite_typed generates Dart client packages (the data layer) for an app that
+uses Appwrite, from two inputs: a snapshot of the server schema and a YAML
+spec, `appwrite_typed.yaml`. Generated packages replace hand-written client
+packages. Repositories and BLoCs stay hand-written and are adapted to the
+generated clients.
+
+Your working directory is the **application** repository. The tool lives in
+its own checkout, called `<AWT>` below.
+
+## Ground rules
+
+- **The README of the tool is the source of truth, and it is in Russian.**
+  `<AWT>/README.md` says what is supported, what is not, and how every
+  generated piece behaves. This skill says how to act and where to look; it
+  does not repeat the README. Before acting on a topic, read its section.
+  Section names are quoted here exactly, in «», so you can find them:
+  `grep -n '^#' <AWT>/README.md` lists all headings with line numbers; read
+  from that line.
+- **Do not guess what the tool supports.** If the README and the examples do
+  not answer, read the source under `<AWT>/packages/`, and if that does not
+  answer either, ask the user.
+- **The server is the user's.** Reading it needs a key the user controls;
+  changing it needs their yes. The conditions are in "Stop and ask" below.
+- **No secret reaches the transcript.** Never print a line of a `.env*`
+  file, a script or a config that may hold a credential without masking
+  every value first: `sed -E '/^[[:space:]]*#/!s/([=:]).*/\1<redacted>/' <file>` shows the
+  names and the comments, and `grep -E '^(APPWRITE_ENDPOINT|APPWRITE_PROJECT)=' <file>` reads a
+  non-secret line by name. This holds from the first search of the
+  inventory on. The same rules cover any other Appwrite access you happen to
+  hold (a logged-in `appwrite` CLI, an Appwrite MCP server): it is not a way
+  around the key or around the user's yes.
+- **Generated code is never edited by hand.** The next run overwrites it. A
+  need the generator does not meet is met in the spec, in a repository, or in
+  a hand-written client kept beside the generated ones.
+
+## Locate the tool
+
+1. This file is `<AWT>/skills/adopt-appwrite-typed/SKILL.md`. Resolve the real
+   path of its directory (it may be reached through a symlink) and go two
+   levels up.
+2. Confirm: `<AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart`
+   and `<AWT>/packages/appwrite_typed/pubspec.yaml` exist.
+3. If they do not (the skill was copied without the repository), ask the user
+   for the path of the appwrite_typed checkout. Do not clone or download
+   anything on your own.
+
+You need the checkout to read the README and the examples even when the app
+itself takes the tool from git.
+
+Run the generator from the application repository like this; it works from any
+directory:
+
+```bash
+dart run <AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart <command>
+```
+
+**When the app must not depend on a local checkout** (other developers, CI),
+the generator can be pinned in the application repository instead. It cannot
+be a `dev_dependency` of a Flutter app: its `analyzer` constraint conflicts
+with the `meta` version Flutter pins, and `pub get` fails. What works is a
+separate pure-Dart package that is not a workspace member, for example
+`tool/awgen/pubspec.yaml`:
+
+```yaml
+name: awgen_tool
+publish_to: none
+environment:
+  sdk: ^3.12.0
+dependencies:
+  appwrite_typed_gen:
+    git:
+      url: <address of the appwrite_typed repository>
+      ref: <tag, branch or commit>
+      path: packages/appwrite_typed_gen
+```
+
+```bash
+cd tool/awgen && dart pub get
+dart run appwrite_typed_gen <command> --spec ../../appwrite_typed.yaml
+```
+
+The repository is private: git on that machine must be able to authenticate.
+Offer this to the user as an option; which `ref` to pin is their choice. The
+README's `awgen` global install is marked there as unverified; do not
+global-activate anything on the user's machine unasked.
+
+Commands: `generate` (offline), `pull`, `check`, `sync`, `deploy` (all four
+contact the server). Options, output and exit codes:
+[references/server-commands.md](references/server-commands.md).
+
+## Phases
+
+Work through them in order. Each ends with something you can check before
+moving on.
+
+### 0. Preconditions
+
+Read README sections «Состояние», «Версии и совместимость» and «Покрытие API
+Appwrite». Then establish:
+
+| Question | How to find out | If the answer is bad |
+|---|---|---|
+| Is the server on the line the generator targets? | the line is in the compatibility table of «Версии и совместимость»; the server reports its version at `<endpoint>/health/version` without a key | stop and ask: the tool refuses another line |
+| Can the app use the exact `appwrite` SDK version the generated packages pin? | the same table; the app's `pubspec.yaml` and lock file | an SDK upgrade of the app is its own piece of work. Stop and ask before starting it |
+| Do the app's Dart and Flutter satisfy the SDK constraint of `<AWT>/packages/appwrite_typed/pubspec.yaml`? | `dart --version`, `flutter --version`; a version manager file (`.fvmrc`) means the app's Flutter may not be the one on PATH, which is the one `generate` runs | stop and ask |
+| Does the app call Appwrite services the tool does not cover? | «Покрытие API Appwrite» against the inventory of phase 1 | those calls stay in hand-written clients; say so in the plan |
+| Is the working tree clean? | `git status` | ask before going on: `generate` deletes directories, and a clean tree makes that reversible. An app that is not under git at all: say so and ask |
+
+When the server cannot be asked for its version (unreachable, or the code
+holds only a placeholder endpoint), offline work may go on: `generate` does
+not contact it, and `pull` and `check` verify the line themselves. List the
+server line under "Not verified".
+
+### 1. Find out what the app needs from Appwrite
+
+Goal: an inventory of every use of the Appwrite SDK in the app, grouped by
+table, bucket and account, down to the queries actually run and the columns
+actually read.
+
+Follow [references/spec-from-codebase.md](references/spec-from-codebase.md).
+Write the inventory down (in the conversation or the plan) before writing the
+spec: the user confirms it faster than they confirm YAML.
+
+A new app with no Appwrite code yet has no inventory to take. Ask the user
+what the first screens need, and whether the tables already exist on the
+server (the tool reads schema; it never creates it).
+
+### 2. Write `appwrite_typed.yaml`
+
+Put it in the root of the application repository. The body of the spec
+(packages, tables, operations, queries, relations, buckets, auth) is derived
+as described in
+[references/spec-from-codebase.md](references/spec-from-codebase.md); read
+README section «Формат спеки» and «Один проект — одна спека» first, and keep
+`<AWT>/examples/blog/appwrite_typed.yaml` open as the fullest example.
+
+The top-level keys:
+
+| Key | Default | Notes |
+|---|---|---|
+| `appwrite` | none, required | the release line of the generator, quoted: `"2.7"` at the time of writing. Take it from the examples |
+| `endpoint`, `project`, `database` | none | needed only by the commands that contact the server. Take them from the app code when it holds the real values. Placeholder defaults (`String.fromEnvironment` with `example.com`, a demo project) are not the server: leave the keys out or mark them, and ask for the real ones |
+| `snapshot` | `schema.snapshot.json` | relative to the spec |
+| `core.git` or `core.path` | none | where generated packages take the runtime package `appwrite_typed` from. One of the two is in practice required, see below |
+| `output` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
+
+The generator ignores an unknown top-level key silently, so a typo there
+(`endpont`, `snapshott`) falls back to the default without a word. Check the
+top level by eye against the legal keys: `appwrite`, `endpoint`, `project`,
+`database`, `snapshot`, `core`, then either `package` + `tables` (+ `buckets`,
+`auth`) or `packages`. The examples start with a `# yaml-language-server:
+$schema=` line for editors; add one only if a path to
+`<AWT>/packages/appwrite_typed_gen/spec.schema.json` exists that is the same
+on every machine.
+
+**Where generated packages take the runtime core from.** Every generated
+package depends on `appwrite_typed`, and that package is not on pub.dev:
+with neither key under `core`, `generate` writes a version dependency and
+`flutter pub get` fails. The README does not describe `core.git` yet; the
+keys are in `spec.schema.json` (`core`) and the parser
+(`<AWT>/packages/appwrite_typed_gen/lib/src/spec.dart`, `CoreGit`). `path` and
+`git` together are an error.
+
+| Form | Generated `pubspec.yaml` gets | Use when |
+|---|---|---|
+| `core: {git: <address>}` or `core: {git: {url: ..., ref: ..., path: ...}}` (`ref` optional; `path` defaults to `packages/appwrite_typed`) | a git dependency | the app is built on other machines or in CI. The repository is private, so git there must be able to authenticate by its own means (ssh key, credential helper). Never put a token into the address: it would be committed in the spec and in every generated `pubspec.yaml`. Take the address from `git -C <AWT> remote get-url origin` and show it to the user |
+| `core: {path: <dir>}`, relative to the spec | a path relative to the generated package | a local checkout that sits at the same place relative to the app on every machine (inside the app repo, or the user says a sibling checkout is fine) |
+
+Which form, and which `ref` to pin, is the user's choice unless they already
+said: ask. When the user has said "by path from this checkout", do it without
+hesitating. An absolute path is accepted as well as one relative to the spec;
+the generated `pubspec.yaml` gets a relative one either way (compute any
+relative path from resolved real paths: `/tmp` is a symlink on macOS). If the
+checkout is not inside or beside the application repository, the result only
+works on this machine and only while neither directory moves: say so in the report, together with what it means
+(other machines and CI cannot resolve the generated packages until the
+choice is changed and `generate` is run again). Do not add a submodule or
+clone anything on your own.
+
+The spec can be drafted in full before the snapshot exists, but not
+validated: `generate` stops at the missing snapshot. Mark such a draft as
+unvalidated; do not invent a snapshot to validate it.
+
+### 3. Get the schema snapshot
+
+`generate` needs the snapshot file. It comes from `pull`, which reads the
+server with an API key. If the user says they already pulled it, use their
+file: put it (or point `snapshot` at it) where the spec expects it.
+
+Check whether the key is in the environment without printing it (the command
+is in [references/server-commands.md](references/server-commands.md), "The
+API key"). Then follow that file: what to tell the user when the key is
+missing, what to confirm when it is present, what `pull` prints, and what its
+warnings mean. Relay every warning to the user; most describe something to fix
+on the server.
+
+Never write or edit a snapshot of tables or buckets by hand, and never derive
+one from the app's model classes: the snapshot is the server's word, `check`
+compares against it, and models generated from a guess decode wrongly at run
+time. Without the snapshot you can still finish phases 1 and 2 and then stop.
+The single exception is a spec with no tables and no buckets (auth only),
+where there is nothing on the server to read: see "pull and sync" in
+server-commands.md for the empty file to create. For such a spec phases 7
+and 8 have nothing to do either, unless a provider signs in through the
+function.
+
+### 4. Generate
+
+```bash
+dart run <AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart generate
+```
+
+Read README section «Как пользоваться» for what it does. What matters here:
+
+- **It replaces directories.** In each `output` directory it deletes `lib/`
+  entirely and overwrites `pubspec.yaml` (keeping only the `version:` line)
+  and `analysis_options.yaml`. It leaves `test/` and other files alone. So
+  never point `output` at a hand-written package you still need: generate
+  under a new name, migrate, then delete the old package. If the user wants
+  the old name, generate into it only once the old code is committed and
+  nothing in it is still needed.
+- **It runs `flutter pub get` and `build_runner`** in each package, about half
+  a minute per package. `--no-build` skips that and leaves the package without
+  its `*.mapper.dart` files, so it does not compile; use it only to see spec
+  errors quickly.
+- **Nothing is written if any package fails to generate**, so a spec error
+  leaves the previous output intact.
+- **A generated package cannot be a member of a pub workspace**: its
+  `pubspec.yaml` is rewritten on every run without `resolution: workspace`.
+  Keep it out of the `workspace:` list of the root `pubspec.yaml`; depend on
+  it by path.
+
+Success is exit code 0 and a `Generated <directory>` line per package. A spec
+error names the table, query or key at fault and exits 1; fix the spec (README
+section «Что генератор отклоняет») and run again. Then run `dart analyze` in
+each generated package: the README notes that some mistakes, such as an
+operator that does not fit the column type, surface only there.
+
+These belong in one commit: the spec, the snapshot, and the generated packages
+including `*.mapper.dart`, unless the app's CI regenerates them. Commit only
+if the user asked you to commit; otherwise list it under "Waiting on you". Check that the app's
+`.gitignore` does not exclude generated files you mean to commit. Whether
+`pubspec.lock` of a package is committed follows the app's existing habit.
+
+### 5. Wire the generated packages into the app
+
+Follow [references/wiring.md](references/wiring.md): dependencies, building
+the clients from the SDK services, the observer, the timeout, and `AuthStore`
+when the app keeps the signed-in account between launches. The matching README
+sections are «Логи, аналитика и отчёты о сбоях», «Ошибки» and, for auth,
+«Авторизация»; `<AWT>/examples/blog/auth_check_app` is a minimal app that uses
+a generated client.
+
+Whether the app wants an observer, a non-default timeout or a kept auth state
+is often visible in the code it already has (a logger, a crash reporter, a
+cached user). When it is not, ask. No observer is a valid outcome for an app
+with no logger and no crash reporter. Keep the default time limit even where
+the hand-written client had none (the README explains why a call with no
+limit can hang for ever) and report it as a behaviour change.
+
+### 6. Replace hand-written clients and adapt repositories
+
+Follow [references/wiring.md](references/wiring.md). Read README section
+«Ошибки» first: every failure family has variants for "no connection" and "no
+answer in time", and what they do and do not mean for a retry is stated there.
+
+Before the first change, run the app's analysis and tests once, so you know
+what was green before you touched anything.
+
+Move one repository at a time and keep the app compiling between steps. A
+hand-written client package is deleted only when nothing imports it; confirm
+with a search, not from memory. Calls the tool does not cover stay in a
+hand-written client.
+
+### 7. Set up `check` for CI
+
+`check` fails the build when the server schema no longer matches the
+committed snapshot. What the job needs and what a step looks like:
+[references/server-commands.md](references/server-commands.md), "check in
+CI". Creating the CI secret is the user's task; when it runs and where is
+their decision.
+
+### 8. Deploy the sign-in function, if a provider needs it
+
+Only when the spec has a provider that signs in through the tool's server
+function. `deploy` changes the server, so it always needs an explicit yes.
+Everything else:
+[references/server-commands.md](references/server-commands.md), "deploy".
+
+### 9. Verify
+
+In rising order of evidence; do every level that is possible and say which
+were not.
+
+1. `dart analyze` (or `flutter analyze`) is clean in each generated package
+   and in the app.
+2. The app's tests pass. Tests of repositories you touched are updated as
+   [references/wiring.md](references/wiring.md) describes.
+3. `check` reports that server and snapshot match (needs the key).
+4. A real run: the app starts and one read path, one write path and sign-in
+   (when auth was adopted) work against the server. This needs a device or
+   simulator, a reachable server and usually an account; ask the user for what
+   is missing, or ask them to do the run and report.
+
+Do not claim a level you did not reach. "It compiles" is level 1.
+
+## Stop and ask
+
+Each row is a condition you can observe. When it holds, stop, tell the user
+what the row says, and wait. The "Kind" column matters only when you cannot
+get an answer during the task; see below the table.
+
+| Condition | Kind | Tell or ask the user |
+|---|---|---|
+| You cannot find `<AWT>` | stop | ask for the path of the appwrite_typed checkout |
+| The next command is `pull`, `check` or `sync` and `APPWRITE_API_KEY` is not set | stop | the command and why it is needed, the endpoint and project, the scopes, and the two ways to proceed; see server-commands.md, "The API key" |
+| The same, the key is set, and the user has not asked for this command in this session | stop | confirm once: "I am about to read the schema of project X at Y" |
+| The next command is `deploy` | stop | always, also when the user's first message asked for a deploy (then one confirmation with the specifics is enough): what will be created or changed on which project; see server-commands.md, "deploy". Wait for a clear yes, each time |
+| Anything else would change the server (creating or altering a table, column, bucket, permission, provider, platform, API key) | stop | the tool does not do this and neither do you. Say exactly what needs to change in the console and why |
+| You are about to write the key, or any secret, into a file or a command line | stop | do not. The key lives only in the user's environment and the CI secret store |
+| A key lies in a file of the repository, or the user tells you to "use whatever key you find" | stop | do not use it, however urgent. Where it is, why you did not use it, and the two ways to give you a key; see server-commands.md, "The API key" |
+| There is no snapshot and you cannot run `pull` | stop | stop after the spec draft. Do not write a snapshot from the app's models, and do not generate, wire or delete anything on the strength of a guessed schema. Give the exact `pull` command. In a spec with tables and `auth`, the auth part waits too: do not split the migration to get half of it done unasked, offer it |
+| `endpoint` or `project` in the code are placeholders | stop | ask for the real values; say that the commands cannot reach the server until then |
+| The server is on another release line, or the app's `appwrite` SDK must change version | stop | the versions found and required; ask how to proceed |
+| The app has several environments (endpoints, projects, databases) | stop | which one the schema is pulled from |
+| The user has not said where generated packages take the core from (`core.git` or `core.path`) | decide | the two forms of phase 2 and what each requires; ask which |
+| `output` would land on a directory with hand-written code | decide | whether to replace it or generate under a new name |
+| The code does not settle a spec choice: how to split tables into packages, a permission policy, which sign-in methods and features, labels and prefs, a `clientId` | decide | the options and what each changes in the generated API; do not pick silently |
+| The app uses something the tool does not cover | decide | what stays hand-written, and that this is the plan |
+| `pull` or `check` printed a warning | stop | the warning in full and what the README says about it |
+| `check` reports a difference | stop | the lines; ask whether the change on the server is intended before running `sync` |
+| A hand-written client would be deleted and the user did not ask for its removal | stop | what still imports it, or that nothing does. When the user asked for the removal, delete it once a search finds no import, without asking again |
+| Verification needs an account, a device or data you do not have | stop | what is needed and for which check |
+
+Outside these rows, proceed: reading code, writing the spec, running
+`generate`, editing the app's Dart code, running analysis and tests need no
+permission.
+
+**When you cannot get an answer during the task** (a single long run, or the
+user asked for few questions), the rows split in two:
+
+- **stop** rows are hard stops. Do everything that does not depend on them,
+  then end the turn with the question. "Fewer questions" is a wish about
+  style; it does not turn any of these into your decision.
+- **decide** rows may be decided when the code supports one answer: take the
+  option that keeps today's behaviour, and list each one in the report under
+  "Decided without you" with the alternative, so the user can overturn it in
+  one sentence. A decide row the code does not settle either way (two create
+  call sites with different permissions, for one) becomes "no change of
+  behaviour": no policy, the caller keeps passing what it passes today,
+  reported the same way.
+
+## Final report
+
+End with a report in this shape, in the language the user writes in (translate
+the headings). Open with two or three plain sentences: is the migration
+finished, what is the one thing the user must know. Leave no section out;
+write "none" where that is the truth. When the run ended at a hard stop
+early, put the reason and what you need above the template and collapse the
+sections with nothing in them to one line each. A snapshot the user supplied
+is reported as such: you do not know its date or source.
+
+```text
+## Adoption of appwrite_typed
+
+Tool: <AWT path>, commit <short hash>, Appwrite line <x.y>
+
+### Done
+- Spec: <path>; packages: <name → output directory, tables / buckets / auth>
+- Snapshot: <path>, pulled from <endpoint> / <project> on <date> by <me | the user>
+- Generated: <packages>
+- Wired: <where clients are constructed; observer, timeout, AuthStore: yes/no and why>
+- Replaced: <hand-written packages removed; repositories adapted>
+- Kept hand-written: <what and why>
+- CI: <step added where; secret name the user must create>
+- Deploy: <ran with the user's yes on <date> | not needed | waiting for the user>
+
+### Behaviour that changed
+- <each difference from the hand-written client a user or tester could notice; see wiring.md>
+
+### Decided without you
+- <choice made, why, and the alternative>
+
+### Verified
+- <check> — <command or action> — <result>
+
+### Not verified
+- <check> — <why not> — <what would be needed>
+
+### Waiting on you
+- <decision or action, one line each>
+
+### Warnings from the tool
+- <each warning printed by pull / check, verbatim>
+```
