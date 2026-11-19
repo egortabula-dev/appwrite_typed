@@ -106,6 +106,8 @@ class AuthorsClient {
                   total: countTotal
                       ? Option.of(rowList.total)
                       : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
                 ),
           )
           .timedOut(_timeout, GetAuthorsTimedOut.new)
@@ -150,6 +152,19 @@ class AuthorsClient {
               target: 'users',
             ),
           );
+}
+
+/// The cursors of a page of [AuthorDocument] rows.
+extension AuthorDocumentPageCursors on PartialList<AuthorDocument> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<AuthorId> get nextCursor => nextRowId.map(AuthorId.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<AuthorId> get previousCursor => previousRowId.map(AuthorId.new);
 }
 
 Either<MappingFailure, AuthorDocument> _toAuthorDocument(Row row) =>

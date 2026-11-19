@@ -11,6 +11,8 @@ final class PartialList<T> {
     required this.items,
     required this.failures,
     required this.total,
+    this.nextRowId = const Option.none(),
+    this.previousRowId = const Option.none(),
   });
 
   /// Successfully decoded items.
@@ -23,6 +25,22 @@ final class PartialList<T> {
   /// request asked the server not to count them.
   final Option<int> total;
 
+  /// The id of the last row of this page, to ask for the page after it, or
+  /// `None` when the page came shorter than the limit: nothing follows it.
+  ///
+  /// It is the last row the server sent, decoded or not: a row that failed
+  /// to decode still moves the page on. The generated packages give it the
+  /// id type of the table as `nextCursor`.
+  ///
+  /// A page of exactly the limit may be the last one; the page after it is
+  /// then empty.
+  final Option<String> nextRowId;
+
+  /// The id of the first row of this page, to ask for the page before it,
+  /// or `None` when the page came shorter than the limit. It means something
+  /// while paging backwards, with `cursorBefore`.
+  final Option<String> previousRowId;
+
   /// Whether every received row was decoded.
   bool get isComplete => failures.isEmpty;
 
@@ -33,8 +51,23 @@ final class PartialList<T> {
 /// Collects per-row decoding results into a [PartialList].
 extension PartialListCollector<T> on Iterable<Either<MappingFailure, T>> {
   /// Splits the results into decoded items and failures.
-  PartialList<T> toPartialList({required Option<int> total}) {
+  ///
+  /// [ids] are the ids of the received rows in the order of the server and
+  /// [limit] is how many were asked for: a page that came full gets the
+  /// cursors of the pages around it.
+  PartialList<T> toPartialList({
+    required Option<int> total,
+    List<String> ids = const [],
+    int limit = 0,
+  }) {
     final (failures, items) = partitionEithersEither();
-    return PartialList(items: items, failures: failures, total: total);
+    final isFull = ids.isNotEmpty && ids.length >= limit;
+    return PartialList(
+      items: items,
+      failures: failures,
+      total: total,
+      nextRowId: isFull ? Option.of(ids.last) : const Option.none(),
+      previousRowId: isFull ? Option.of(ids.first) : const Option.none(),
+    );
   }
 }

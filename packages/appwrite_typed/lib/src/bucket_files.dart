@@ -195,6 +195,8 @@ final class BucketFiles<I extends Object> {
             .map(_toStored)
             .toPartialList(
               total: countTotal ? Option.of(list.total) : const Option.none(),
+              ids: [for (final file in list.files) file.$id],
+              limit: limit,
             ),
       );
 
@@ -378,3 +380,14 @@ String _extensionOf(String name) => switch (name.lastIndexOf('.')) {
   -1 => '',
   final dot => name.substring(dot + 1).toLowerCase(),
 };
+
+/// The cursors of a page of files, with the id type of the bucket.
+extension FilePageCursors<I extends Object> on PartialList<StoredFile<I>> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit.
+  Option<I> get nextCursor => nextRowId.map((id) => id as I);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<I> get previousCursor => previousRowId.map((id) => id as I);
+}

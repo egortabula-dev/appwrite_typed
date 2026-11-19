@@ -74,6 +74,8 @@ $head
             .map(_to${view.name})
             .toPartialList(
               total: countTotal ? Option.of(rowList.total) : const Option.none(),
+              ids: [for (final row in rowList.rows) row.\$id],
+              limit: limit,
             ),
       );
 ''';
@@ -119,6 +121,24 @@ Either<MappingFailure, ${view.name}> _to${view.name}(Row row) =>
         stackTrace: stackTrace,
       ),
     );
+''';
+
+/// The cursors of a page of rows read as [view], with the id type of the
+/// table.
+String _cursors(ViewIR view, TableIR t) =>
+    '''
+/// The cursors of a page of [${view.name}] rows.
+extension ${view.name}PageCursors on PartialList<${view.name}> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<${t.idType}> get nextCursor => nextRowId.map(${t.idType}.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<${t.idType}> get previousCursor => previousRowId.map(${t.idType}.new);
+}
 ''';
 
 /// `orders_client.dart`.
@@ -255,6 +275,8 @@ String emitClient(TableIR t, String package) {
             .map($toDocument)
             .toPartialList(
               total: countTotal ? Option.of(rowList.total) : const Option.none(),
+              ids: [for (final row in rowList.rows) row.\$id],
+              limit: limit,
             ),
       );
 ''',
@@ -658,6 +680,7 @@ ${methods.join('\n')}
 }
 
 $stagedClass
+${Operation.withFailureTypes(t).contains(Operation.list) ? [t.view, ...t.slices.values].map((view) => _cursors(view, t)).join('\n') : ''}
 ${decodesRow ? _mapper(t.view) : ''}
 ${t.slices.values.map(_mapper).join('\n')}
 ${aggregates.map((aggregate) => aggregate.emitMapper()).join('\n')}

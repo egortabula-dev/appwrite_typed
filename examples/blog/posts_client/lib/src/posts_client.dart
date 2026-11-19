@@ -122,6 +122,8 @@ class PostsClient {
                   total: countTotal
                       ? Option.of(rowList.total)
                       : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
                 ),
           )
           .timedOut(_timeout, GetPostsTimedOut.new)
@@ -170,6 +172,8 @@ class PostsClient {
                   total: countTotal
                       ? Option.of(rowList.total)
                       : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
                 ),
           )
           .timedOut(_timeout, GetPostsTimedOut.new)
@@ -219,6 +223,8 @@ class PostsClient {
                   total: countTotal
                       ? Option.of(rowList.total)
                       : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
                 ),
           )
           .timedOut(_timeout, GetPostsTimedOut.new)
@@ -841,6 +847,45 @@ class StagedPostsClient {
               itemId: Some(postId.value),
             ),
           );
+}
+
+/// The cursors of a page of [PostDocument] rows.
+extension PostDocumentPageCursors on PartialList<PostDocument> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<PostId> get nextCursor => nextRowId.map(PostId.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<PostId> get previousCursor => previousRowId.map(PostId.new);
+}
+
+/// The cursors of a page of [PostPreviewDocument] rows.
+extension PostPreviewDocumentPageCursors on PartialList<PostPreviewDocument> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<PostId> get nextCursor => nextRowId.map(PostId.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<PostId> get previousCursor => previousRowId.map(PostId.new);
+}
+
+/// The cursors of a page of [PostCardDocument] rows.
+extension PostCardDocumentPageCursors on PartialList<PostCardDocument> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<PostId> get nextCursor => nextRowId.map(PostId.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<PostId> get previousCursor => previousRowId.map(PostId.new);
 }
 
 Either<MappingFailure, PostDocument> _toPostDocument(Row row) =>

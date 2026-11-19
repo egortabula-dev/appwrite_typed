@@ -106,6 +106,8 @@ class OrdersClient {
                   total: countTotal
                       ? Option.of(rowList.total)
                       : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
                 ),
           )
           .timedOut(_timeout, GetOrdersTimedOut.new)
@@ -394,6 +396,19 @@ class StagedOrdersClient {
               itemId: Some(orderId.value),
             ),
           );
+}
+
+/// The cursors of a page of [OrderDocument] rows.
+extension OrderDocumentPageCursors on PartialList<OrderDocument> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<OrderId> get nextCursor => nextRowId.map(OrderId.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<OrderId> get previousCursor => previousRowId.map(OrderId.new);
 }
 
 Either<MappingFailure, OrderDocument> _toOrderDocument(Row row) =>

@@ -106,6 +106,8 @@ class UsersClient {
                   total: countTotal
                       ? Option.of(rowList.total)
                       : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
                 ),
           )
           .timedOut(_timeout, GetUsersTimedOut.new)
@@ -623,6 +625,19 @@ class StagedUsersClient {
               itemId: Some(userId.value),
             ),
           );
+}
+
+/// The cursors of a page of [UserDocument] rows.
+extension UserDocumentPageCursors on PartialList<UserDocument> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<UserId> get nextCursor => nextRowId.map(UserId.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<UserId> get previousCursor => previousRowId.map(UserId.new);
 }
 
 Either<MappingFailure, UserDocument> _toUserDocument(Row row) =>

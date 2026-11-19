@@ -107,6 +107,8 @@ class ProductsClient {
                   total: countTotal
                       ? Option.of(rowList.total)
                       : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
                 ),
           )
           .timedOut(_timeout, GetProductsTimedOut.new)
@@ -190,6 +192,19 @@ class ProductsClient {
               target: 'products',
             ),
           );
+}
+
+/// The cursors of a page of [ProductDocument] rows.
+extension ProductDocumentPageCursors on PartialList<ProductDocument> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<ProductId> get nextCursor => nextRowId.map(ProductId.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<ProductId> get previousCursor => previousRowId.map(ProductId.new);
 }
 
 Either<MappingFailure, ProductDocument> _toProductDocument(Row row) =>
