@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/generator.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
@@ -12,22 +13,33 @@ abstract interface class SchemaSource {
   /// The full version of the server, such as `2.7.1`.
   Future<String> version();
 
-  /// The columns of the table with [tableId], as the server describes them.
-  Future<List<Map<String, dynamic>>> columns(String tableId);
+  /// The columns of the table with [tableId], as the server describes them,
+  /// or null when the server has no such table.
+  Future<List<Map<String, dynamic>>?> columns(String tableId);
 
   /// Whether row security is enabled on the table, or null when the server
   /// could not tell.
   Future<bool?> hasRowSecurity(String tableId);
 
   /// The settings of the storage bucket [bucketId], as the server sends
-  /// them.
-  Future<Map<String, dynamic>> bucket(String bucketId);
+  /// them, or null when the server has no such bucket.
+  Future<Map<String, dynamic>?> bucket(String bucketId);
 
   /// Whether some row of the table has no value in [column].
   ///
   /// Null when the server could not tell: the table is too large to answer
   /// in time, or the key may not read rows.
   Future<bool?> hasRowsWithout(String tableId, String column);
+}
+
+/// An answer of the server that is not the one asked for.
+final class ServerRefusal extends GenerationException {
+  /// Creates a [ServerRefusal].
+  const ServerRefusal(super.message, {required this.type});
+
+  /// What the server calls the reason, such as `table_not_found`; empty
+  /// when it did not say.
+  final String type;
 }
 
 /// Reads the schema from an Appwrite server with an API key.
@@ -79,28 +91,57 @@ class HttpSchemaSource implements SchemaSource {
       if (withKey) request.headers.set('X-Appwrite-Key', apiKey);
       final response = await request.close();
       final body = await utf8.decodeStream(response);
+      final answer = _tryDecode(body);
       if (response.statusCode != 200) {
-        final message = switch (_tryDecode(body)) {
-          {'message': final String message} => message,
-          _ => body,
-        };
-        throw GenerationException(
-          'The server answered ${response.statusCode} for $path: $message',
+        throw ServerRefusal(
+          'The server answered ${response.statusCode} for $path: '
+          '${switch (answer) {
+            {'message': final String message} => message,
+            _ => body,
+          }}',
+          type: switch (answer) {
+            {'type': final String type} => type,
+            _ => '',
+          },
         );
       }
-      return jsonDecode(body) as Map<String, dynamic>;
+      return switch (answer) {
+        final Map<String, dynamic> json => json,
+        _ => throw GenerationException(
+          '$endpoint answered $path with something that is not what '
+          'Appwrite sends. Is `endpoint` the address of its API?',
+        ),
+      };
     } on SocketException catch (error) {
       throw GenerationException('Cannot reach $endpoint: ${error.message}');
     } on HandshakeException catch (error) {
+      throw GenerationException('Cannot reach $endpoint: ${error.message}');
+    } on HttpException catch (error) {
       throw GenerationException('Cannot reach $endpoint: ${error.message}');
     } finally {
       client.close();
     }
   }
 
+  /// [request], or null when the server answers that it has nothing of the
+  /// kind [notFound] names.
+  Future<T?> _unlessAbsent<T>(
+    Future<T> Function() request,
+    String notFound,
+  ) async {
+    try {
+      return await request();
+    } on ServerRefusal catch (refusal) {
+      if (refusal.type == notFound) return null;
+      rethrow;
+    }
+  }
+
   @override
-  Future<Map<String, dynamic>> bucket(String bucketId) =>
-      _get('/storage/buckets/$bucketId');
+  Future<Map<String, dynamic>?> bucket(String bucketId) => _unlessAbsent(
+    () => _get('/storage/buckets/$bucketId'),
+    'storage_bucket_not_found',
+  );
 
   @override
   Future<bool?> hasRowSecurity(String tableId) async {
@@ -152,7 +193,10 @@ class HttpSchemaSource implements SchemaSource {
       (await _get('/health/version', withKey: false))['version'] as String;
 
   @override
-  Future<List<Map<String, dynamic>>> columns(String tableId) async {
+  Future<List<Map<String, dynamic>>?> columns(String tableId) =>
+      _unlessAbsent(() => _allColumns(tableId), 'table_not_found');
+
+  Future<List<Map<String, dynamic>>> _allColumns(String tableId) async {
     final all = <Map<String, dynamic>>[];
     while (true) {
       final page = await _get(
@@ -190,8 +234,14 @@ enum DataCheck {
 /// Fields of a column that change without the schema changing.
 const _volatile = {r'$createdAt', r'$updatedAt', 'status', 'error'};
 
-/// A snapshot together with what was left out of it.
-typedef PullResult = ({Snapshot snapshot, List<String> warnings});
+/// A snapshot together with what was left out of it: the tables and the
+/// buckets of the spec the server does not have, and what to warn about.
+typedef PullResult = ({
+  Snapshot snapshot,
+  List<String> warnings,
+  List<String> missingTables,
+  List<String> missingBuckets,
+});
 
 /// Reads the schema of the tables of every package of [spec] from [source].
 ///
@@ -199,6 +249,10 @@ typedef PullResult = ({Snapshot snapshot, List<String> warnings});
 /// the column was added or became required. Such rows do not decode into the
 /// model. This never stops the pull: it is reported in the warnings, for the
 /// columns selected by [dataCheck] against the [previous] snapshot.
+///
+/// A table or a bucket of the spec the server does not have is left out of
+/// the snapshot and named in the result: what to make of it is up to the
+/// caller.
 Future<PullResult> pull(
   ProjectSpec spec,
   SchemaSource source, {
@@ -216,9 +270,15 @@ Future<PullResult> pull(
   }
   final warnings = <String>[];
   final tables = <TableSchema>[];
+  final missingTables = <String>[];
   for (final tableId in spec.tableIds) {
+    final described = await source.columns(tableId);
+    if (described == null) {
+      missingTables.add(tableId);
+      continue;
+    }
     final columns = <ColumnSchema>[];
-    for (final column in await source.columns(tableId)) {
+    for (final column in described) {
       final status = column['status'];
       if (status != null && status != 'available') {
         warnings.add(
@@ -275,6 +335,7 @@ Future<PullResult> pull(
         if (table.permissions != null) table.id: table.permissions!.label,
   };
   for (final MapEntry(key: tableId, value: policy) in withPolicy.entries) {
+    if (missingTables.contains(tableId)) continue;
     if (await source.hasRowSecurity(tableId) == false) {
       warnings.add(
         'Table `$tableId` has a permission policy in the spec ($policy), '
@@ -285,8 +346,13 @@ Future<PullResult> pull(
     }
   }
   final buckets = <BucketSchema>[];
+  final missingBuckets = <String>[];
   for (final bucketId in spec.bucketIds) {
     final raw = await source.bucket(bucketId);
+    if (raw == null) {
+      missingBuckets.add(bucketId);
+      continue;
+    }
     final bucket = BucketSchema({
       for (final key in BucketSchema.keys)
         if (raw.containsKey(key)) key: raw[key],
@@ -314,103 +380,216 @@ Future<PullResult> pull(
     }
   }
   return (
-    snapshot: Snapshot(
-      appwrite: line,
-      databaseId: spec.database!,
-      tables: tables,
-      buckets: buckets,
-    ),
+    snapshot: Snapshot(appwrite: line, tables: tables, buckets: buckets),
     warnings: warnings,
+    missingTables: missingTables,
+    missingBuckets: missingBuckets,
   );
 }
 
-/// Describes how [server] differs from the [local] snapshot.
+/// One difference between the schema of a server and a snapshot.
+final class SchemaChange {
+  /// Creates a [SchemaChange].
+  const SchemaChange(this.description, {required this.breaksClient});
+
+  /// What differs, such as `notes.title: size 64 → 128`.
+  final String description;
+
+  /// Whether a client generated from the snapshot can fail against the
+  /// server because of it: a read that does not decode, or a write the
+  /// server refuses.
+  ///
+  /// It is judged by the two schemas alone, and it is `true` for whatever is
+  /// not known to be harmless. So it is also `true` for a column the spec
+  /// leaves out of its packages, which no client reads.
+  final bool breaksClient;
+
+  @override
+  String toString() => description;
+}
+
+/// Describes how the schema of a server, [pulled] from it, differs from the
+/// [local] snapshot.
 ///
 /// Empty when they are the same.
-List<String> diffSnapshots(Snapshot local, Snapshot server) {
-  final changes = <String>[];
+List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
+  final server = pulled.snapshot;
+  final changes = <SchemaChange>[];
+  void add(String description, {required bool breaksClient}) =>
+      changes.add(SchemaChange(description, breaksClient: breaksClient));
+
   if (local.appwrite != server.appwrite) {
-    changes.add('Appwrite: ${local.appwrite} → ${server.appwrite}');
+    add(
+      'Appwrite: ${local.appwrite} → ${server.appwrite}',
+      breaksClient: true,
+    );
   }
   final localTables = {for (final table in local.tables) table.id: table};
+  for (final id in pulled.missingTables) {
+    // A table the snapshot does not have either has no client yet.
+    add(
+      '$id: the table is not on the server',
+      breaksClient: localTables.remove(id) != null,
+    );
+  }
   for (final table in server.tables) {
     final known = localTables.remove(table.id);
     if (known == null) {
-      changes.add('${table.id}: the table is not in the snapshot');
+      // The spec got a table since the snapshot was written: there is no
+      // client of it yet to break.
+      add('${table.id}: the table is not in the snapshot', breaksClient: false);
       continue;
     }
-    final before = {for (final c in known.columns) c.key: c.raw};
-    final after = {for (final c in table.columns) c.key: c.raw};
+    final before = {for (final c in known.columns) c.key: c};
+    final after = {for (final c in table.columns) c.key: c};
     for (final key in after.keys.where((k) => !before.containsKey(k))) {
-      changes.add('${table.id}.$key: added on the server');
+      // A client that does not know a column leaves it out of what it
+      // creates, which the server takes unless the column is required.
+      add(
+        '${table.id}.$key: on the server, not in the snapshot',
+        breaksClient: after[key]!.isRequired,
+      );
     }
     for (final key in before.keys.where((k) => !after.containsKey(k))) {
-      changes.add('${table.id}.$key: removed on the server');
+      add(
+        '${table.id}.$key: in the snapshot, not on the server',
+        breaksClient: true,
+      );
     }
     for (final key in after.keys.where(before.containsKey)) {
-      final properties = {...before[key]!.keys, ...after[key]!.keys}.toList()
-        ..sort();
+      final was = before[key]!.raw;
+      final now = after[key]!.raw;
+      final properties = {...was.keys, ...now.keys}.toList()..sort();
       for (final property in properties) {
-        final was = jsonEncode(before[key]![property]);
-        final now = jsonEncode(after[key]![property]);
-        if (was != now) changes.add('${table.id}.$key: $property $was → $now');
+        final old = jsonEncode(was[property]);
+        final current = jsonEncode(now[property]);
+        if (old == current) continue;
+        add(
+          '${table.id}.$key: $property $old → $current',
+          breaksClient: !_columnStillFits(
+            property,
+            was[property],
+            now[property],
+          ),
+        );
       }
     }
   }
   for (final id in localTables.keys) {
-    changes.add('$id: the table is no longer in the spec');
+    add('$id: the table is no longer in the spec', breaksClient: false);
   }
   final localBuckets = {for (final bucket in local.buckets) bucket.id: bucket};
+  for (final id in pulled.missingBuckets) {
+    add(
+      'bucket $id: not on the server',
+      breaksClient: localBuckets.remove(id) != null,
+    );
+  }
   for (final bucket in server.buckets) {
     final known = localBuckets.remove(bucket.id);
     if (known == null) {
-      changes.add('bucket ${bucket.id}: not in the snapshot');
+      add('bucket ${bucket.id}: not in the snapshot', breaksClient: false);
       continue;
     }
     final properties = {...known.raw.keys, ...bucket.raw.keys}.toList()..sort();
     for (final property in properties) {
-      final was = jsonEncode(known.raw[property]);
-      final now = jsonEncode(bucket.raw[property]);
-      if (was != now) {
-        changes.add('bucket ${bucket.id}: $property $was → $now');
-      }
+      final old = jsonEncode(known.raw[property]);
+      final current = jsonEncode(bucket.raw[property]);
+      if (old == current) continue;
+      add(
+        'bucket ${bucket.id}: $property $old → $current',
+        breaksClient: !_bucketStillFits(
+          property,
+          known.raw[property],
+          bucket.raw[property],
+        ),
+      );
     }
   }
   for (final id in localBuckets.keys) {
-    changes.add('bucket $id: no longer in the spec');
+    add('bucket $id: no longer in the spec', breaksClient: false);
   }
   return changes;
 }
 
-/// The source described by [spec], with the key from the environment.
-SchemaSource sourceFor(
-  ProjectSpec spec,
-  Map<String, String> environment,
-) {
-  final endpoint = spec.endpoint ?? environment['APPWRITE_ENDPOINT'];
-  final project = spec.project ?? environment['APPWRITE_PROJECT'];
-  final missing = [
-    if (endpoint == null) 'endpoint (or APPWRITE_ENDPOINT)',
-    if (project == null) 'project (or APPWRITE_PROJECT)',
-    if (spec.database == null) 'database',
-  ];
-  if (missing.isNotEmpty) {
-    throw GenerationException(
-      'To read the schema from the server the spec needs: '
-      '${missing.join(', ')}.',
-    );
-  }
-  final apiKey = environment['APPWRITE_API_KEY'];
-  if (apiKey == null || apiKey.isEmpty) {
-    throw const GenerationException(
-      'Set the APPWRITE_API_KEY environment variable to an API key with the '
-      'tables.read and columns.read scopes.',
-    );
-  }
+/// The types of a column a generated model holds in the same Dart type and
+/// sends the same way: a change inside one of the sets shows to no client.
+const _interchangeableTypes = [
+  {'varchar', 'text', 'mediumtext', 'longtext', 'string'},
+  {'integer', 'bigint'},
+];
+
+/// Whether a client generated when [property] of a column was [was] still
+/// reads and writes the column now that it is [now].
+///
+/// Only what is known to be harmless is: a property this does not name
+/// counts as breaking.
+bool _columnStillFits(String property, Object? was, Object? now) =>
+    switch ((property, was, now)) {
+      // What the column is for, in words.
+      ('description', _, _) => true,
+      // A column that lost its default holds nothing in the rows made
+      // without a value, where the model has a field that cannot be empty.
+      // Another default, or a first one, changes no type.
+      ('default', _, final now) => now != null,
+      ('type', final String was, final String now) => _interchangeableTypes.any(
+        (types) => types.contains(was) && types.contains(now),
+      ),
+      // More values of an enum: a read keeps one it does not know apart, and
+      // every value a write can send is still allowed.
+      ('elements', final List<Object?> was, final List<Object?> now) =>
+        was.every(now.contains),
+      // More room: whatever fitted still fits.
+      ('size', final num was, final num now) => now >= was,
+      ('min', final num was, final num now) => now <= was,
+      ('max', final num was, final num now) => now >= was,
+      // The text is no longer checked for being an email or an address.
+      ('format', _, null) => true,
+      // How the server keeps the value, and what it does to the rows of the
+      // other table: neither is read or sent.
+      ('encrypt', _, false) => true,
+      ('onDelete' || 'twoWay' || 'twoWayKey', _, _) => true,
+      _ => false,
+    };
+
+/// The same as [_columnStillFits] for a property of a bucket.
+bool _bucketStillFits(String property, Object? was, Object? now) =>
+    switch ((property, was, now)) {
+      // How the server keeps a file does not show to a client.
+      ('antivirus' || 'compression' || 'encryption', _, _) => true,
+      // No limit is written as zero.
+      ('maximumFileSize', final num was, final num now) =>
+        now == 0 || (was != 0 && now >= was),
+      // An empty list allows every extension.
+      ('allowedFileExtensions', _, final List<Object?> now) when now.isEmpty =>
+        true,
+      (
+        'allowedFileExtensions',
+        final List<Object?> was,
+        final List<Object?> now,
+      ) =>
+        was.isNotEmpty && _lowerCased(was).every(_lowerCased(now).contains),
+      // Turned on: what worked before still does. With file security on,
+      // the permissions of the bucket still let in whoever they let in.
+      ('enabled' || 'transformations' || 'fileSecurity', _, true) => true,
+      _ => false,
+    };
+
+/// [extensions] the way the server compares them.
+Set<String> _lowerCased(List<Object?> extensions) => {
+  for (final extension in extensions) '$extension'.toLowerCase(),
+};
+
+/// The source that reads the schema of [environment].
+SchemaSource sourceFor(ServerEnvironment environment) {
+  final (:server, :database) = environment.schemaAccess(
+    purpose: 'read the schema from the server',
+    scopes: 'tables.read and columns.read',
+  );
   return HttpSchemaSource(
-    endpoint: endpoint!,
-    project: project!,
-    database: spec.database!,
-    apiKey: apiKey,
+    endpoint: server.endpoint,
+    project: server.project,
+    database: database,
+    apiKey: server.apiKey,
   );
 }

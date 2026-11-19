@@ -1,6 +1,5 @@
 {
   "appwrite": "2.7",
-  "databaseId": "production",
   "tables": [
     {
       "$id": "users",

@@ -21,8 +21,8 @@ class _FakeSource implements SchemaSource {
   Map<String, Map<String, dynamic>> buckets = {};
 
   @override
-  Future<Map<String, dynamic>> bucket(String bucketId) async =>
-      buckets[bucketId]!;
+  Future<Map<String, dynamic>?> bucket(String bucketId) async =>
+      buckets[bucketId];
 
   /// Column key to the answer about missing values.
   final Map<String, bool?> emptyIn;
@@ -40,8 +40,8 @@ class _FakeSource implements SchemaSource {
   Future<String> version() async => serverVersion;
 
   @override
-  Future<List<Map<String, dynamic>>> columns(String tableId) async =>
-      tables[tableId]!;
+  Future<List<Map<String, dynamic>>?> columns(String tableId) async =>
+      tables[tableId];
 }
 
 final _spec = ProjectSpec.fromYaml('''
@@ -81,7 +81,6 @@ void main() {
       // Assert
       expect(result.warnings, isEmpty);
       expect(result.snapshot.appwrite, '2.7');
-      expect(result.snapshot.databaseId, 'main');
       expect(result.snapshot.table('notes').columns.single.raw, {
         'key': 'title',
         'type': 'varchar',
@@ -207,16 +206,96 @@ buckets:
     test('a changed setting is reported by the diff', () async {
       // Arrange
       final local = (await pull(spec, source(bucket()))).snapshot;
-      final server = (await pull(
-        spec,
-        source(bucket(maximumFileSize: 5)),
-      )).snapshot;
+      final server = await pull(spec, source(bucket(maximumFileSize: 5)));
 
       // Act
       final changes = diffSnapshots(local, server);
 
       // Assert
-      expect(changes, ['bucket covers: maximumFileSize 1000 → 5']);
+      expect(
+        changes.single.description,
+        'bucket covers: maximumFileSize 1000 → 5',
+      );
+      // A file the client was told fits is refused.
+      expect(changes.single.breaksClient, isTrue);
+    });
+
+    test('a setting is told to break the client or not', () async {
+      // Arrange
+      final local = (await pull(spec, source(bucket()))).snapshot;
+      Future<Map<String, bool>> against(Map<String, dynamic> changed) async => {
+        for (final change in diffSnapshots(
+          local,
+          await pull(spec, source({...bucket(), ...changed})),
+        ))
+          change.description: change.breaksClient,
+      };
+
+      // Act and assert
+      expect(await against({'maximumFileSize': 2000}), {
+        'bucket covers: maximumFileSize 1000 → 2000': false,
+      });
+      // No limit is written as zero.
+      expect(await against({'maximumFileSize': 0}), {
+        'bucket covers: maximumFileSize 1000 → 0': false,
+      });
+      expect(
+        await against({
+          'allowedFileExtensions': ['JPG', 'png'],
+          'antivirus': false,
+          'compression': 'gzip',
+        }),
+        {
+          'bucket covers: allowedFileExtensions ["jpg"] → ["JPG","png"]': false,
+          'bucket covers: antivirus true → false': false,
+          'bucket covers: compression "none" → "gzip"': false,
+        },
+      );
+      expect(
+        await against({
+          'allowedFileExtensions': ['png'],
+          'enabled': false,
+          'transformations': false,
+        }),
+        {
+          'bucket covers: allowedFileExtensions ["jpg"] → ["png"]': true,
+          'bucket covers: enabled true → false': true,
+          'bucket covers: transformations true → false': true,
+        },
+      );
+    });
+
+    test('a limit that appears where there was none breaks the client: it '
+        'checks no size before it sends', () async {
+      final local = (await pull(
+        spec,
+        source(bucket(maximumFileSize: 0)),
+      )).snapshot;
+
+      final change = diffSnapshots(
+        local,
+        await pull(spec, source(bucket())),
+      ).single;
+
+      expect(change.breaksClient, isTrue);
+    });
+
+    test('a bucket the server does not have is left out and named', () async {
+      // Arrange
+      final local = (await pull(spec, source(bucket()))).snapshot;
+      final without = _FakeSource({
+        'notes': [_column('title')],
+      });
+
+      // Act
+      final pulled = await pull(spec, without);
+
+      // Assert
+      expect(pulled.missingBuckets, ['covers']);
+      expect(pulled.snapshot.buckets, isEmpty);
+      final change = diffSnapshots(local, pulled).single;
+      expect(change.description, 'bucket covers: not on the server');
+      expect(change.breaksClient, isTrue);
     });
 
     test('a policy on a bucket without file security and a disabled bucket '
@@ -377,13 +456,16 @@ tables:
   });
 
   group('diffSnapshots', () {
+    Future<PullResult> pulled(List<Map<String, dynamic>> columns) =>
+        pull(_spec, _FakeSource({'notes': columns}));
+
     Future<Snapshot> snapshot(List<Map<String, dynamic>> columns) async =>
-        (await pull(_spec, _FakeSource({'notes': columns}))).snapshot;
+        (await pulled(columns)).snapshot;
 
     test('is empty for the same schema', () async {
       // Arrange
       final local = await snapshot([_column('title')]);
-      final server = await snapshot([_column('title')]);
+      final server = await pulled([_column('title')]);
 
       // Act and assert
       expect(diffSnapshots(local, server), isEmpty);
@@ -392,7 +474,7 @@ tables:
     test('names added, removed and changed columns', () async {
       // Arrange
       final local = await snapshot([_column('title'), _column('old')]);
-      final server = await snapshot([
+      final server = await pulled([
         {..._column('title'), 'size': 128, 'required': false},
         _column('fresh'),
       ]);
@@ -401,19 +483,176 @@ tables:
       final changes = diffSnapshots(local, server);
 
       // Assert
-      expect(changes, [
-        'notes.fresh: added on the server',
-        'notes.old: removed on the server',
+      expect(changes.map((change) => '$change'), [
+        'notes.fresh: on the server, not in the snapshot',
+        'notes.old: in the snapshot, not on the server',
         'notes.title: required true → false',
         'notes.title: size 64 → 128',
       ]);
+    });
+
+    test('tells what breaks a client generated from the snapshot from what '
+        'it survives', () async {
+      // Arrange
+      Map<String, dynamic> column(
+        String key, {
+        bool required = false,
+        Map<String, dynamic> more = const {},
+      }) => {..._column(key), 'required': required, ...more};
+      final local = await snapshot([
+        column('gone'),
+        column('wider', more: {'size': 64}),
+        column('narrower', more: {'size': 64}),
+        column('kind', more: {'type': 'varchar'}),
+        column('count', more: {'type': 'integer'}),
+        column('longer', more: {'type': 'varchar'}),
+        column(
+          'state',
+          more: {
+            'elements': ['new', 'done'],
+          },
+        ),
+        column(
+          'stage',
+          more: {
+            'elements': ['new', 'done'],
+          },
+        ),
+        column('note', more: {'default': null}),
+        column('mood', more: {'default': 'fine'}),
+        column('flag', more: {'default': 'on'}),
+        column('age', more: {'min': 0, 'max': 10}),
+        column('must'),
+        column('free', required: true),
+        column('many', more: {'array': false}),
+        column('mail', more: {'format': 'email'}),
+        column('site', more: {'format': null}),
+        column('owner', more: {'onDelete': 'cascade', 'twoWay': false}),
+        column('about', more: {'description': 'What it is about.'}),
+      ]);
+      final server = await pulled([
+        column('wider', more: {'size': 128}),
+        column('narrower', more: {'size': 32}),
+        column('kind', more: {'type': 'integer'}),
+        column('count', more: {'type': 'bigint'}),
+        column('longer', more: {'type': 'longtext'}),
+        column(
+          'state',
+          more: {
+            'elements': ['new', 'done', 'late'],
+          },
+        ),
+        column(
+          'stage',
+          more: {
+            'elements': ['new'],
+          },
+        ),
+        column('note', more: {'default': 'none'}),
+        column('mood', more: {'default': 'good'}),
+        column('flag', more: {'default': null}),
+        column('age', more: {'min': -5, 'max': 5}),
+        column('must', required: true),
+        column('free'),
+        column('many', more: {'array': true}),
+        column('mail', more: {'format': null}),
+        column('site', more: {'format': 'url'}),
+        column('owner', more: {'onDelete': 'setNull', 'twoWay': true}),
+        column('about', more: {'description': 'Nothing.'}),
+        column('extra'),
+        column('demanded', required: true),
+      ]);
+
+      // Act
+      final breaking = {
+        for (final change in diffSnapshots(local, server))
+          '$change': change.breaksClient,
+      };
+
+      // Assert
+      expect(breaking, {
+        // A column the client reads and writes is not there.
+        'notes.gone: in the snapshot, not on the server': true,
+        // A column the client leaves out: fine unless the server demands it.
+        'notes.extra: on the server, not in the snapshot': false,
+        'notes.demanded: on the server, not in the snapshot': true,
+        'notes.wider: size 64 → 128': false,
+        'notes.narrower: size 64 → 32': true,
+        'notes.kind: type "varchar" → "integer"': true,
+        // The same Dart type on both sides.
+        'notes.count: type "integer" → "bigint"': false,
+        'notes.longer: type "varchar" → "longtext"': false,
+        // A value the client does not know is read as unknown.
+        'notes.state: elements ["new","done"] → ["new","done","late"]': false,
+        // A value the client can still send is refused.
+        'notes.stage: elements ["new","done"] → ["new"]': true,
+        'notes.note: default null → "none"': false,
+        'notes.mood: default "fine" → "good"': false,
+        // Rows without a value now hold nothing, where the model has a field
+        // that cannot be empty.
+        'notes.flag: default "on" → null': true,
+        'notes.age: min 0 → -5': false,
+        'notes.age: max 10 → 5': true,
+        'notes.must: required false → true': true,
+        // The model has a field that cannot be empty.
+        'notes.free: required true → false': true,
+        'notes.many: array false → true': true,
+        'notes.mail: format "email" → null': false,
+        'notes.site: format null → "url"': true,
+        'notes.owner: onDelete "cascade" → "setNull"': false,
+        'notes.owner: twoWay false → true': false,
+        'notes.about: description "What it is about." → "Nothing."': false,
+      });
+    });
+
+    test('a table the server does not have is a difference of its own, and '
+        'the rest of the schema is still compared', () async {
+      // Arrange
+      final spec = ProjectSpec.fromYaml('''
+appwrite: "2.7"
+endpoint: https://example.com/v1
+project: demo
+database: main
+package: {name: a, output: a}
+tables: {notes: {}, tags: {}, drafts: {}}
+''');
+      final local = (await pull(
+        spec,
+        _FakeSource({
+          'notes': [_column('title')],
+          'tags': [_column('name')],
+        }),
+      )).snapshot;
+
+      // Act: `tags` was in the snapshot, `drafts` never was.
+      final pulled = await pull(
+        spec,
+        _FakeSource({
+          'notes': [_column('title'), _column('body')],
+        }),
+      );
+
+      // Assert
+      expect(pulled.missingTables, ['tags', 'drafts']);
+      expect(
+        {
+          for (final change in diffSnapshots(local, pulled))
+            change.description: change.breaksClient,
+        },
+        {
+          'tags: the table is not on the server': true,
+          // No client of it was generated yet.
+          'drafts: the table is not on the server': false,
+          'notes.body: on the server, not in the snapshot': true,
+        },
+      );
     });
   });
 
   group('sourceFor', () {
     test('asks for the API key when it is not set', () {
       expect(
-        () => sourceFor(_spec, const {}),
+        () => sourceFor(environmentsOf(_spec, const {}).single),
         throwsA(
           isA<GenerationException>().having(
             (e) => e.message,
@@ -434,11 +673,13 @@ tables: {notes: {}}
 ''');
 
       // Act
-      final source = sourceFor(spec, const {
-        'APPWRITE_API_KEY': 'k',
-        'APPWRITE_ENDPOINT': 'https://example.com/v1',
-        'APPWRITE_PROJECT': 'p',
-      });
+      final source = sourceFor(
+        environmentsOf(spec, const {
+          'APPWRITE_API_KEY': 'k',
+          'APPWRITE_ENDPOINT': 'https://example.com/v1',
+          'APPWRITE_PROJECT': 'p',
+        }).single,
+      );
 
       // Assert
       expect(
@@ -459,14 +700,16 @@ tables: {notes: {}}
 
       // Act and assert
       expect(
-        () => sourceFor(spec, const {'APPWRITE_API_KEY': 'k'}),
+        () => sourceFor(
+          environmentsOf(spec, const {'APPWRITE_API_KEY': 'k'}).single,
+        ),
         throwsA(
           isA<GenerationException>().having(
             (e) => e.message,
             'message',
             contains(
               'endpoint (or APPWRITE_ENDPOINT), project (or APPWRITE_PROJECT), '
-              'database',
+              'database (or APPWRITE_DATABASE)',
             ),
           ),
         ),

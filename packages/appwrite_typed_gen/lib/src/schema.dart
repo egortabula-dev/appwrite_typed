@@ -122,11 +122,14 @@ class BucketSchema {
 }
 
 /// The schema of the tables a spec refers to, as last pulled from the server.
+///
+/// It holds the schema and nothing about the server it came from: the same
+/// schema pulled from another server is the same snapshot. A file written
+/// before this was so names a database; that is read past.
 class Snapshot {
   /// Creates a [Snapshot].
   const Snapshot({
     required this.appwrite,
-    required this.databaseId,
     required this.tables,
     this.buckets = const [],
   });
@@ -150,12 +153,10 @@ class Snapshot {
         case final Map<String, dynamic> snapshot &&
             {
               'appwrite': final String appwrite,
-              'databaseId': final String databaseId,
               'tables': final List<dynamic> tables,
             }) {
       return Snapshot(
         appwrite: appwrite,
-        databaseId: databaseId,
         tables: [
           for (final table in tables)
             switch (table) {
@@ -198,9 +199,6 @@ class Snapshot {
   /// The Appwrite release line of the server, as `major.minor`.
   final String appwrite;
 
-  /// The id of the database the tables belong to.
-  final String databaseId;
-
   /// The tables.
   final List<TableSchema> tables;
 
@@ -211,7 +209,6 @@ class Snapshot {
   String toJson() {
     final json = const JsonEncoder.withIndent('  ').convert({
       'appwrite': appwrite,
-      'databaseId': databaseId,
       'tables': [
         for (final table in tables)
           {

@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 
@@ -479,34 +480,15 @@ class HttpFunctionServer implements FunctionServer {
   );
 }
 
-/// The [FunctionServer] of the project of [spec], with the key from
-/// [environment].
-FunctionServer functionServerFor(
-  ProjectSpec spec,
-  Map<String, String> environment,
-) {
-  final endpoint = spec.endpoint ?? environment['APPWRITE_ENDPOINT'];
-  final project = spec.project ?? environment['APPWRITE_PROJECT'];
-  final missing = [
-    if (endpoint == null) 'endpoint (or APPWRITE_ENDPOINT)',
-    if (project == null) 'project (or APPWRITE_PROJECT)',
-  ];
-  if (missing.isNotEmpty) {
-    throw GenerationException(
-      'To reach the functions of the server the spec needs: '
-      '${missing.join(', ')}.',
-    );
-  }
-  final apiKey = environment['APPWRITE_API_KEY'];
-  if (apiKey == null || apiKey.isEmpty) {
-    throw const GenerationException(
-      'Set the APPWRITE_API_KEY environment variable to an API key with the '
-      'functions.read and functions.write scopes.',
-    );
-  }
+/// The [FunctionServer] of the project of [environment].
+FunctionServer functionServerFor(ServerEnvironment environment) {
+  final server = environment.access(
+    purpose: 'reach the functions of the server',
+    scopes: 'functions.read and functions.write',
+  );
   return HttpFunctionServer(
-    endpoint: endpoint!,
-    project: project!,
-    apiKey: apiKey,
+    endpoint: server.endpoint,
+    project: server.project,
+    apiKey: server.apiKey,
   );
 }

@@ -1,7 +1,7 @@
 import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
-const _empty = Snapshot(appwrite: '2.7', databaseId: '', tables: []);
+const _empty = Snapshot(appwrite: '2.7', tables: []);
 
 Map<String, String> _generate(String messaging) => generate(
   Spec.fromYaml(

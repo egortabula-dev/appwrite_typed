@@ -377,7 +377,6 @@ List<String> generateToDisk(String specPath) {
       ? Snapshot.fromJson(snapshotFile.readAsStringSync())
       : Snapshot(
           appwrite: project.appwrite,
-          databaseId: project.database ?? '',
           tables: const [],
         );
   // The release line is one for the whole spec: it is checked once, not

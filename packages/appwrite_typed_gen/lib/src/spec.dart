@@ -1064,6 +1064,64 @@ class BucketSpec {
   final PermissionPolicy? permissions;
 }
 
+/// One of the servers the project runs on, as `environments` names it: a
+/// development server, a staging one, the production one.
+class EnvironmentSpec {
+  /// Creates an [EnvironmentSpec].
+  const EnvironmentSpec({
+    required this.name,
+    required this.endpoint,
+    required this.project,
+    required this.database,
+    this.span,
+  });
+
+  /// Reads the environment [name].
+  factory EnvironmentSpec.read(SpecText name, SpecMap yaml) {
+    if (!RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(name.value) ||
+        name.value == all) {
+      throw GenerationException(
+        '`environments`: `$name` cannot name an environment. A name is lower '
+        'case letters, digits and underscores, starts with a letter, and is '
+        'not `$all`: the API key of the environment is read from a variable '
+        'named after it.',
+        span: name.span,
+      );
+    }
+    final at = 'Environment `$name`';
+    yaml.keys(const {'endpoint', 'project', 'database'});
+    return EnvironmentSpec(
+      name: name.value,
+      endpoint: yaml
+          .need('endpoint', '$at needs `endpoint`: the address of its API.')
+          .text(),
+      project: yaml
+          .need('project', '$at needs `project`: the id of its project.')
+          .name(),
+      database: yaml['database']?.name(),
+      span: name.span,
+    );
+  }
+
+  /// What `--env` takes in place of a name to mean every environment.
+  static const all = 'all';
+
+  /// The name, such as `prod`.
+  final String name;
+
+  /// The API endpoint of the server.
+  final String endpoint;
+
+  /// The id of the project.
+  final String project;
+
+  /// The id of the database the tables belong to, when the spec has tables.
+  final String? database;
+
+  /// Where the environment is named in the spec file.
+  final SourceSpan? span;
+}
+
 /// The spec file of a project: the server it talks to and the packages to
 /// generate.
 ///
@@ -1079,6 +1137,8 @@ class ProjectSpec {
     required this.database,
     required this.snapshot,
     required this.packages,
+    this.environments = const [],
+    this.pullFrom,
   });
 
   /// Parses the YAML spec file.
@@ -1099,8 +1159,8 @@ class ProjectSpec {
     }
     yaml.keys(
       {
-        'appwrite', 'endpoint', 'project', 'database', 'snapshot', 'core',
-        'workspace', //
+        'appwrite', 'endpoint', 'project', 'database', 'environments',
+        'pullFrom', 'snapshot', 'core', 'workspace', //
         // `tables`, `buckets`, `auth` and `messaging` describe the one
         // package of the short form; next to `packages` they would belong to
         // no package.
@@ -1129,6 +1189,66 @@ class ProjectSpec {
     final snapshot =
         problems.guard(() => yaml['snapshot']?.text()) ??
         'schema.snapshot.json';
+    final environments =
+        problems.guard(() {
+          final listed = yaml['environments']?.map('`environments`');
+          if (listed == null) {
+            yaml['pullFrom']?.fail(
+              '`pullFrom` names one of `environments`, and the spec has '
+              'none.',
+            );
+            return const <EnvironmentSpec>[];
+          }
+          // The server is described either at the top, when there is one, or
+          // under each environment: a value in both places has no meaning.
+          for (final key in const ['endpoint', 'project', 'database']) {
+            yaml[key]?.fail(
+              'With `environments`, `$key` goes under each environment.',
+            );
+          }
+          final entries = listed.entries();
+          if (entries.isEmpty) {
+            listed.fail(
+              '`environments` names the servers of the project, at least '
+              'one.',
+            );
+          }
+          return [
+            for (final (name, described) in entries)
+              ?problems.guard(
+                () => EnvironmentSpec.read(
+                  name,
+                  described.map('Environment `$name`'),
+                ),
+              ),
+          ];
+        }) ??
+        const <EnvironmentSpec>[];
+    // The packages are generated from the schema of one server. Which one
+    // is said here, once, so that no command can be pointed at another by a
+    // slip of the hand.
+    final pullFrom = environments.isEmpty
+        ? null
+        : problems.guard(() {
+            final from = yaml
+                .need(
+                  'pullFrom',
+                  'A spec with `environments` needs `pullFrom`: the name of '
+                      'the environment the schema is pulled from and the '
+                      'packages are generated for.',
+                )
+                .located();
+            final names = [for (final it in environments) it.name];
+            if (!names.contains(from.value)) {
+              throw GenerationException(
+                '`pullFrom`: there is no environment `$from`. Known: '
+                '${names.map((name) => '`$name`').join(', ')}.',
+                span: from.span,
+                hint: didYouMean(from.value, names),
+              );
+            }
+            return from.value;
+          });
     final sharedCore = problems.guard(() => _core(yaml));
     final sharedWorkspace = problems.guard(
       () => yaml['workspace']?.boolean(),
@@ -1267,6 +1387,18 @@ class ProjectSpec {
         );
       }
     }
+    if (packages.any((package) => package.tables.isNotEmpty)) {
+      for (final environment in environments) {
+        if (environment.database != null) continue;
+        problems.add(
+          Problem(
+            'Environment `${environment.name}` needs `database`: the spec '
+            'has tables, and they are read from a database.',
+            span: environment.span,
+          ),
+        );
+      }
+    }
     problems.throwIfAny();
     return ProjectSpec(
       appwrite: appwrite.value,
@@ -1275,6 +1407,8 @@ class ProjectSpec {
       database: database,
       snapshot: snapshot,
       packages: packages,
+      environments: environments,
+      pullFrom: pullFrom,
     );
   }
 
@@ -1332,6 +1466,14 @@ class ProjectSpec {
 
   /// The packages to generate.
   final List<Spec> packages;
+
+  /// The servers of the project, when the spec names several under
+  /// `environments`. Empty when it describes one at the top.
+  final List<EnvironmentSpec> environments;
+
+  /// The name of the one of [environments] the schema is pulled from and the
+  /// packages are generated for. Null when there are none.
+  final String? pullFrom;
 
   /// The ids of the tables of every package, each once, in order of first
   /// mention.

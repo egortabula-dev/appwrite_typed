@@ -87,11 +87,31 @@ When one is missing the command stops before any request:
 *(seen)*
 
 Take the three values from the application code (where the SDK `Client` is
-configured and where the database id is passed). If the app has several
-environments with different values, ask the user which one the schema is
-pulled from: the spec holds one server. The generated clients take the
-database id at construction, so the app can still run against another
-environment with the same schema.
+configured and where the database id is passed). What the spec leaves out is
+read from `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT` and `APPWRITE_DATABASE`.
+
+If the app has several environments with different values, write all of them
+under `environments`, by name, in place of the three keys at the top, and
+name the one the schema is pulled from in `pullFrom` (README, section
+«Несколько серверов: окружения»):
+
+```yaml
+environments:
+  dev:  {endpoint: https://dev.example.com/v1, project: shop-dev, database: main}
+  prod: {endpoint: https://example.com/v1,     project: shop,     database: main}
+pullFrom: dev
+```
+
+`pull` and `sync` then read the `pullFrom` environment and take no `--env`;
+`check` compares the snapshot with every environment, or with one given by
+`--env <name>`; `deploy` needs `--env <name>`. Which environment goes into
+`pullFrom` is the user's decision: ask. The key of an environment is read
+from `APPWRITE_API_KEY_<NAME>` (`APPWRITE_API_KEY_PROD`) and from nowhere
+else: `APPWRITE_API_KEY` is not used for a spec with `environments`. You never
+ask for the production key to be put anywhere but the user's own shell or the
+CI secret store. The generated clients take the database id at construction,
+so the app runs against any environment whose schema fits; `check` is what
+tells whether it does.
 
 The server must be on the release line the generator is built for: `pull`,
 `check` and `sync` ask the server for its version first and refuse another
@@ -100,7 +120,8 @@ line. See README, section «Версии и совместимость».
 ## The API key
 
 The commands read the key from the environment variable `APPWRITE_API_KEY`
-and from nowhere else.
+and from nowhere else; for an environment named in the spec it is
+`APPWRITE_API_KEY_<NAME>` instead, and only that.
 
 **Scopes.** A key is created by the user in the Appwrite console
 (project → API keys). What to ask for:
@@ -235,8 +256,11 @@ So in CI exit code 1 means the schema drifted, and 2 means the job itself is
 broken (a missing secret, a server that is down).
 
 Difference lines name the table and column, for example
-`users.inn_number: added on the server` (README, section «Проверка на
-сервере»). Bucket settings are compared too. When the spec has a provider that
+`users.inn_number: on the server, not in the snapshot` (README, section
+«Проверка на сервере»). A line that starts with `!` is a difference the
+generated client may not survive on that server: report those first. A
+table the server does not have yet is such a line too:
+`invoices: the table is not on the server`. Bucket settings are compared too. When the spec has a provider that
 signs in through the function, the function is compared as well: missing,
 disabled, without a deployment, with other code or another `clientId`.
 
@@ -277,7 +301,13 @@ assumed and why, and do not look outside the application repository to find
 out. Write the step even when `endpoint` and `project` are still missing from
 the spec, and list them under "Waiting on you": until they are there, `check`
 stops with `To read the schema from the server the spec needs: endpoint,
-project.` *(seen)*. They cannot come from environment variables.
+project.` *(seen)*. They can also come from the variables `APPWRITE_ENDPOINT`,
+`APPWRITE_PROJECT` and `APPWRITE_DATABASE` of the job, for a spec without
+`environments`. For a spec with them, give the job one key variable per
+environment (`APPWRITE_API_KEY_DEV`, `APPWRITE_API_KEY_PROD`) and run
+`check`: it exits 1 when any environment differs and 2 when one could not be
+asked. Where the environments differ harmlessly all the time, use
+`check --breaking`, which exits 1 only for a difference marked `!`.
 
 A step looks like this (GitHub Actions syntax; adapt to the CI the repository
 already uses, and keep the same command):

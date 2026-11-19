@@ -150,7 +150,7 @@ The top-level keys:
 | Key | Default | Notes |
 |---|---|---|
 | `appwrite` | none, required | the release line of the generator, quoted: `"2.7"` at the time of writing. Take it from the examples |
-| `endpoint`, `project`, `database` | none | needed only by the commands that contact the server. Take them from the app code when it holds the real values. Placeholder defaults (`String.fromEnvironment` with `example.com`, a demo project) are not the server: leave the keys out or mark them, and ask for the real ones |
+| `endpoint`, `project`, `database`, or `environments` with the three per server | none | needed only by the commands that contact the server. Several servers go under `environments`, by name. Take them from the app code when it holds the real values. Placeholder defaults (`String.fromEnvironment` with `example.com`, a demo project) are not the server: leave the keys out or mark them, and ask for the real ones |
 | `snapshot` | `schema.snapshot.json` | relative to the spec |
 | `core.git` or `core.path` | none | where generated packages take the runtime package `appwrite_typed` from. One of the two is in practice required, see below |
 | `output` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
@@ -336,7 +336,7 @@ get an answer during the task; see below the table.
 | There is no snapshot and you cannot run `pull` | stop | stop after the spec draft. Do not write a snapshot from the app's models, and do not generate, wire or delete anything on the strength of a guessed schema. Give the exact `pull` command. In a spec with tables and `auth`, the auth part waits too: do not split the migration to get half of it done unasked, offer it |
 | `endpoint` or `project` in the code are placeholders | stop | ask for the real values; say that the commands cannot reach the server until then |
 | The server is on another release line, or the app's `appwrite` SDK must change version | stop | the versions found and required; ask how to proceed |
-| The app has several environments (endpoints, projects, databases) | stop | which one the schema is pulled from |
+| The app has several environments (endpoints, projects, databases) | decide | write all of them under `environments` in the spec ([server-commands.md](references/server-commands.md)); ask only which one goes into `pullFrom`, the one the packages are generated from |
 | The user has not said where generated packages take the core from (`core.git` or `core.path`) | decide | the two forms of phase 2 and what each requires; ask which |
 | `output` would land on a directory with hand-written code | decide | whether to replace it or generate under a new name |
 | The code does not settle a spec choice: how to split tables into packages, a permission policy, which sign-in methods and features, labels and prefs, a `clientId` | decide | the options and what each changes in the generated API; do not pick silently |

@@ -232,7 +232,7 @@ auth:
   prefs:
     theme: $theme
 '''),
-      const Snapshot(appwrite: '2.7', databaseId: '', tables: []),
+      const Snapshot(appwrite: '2.7', tables: []),
     );
 
     test('is read and written as a value the build may not know', () {

@@ -3,6 +3,7 @@ library;
 
 export 'src/cli.dart' show runAwgen;
 export 'src/deploy.dart';
+export 'src/environment.dart';
 export 'src/errors.dart';
 export 'src/generator.dart';
 export 'src/schema.dart';

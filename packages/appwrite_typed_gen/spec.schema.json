@@ -14,15 +14,49 @@
     },
     "endpoint": {
       "type": "string",
-      "description": "The API endpoint the schema is pulled from, such as https://example.com/v1. Read from APPWRITE_ENDPOINT when left out."
+      "description": "The API endpoint the schema is pulled from, such as https://example.com/v1. Read from APPWRITE_ENDPOINT when left out. Not with `environments`."
     },
     "project": {
       "type": "string",
-      "description": "The id of the project the schema is pulled from. Read from APPWRITE_PROJECT when left out."
+      "description": "The id of the project the schema is pulled from. Read from APPWRITE_PROJECT when left out. Not with `environments`."
     },
     "database": {
       "type": "string",
-      "description": "The id of the database the tables belong to."
+      "description": "The id of the database the tables belong to. Read from APPWRITE_DATABASE when left out. Not with `environments`."
+    },
+    "environments": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "description": "The servers of the project, by name, when there are several: a development server, a staging one, the production one. `pull` and `sync` read the one `pullFrom` names; `check` compares every one with the snapshot; `deploy` takes one with `--env <name>`. The API key of an environment is read from APPWRITE_API_KEY_<NAME> and from nowhere else. In place of `endpoint`, `project` and `database` at the top.",
+      "patternProperties": {
+        "^(?!all$)[a-z][a-z0-9_]*$": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "endpoint",
+            "project"
+          ],
+          "properties": {
+            "endpoint": {
+              "type": "string",
+              "description": "The API endpoint of the server, such as https://example.com/v1."
+            },
+            "project": {
+              "type": "string",
+              "description": "The id of the project."
+            },
+            "database": {
+              "type": "string",
+              "description": "The id of the database the tables belong to. Needed when the spec has tables."
+            }
+          }
+        }
+      }
+    },
+    "pullFrom": {
+      "type": "string",
+      "description": "The name of the environment the schema is pulled from and the packages are generated for. Needed with `environments`, and only with them."
     },
     "snapshot": {
       "type": "string",
@@ -1233,5 +1267,39 @@
         }
       }
     }
+  },
+  "allOf": [
+    {
+      "not": {
+        "required": [
+          "environments",
+          "endpoint"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "environments",
+          "project"
+        ]
+      }
+    },
+    {
+      "not": {
+        "required": [
+          "environments",
+          "database"
+        ]
+      }
+    }
+  ],
+  "dependentRequired": {
+    "environments": [
+      "pullFrom"
+    ],
+    "pullFrom": [
+      "environments"
+    ]
   }
 }
