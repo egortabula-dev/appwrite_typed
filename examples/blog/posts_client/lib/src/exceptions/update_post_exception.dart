@@ -35,6 +35,8 @@ sealed class UpdatePostException
           Option.fromNullable(message),
         ),
         AppwriteException(code: 429) => const UpdatePostRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          UpdatePostServerError(code),
         _ => UpdatePostUnexpected(error, stackTrace),
       };
 }
@@ -44,7 +46,8 @@ sealed class UpdatePostException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdatePostNoConnection extends UpdatePostException
-    with UpdatePostNoConnectionMappable {
+    with UpdatePostNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates an [UpdatePostNoConnection].
   const UpdatePostNoConnection();
 }
@@ -54,7 +57,8 @@ class UpdatePostNoConnection extends UpdatePostException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdatePostTimedOut extends UpdatePostException
-    with UpdatePostTimedOutMappable {
+    with UpdatePostTimedOutMappable
+    implements TimedOutFailure {
   /// Creates an [UpdatePostTimedOut].
   const UpdatePostTimedOut();
 }
@@ -94,7 +98,8 @@ class UpdatePostConflict extends UpdatePostException
 /// The current user is not allowed to update this post.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdatePostForbidden extends UpdatePostException
-    with UpdatePostForbiddenMappable {
+    with UpdatePostForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates an [UpdatePostForbidden].
   const UpdatePostForbidden();
 }
@@ -114,32 +119,48 @@ class UpdatePostRejected extends UpdatePostException
 /// the table schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdatePostMalformedRow extends UpdatePostException
-    with UpdatePostMalformedRowMappable {
+    with UpdatePostMalformedRowMappable
+    implements MalformedFailure {
   /// Creates an [UpdatePostMalformedRow].
   const UpdatePostMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdatePostRateLimited extends UpdatePostException
-    with UpdatePostRateLimitedMappable {
+    with UpdatePostRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates an [UpdatePostRateLimited].
   const UpdatePostRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdatePostServerError extends UpdatePostException
+    with UpdatePostServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates an [UpdatePostServerError].
+  const UpdatePostServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdatePostUnexpected extends UpdatePostException
-    with UpdatePostUnexpectedMappable {
+    with UpdatePostUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates an [UpdatePostUnexpected].
   const UpdatePostUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

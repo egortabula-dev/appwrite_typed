@@ -26,6 +26,8 @@ sealed class DeleteOrderException
           const DeleteOrderRestricted(),
         AppwriteException(code: 401 || 403) => const DeleteOrderForbidden(),
         AppwriteException(code: 429) => const DeleteOrderRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          DeleteOrderServerError(code),
         _ => DeleteOrderUnexpected(error, stackTrace),
       };
 }
@@ -35,7 +37,8 @@ sealed class DeleteOrderException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteOrderNoConnection extends DeleteOrderException
-    with DeleteOrderNoConnectionMappable {
+    with DeleteOrderNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [DeleteOrderNoConnection].
   const DeleteOrderNoConnection();
 }
@@ -45,7 +48,8 @@ class DeleteOrderNoConnection extends DeleteOrderException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteOrderTimedOut extends DeleteOrderException
-    with DeleteOrderTimedOutMappable {
+    with DeleteOrderTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [DeleteOrderTimedOut].
   const DeleteOrderTimedOut();
 }
@@ -70,7 +74,8 @@ class DeleteOrderRestricted extends DeleteOrderException
 /// The current user is not allowed to delete this order.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteOrderForbidden extends DeleteOrderException
-    with DeleteOrderForbiddenMappable {
+    with DeleteOrderForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [DeleteOrderForbidden].
   const DeleteOrderForbidden();
 }
@@ -78,21 +83,36 @@ class DeleteOrderForbidden extends DeleteOrderException
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteOrderRateLimited extends DeleteOrderException
-    with DeleteOrderRateLimitedMappable {
+    with DeleteOrderRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [DeleteOrderRateLimited].
   const DeleteOrderRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DeleteOrderServerError extends DeleteOrderException
+    with DeleteOrderServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [DeleteOrderServerError].
+  const DeleteOrderServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteOrderUnexpected extends DeleteOrderException
-    with DeleteOrderUnexpectedMappable {
+    with DeleteOrderUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [DeleteOrderUnexpected].
   const DeleteOrderUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

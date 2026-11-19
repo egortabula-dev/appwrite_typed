@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:appwrite_typed/src/mfa.dart';
 import 'package:flutter/services.dart';
@@ -30,6 +31,8 @@ sealed class GetAuthUserException implements Exception {
         AppwriteException(type: 'user_more_factors_required') =>
           const GetAuthUserMfaRequired({}),
         AppwriteException(code: 429) => const GetAuthUserRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          GetAuthUserServerError(code),
         _ => GetAuthUserUnexpected(error, stackTrace),
       };
 }
@@ -37,7 +40,8 @@ sealed class GetAuthUserException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class GetAuthUserNoConnection extends GetAuthUserException {
+final class GetAuthUserNoConnection extends GetAuthUserException
+    implements NoConnectionFailure {
   /// Creates a [GetAuthUserNoConnection].
   const GetAuthUserNoConnection();
 
@@ -48,7 +52,8 @@ final class GetAuthUserNoConnection extends GetAuthUserException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class GetAuthUserTimedOut extends GetAuthUserException {
+final class GetAuthUserTimedOut extends GetAuthUserException
+    implements TimedOutFailure {
   /// Creates a [GetAuthUserTimedOut].
   const GetAuthUserTimedOut();
 
@@ -70,7 +75,8 @@ final class GetAuthUserMfaRequired extends GetAuthUserException {
 }
 
 /// The account is blocked.
-final class GetAuthUserBlocked extends GetAuthUserException {
+final class GetAuthUserBlocked extends GetAuthUserException
+    implements BlockedFailure {
   /// Creates a [GetAuthUserBlocked].
   const GetAuthUserBlocked();
 
@@ -79,11 +85,13 @@ final class GetAuthUserBlocked extends GetAuthUserException {
 }
 
 /// The server answered, but the account it described could not be read.
-final class GetAuthUserMalformedUser extends GetAuthUserException {
+final class GetAuthUserMalformedUser extends GetAuthUserException
+    implements MalformedFailure {
   /// Creates a [GetAuthUserMalformedUser].
   const GetAuthUserMalformedUser(this.failure);
 
   /// The account that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -91,7 +99,8 @@ final class GetAuthUserMalformedUser extends GetAuthUserException {
 }
 
 /// Too many requests: try again later.
-final class GetAuthUserRateLimited extends GetAuthUserException {
+final class GetAuthUserRateLimited extends GetAuthUserException
+    implements RateLimitedFailure {
   /// Creates a [GetAuthUserRateLimited].
   const GetAuthUserRateLimited();
 
@@ -99,15 +108,32 @@ final class GetAuthUserRateLimited extends GetAuthUserException {
   String toString() => 'GetAuthUserRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class GetAuthUserServerError extends GetAuthUserException
+    implements ServerErrorFailure {
+  /// Creates a [GetAuthUserServerError].
+  const GetAuthUserServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'GetAuthUserServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class GetAuthUserUnexpected extends GetAuthUserException {
+final class GetAuthUserUnexpected extends GetAuthUserException
+    implements UnexpectedFailure {
   /// Creates a [GetAuthUserUnexpected].
   const GetAuthUserUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -138,6 +164,9 @@ sealed class SignUpException implements Exception {
         AppwriteException(code: 400, :final message) => SignUpRejected(
           Option.fromNullable(message),
         ),
+        AppwriteException(serverErrorCode: final code?) => SignUpServerError(
+          code,
+        ),
         _ => SignUpUnexpected(error, stackTrace),
       };
 }
@@ -145,7 +174,8 @@ sealed class SignUpException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class SignUpNoConnection extends SignUpException {
+final class SignUpNoConnection extends SignUpException
+    implements NoConnectionFailure {
   /// Creates a [SignUpNoConnection].
   const SignUpNoConnection();
 
@@ -156,7 +186,7 @@ final class SignUpNoConnection extends SignUpException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class SignUpTimedOut extends SignUpException {
+final class SignUpTimedOut extends SignUpException implements TimedOutFailure {
   /// Creates a [SignUpTimedOut].
   const SignUpTimedOut();
 
@@ -216,11 +246,13 @@ final class SignUpInvalidPassword extends SignUpException {
 }
 
 /// The server answered, but the account it described could not be read.
-final class SignUpMalformedUser extends SignUpException {
+final class SignUpMalformedUser extends SignUpException
+    implements MalformedFailure {
   /// Creates a [SignUpMalformedUser].
   const SignUpMalformedUser(this.failure);
 
   /// The account that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -228,7 +260,8 @@ final class SignUpMalformedUser extends SignUpException {
 }
 
 /// Too many requests: try again later.
-final class SignUpRateLimited extends SignUpException {
+final class SignUpRateLimited extends SignUpException
+    implements RateLimitedFailure {
   /// Creates a [SignUpRateLimited].
   const SignUpRateLimited();
 
@@ -249,15 +282,32 @@ final class SignUpRejected extends SignUpException {
   String toString() => 'SignUpRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class SignUpServerError extends SignUpException
+    implements ServerErrorFailure {
+  /// Creates a [SignUpServerError].
+  const SignUpServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'SignUpServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class SignUpUnexpected extends SignUpException {
+final class SignUpUnexpected extends SignUpException
+    implements UnexpectedFailure {
   /// Creates a [SignUpUnexpected].
   const SignUpUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -269,47 +319,50 @@ sealed class SignInException implements Exception {
   const SignInException();
 
   /// Classifies an error thrown by the SDK call.
-  static SignInException fromError(Object error, StackTrace stackTrace) =>
-      switch (error) {
-        _ when isNoConnection(error) => const SignInNoConnection(),
-        AppwriteException(type: 'project_provider_disabled') =>
-          const SignInProviderDisabled(),
-        PlatformException(code: 'CANCELED') => const SignInCancelled(),
-        AppwriteException(
-          type: 'user_oauth2_unauthorized' ||
-              'user_oauth2_bad_request' ||
-              'user_oauth2_provider_error' ||
-              'user_oauth2_state_invalid' ||
-              'user_missing_id',
-          :final message,
-        ) =>
-          SignInProviderFailed(Option.fromNullable(message)),
-        AppwriteException(code: 409) => const SignInAccountExists(),
-        AppwriteException(type: 'user_invalid_token') =>
-          const SignInInvalidToken(),
-        AppwriteException(type: 'user_auth_method_unsupported') =>
-          const SignInMethodDisabled(),
-        AppwriteException(type: 'user_password_reset_required') =>
-          const SignInPasswordResetRequired(),
-        AppwriteException(type: 'user_invalid_credentials') =>
-          const SignInInvalidCredentials(),
-        AppwriteException(type: 'user_blocked') => const SignInBlocked(),
-        AppwriteException(type: 'user_session_already_exists') =>
-          const SignInAlreadySignedIn(),
-        AppwriteException(type: 'user_more_factors_required') =>
-          const SignInMfaRequired({}),
-        AppwriteException(code: 429) => const SignInRateLimited(),
-        AppwriteException(code: 400, :final message) => SignInRejected(
-          Option.fromNullable(message),
-        ),
-        _ => SignInUnexpected(error, stackTrace),
-      };
+  static SignInException fromError(
+    Object error,
+    StackTrace stackTrace,
+  ) => switch (error) {
+    _ when isNoConnection(error) => const SignInNoConnection(),
+    AppwriteException(type: 'project_provider_disabled') =>
+      const SignInProviderDisabled(),
+    PlatformException(code: 'CANCELED') => const SignInCancelled(),
+    AppwriteException(
+      type: 'user_oauth2_unauthorized' ||
+          'user_oauth2_bad_request' ||
+          'user_oauth2_provider_error' ||
+          'user_oauth2_state_invalid' ||
+          'user_missing_id',
+      :final message,
+    ) =>
+      SignInProviderFailed(Option.fromNullable(message)),
+    AppwriteException(code: 409) => const SignInAccountExists(),
+    AppwriteException(type: 'user_invalid_token') => const SignInInvalidToken(),
+    AppwriteException(type: 'user_auth_method_unsupported') =>
+      const SignInMethodDisabled(),
+    AppwriteException(type: 'user_password_reset_required') =>
+      const SignInPasswordResetRequired(),
+    AppwriteException(type: 'user_invalid_credentials') =>
+      const SignInInvalidCredentials(),
+    AppwriteException(type: 'user_blocked') => const SignInBlocked(),
+    AppwriteException(type: 'user_session_already_exists') =>
+      const SignInAlreadySignedIn(),
+    AppwriteException(type: 'user_more_factors_required') =>
+      const SignInMfaRequired({}),
+    AppwriteException(code: 429) => const SignInRateLimited(),
+    AppwriteException(code: 400, :final message) => SignInRejected(
+      Option.fromNullable(message),
+    ),
+    AppwriteException(serverErrorCode: final code?) => SignInServerError(code),
+    _ => SignInUnexpected(error, stackTrace),
+  };
 }
 
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class SignInNoConnection extends SignInException {
+final class SignInNoConnection extends SignInException
+    implements NoConnectionFailure {
   /// Creates a [SignInNoConnection].
   const SignInNoConnection();
 
@@ -320,7 +373,7 @@ final class SignInNoConnection extends SignInException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class SignInTimedOut extends SignInException {
+final class SignInTimedOut extends SignInException implements TimedOutFailure {
   /// Creates a [SignInTimedOut].
   const SignInTimedOut();
 
@@ -427,7 +480,7 @@ final class SignInInvalidCredentials extends SignInException {
 }
 
 /// The account is blocked.
-final class SignInBlocked extends SignInException {
+final class SignInBlocked extends SignInException implements BlockedFailure {
   /// Creates a [SignInBlocked].
   const SignInBlocked();
 
@@ -445,11 +498,13 @@ final class SignInAlreadySignedIn extends SignInException {
 }
 
 /// The server answered, but the account it described could not be read.
-final class SignInMalformedUser extends SignInException {
+final class SignInMalformedUser extends SignInException
+    implements MalformedFailure {
   /// Creates a [SignInMalformedUser].
   const SignInMalformedUser(this.failure);
 
   /// The account that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -457,7 +512,8 @@ final class SignInMalformedUser extends SignInException {
 }
 
 /// Too many requests: try again later.
-final class SignInRateLimited extends SignInException {
+final class SignInRateLimited extends SignInException
+    implements RateLimitedFailure {
   /// Creates a [SignInRateLimited].
   const SignInRateLimited();
 
@@ -478,15 +534,32 @@ final class SignInRejected extends SignInException {
   String toString() => 'SignInRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class SignInServerError extends SignInException
+    implements ServerErrorFailure {
+  /// Creates a [SignInServerError].
+  const SignInServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'SignInServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class SignInUnexpected extends SignInException {
+final class SignInUnexpected extends SignInException
+    implements UnexpectedFailure {
   /// Creates a [SignInUnexpected].
   const SignInUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -505,6 +578,9 @@ sealed class SignOutException implements Exception {
         AppwriteException(code: 404) => const SignOutNotFound(),
         AppwriteException(code: 401) => const SignOutNotSignedIn(),
         AppwriteException(code: 429) => const SignOutRateLimited(),
+        AppwriteException(serverErrorCode: final code?) => SignOutServerError(
+          code,
+        ),
         _ => SignOutUnexpected(error, stackTrace),
       };
 }
@@ -512,7 +588,8 @@ sealed class SignOutException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class SignOutNoConnection extends SignOutException {
+final class SignOutNoConnection extends SignOutException
+    implements NoConnectionFailure {
   /// Creates a [SignOutNoConnection].
   const SignOutNoConnection();
 
@@ -523,7 +600,8 @@ final class SignOutNoConnection extends SignOutException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class SignOutTimedOut extends SignOutException {
+final class SignOutTimedOut extends SignOutException
+    implements TimedOutFailure {
   /// Creates a [SignOutTimedOut].
   const SignOutTimedOut();
 
@@ -532,7 +610,7 @@ final class SignOutTimedOut extends SignOutException {
 }
 
 /// The account is blocked.
-final class SignOutBlocked extends SignOutException {
+final class SignOutBlocked extends SignOutException implements BlockedFailure {
   /// Creates a [SignOutBlocked].
   const SignOutBlocked();
 
@@ -550,7 +628,8 @@ final class SignOutNotFound extends SignOutException {
 }
 
 /// Nobody is signed in.
-final class SignOutNotSignedIn extends SignOutException {
+final class SignOutNotSignedIn extends SignOutException
+    implements NotSignedInFailure {
   /// Creates a [SignOutNotSignedIn].
   const SignOutNotSignedIn();
 
@@ -559,7 +638,8 @@ final class SignOutNotSignedIn extends SignOutException {
 }
 
 /// Too many requests: try again later.
-final class SignOutRateLimited extends SignOutException {
+final class SignOutRateLimited extends SignOutException
+    implements RateLimitedFailure {
   /// Creates a [SignOutRateLimited].
   const SignOutRateLimited();
 
@@ -567,15 +647,32 @@ final class SignOutRateLimited extends SignOutException {
   String toString() => 'SignOutRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class SignOutServerError extends SignOutException
+    implements ServerErrorFailure {
+  /// Creates a [SignOutServerError].
+  const SignOutServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'SignOutServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class SignOutUnexpected extends SignOutException {
+final class SignOutUnexpected extends SignOutException
+    implements UnexpectedFailure {
   /// Creates a [SignOutUnexpected].
   const SignOutUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -593,6 +690,8 @@ sealed class GetSessionsException implements Exception {
         AppwriteException(type: 'user_blocked') => const GetSessionsBlocked(),
         AppwriteException(code: 401) => const GetSessionsNotSignedIn(),
         AppwriteException(code: 429) => const GetSessionsRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          GetSessionsServerError(code),
         _ => GetSessionsUnexpected(error, stackTrace),
       };
 }
@@ -600,7 +699,8 @@ sealed class GetSessionsException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class GetSessionsNoConnection extends GetSessionsException {
+final class GetSessionsNoConnection extends GetSessionsException
+    implements NoConnectionFailure {
   /// Creates a [GetSessionsNoConnection].
   const GetSessionsNoConnection();
 
@@ -611,7 +711,8 @@ final class GetSessionsNoConnection extends GetSessionsException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class GetSessionsTimedOut extends GetSessionsException {
+final class GetSessionsTimedOut extends GetSessionsException
+    implements TimedOutFailure {
   /// Creates a [GetSessionsTimedOut].
   const GetSessionsTimedOut();
 
@@ -620,7 +721,8 @@ final class GetSessionsTimedOut extends GetSessionsException {
 }
 
 /// The account is blocked.
-final class GetSessionsBlocked extends GetSessionsException {
+final class GetSessionsBlocked extends GetSessionsException
+    implements BlockedFailure {
   /// Creates a [GetSessionsBlocked].
   const GetSessionsBlocked();
 
@@ -629,11 +731,13 @@ final class GetSessionsBlocked extends GetSessionsException {
 }
 
 /// The server answered, but a session it described could not be read.
-final class GetSessionsMalformedSession extends GetSessionsException {
+final class GetSessionsMalformedSession extends GetSessionsException
+    implements MalformedFailure {
   /// Creates a [GetSessionsMalformedSession].
   const GetSessionsMalformedSession(this.failure);
 
   /// The session that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -641,7 +745,8 @@ final class GetSessionsMalformedSession extends GetSessionsException {
 }
 
 /// Nobody is signed in.
-final class GetSessionsNotSignedIn extends GetSessionsException {
+final class GetSessionsNotSignedIn extends GetSessionsException
+    implements NotSignedInFailure {
   /// Creates a [GetSessionsNotSignedIn].
   const GetSessionsNotSignedIn();
 
@@ -650,7 +755,8 @@ final class GetSessionsNotSignedIn extends GetSessionsException {
 }
 
 /// Too many requests: try again later.
-final class GetSessionsRateLimited extends GetSessionsException {
+final class GetSessionsRateLimited extends GetSessionsException
+    implements RateLimitedFailure {
   /// Creates a [GetSessionsRateLimited].
   const GetSessionsRateLimited();
 
@@ -658,15 +764,32 @@ final class GetSessionsRateLimited extends GetSessionsException {
   String toString() => 'GetSessionsRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class GetSessionsServerError extends GetSessionsException
+    implements ServerErrorFailure {
+  /// Creates a [GetSessionsServerError].
+  const GetSessionsServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'GetSessionsServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class GetSessionsUnexpected extends GetSessionsException {
+final class GetSessionsUnexpected extends GetSessionsException
+    implements UnexpectedFailure {
   /// Creates a [GetSessionsUnexpected].
   const GetSessionsUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -699,6 +822,8 @@ sealed class UpdateAuthUserException implements Exception {
     AppwriteException(code: 400, :final message) => UpdateAuthUserRejected(
       Option.fromNullable(message),
     ),
+    AppwriteException(serverErrorCode: final code?) =>
+      UpdateAuthUserServerError(code),
     _ => UpdateAuthUserUnexpected(error, stackTrace),
   };
 }
@@ -706,7 +831,8 @@ sealed class UpdateAuthUserException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class UpdateAuthUserNoConnection extends UpdateAuthUserException {
+final class UpdateAuthUserNoConnection extends UpdateAuthUserException
+    implements NoConnectionFailure {
   /// Creates a [UpdateAuthUserNoConnection].
   const UpdateAuthUserNoConnection();
 
@@ -717,7 +843,8 @@ final class UpdateAuthUserNoConnection extends UpdateAuthUserException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class UpdateAuthUserTimedOut extends UpdateAuthUserException {
+final class UpdateAuthUserTimedOut extends UpdateAuthUserException
+    implements TimedOutFailure {
   /// Creates a [UpdateAuthUserTimedOut].
   const UpdateAuthUserTimedOut();
 
@@ -748,7 +875,8 @@ final class UpdateAuthUserWrongPassword extends UpdateAuthUserException {
 }
 
 /// The account is blocked.
-final class UpdateAuthUserBlocked extends UpdateAuthUserException {
+final class UpdateAuthUserBlocked extends UpdateAuthUserException
+    implements BlockedFailure {
   /// Creates an [UpdateAuthUserBlocked].
   const UpdateAuthUserBlocked();
 
@@ -777,11 +905,13 @@ final class UpdateAuthUserInvalidPassword extends UpdateAuthUserException {
 }
 
 /// The server answered, but the account it described could not be read.
-final class UpdateAuthUserMalformedUser extends UpdateAuthUserException {
+final class UpdateAuthUserMalformedUser extends UpdateAuthUserException
+    implements MalformedFailure {
   /// Creates an [UpdateAuthUserMalformedUser].
   const UpdateAuthUserMalformedUser(this.failure);
 
   /// The account that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -789,7 +919,8 @@ final class UpdateAuthUserMalformedUser extends UpdateAuthUserException {
 }
 
 /// Nobody is signed in.
-final class UpdateAuthUserNotSignedIn extends UpdateAuthUserException {
+final class UpdateAuthUserNotSignedIn extends UpdateAuthUserException
+    implements NotSignedInFailure {
   /// Creates an [UpdateAuthUserNotSignedIn].
   const UpdateAuthUserNotSignedIn();
 
@@ -798,7 +929,8 @@ final class UpdateAuthUserNotSignedIn extends UpdateAuthUserException {
 }
 
 /// Too many requests: try again later.
-final class UpdateAuthUserRateLimited extends UpdateAuthUserException {
+final class UpdateAuthUserRateLimited extends UpdateAuthUserException
+    implements RateLimitedFailure {
   /// Creates an [UpdateAuthUserRateLimited].
   const UpdateAuthUserRateLimited();
 
@@ -819,15 +951,32 @@ final class UpdateAuthUserRejected extends UpdateAuthUserException {
   String toString() => 'UpdateAuthUserRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class UpdateAuthUserServerError extends UpdateAuthUserException
+    implements ServerErrorFailure {
+  /// Creates a [UpdateAuthUserServerError].
+  const UpdateAuthUserServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'UpdateAuthUserServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class UpdateAuthUserUnexpected extends UpdateAuthUserException {
+final class UpdateAuthUserUnexpected extends UpdateAuthUserException
+    implements UnexpectedFailure {
   /// Creates an [UpdateAuthUserUnexpected].
   const UpdateAuthUserUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override

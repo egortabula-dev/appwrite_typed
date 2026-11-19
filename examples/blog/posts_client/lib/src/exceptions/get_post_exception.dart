@@ -22,6 +22,9 @@ sealed class GetPostException
           const GetPostNotFound(),
         AppwriteException(code: 401 || 403) => const GetPostForbidden(),
         AppwriteException(code: 429) => const GetPostRateLimited(),
+        AppwriteException(serverErrorCode: final code?) => GetPostServerError(
+          code,
+        ),
         _ => GetPostUnexpected(error, stackTrace),
       };
 }
@@ -31,7 +34,8 @@ sealed class GetPostException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostNoConnection extends GetPostException
-    with GetPostNoConnectionMappable {
+    with GetPostNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [GetPostNoConnection].
   const GetPostNoConnection();
 }
@@ -40,7 +44,9 @@ class GetPostNoConnection extends GetPostException
 /// there, so the request has most likely reached the server: a write may have
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetPostTimedOut extends GetPostException with GetPostTimedOutMappable {
+class GetPostTimedOut extends GetPostException
+    with GetPostTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [GetPostTimedOut].
   const GetPostTimedOut();
 }
@@ -54,7 +60,9 @@ class GetPostNotFound extends GetPostException with GetPostNotFoundMappable {
 
 /// The current user is not allowed to read posts.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetPostForbidden extends GetPostException with GetPostForbiddenMappable {
+class GetPostForbidden extends GetPostException
+    with GetPostForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [GetPostForbidden].
   const GetPostForbidden();
 }
@@ -63,32 +71,48 @@ class GetPostForbidden extends GetPostException with GetPostForbiddenMappable {
 /// schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostMalformedRow extends GetPostException
-    with GetPostMalformedRowMappable {
+    with GetPostMalformedRowMappable
+    implements MalformedFailure {
   /// Creates a [GetPostMalformedRow].
   const GetPostMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostRateLimited extends GetPostException
-    with GetPostRateLimitedMappable {
+    with GetPostRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [GetPostRateLimited].
   const GetPostRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetPostServerError extends GetPostException
+    with GetPostServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [GetPostServerError].
+  const GetPostServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostUnexpected extends GetPostException
-    with GetPostUnexpectedMappable {
+    with GetPostUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [GetPostUnexpected].
   const GetPostUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

@@ -24,6 +24,7 @@ class AggregateUsersExceptionMapper
       AggregateUsersRejectedMapper.ensureInitialized();
       AggregateUsersMalformedRowMapper.ensureInitialized();
       AggregateUsersRateLimitedMapper.ensureInitialized();
+      AggregateUsersServerErrorMapper.ensureInitialized();
       AggregateUsersUnexpectedMapper.ensureInitialized();
     }
     return _instance!;
@@ -279,6 +280,52 @@ mixin AggregateUsersRateLimitedMappable {
   String toString() {
     return AggregateUsersRateLimitedMapper.ensureInitialized().stringifyValue(
       this as AggregateUsersRateLimited,
+    );
+  }
+}
+
+class AggregateUsersServerErrorMapper
+    extends ClassMapperBase<AggregateUsersServerError> {
+  AggregateUsersServerErrorMapper._();
+
+  static AggregateUsersServerErrorMapper? _instance;
+  static AggregateUsersServerErrorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = AggregateUsersServerErrorMapper._(),
+      );
+      AggregateUsersExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'AggregateUsersServerError';
+
+  static int _$statusCode(AggregateUsersServerError v) => v.statusCode;
+  static const Field<AggregateUsersServerError, int> _f$statusCode = Field(
+    'statusCode',
+    _$statusCode,
+  );
+
+  @override
+  final MappableFields<AggregateUsersServerError> fields = const {
+    #statusCode: _f$statusCode,
+  };
+
+  static AggregateUsersServerError _instantiate(DecodingData data) {
+    return AggregateUsersServerError(data.dec(_f$statusCode));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin AggregateUsersServerErrorMappable {
+  @override
+  String toString() {
+    return AggregateUsersServerErrorMapper.ensureInitialized().stringifyValue(
+      this as AggregateUsersServerError,
     );
   }
 }

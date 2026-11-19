@@ -1,6 +1,7 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -87,6 +88,9 @@ sealed class GetMfaFactorsException implements Exception {
     _ when isNoConnection(error) => const GetMfaFactorsNoConnection(),
     AppwriteException(code: 401) => const GetMfaFactorsNotSignedIn(),
     AppwriteException(code: 429) => const GetMfaFactorsRateLimited(),
+    AppwriteException(serverErrorCode: final code?) => GetMfaFactorsServerError(
+      code,
+    ),
     _ => GetMfaFactorsUnexpected(error, stackTrace),
   };
 }
@@ -94,7 +98,8 @@ sealed class GetMfaFactorsException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class GetMfaFactorsNoConnection extends GetMfaFactorsException {
+final class GetMfaFactorsNoConnection extends GetMfaFactorsException
+    implements NoConnectionFailure {
   /// Creates a [GetMfaFactorsNoConnection].
   const GetMfaFactorsNoConnection();
 
@@ -105,7 +110,8 @@ final class GetMfaFactorsNoConnection extends GetMfaFactorsException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class GetMfaFactorsTimedOut extends GetMfaFactorsException {
+final class GetMfaFactorsTimedOut extends GetMfaFactorsException
+    implements TimedOutFailure {
   /// Creates a [GetMfaFactorsTimedOut].
   const GetMfaFactorsTimedOut();
 
@@ -114,7 +120,8 @@ final class GetMfaFactorsTimedOut extends GetMfaFactorsException {
 }
 
 /// Nobody is signed in.
-final class GetMfaFactorsNotSignedIn extends GetMfaFactorsException {
+final class GetMfaFactorsNotSignedIn extends GetMfaFactorsException
+    implements NotSignedInFailure {
   /// Creates a [GetMfaFactorsNotSignedIn].
   const GetMfaFactorsNotSignedIn();
 
@@ -123,7 +130,8 @@ final class GetMfaFactorsNotSignedIn extends GetMfaFactorsException {
 }
 
 /// Too many requests: try again later.
-final class GetMfaFactorsRateLimited extends GetMfaFactorsException {
+final class GetMfaFactorsRateLimited extends GetMfaFactorsException
+    implements RateLimitedFailure {
   /// Creates a [GetMfaFactorsRateLimited].
   const GetMfaFactorsRateLimited();
 
@@ -131,15 +139,32 @@ final class GetMfaFactorsRateLimited extends GetMfaFactorsException {
   String toString() => 'GetMfaFactorsRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class GetMfaFactorsServerError extends GetMfaFactorsException
+    implements ServerErrorFailure {
+  /// Creates a [GetMfaFactorsServerError].
+  const GetMfaFactorsServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'GetMfaFactorsServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class GetMfaFactorsUnexpected extends GetMfaFactorsException {
+final class GetMfaFactorsUnexpected extends GetMfaFactorsException
+    implements UnexpectedFailure {
   /// Creates a [GetMfaFactorsUnexpected].
   const GetMfaFactorsUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -169,6 +194,8 @@ sealed class StartMfaChallengeException implements Exception {
     AppwriteException(code: 400, :final message) => StartMfaChallengeRejected(
       Option.fromNullable(message),
     ),
+    AppwriteException(serverErrorCode: final code?) =>
+      StartMfaChallengeServerError(code),
     _ => StartMfaChallengeUnexpected(error, stackTrace),
   };
 }
@@ -176,7 +203,8 @@ sealed class StartMfaChallengeException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class StartMfaChallengeNoConnection extends StartMfaChallengeException {
+final class StartMfaChallengeNoConnection extends StartMfaChallengeException
+    implements NoConnectionFailure {
   /// Creates a [StartMfaChallengeNoConnection].
   const StartMfaChallengeNoConnection();
 
@@ -187,7 +215,8 @@ final class StartMfaChallengeNoConnection extends StartMfaChallengeException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class StartMfaChallengeTimedOut extends StartMfaChallengeException {
+final class StartMfaChallengeTimedOut extends StartMfaChallengeException
+    implements TimedOutFailure {
   /// Creates a [StartMfaChallengeTimedOut].
   const StartMfaChallengeTimedOut();
 
@@ -225,7 +254,8 @@ final class StartMfaChallengeNoPhone extends StartMfaChallengeException {
 }
 
 /// Nobody is signed in.
-final class StartMfaChallengeNotSignedIn extends StartMfaChallengeException {
+final class StartMfaChallengeNotSignedIn extends StartMfaChallengeException
+    implements NotSignedInFailure {
   /// Creates a [StartMfaChallengeNotSignedIn].
   const StartMfaChallengeNotSignedIn();
 
@@ -234,7 +264,8 @@ final class StartMfaChallengeNotSignedIn extends StartMfaChallengeException {
 }
 
 /// Too many requests: try again later.
-final class StartMfaChallengeRateLimited extends StartMfaChallengeException {
+final class StartMfaChallengeRateLimited extends StartMfaChallengeException
+    implements RateLimitedFailure {
   /// Creates a [StartMfaChallengeRateLimited].
   const StartMfaChallengeRateLimited();
 
@@ -263,15 +294,32 @@ final class StartMfaChallengeSmsUnavailable extends StartMfaChallengeException {
   String toString() => 'StartMfaChallengeSmsUnavailable()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class StartMfaChallengeServerError extends StartMfaChallengeException
+    implements ServerErrorFailure {
+  /// Creates a [StartMfaChallengeServerError].
+  const StartMfaChallengeServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'StartMfaChallengeServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class StartMfaChallengeUnexpected extends StartMfaChallengeException {
+final class StartMfaChallengeUnexpected extends StartMfaChallengeException
+    implements UnexpectedFailure {
   /// Creates a [StartMfaChallengeUnexpected].
   const StartMfaChallengeUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -295,6 +343,8 @@ sealed class ConfirmMfaChallengeException implements Exception {
     AppwriteException(code: 400, :final message) => ConfirmMfaChallengeRejected(
       Option.fromNullable(message),
     ),
+    AppwriteException(serverErrorCode: final code?) =>
+      ConfirmMfaChallengeServerError(code),
     _ => ConfirmMfaChallengeUnexpected(error, stackTrace),
   };
 }
@@ -302,8 +352,8 @@ sealed class ConfirmMfaChallengeException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class ConfirmMfaChallengeNoConnection
-    extends ConfirmMfaChallengeException {
+final class ConfirmMfaChallengeNoConnection extends ConfirmMfaChallengeException
+    implements NoConnectionFailure {
   /// Creates a [ConfirmMfaChallengeNoConnection].
   const ConfirmMfaChallengeNoConnection();
 
@@ -314,7 +364,8 @@ final class ConfirmMfaChallengeNoConnection
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class ConfirmMfaChallengeTimedOut extends ConfirmMfaChallengeException {
+final class ConfirmMfaChallengeTimedOut extends ConfirmMfaChallengeException
+    implements TimedOutFailure {
   /// Creates a [ConfirmMfaChallengeTimedOut].
   const ConfirmMfaChallengeTimedOut();
 
@@ -335,11 +386,13 @@ final class ConfirmMfaChallengeInvalidCode
 
 /// The server answered, but the account it described could not be read.
 final class ConfirmMfaChallengeMalformedUser
-    extends ConfirmMfaChallengeException {
+    extends ConfirmMfaChallengeException
+    implements MalformedFailure {
   /// Creates a [ConfirmMfaChallengeMalformedUser].
   const ConfirmMfaChallengeMalformedUser(this.failure);
 
   /// The account that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -347,8 +400,8 @@ final class ConfirmMfaChallengeMalformedUser
 }
 
 /// Nobody is signed in.
-final class ConfirmMfaChallengeNotSignedIn
-    extends ConfirmMfaChallengeException {
+final class ConfirmMfaChallengeNotSignedIn extends ConfirmMfaChallengeException
+    implements NotSignedInFailure {
   /// Creates a [ConfirmMfaChallengeNotSignedIn].
   const ConfirmMfaChallengeNotSignedIn();
 
@@ -357,8 +410,8 @@ final class ConfirmMfaChallengeNotSignedIn
 }
 
 /// Too many requests: try again later.
-final class ConfirmMfaChallengeRateLimited
-    extends ConfirmMfaChallengeException {
+final class ConfirmMfaChallengeRateLimited extends ConfirmMfaChallengeException
+    implements RateLimitedFailure {
   /// Creates a [ConfirmMfaChallengeRateLimited].
   const ConfirmMfaChallengeRateLimited();
 
@@ -378,15 +431,33 @@ final class ConfirmMfaChallengeRejected extends ConfirmMfaChallengeException {
   String toString() => 'ConfirmMfaChallengeRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class ConfirmMfaChallengeServerError extends ConfirmMfaChallengeException
+    implements ServerErrorFailure {
+  /// Creates a [ConfirmMfaChallengeServerError].
+  const ConfirmMfaChallengeServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() =>
+      'ConfirmMfaChallengeServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class ConfirmMfaChallengeUnexpected extends ConfirmMfaChallengeException {
+final class ConfirmMfaChallengeUnexpected extends ConfirmMfaChallengeException
+    implements UnexpectedFailure {
   /// Creates a [ConfirmMfaChallengeUnexpected].
   const ConfirmMfaChallengeUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -417,6 +488,8 @@ sealed class MfaAuthenticatorException implements Exception {
     AppwriteException(code: 400, :final message) => MfaAuthenticatorRejected(
       Option.fromNullable(message),
     ),
+    AppwriteException(serverErrorCode: final code?) =>
+      MfaAuthenticatorServerError(code),
     _ => MfaAuthenticatorUnexpected(error, stackTrace),
   };
 }
@@ -424,7 +497,8 @@ sealed class MfaAuthenticatorException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class MfaAuthenticatorNoConnection extends MfaAuthenticatorException {
+final class MfaAuthenticatorNoConnection extends MfaAuthenticatorException
+    implements NoConnectionFailure {
   /// Creates a [MfaAuthenticatorNoConnection].
   const MfaAuthenticatorNoConnection();
 
@@ -435,7 +509,8 @@ final class MfaAuthenticatorNoConnection extends MfaAuthenticatorException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class MfaAuthenticatorTimedOut extends MfaAuthenticatorException {
+final class MfaAuthenticatorTimedOut extends MfaAuthenticatorException
+    implements TimedOutFailure {
   /// Creates a [MfaAuthenticatorTimedOut].
   const MfaAuthenticatorTimedOut();
 
@@ -484,7 +559,8 @@ final class MfaAuthenticatorNotFound extends MfaAuthenticatorException {
 }
 
 /// Nobody is signed in.
-final class MfaAuthenticatorNotSignedIn extends MfaAuthenticatorException {
+final class MfaAuthenticatorNotSignedIn extends MfaAuthenticatorException
+    implements NotSignedInFailure {
   /// Creates a [MfaAuthenticatorNotSignedIn].
   const MfaAuthenticatorNotSignedIn();
 
@@ -493,7 +569,8 @@ final class MfaAuthenticatorNotSignedIn extends MfaAuthenticatorException {
 }
 
 /// Too many requests: try again later.
-final class MfaAuthenticatorRateLimited extends MfaAuthenticatorException {
+final class MfaAuthenticatorRateLimited extends MfaAuthenticatorException
+    implements RateLimitedFailure {
   /// Creates a [MfaAuthenticatorRateLimited].
   const MfaAuthenticatorRateLimited();
 
@@ -513,15 +590,32 @@ final class MfaAuthenticatorRejected extends MfaAuthenticatorException {
   String toString() => 'MfaAuthenticatorRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class MfaAuthenticatorServerError extends MfaAuthenticatorException
+    implements ServerErrorFailure {
+  /// Creates a [MfaAuthenticatorServerError].
+  const MfaAuthenticatorServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'MfaAuthenticatorServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class MfaAuthenticatorUnexpected extends MfaAuthenticatorException {
+final class MfaAuthenticatorUnexpected extends MfaAuthenticatorException
+    implements UnexpectedFailure {
   /// Creates a [MfaAuthenticatorUnexpected].
   const MfaAuthenticatorUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -547,6 +641,8 @@ sealed class MfaRecoveryCodesException implements Exception {
       const MfaRecoveryCodesAlreadyExist(),
     AppwriteException(code: 401) => const MfaRecoveryCodesNotSignedIn(),
     AppwriteException(code: 429) => const MfaRecoveryCodesRateLimited(),
+    AppwriteException(serverErrorCode: final code?) =>
+      MfaRecoveryCodesServerError(code),
     _ => MfaRecoveryCodesUnexpected(error, stackTrace),
   };
 }
@@ -554,7 +650,8 @@ sealed class MfaRecoveryCodesException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class MfaRecoveryCodesNoConnection extends MfaRecoveryCodesException {
+final class MfaRecoveryCodesNoConnection extends MfaRecoveryCodesException
+    implements NoConnectionFailure {
   /// Creates a [MfaRecoveryCodesNoConnection].
   const MfaRecoveryCodesNoConnection();
 
@@ -565,7 +662,8 @@ final class MfaRecoveryCodesNoConnection extends MfaRecoveryCodesException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class MfaRecoveryCodesTimedOut extends MfaRecoveryCodesException {
+final class MfaRecoveryCodesTimedOut extends MfaRecoveryCodesException
+    implements TimedOutFailure {
   /// Creates a [MfaRecoveryCodesTimedOut].
   const MfaRecoveryCodesTimedOut();
 
@@ -604,7 +702,8 @@ final class MfaRecoveryCodesMfaRequired extends MfaRecoveryCodesException {
 }
 
 /// Nobody is signed in.
-final class MfaRecoveryCodesNotSignedIn extends MfaRecoveryCodesException {
+final class MfaRecoveryCodesNotSignedIn extends MfaRecoveryCodesException
+    implements NotSignedInFailure {
   /// Creates a [MfaRecoveryCodesNotSignedIn].
   const MfaRecoveryCodesNotSignedIn();
 
@@ -613,7 +712,8 @@ final class MfaRecoveryCodesNotSignedIn extends MfaRecoveryCodesException {
 }
 
 /// Too many requests: try again later.
-final class MfaRecoveryCodesRateLimited extends MfaRecoveryCodesException {
+final class MfaRecoveryCodesRateLimited extends MfaRecoveryCodesException
+    implements RateLimitedFailure {
   /// Creates a [MfaRecoveryCodesRateLimited].
   const MfaRecoveryCodesRateLimited();
 
@@ -621,15 +721,32 @@ final class MfaRecoveryCodesRateLimited extends MfaRecoveryCodesException {
   String toString() => 'MfaRecoveryCodesRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class MfaRecoveryCodesServerError extends MfaRecoveryCodesException
+    implements ServerErrorFailure {
+  /// Creates a [MfaRecoveryCodesServerError].
+  const MfaRecoveryCodesServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'MfaRecoveryCodesServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class MfaRecoveryCodesUnexpected extends MfaRecoveryCodesException {
+final class MfaRecoveryCodesUnexpected extends MfaRecoveryCodesException
+    implements UnexpectedFailure {
   /// Creates a [MfaRecoveryCodesUnexpected].
   const MfaRecoveryCodesUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override

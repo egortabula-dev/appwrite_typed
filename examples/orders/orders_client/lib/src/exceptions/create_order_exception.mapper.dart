@@ -23,6 +23,7 @@ class CreateOrderExceptionMapper extends ClassMapperBase<CreateOrderException> {
       CreateOrderRejectedMapper.ensureInitialized();
       CreateOrderMalformedRowMapper.ensureInitialized();
       CreateOrderRateLimitedMapper.ensureInitialized();
+      CreateOrderServerErrorMapper.ensureInitialized();
       CreateOrderUnexpectedMapper.ensureInitialized();
     }
     return _instance!;
@@ -347,6 +348,50 @@ mixin CreateOrderRateLimitedMappable {
   String toString() {
     return CreateOrderRateLimitedMapper.ensureInitialized().stringifyValue(
       this as CreateOrderRateLimited,
+    );
+  }
+}
+
+class CreateOrderServerErrorMapper
+    extends ClassMapperBase<CreateOrderServerError> {
+  CreateOrderServerErrorMapper._();
+
+  static CreateOrderServerErrorMapper? _instance;
+  static CreateOrderServerErrorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = CreateOrderServerErrorMapper._());
+      CreateOrderExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreateOrderServerError';
+
+  static int _$statusCode(CreateOrderServerError v) => v.statusCode;
+  static const Field<CreateOrderServerError, int> _f$statusCode = Field(
+    'statusCode',
+    _$statusCode,
+  );
+
+  @override
+  final MappableFields<CreateOrderServerError> fields = const {
+    #statusCode: _f$statusCode,
+  };
+
+  static CreateOrderServerError _instantiate(DecodingData data) {
+    return CreateOrderServerError(data.dec(_f$statusCode));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreateOrderServerErrorMappable {
+  @override
+  String toString() {
+    return CreateOrderServerErrorMapper.ensureInitialized().stringifyValue(
+      this as CreateOrderServerError,
     );
   }
 }

@@ -26,6 +26,8 @@ sealed class DeleteUserException
           const DeleteUserRestricted(),
         AppwriteException(code: 401 || 403) => const DeleteUserForbidden(),
         AppwriteException(code: 429) => const DeleteUserRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          DeleteUserServerError(code),
         _ => DeleteUserUnexpected(error, stackTrace),
       };
 }
@@ -35,7 +37,8 @@ sealed class DeleteUserException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteUserNoConnection extends DeleteUserException
-    with DeleteUserNoConnectionMappable {
+    with DeleteUserNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [DeleteUserNoConnection].
   const DeleteUserNoConnection();
 }
@@ -45,7 +48,8 @@ class DeleteUserNoConnection extends DeleteUserException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteUserTimedOut extends DeleteUserException
-    with DeleteUserTimedOutMappable {
+    with DeleteUserTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [DeleteUserTimedOut].
   const DeleteUserTimedOut();
 }
@@ -70,7 +74,8 @@ class DeleteUserRestricted extends DeleteUserException
 /// The current user is not allowed to delete this user.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteUserForbidden extends DeleteUserException
-    with DeleteUserForbiddenMappable {
+    with DeleteUserForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [DeleteUserForbidden].
   const DeleteUserForbidden();
 }
@@ -78,21 +83,36 @@ class DeleteUserForbidden extends DeleteUserException
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteUserRateLimited extends DeleteUserException
-    with DeleteUserRateLimitedMappable {
+    with DeleteUserRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [DeleteUserRateLimited].
   const DeleteUserRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DeleteUserServerError extends DeleteUserException
+    with DeleteUserServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [DeleteUserServerError].
+  const DeleteUserServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteUserUnexpected extends DeleteUserException
-    with DeleteUserUnexpectedMappable {
+    with DeleteUserUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [DeleteUserUnexpected].
   const DeleteUserUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

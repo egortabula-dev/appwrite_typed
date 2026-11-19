@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -206,6 +207,8 @@ sealed class DeactivateAccountException implements Exception {
       const DeactivateAccountMfaRequired(),
     AppwriteException(code: 401) => const DeactivateAccountNotSignedIn(),
     AppwriteException(code: 429) => const DeactivateAccountRateLimited(),
+    AppwriteException(serverErrorCode: final code?) =>
+      DeactivateAccountServerError(code),
     _ => DeactivateAccountUnexpected(error, stackTrace),
   };
 }
@@ -213,7 +216,8 @@ sealed class DeactivateAccountException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class DeactivateAccountNoConnection extends DeactivateAccountException {
+final class DeactivateAccountNoConnection extends DeactivateAccountException
+    implements NoConnectionFailure {
   /// Creates a [DeactivateAccountNoConnection].
   const DeactivateAccountNoConnection();
 
@@ -224,7 +228,8 @@ final class DeactivateAccountNoConnection extends DeactivateAccountException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class DeactivateAccountTimedOut extends DeactivateAccountException {
+final class DeactivateAccountTimedOut extends DeactivateAccountException
+    implements TimedOutFailure {
   /// Creates a [DeactivateAccountTimedOut].
   const DeactivateAccountTimedOut();
 
@@ -233,7 +238,8 @@ final class DeactivateAccountTimedOut extends DeactivateAccountException {
 }
 
 /// The account is blocked.
-final class DeactivateAccountBlocked extends DeactivateAccountException {
+final class DeactivateAccountBlocked extends DeactivateAccountException
+    implements BlockedFailure {
   /// Creates a [DeactivateAccountBlocked].
   const DeactivateAccountBlocked();
 
@@ -252,7 +258,8 @@ final class DeactivateAccountMfaRequired extends DeactivateAccountException {
 }
 
 /// Nobody is signed in.
-final class DeactivateAccountNotSignedIn extends DeactivateAccountException {
+final class DeactivateAccountNotSignedIn extends DeactivateAccountException
+    implements NotSignedInFailure {
   /// Creates a [DeactivateAccountNotSignedIn].
   const DeactivateAccountNotSignedIn();
 
@@ -261,7 +268,8 @@ final class DeactivateAccountNotSignedIn extends DeactivateAccountException {
 }
 
 /// Too many requests: try again later.
-final class DeactivateAccountRateLimited extends DeactivateAccountException {
+final class DeactivateAccountRateLimited extends DeactivateAccountException
+    implements RateLimitedFailure {
   /// Creates a [DeactivateAccountRateLimited].
   const DeactivateAccountRateLimited();
 
@@ -269,15 +277,32 @@ final class DeactivateAccountRateLimited extends DeactivateAccountException {
   String toString() => 'DeactivateAccountRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class DeactivateAccountServerError extends DeactivateAccountException
+    implements ServerErrorFailure {
+  /// Creates a [DeactivateAccountServerError].
+  const DeactivateAccountServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'DeactivateAccountServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class DeactivateAccountUnexpected extends DeactivateAccountException {
+final class DeactivateAccountUnexpected extends DeactivateAccountException
+    implements UnexpectedFailure {
   /// Creates a [DeactivateAccountUnexpected].
   const DeactivateAccountUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -298,6 +323,8 @@ sealed class GetSessionException implements Exception {
         AppwriteException(code: 404) => const GetSessionNotFound(),
         AppwriteException(code: 401) => const GetSessionNotSignedIn(),
         AppwriteException(code: 429) => const GetSessionRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          GetSessionServerError(code),
         _ => GetSessionUnexpected(error, stackTrace),
       };
 }
@@ -305,7 +332,8 @@ sealed class GetSessionException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class GetSessionNoConnection extends GetSessionException {
+final class GetSessionNoConnection extends GetSessionException
+    implements NoConnectionFailure {
   /// Creates a [GetSessionNoConnection].
   const GetSessionNoConnection();
 
@@ -316,7 +344,8 @@ final class GetSessionNoConnection extends GetSessionException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class GetSessionTimedOut extends GetSessionException {
+final class GetSessionTimedOut extends GetSessionException
+    implements TimedOutFailure {
   /// Creates a [GetSessionTimedOut].
   const GetSessionTimedOut();
 
@@ -325,7 +354,8 @@ final class GetSessionTimedOut extends GetSessionException {
 }
 
 /// The account is blocked.
-final class GetSessionBlocked extends GetSessionException {
+final class GetSessionBlocked extends GetSessionException
+    implements BlockedFailure {
   /// Creates a [GetSessionBlocked].
   const GetSessionBlocked();
 
@@ -334,11 +364,13 @@ final class GetSessionBlocked extends GetSessionException {
 }
 
 /// The server answered, but the session it described could not be read.
-final class GetSessionMalformed extends GetSessionException {
+final class GetSessionMalformed extends GetSessionException
+    implements MalformedFailure {
   /// Creates a [GetSessionMalformed].
   const GetSessionMalformed(this.failure);
 
   /// The session that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -365,7 +397,8 @@ final class GetSessionNotFound extends GetSessionException {
 }
 
 /// Nobody is signed in.
-final class GetSessionNotSignedIn extends GetSessionException {
+final class GetSessionNotSignedIn extends GetSessionException
+    implements NotSignedInFailure {
   /// Creates a [GetSessionNotSignedIn].
   const GetSessionNotSignedIn();
 
@@ -374,7 +407,8 @@ final class GetSessionNotSignedIn extends GetSessionException {
 }
 
 /// Too many requests: try again later.
-final class GetSessionRateLimited extends GetSessionException {
+final class GetSessionRateLimited extends GetSessionException
+    implements RateLimitedFailure {
   /// Creates a [GetSessionRateLimited].
   const GetSessionRateLimited();
 
@@ -382,15 +416,32 @@ final class GetSessionRateLimited extends GetSessionException {
   String toString() => 'GetSessionRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class GetSessionServerError extends GetSessionException
+    implements ServerErrorFailure {
+  /// Creates a [GetSessionServerError].
+  const GetSessionServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'GetSessionServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class GetSessionUnexpected extends GetSessionException {
+final class GetSessionUnexpected extends GetSessionException
+    implements UnexpectedFailure {
   /// Creates a [GetSessionUnexpected].
   const GetSessionUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -424,6 +475,8 @@ sealed class RefreshSessionException implements Exception {
     AppwriteException(code: 400, :final message) => RefreshSessionRejected(
       Option.fromNullable(message),
     ),
+    AppwriteException(serverErrorCode: final code?) =>
+      RefreshSessionServerError(code),
     _ => RefreshSessionUnexpected(error, stackTrace),
   };
 }
@@ -431,7 +484,8 @@ sealed class RefreshSessionException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class RefreshSessionNoConnection extends RefreshSessionException {
+final class RefreshSessionNoConnection extends RefreshSessionException
+    implements NoConnectionFailure {
   /// Creates a [RefreshSessionNoConnection].
   const RefreshSessionNoConnection();
 
@@ -442,7 +496,8 @@ final class RefreshSessionNoConnection extends RefreshSessionException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class RefreshSessionTimedOut extends RefreshSessionException {
+final class RefreshSessionTimedOut extends RefreshSessionException
+    implements TimedOutFailure {
   /// Creates a [RefreshSessionTimedOut].
   const RefreshSessionTimedOut();
 
@@ -451,7 +506,8 @@ final class RefreshSessionTimedOut extends RefreshSessionException {
 }
 
 /// The account is blocked.
-final class RefreshSessionBlocked extends RefreshSessionException {
+final class RefreshSessionBlocked extends RefreshSessionException
+    implements BlockedFailure {
   /// Creates a [RefreshSessionBlocked].
   const RefreshSessionBlocked();
 
@@ -460,11 +516,13 @@ final class RefreshSessionBlocked extends RefreshSessionException {
 }
 
 /// The server answered, but the session it described could not be read.
-final class RefreshSessionMalformed extends RefreshSessionException {
+final class RefreshSessionMalformed extends RefreshSessionException
+    implements MalformedFailure {
   /// Creates a [RefreshSessionMalformed].
   const RefreshSessionMalformed(this.failure);
 
   /// The session that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -491,7 +549,8 @@ final class RefreshSessionNotFound extends RefreshSessionException {
 }
 
 /// Nobody is signed in.
-final class RefreshSessionNotSignedIn extends RefreshSessionException {
+final class RefreshSessionNotSignedIn extends RefreshSessionException
+    implements NotSignedInFailure {
   /// Creates a [RefreshSessionNotSignedIn].
   const RefreshSessionNotSignedIn();
 
@@ -513,7 +572,8 @@ final class RefreshSessionProviderFailed extends RefreshSessionException {
 }
 
 /// Too many requests: try again later.
-final class RefreshSessionRateLimited extends RefreshSessionException {
+final class RefreshSessionRateLimited extends RefreshSessionException
+    implements RateLimitedFailure {
   /// Creates a [RefreshSessionRateLimited].
   const RefreshSessionRateLimited();
 
@@ -533,15 +593,32 @@ final class RefreshSessionRejected extends RefreshSessionException {
   String toString() => 'RefreshSessionRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class RefreshSessionServerError extends RefreshSessionException
+    implements ServerErrorFailure {
+  /// Creates a [RefreshSessionServerError].
+  const RefreshSessionServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'RefreshSessionServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class RefreshSessionUnexpected extends RefreshSessionException {
+final class RefreshSessionUnexpected extends RefreshSessionException
+    implements UnexpectedFailure {
   /// Creates a [RefreshSessionUnexpected].
   const RefreshSessionUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -566,6 +643,8 @@ sealed class PushTargetException implements Exception {
         AppwriteException(code: 400, :final message) => PushTargetRejected(
           Option.fromNullable(message),
         ),
+        AppwriteException(serverErrorCode: final code?) =>
+          PushTargetServerError(code),
         _ => PushTargetUnexpected(error, stackTrace),
       };
 }
@@ -573,7 +652,8 @@ sealed class PushTargetException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class PushTargetNoConnection extends PushTargetException {
+final class PushTargetNoConnection extends PushTargetException
+    implements NoConnectionFailure {
   /// Creates a [PushTargetNoConnection].
   const PushTargetNoConnection();
 
@@ -584,7 +664,8 @@ final class PushTargetNoConnection extends PushTargetException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class PushTargetTimedOut extends PushTargetException {
+final class PushTargetTimedOut extends PushTargetException
+    implements TimedOutFailure {
   /// Creates a [PushTargetTimedOut].
   const PushTargetTimedOut();
 
@@ -602,7 +683,8 @@ final class PushTargetAlreadyExists extends PushTargetException {
 }
 
 /// The account is blocked.
-final class PushTargetBlocked extends PushTargetException {
+final class PushTargetBlocked extends PushTargetException
+    implements BlockedFailure {
   /// Creates a [PushTargetBlocked].
   const PushTargetBlocked();
 
@@ -611,11 +693,13 @@ final class PushTargetBlocked extends PushTargetException {
 }
 
 /// The server answered, but the target it described could not be read.
-final class PushTargetMalformed extends PushTargetException {
+final class PushTargetMalformed extends PushTargetException
+    implements MalformedFailure {
   /// Creates a [PushTargetMalformed].
   const PushTargetMalformed(this.failure);
 
   /// The target that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -642,7 +726,8 @@ final class PushTargetNotFound extends PushTargetException {
 }
 
 /// Nobody is signed in.
-final class PushTargetNotSignedIn extends PushTargetException {
+final class PushTargetNotSignedIn extends PushTargetException
+    implements NotSignedInFailure {
   /// Creates a [PushTargetNotSignedIn].
   const PushTargetNotSignedIn();
 
@@ -651,7 +736,8 @@ final class PushTargetNotSignedIn extends PushTargetException {
 }
 
 /// Too many requests: try again later.
-final class PushTargetRateLimited extends PushTargetException {
+final class PushTargetRateLimited extends PushTargetException
+    implements RateLimitedFailure {
   /// Creates a [PushTargetRateLimited].
   const PushTargetRateLimited();
 
@@ -671,15 +757,32 @@ final class PushTargetRejected extends PushTargetException {
   String toString() => 'PushTargetRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class PushTargetServerError extends PushTargetException
+    implements ServerErrorFailure {
+  /// Creates a [PushTargetServerError].
+  const PushTargetServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'PushTargetServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class PushTargetUnexpected extends PushTargetException {
+final class PushTargetUnexpected extends PushTargetException
+    implements UnexpectedFailure {
   /// Creates a [PushTargetUnexpected].
   const PushTargetUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -701,6 +804,8 @@ sealed class GetMembershipsException implements Exception {
       const GetMembershipsMfaRequired(),
     AppwriteException(code: 401) => const GetMembershipsNotSignedIn(),
     AppwriteException(code: 429) => const GetMembershipsRateLimited(),
+    AppwriteException(serverErrorCode: final code?) =>
+      GetMembershipsServerError(code),
     _ => GetMembershipsUnexpected(error, stackTrace),
   };
 }
@@ -708,7 +813,8 @@ sealed class GetMembershipsException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class GetMembershipsNoConnection extends GetMembershipsException {
+final class GetMembershipsNoConnection extends GetMembershipsException
+    implements NoConnectionFailure {
   /// Creates a [GetMembershipsNoConnection].
   const GetMembershipsNoConnection();
 
@@ -719,7 +825,8 @@ final class GetMembershipsNoConnection extends GetMembershipsException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class GetMembershipsTimedOut extends GetMembershipsException {
+final class GetMembershipsTimedOut extends GetMembershipsException
+    implements TimedOutFailure {
   /// Creates a [GetMembershipsTimedOut].
   const GetMembershipsTimedOut();
 
@@ -728,7 +835,8 @@ final class GetMembershipsTimedOut extends GetMembershipsException {
 }
 
 /// The account is blocked.
-final class GetMembershipsBlocked extends GetMembershipsException {
+final class GetMembershipsBlocked extends GetMembershipsException
+    implements BlockedFailure {
   /// Creates a [GetMembershipsBlocked].
   const GetMembershipsBlocked();
 
@@ -737,11 +845,13 @@ final class GetMembershipsBlocked extends GetMembershipsException {
 }
 
 /// The server answered, but the membership it described could not be read.
-final class GetMembershipsMalformed extends GetMembershipsException {
+final class GetMembershipsMalformed extends GetMembershipsException
+    implements MalformedFailure {
   /// Creates a [GetMembershipsMalformed].
   const GetMembershipsMalformed(this.failure);
 
   /// The membership that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -759,7 +869,8 @@ final class GetMembershipsMfaRequired extends GetMembershipsException {
 }
 
 /// Nobody is signed in.
-final class GetMembershipsNotSignedIn extends GetMembershipsException {
+final class GetMembershipsNotSignedIn extends GetMembershipsException
+    implements NotSignedInFailure {
   /// Creates a [GetMembershipsNotSignedIn].
   const GetMembershipsNotSignedIn();
 
@@ -768,7 +879,8 @@ final class GetMembershipsNotSignedIn extends GetMembershipsException {
 }
 
 /// Too many requests: try again later.
-final class GetMembershipsRateLimited extends GetMembershipsException {
+final class GetMembershipsRateLimited extends GetMembershipsException
+    implements RateLimitedFailure {
   /// Creates a [GetMembershipsRateLimited].
   const GetMembershipsRateLimited();
 
@@ -776,15 +888,32 @@ final class GetMembershipsRateLimited extends GetMembershipsException {
   String toString() => 'GetMembershipsRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class GetMembershipsServerError extends GetMembershipsException
+    implements ServerErrorFailure {
+  /// Creates a [GetMembershipsServerError].
+  const GetMembershipsServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'GetMembershipsServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class GetMembershipsUnexpected extends GetMembershipsException {
+final class GetMembershipsUnexpected extends GetMembershipsException
+    implements UnexpectedFailure {
   /// Creates a [GetMembershipsUnexpected].
   const GetMembershipsUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override

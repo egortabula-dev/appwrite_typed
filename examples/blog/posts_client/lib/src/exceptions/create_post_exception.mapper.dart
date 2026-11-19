@@ -23,6 +23,7 @@ class CreatePostExceptionMapper extends ClassMapperBase<CreatePostException> {
       CreatePostRejectedMapper.ensureInitialized();
       CreatePostMalformedRowMapper.ensureInitialized();
       CreatePostRateLimitedMapper.ensureInitialized();
+      CreatePostServerErrorMapper.ensureInitialized();
       CreatePostUnexpectedMapper.ensureInitialized();
     }
     return _instance!;
@@ -345,6 +346,50 @@ mixin CreatePostRateLimitedMappable {
   String toString() {
     return CreatePostRateLimitedMapper.ensureInitialized().stringifyValue(
       this as CreatePostRateLimited,
+    );
+  }
+}
+
+class CreatePostServerErrorMapper
+    extends ClassMapperBase<CreatePostServerError> {
+  CreatePostServerErrorMapper._();
+
+  static CreatePostServerErrorMapper? _instance;
+  static CreatePostServerErrorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = CreatePostServerErrorMapper._());
+      CreatePostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreatePostServerError';
+
+  static int _$statusCode(CreatePostServerError v) => v.statusCode;
+  static const Field<CreatePostServerError, int> _f$statusCode = Field(
+    'statusCode',
+    _$statusCode,
+  );
+
+  @override
+  final MappableFields<CreatePostServerError> fields = const {
+    #statusCode: _f$statusCode,
+  };
+
+  static CreatePostServerError _instantiate(DecodingData data) {
+    return CreatePostServerError(data.dec(_f$statusCode));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreatePostServerErrorMappable {
+  @override
+  String toString() {
+    return CreatePostServerErrorMapper.ensureInitialized().stringifyValue(
+      this as CreatePostServerError,
     );
   }
 }

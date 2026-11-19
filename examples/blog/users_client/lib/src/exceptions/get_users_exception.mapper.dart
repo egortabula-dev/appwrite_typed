@@ -21,6 +21,7 @@ class GetUsersExceptionMapper extends ClassMapperBase<GetUsersException> {
       GetUsersCursorNotFoundMapper.ensureInitialized();
       GetUsersRejectedMapper.ensureInitialized();
       GetUsersRateLimitedMapper.ensureInitialized();
+      GetUsersServerErrorMapper.ensureInitialized();
       GetUsersUnexpectedMapper.ensureInitialized();
     }
     return _instance!;
@@ -255,6 +256,49 @@ mixin GetUsersRateLimitedMappable {
   String toString() {
     return GetUsersRateLimitedMapper.ensureInitialized().stringifyValue(
       this as GetUsersRateLimited,
+    );
+  }
+}
+
+class GetUsersServerErrorMapper extends ClassMapperBase<GetUsersServerError> {
+  GetUsersServerErrorMapper._();
+
+  static GetUsersServerErrorMapper? _instance;
+  static GetUsersServerErrorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetUsersServerErrorMapper._());
+      GetUsersExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetUsersServerError';
+
+  static int _$statusCode(GetUsersServerError v) => v.statusCode;
+  static const Field<GetUsersServerError, int> _f$statusCode = Field(
+    'statusCode',
+    _$statusCode,
+  );
+
+  @override
+  final MappableFields<GetUsersServerError> fields = const {
+    #statusCode: _f$statusCode,
+  };
+
+  static GetUsersServerError _instantiate(DecodingData data) {
+    return GetUsersServerError(data.dec(_f$statusCode));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetUsersServerErrorMappable {
+  @override
+  String toString() {
+    return GetUsersServerErrorMapper.ensureInitialized().stringifyValue(
+      this as GetUsersServerError,
     );
   }
 }

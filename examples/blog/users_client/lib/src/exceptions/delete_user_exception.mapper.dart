@@ -21,6 +21,7 @@ class DeleteUserExceptionMapper extends ClassMapperBase<DeleteUserException> {
       DeleteUserRestrictedMapper.ensureInitialized();
       DeleteUserForbiddenMapper.ensureInitialized();
       DeleteUserRateLimitedMapper.ensureInitialized();
+      DeleteUserServerErrorMapper.ensureInitialized();
       DeleteUserUnexpectedMapper.ensureInitialized();
     }
     return _instance!;
@@ -250,6 +251,50 @@ mixin DeleteUserRateLimitedMappable {
   String toString() {
     return DeleteUserRateLimitedMapper.ensureInitialized().stringifyValue(
       this as DeleteUserRateLimited,
+    );
+  }
+}
+
+class DeleteUserServerErrorMapper
+    extends ClassMapperBase<DeleteUserServerError> {
+  DeleteUserServerErrorMapper._();
+
+  static DeleteUserServerErrorMapper? _instance;
+  static DeleteUserServerErrorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = DeleteUserServerErrorMapper._());
+      DeleteUserExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'DeleteUserServerError';
+
+  static int _$statusCode(DeleteUserServerError v) => v.statusCode;
+  static const Field<DeleteUserServerError, int> _f$statusCode = Field(
+    'statusCode',
+    _$statusCode,
+  );
+
+  @override
+  final MappableFields<DeleteUserServerError> fields = const {
+    #statusCode: _f$statusCode,
+  };
+
+  static DeleteUserServerError _instantiate(DecodingData data) {
+    return DeleteUserServerError(data.dec(_f$statusCode));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin DeleteUserServerErrorMappable {
+  @override
+  String toString() {
+    return DeleteUserServerErrorMapper.ensureInitialized().stringifyValue(
+      this as DeleteUserServerError,
     );
   }
 }

@@ -22,6 +22,9 @@ sealed class GetOrderException
           const GetOrderNotFound(),
         AppwriteException(code: 401 || 403) => const GetOrderForbidden(),
         AppwriteException(code: 429) => const GetOrderRateLimited(),
+        AppwriteException(serverErrorCode: final code?) => GetOrderServerError(
+          code,
+        ),
         _ => GetOrderUnexpected(error, stackTrace),
       };
 }
@@ -31,7 +34,8 @@ sealed class GetOrderException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrderNoConnection extends GetOrderException
-    with GetOrderNoConnectionMappable {
+    with GetOrderNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [GetOrderNoConnection].
   const GetOrderNoConnection();
 }
@@ -40,7 +44,9 @@ class GetOrderNoConnection extends GetOrderException
 /// there, so the request has most likely reached the server: a write may have
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetOrderTimedOut extends GetOrderException with GetOrderTimedOutMappable {
+class GetOrderTimedOut extends GetOrderException
+    with GetOrderTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [GetOrderTimedOut].
   const GetOrderTimedOut();
 }
@@ -55,7 +61,8 @@ class GetOrderNotFound extends GetOrderException with GetOrderNotFoundMappable {
 /// The current user is not allowed to read orders.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrderForbidden extends GetOrderException
-    with GetOrderForbiddenMappable {
+    with GetOrderForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [GetOrderForbidden].
   const GetOrderForbidden();
 }
@@ -64,32 +71,48 @@ class GetOrderForbidden extends GetOrderException
 /// schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrderMalformedRow extends GetOrderException
-    with GetOrderMalformedRowMappable {
+    with GetOrderMalformedRowMappable
+    implements MalformedFailure {
   /// Creates a [GetOrderMalformedRow].
   const GetOrderMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrderRateLimited extends GetOrderException
-    with GetOrderRateLimitedMappable {
+    with GetOrderRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [GetOrderRateLimited].
   const GetOrderRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetOrderServerError extends GetOrderException
+    with GetOrderServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [GetOrderServerError].
+  const GetOrderServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrderUnexpected extends GetOrderException
-    with GetOrderUnexpectedMappable {
+    with GetOrderUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [GetOrderUnexpected].
   const GetOrderUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

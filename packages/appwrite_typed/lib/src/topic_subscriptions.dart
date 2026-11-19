@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/account_extras.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:crypto/crypto.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -53,6 +54,8 @@ sealed class SubscribeToTopicException implements Exception {
     AppwriteException(code: 400, :final message) => SubscribeToTopicRejected(
       Option.fromNullable(message),
     ),
+    AppwriteException(serverErrorCode: final code?) =>
+      SubscribeToTopicServerError(code),
     _ => SubscribeToTopicUnexpected(error, stackTrace),
   };
 }
@@ -60,7 +63,8 @@ sealed class SubscribeToTopicException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class SubscribeToTopicNoConnection extends SubscribeToTopicException {
+final class SubscribeToTopicNoConnection extends SubscribeToTopicException
+    implements NoConnectionFailure {
   /// Creates a [SubscribeToTopicNoConnection].
   const SubscribeToTopicNoConnection();
 
@@ -71,7 +75,8 @@ final class SubscribeToTopicNoConnection extends SubscribeToTopicException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: the target may
 /// be subscribed.
-final class SubscribeToTopicTimedOut extends SubscribeToTopicException {
+final class SubscribeToTopicTimedOut extends SubscribeToTopicException
+    implements TimedOutFailure {
   /// Creates a [SubscribeToTopicTimedOut].
   const SubscribeToTopicTimedOut();
 
@@ -116,7 +121,8 @@ final class SubscribeToTopicTargetNotFound extends SubscribeToTopicException {
 }
 
 /// Nobody is signed in: a guest has no targets and subscribes to nothing.
-final class SubscribeToTopicNotSignedIn extends SubscribeToTopicException {
+final class SubscribeToTopicNotSignedIn extends SubscribeToTopicException
+    implements NotSignedInFailure {
   /// Creates a [SubscribeToTopicNotSignedIn].
   const SubscribeToTopicNotSignedIn();
 
@@ -126,7 +132,8 @@ final class SubscribeToTopicNotSignedIn extends SubscribeToTopicException {
 
 /// The topic does not let this user subscribe: the roles set on the topic
 /// on the server do not include the user.
-final class SubscribeToTopicForbidden extends SubscribeToTopicException {
+final class SubscribeToTopicForbidden extends SubscribeToTopicException
+    implements ForbiddenFailure {
   /// Creates a [SubscribeToTopicForbidden].
   const SubscribeToTopicForbidden();
 
@@ -135,7 +142,8 @@ final class SubscribeToTopicForbidden extends SubscribeToTopicException {
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
-final class SubscribeToTopicRateLimited extends SubscribeToTopicException {
+final class SubscribeToTopicRateLimited extends SubscribeToTopicException
+    implements RateLimitedFailure {
   /// Creates a [SubscribeToTopicRateLimited].
   const SubscribeToTopicRateLimited();
 
@@ -155,15 +163,32 @@ final class SubscribeToTopicRejected extends SubscribeToTopicException {
   String toString() => 'SubscribeToTopicRejected(message: $message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class SubscribeToTopicServerError extends SubscribeToTopicException
+    implements ServerErrorFailure {
+  /// Creates a [SubscribeToTopicServerError].
+  const SubscribeToTopicServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'SubscribeToTopicServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class SubscribeToTopicUnexpected extends SubscribeToTopicException {
+final class SubscribeToTopicUnexpected extends SubscribeToTopicException
+    implements UnexpectedFailure {
   /// Creates a [SubscribeToTopicUnexpected].
   const SubscribeToTopicUnexpected(this.error, this.stackTrace);
 
   /// The original error object.
+  @override
   final Object error;
 
   /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -189,6 +214,8 @@ sealed class UnsubscribeFromTopicException implements Exception {
     AppwriteException(code: 401 || 403) =>
       const UnsubscribeFromTopicForbidden(),
     AppwriteException(code: 429) => const UnsubscribeFromTopicRateLimited(),
+    AppwriteException(serverErrorCode: final code?) =>
+      UnsubscribeFromTopicServerError(code),
     _ => UnsubscribeFromTopicUnexpected(error, stackTrace),
   };
 }
@@ -197,7 +224,8 @@ sealed class UnsubscribeFromTopicException implements Exception {
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
 final class UnsubscribeFromTopicNoConnection
-    extends UnsubscribeFromTopicException {
+    extends UnsubscribeFromTopicException
+    implements NoConnectionFailure {
   /// Creates an [UnsubscribeFromTopicNoConnection].
   const UnsubscribeFromTopicNoConnection();
 
@@ -208,7 +236,8 @@ final class UnsubscribeFromTopicNoConnection
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: the
 /// subscription may be gone.
-final class UnsubscribeFromTopicTimedOut extends UnsubscribeFromTopicException {
+final class UnsubscribeFromTopicTimedOut extends UnsubscribeFromTopicException
+    implements TimedOutFailure {
   /// Creates an [UnsubscribeFromTopicTimedOut].
   const UnsubscribeFromTopicTimedOut();
 
@@ -241,7 +270,8 @@ final class UnsubscribeFromTopicTopicNotFound
 
 /// Nobody is signed in.
 final class UnsubscribeFromTopicNotSignedIn
-    extends UnsubscribeFromTopicException {
+    extends UnsubscribeFromTopicException
+    implements NotSignedInFailure {
   /// Creates an [UnsubscribeFromTopicNotSignedIn].
   const UnsubscribeFromTopicNotSignedIn();
 
@@ -250,8 +280,8 @@ final class UnsubscribeFromTopicNotSignedIn
 }
 
 /// The server refused the request for the rights of the current user.
-final class UnsubscribeFromTopicForbidden
-    extends UnsubscribeFromTopicException {
+final class UnsubscribeFromTopicForbidden extends UnsubscribeFromTopicException
+    implements ForbiddenFailure {
   /// Creates an [UnsubscribeFromTopicForbidden].
   const UnsubscribeFromTopicForbidden();
 
@@ -261,7 +291,8 @@ final class UnsubscribeFromTopicForbidden
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 final class UnsubscribeFromTopicRateLimited
-    extends UnsubscribeFromTopicException {
+    extends UnsubscribeFromTopicException
+    implements RateLimitedFailure {
   /// Creates an [UnsubscribeFromTopicRateLimited].
   const UnsubscribeFromTopicRateLimited();
 
@@ -269,16 +300,34 @@ final class UnsubscribeFromTopicRateLimited
   String toString() => 'UnsubscribeFromTopicRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class UnsubscribeFromTopicServerError
+    extends UnsubscribeFromTopicException
+    implements ServerErrorFailure {
+  /// Creates a [UnsubscribeFromTopicServerError].
+  const UnsubscribeFromTopicServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() =>
+      'UnsubscribeFromTopicServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class UnsubscribeFromTopicUnexpected
-    extends UnsubscribeFromTopicException {
+final class UnsubscribeFromTopicUnexpected extends UnsubscribeFromTopicException
+    implements UnexpectedFailure {
   /// Creates an [UnsubscribeFromTopicUnexpected].
   const UnsubscribeFromTopicUnexpected(this.error, this.stackTrace);
 
   /// The original error object.
+  @override
   final Object error;
 
   /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 
   @override

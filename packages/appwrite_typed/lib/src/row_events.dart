@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -81,11 +82,12 @@ sealed class WatchException implements Exception {
 }
 
 /// An event arrived, but the row or the file it carries could not be decoded.
-final class WatchMalformed extends WatchException {
+final class WatchMalformed extends WatchException implements MalformedFailure {
   /// Creates a [WatchMalformed].
   const WatchMalformed(this.failure);
 
   /// The row or the file that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -119,14 +121,19 @@ final class WatchRejected extends WatchException {
 }
 
 /// Anything else, including a lost connection.
+///
+/// Not an `UnexpectedFailure`: that one is what goes to a crash reporter,
+/// and a connection that dropped is not a crash.
 final class WatchUnexpected extends WatchException {
   /// Creates a [WatchUnexpected].
   const WatchUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  /// The original error object.
   final Object error;
 
   /// The stack trace of the original error.
+  /// The stack trace of the error.
   final StackTrace stackTrace;
 
   @override

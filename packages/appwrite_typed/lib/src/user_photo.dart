@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The format of a user photo.
@@ -117,6 +118,8 @@ sealed class GetUserPhotoException implements Exception {
         AppwriteException(code: 400, :final message) => GetUserPhotoRejected(
           Option.fromNullable(message),
         ),
+        AppwriteException(serverErrorCode: final code?) =>
+          GetUserPhotoServerError(code),
         _ => GetUserPhotoUnexpected(error, stackTrace),
       };
 }
@@ -124,7 +127,8 @@ sealed class GetUserPhotoException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class GetUserPhotoNoConnection extends GetUserPhotoException {
+final class GetUserPhotoNoConnection extends GetUserPhotoException
+    implements NoConnectionFailure {
   /// Creates a [GetUserPhotoNoConnection].
   const GetUserPhotoNoConnection();
 
@@ -135,7 +139,8 @@ final class GetUserPhotoNoConnection extends GetUserPhotoException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class GetUserPhotoTimedOut extends GetUserPhotoException {
+final class GetUserPhotoTimedOut extends GetUserPhotoException
+    implements TimedOutFailure {
   /// Creates a [GetUserPhotoTimedOut].
   const GetUserPhotoTimedOut();
 
@@ -153,7 +158,8 @@ final class GetUserPhotoNotFound extends GetUserPhotoException {
 }
 
 /// Too many requests: try again later.
-final class GetUserPhotoRateLimited extends GetUserPhotoException {
+final class GetUserPhotoRateLimited extends GetUserPhotoException
+    implements RateLimitedFailure {
   /// Creates a [GetUserPhotoRateLimited].
   const GetUserPhotoRateLimited();
 
@@ -174,15 +180,32 @@ final class GetUserPhotoRejected extends GetUserPhotoException {
   String toString() => 'GetUserPhotoRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class GetUserPhotoServerError extends GetUserPhotoException
+    implements ServerErrorFailure {
+  /// Creates a [GetUserPhotoServerError].
+  const GetUserPhotoServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'GetUserPhotoServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class GetUserPhotoUnexpected extends GetUserPhotoException {
+final class GetUserPhotoUnexpected extends GetUserPhotoException
+    implements UnexpectedFailure {
   /// Creates a [GetUserPhotoUnexpected].
   const GetUserPhotoUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override

@@ -22,6 +22,8 @@ sealed class GetProductException
           const GetProductNotFound(),
         AppwriteException(code: 401 || 403) => const GetProductForbidden(),
         AppwriteException(code: 429) => const GetProductRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          GetProductServerError(code),
         _ => GetProductUnexpected(error, stackTrace),
       };
 }
@@ -31,7 +33,8 @@ sealed class GetProductException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductNoConnection extends GetProductException
-    with GetProductNoConnectionMappable {
+    with GetProductNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [GetProductNoConnection].
   const GetProductNoConnection();
 }
@@ -41,7 +44,8 @@ class GetProductNoConnection extends GetProductException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductTimedOut extends GetProductException
-    with GetProductTimedOutMappable {
+    with GetProductTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [GetProductTimedOut].
   const GetProductTimedOut();
 }
@@ -57,7 +61,8 @@ class GetProductNotFound extends GetProductException
 /// The current user is not allowed to read products.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductForbidden extends GetProductException
-    with GetProductForbiddenMappable {
+    with GetProductForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [GetProductForbidden].
   const GetProductForbidden();
 }
@@ -66,32 +71,48 @@ class GetProductForbidden extends GetProductException
 /// schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductMalformedRow extends GetProductException
-    with GetProductMalformedRowMappable {
+    with GetProductMalformedRowMappable
+    implements MalformedFailure {
   /// Creates a [GetProductMalformedRow].
   const GetProductMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductRateLimited extends GetProductException
-    with GetProductRateLimitedMappable {
+    with GetProductRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [GetProductRateLimited].
   const GetProductRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetProductServerError extends GetProductException
+    with GetProductServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [GetProductServerError].
+  const GetProductServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductUnexpected extends GetProductException
-    with GetProductUnexpectedMappable {
+    with GetProductUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [GetProductUnexpected].
   const GetProductUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

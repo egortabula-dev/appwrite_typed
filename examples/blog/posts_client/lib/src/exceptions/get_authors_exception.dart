@@ -29,6 +29,8 @@ sealed class GetAuthorsException
           Option.fromNullable(message),
         ),
         AppwriteException(code: 429) => const GetAuthorsRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          GetAuthorsServerError(code),
         _ => GetAuthorsUnexpected(error, stackTrace),
       };
 }
@@ -38,7 +40,8 @@ sealed class GetAuthorsException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorsNoConnection extends GetAuthorsException
-    with GetAuthorsNoConnectionMappable {
+    with GetAuthorsNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [GetAuthorsNoConnection].
   const GetAuthorsNoConnection();
 }
@@ -48,7 +51,8 @@ class GetAuthorsNoConnection extends GetAuthorsException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorsTimedOut extends GetAuthorsException
-    with GetAuthorsTimedOutMappable {
+    with GetAuthorsTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [GetAuthorsTimedOut].
   const GetAuthorsTimedOut();
 }
@@ -56,7 +60,8 @@ class GetAuthorsTimedOut extends GetAuthorsException
 /// The current user is not allowed to read authors.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorsForbidden extends GetAuthorsException
-    with GetAuthorsForbiddenMappable {
+    with GetAuthorsForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [GetAuthorsForbidden].
   const GetAuthorsForbidden();
 }
@@ -84,21 +89,36 @@ class GetAuthorsRejected extends GetAuthorsException
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorsRateLimited extends GetAuthorsException
-    with GetAuthorsRateLimitedMappable {
+    with GetAuthorsRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [GetAuthorsRateLimited].
   const GetAuthorsRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetAuthorsServerError extends GetAuthorsException
+    with GetAuthorsServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [GetAuthorsServerError].
+  const GetAuthorsServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorsUnexpected extends GetAuthorsException
-    with GetAuthorsUnexpectedMappable {
+    with GetAuthorsUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [GetAuthorsUnexpected].
   const GetAuthorsUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

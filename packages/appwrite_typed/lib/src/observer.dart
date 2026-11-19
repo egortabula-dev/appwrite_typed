@@ -75,8 +75,12 @@ final class ClientCall {
 /// throws is swallowed: an observer cannot break a call.
 ///
 /// A failure is the value the method returned in its `Left`: the sealed
-/// exception of the operation. Its `…Unexpected` variant holds the original
-/// error and the stack trace, which is what a crash reporter wants.
+/// exception of the operation. The variants that mean the same in every
+/// operation implement an interface of this package, so an observer tells
+/// them apart without naming the operation: `UnexpectedFailure` holds the
+/// original error and the stack trace, which is what a crash reporter wants;
+/// `NoConnectionFailure`, `TimedOutFailure` and `ServerErrorFailure` are
+/// what it does not.
 abstract class ClientObserver {
   /// Creates a [ClientObserver].
   const ClientObserver();

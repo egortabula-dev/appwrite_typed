@@ -29,6 +29,8 @@ sealed class UpsertPostException
           Option.fromNullable(message),
         ),
         AppwriteException(code: 429) => const UpsertPostRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          UpsertPostServerError(code),
         _ => UpsertPostUnexpected(error, stackTrace),
       };
 }
@@ -38,7 +40,8 @@ sealed class UpsertPostException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertPostNoConnection extends UpsertPostException
-    with UpsertPostNoConnectionMappable {
+    with UpsertPostNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates an [UpsertPostNoConnection].
   const UpsertPostNoConnection();
 }
@@ -48,7 +51,8 @@ class UpsertPostNoConnection extends UpsertPostException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertPostTimedOut extends UpsertPostException
-    with UpsertPostTimedOutMappable {
+    with UpsertPostTimedOutMappable
+    implements TimedOutFailure {
   /// Creates an [UpsertPostTimedOut].
   const UpsertPostTimedOut();
 }
@@ -64,7 +68,8 @@ class UpsertPostUniqueViolation extends UpsertPostException
 /// The current user is not allowed to create or update this post.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertPostForbidden extends UpsertPostException
-    with UpsertPostForbiddenMappable {
+    with UpsertPostForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates an [UpsertPostForbidden].
   const UpsertPostForbidden();
 }
@@ -84,32 +89,48 @@ class UpsertPostRejected extends UpsertPostException
 /// the table schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertPostMalformedRow extends UpsertPostException
-    with UpsertPostMalformedRowMappable {
+    with UpsertPostMalformedRowMappable
+    implements MalformedFailure {
   /// Creates an [UpsertPostMalformedRow].
   const UpsertPostMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertPostRateLimited extends UpsertPostException
-    with UpsertPostRateLimitedMappable {
+    with UpsertPostRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates an [UpsertPostRateLimited].
   const UpsertPostRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpsertPostServerError extends UpsertPostException
+    with UpsertPostServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates an [UpsertPostServerError].
+  const UpsertPostServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertPostUnexpected extends UpsertPostException
-    with UpsertPostUnexpectedMappable {
+    with UpsertPostUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates an [UpsertPostUnexpected].
   const UpsertPostUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

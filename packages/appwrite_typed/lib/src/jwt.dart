@@ -1,6 +1,7 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/auth.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 
 /// A short-lived token that proves to another server who the user is.
 ///
@@ -47,6 +48,9 @@ sealed class CreateJwtException implements Exception {
           const CreateJwtMfaRequired(),
         AppwriteException(code: 401) => const CreateJwtNotSignedIn(),
         AppwriteException(code: 429) => const CreateJwtRateLimited(),
+        AppwriteException(serverErrorCode: final code?) => CreateJwtServerError(
+          code,
+        ),
         _ => CreateJwtUnexpected(error, stackTrace),
       };
 }
@@ -54,7 +58,8 @@ sealed class CreateJwtException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class CreateJwtNoConnection extends CreateJwtException {
+final class CreateJwtNoConnection extends CreateJwtException
+    implements NoConnectionFailure {
   /// Creates a [CreateJwtNoConnection].
   const CreateJwtNoConnection();
 
@@ -65,7 +70,8 @@ final class CreateJwtNoConnection extends CreateJwtException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class CreateJwtTimedOut extends CreateJwtException {
+final class CreateJwtTimedOut extends CreateJwtException
+    implements TimedOutFailure {
   /// Creates a [CreateJwtTimedOut].
   const CreateJwtTimedOut();
 
@@ -74,7 +80,8 @@ final class CreateJwtTimedOut extends CreateJwtException {
 }
 
 /// The account is blocked.
-final class CreateJwtBlocked extends CreateJwtException {
+final class CreateJwtBlocked extends CreateJwtException
+    implements BlockedFailure {
   /// Creates a [CreateJwtBlocked].
   const CreateJwtBlocked();
 
@@ -117,7 +124,8 @@ final class CreateJwtMfaRequired extends CreateJwtException {
 }
 
 /// Nobody is signed in.
-final class CreateJwtNotSignedIn extends CreateJwtException {
+final class CreateJwtNotSignedIn extends CreateJwtException
+    implements NotSignedInFailure {
   /// Creates a [CreateJwtNotSignedIn].
   const CreateJwtNotSignedIn();
 
@@ -126,7 +134,8 @@ final class CreateJwtNotSignedIn extends CreateJwtException {
 }
 
 /// Too many requests: try again later.
-final class CreateJwtRateLimited extends CreateJwtException {
+final class CreateJwtRateLimited extends CreateJwtException
+    implements RateLimitedFailure {
   /// Creates a [CreateJwtRateLimited].
   const CreateJwtRateLimited();
 
@@ -134,15 +143,32 @@ final class CreateJwtRateLimited extends CreateJwtException {
   String toString() => 'CreateJwtRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class CreateJwtServerError extends CreateJwtException
+    implements ServerErrorFailure {
+  /// Creates a [CreateJwtServerError].
+  const CreateJwtServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'CreateJwtServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class CreateJwtUnexpected extends CreateJwtException {
+final class CreateJwtUnexpected extends CreateJwtException
+    implements UnexpectedFailure {
   /// Creates a [CreateJwtUnexpected].
   const CreateJwtUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override

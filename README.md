@@ -2308,7 +2308,8 @@ final class AppObserver extends ClientObserver {
   @override
   void onFailure(ClientCall call, Object failure, Duration took) {
     logger.w('$call failed in ${took.inMilliseconds} ms: $failure');
-    if (failure case GetPostUnexpected(:final error, :final stackTrace)) {
+    // Один разбор на все клиенты: см. «Общее у ошибок разных операций».
+    if (failure case UnexpectedFailure(:final error, :final stackTrace)) {
       crashReporter.record(error, stackTrace);
     }
   }
@@ -2538,6 +2539,94 @@ TablesDB. Остальные сервисы не начаты.
 
 ## Ошибки
 
+### Общее у ошибок разных операций
+
+У каждой операции своё запечатанное семейство ошибок, поэтому
+`GetPostForbidden` и `CreatePostForbidden` — разные классы. Варианты, которые
+во всех операциях означают одно и то же, реализуют общий интерфейс ядра, и
+код, которому не важно, какая операция упала, пишется один раз:
+
+```dart
+// Повтор чтения; с пределом попыток, см. «Сервер ответил сбоем».
+bool canRetry(Object failure) => switch (failure) {
+  NoConnectionFailure() || RateLimitedFailure() => true,
+  ServerErrorFailure() => true,
+  _ => false,
+};
+
+void report(Object failure) {
+  switch (failure) {
+    case UnexpectedFailure(:final error, :final stackTrace):
+      crashReporter.record(error, stackTrace);
+    case MalformedFailure(failure: MappingFailure(:final error, :final stackTrace)):
+      crashReporter.record(error, stackTrace);
+  }
+}
+```
+
+| Интерфейс | Варианты | Что несёт |
+|---|---|---|
+| `NoConnectionFailure` | `…NoConnection` | — |
+| `TimedOutFailure` | `…TimedOut` | — |
+| `RateLimitedFailure` | `…RateLimited` | — |
+| `ServerErrorFailure` | `…ServerError` | `statusCode` |
+| `ForbiddenFailure` | `…Forbidden` | — |
+| `NotSignedInFailure` | `…NotSignedIn` | — |
+| `BlockedFailure` | `…Blocked` | — |
+| `MalformedFailure` | `…MalformedRow`, `…MalformedUser`, `…MalformedFile`, `…MalformedSession`, `…MalformedIdentity`, `…Malformed` | `failure` — что не разобралось |
+| `UnexpectedFailure` | `…Unexpected` | `error`, `stackTrace` |
+
+- **Где они есть.** `NoConnection`, `TimedOut`, `RateLimited`, `ServerError`
+  и `Unexpected` — в каждом семействе операции, которая шлёт запрос: таблицы,
+  файлы, аккаунт, темы, транзакции. Остальные — там, где такой исход возможен.
+- **Поток событий стоит особняком.** У `WatchException` общий только
+  `WatchMalformed`. `WatchUnexpected` интерфейс `UnexpectedFailure` не
+  реализует: в него попадает и обрыв realtime-соединения, а это не сбой для
+  отчёта. Его разбирают по имени.
+- **Вариант одной операции не реализует ничего.** `CreatePostAlreadyExists`,
+  `SignInInvalidCredentials`, `NotFound`, `Rejected` остаются только в своём
+  семействе: что с ними делать, знает лишь тот, кто вызвал операцию.
+- **Исключение — `CreateJwtMalformed`.** У токена нет идентификатора, поэтому
+  он несёт саму ошибку разбора и `MalformedFailure` не реализует.
+- **`ForbiddenFailure` у таблиц и файлов — это 401 и 403 вместе.** Отозванная
+  сессия при чтении строки придёт как `Forbidden`, а не `NotSignedIn`:
+  `NotSignedInFailure` есть только у операций аккаунта.
+- **Интерфейсы открыты.** Они не запечатаны, потому что семейства таблиц
+  генерируются в других пакетах. Исчерпывающий `switch` по-прежнему пишется
+  по семейству операции; по интерфейсам — только общий разбор с веткой `_`.
+- **Репозиторию они не замена.** Перевод ошибки клиента в ошибку домена —
+  по-прежнему исчерпывающий `switch` по семейству, без ветки по умолчанию.
+
+### Сервер ответил сбоем
+
+Ответ с кодом 500 и выше, кроме 501, — отдельный вариант `…ServerError` с
+полем `statusCode`, а не `Unexpected`: сервер, который лежит или перегружен,
+не должен выглядеть в отчётах как ошибка приложения.
+
+- **Что сюда попадает.** `general_unknown` и `general_server_error` (500),
+  `general_cache_unavailable` и подобные (503), а также 502, 503 и 504 от
+  прокси перед сервером, когда сам сервер не отвечает.
+- **Что не попадает.** Ответы 5xx, у которых в этой операции есть свой
+  вариант: `general_smtp_disabled` → `MailUnavailable`,
+  `user_auth_method_unsupported` → `MethodDisabled`. Они сравниваются по
+  `type` раньше — но только там, где такой вариант у семейства есть.
+- **501 остаётся в `Unexpected`.** Этим кодом сервер говорит, что не делает
+  запрошенного вообще (способ входа выключен, функция не поддерживается).
+  Ждать тут нечего, это ошибка настройки — ей место в отчёте.
+- **503 не всегда проходит сам.** Сервер отвечает 503 и на выключенную часть
+  (`general_phone_disabled` там, где у операции нет для него варианта).
+  Поэтому повтор по `ServerErrorFailure` всегда с пределом попыток.
+- **Ошибка, которую SDK придумал сам, сюда не попадает.** Вход через браузер,
+  вернувшийся без сессии, SDK оформляет как `AppwriteException` с кодом 500,
+  хотя сервер ничего не отвечал. У настоящего ответа всегда есть тело (пусть
+  и пустое), поэтому код читается только рядом с ним — геттером ядра
+  `AppwriteException.serverErrorCode`. Такая ошибка остаётся `Unexpected`.
+- **Прокси, ответивший JSON без поля `code`, тоже остаётся в `Unexpected`.**
+  SDK берёт код из тела JSON-ответа, а не из статуса HTTP, и у такой ошибки
+  кода нет вовсе.
+- **Повторять ли.** Чтение — да. Запись — только если её повтор безопасен:
+  при 5xx неизвестно, успел ли сервер что-то применить.
+
 ### Нет соединения
 
 У каждого семейства ошибок есть вариант `…NoConnection`: `GetPostNoConnection`,
@@ -2641,6 +2730,7 @@ final posts = PostsClient(
 | 400 `general_cursor_not_found` | `CursorNotFound` | список |
 | прочие 400 | `Rejected` с текстом сервера | список, создание, обновление |
 | 429 | `RateLimited` | все |
+| 500 и выше, кроме 501 | `ServerError` с кодом ответа | все |
 | строка не разобралась в модель | `MalformedRow` | чтение, создание, обновление |
 | пустой набор изменений | `NothingToUpdate` | обновление |
 
@@ -2651,8 +2741,10 @@ final posts = PostsClient(
 | 404 `table_not_found`, `database_not_found`, `project_not_found`, `general_route_not_found` | Ошибка конфигурации, а не данных |
 | 408 `database_timeout` | Лечится индексом, а не повтором |
 | 409 `general_resource_locked` при обновлении и удалении | Редкий случай, нужен повтор |
-| 410, 5xx | Сбой сервера |
-| сеть, таймаут соединения | Разбирает репозиторий по `Unexpected.error` |
+| 410, 501 | Не лечится повтором |
+
+Нет соединения, истёкшее ожидание и ответы 5xx, кроме 501, сюда не попадают:
+у них свои варианты, см. выше.
 
 Ошибки транзакций разобраны отдельным типом, см. раздел «Транзакции».
 

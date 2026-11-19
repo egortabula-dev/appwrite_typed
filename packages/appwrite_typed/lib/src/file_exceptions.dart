@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -22,6 +23,8 @@ sealed class UploadFileException implements Exception {
         AppwriteException(code: 400, :final message) => UploadFileRejected(
           Option.fromNullable(message),
         ),
+        AppwriteException(serverErrorCode: final code?) =>
+          UploadFileServerError(code),
         _ => UploadFileUnexpected(error, stackTrace),
       };
 }
@@ -29,7 +32,8 @@ sealed class UploadFileException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class UploadFileNoConnection extends UploadFileException {
+final class UploadFileNoConnection extends UploadFileException
+    implements NoConnectionFailure {
   /// Creates a [UploadFileNoConnection].
   const UploadFileNoConnection();
 
@@ -40,7 +44,8 @@ final class UploadFileNoConnection extends UploadFileException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class UploadFileTimedOut extends UploadFileException {
+final class UploadFileTimedOut extends UploadFileException
+    implements TimedOutFailure {
   /// Creates a [UploadFileTimedOut].
   const UploadFileTimedOut();
 
@@ -83,11 +88,13 @@ final class UploadFileExtensionNotAllowed extends UploadFileException {
 }
 
 /// The server answered, but the description of the file could not be read.
-final class UploadFileMalformedFile extends UploadFileException {
+final class UploadFileMalformedFile extends UploadFileException
+    implements MalformedFailure {
   /// Creates an [UploadFileMalformedFile].
   const UploadFileMalformedFile(this.failure);
 
   /// The file that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -95,7 +102,8 @@ final class UploadFileMalformedFile extends UploadFileException {
 }
 
 /// The current user is not allowed to do this.
-final class UploadFileForbidden extends UploadFileException {
+final class UploadFileForbidden extends UploadFileException
+    implements ForbiddenFailure {
   /// Creates an [UploadFileForbidden].
   const UploadFileForbidden();
 
@@ -104,7 +112,8 @@ final class UploadFileForbidden extends UploadFileException {
 }
 
 /// Too many requests: try again later.
-final class UploadFileRateLimited extends UploadFileException {
+final class UploadFileRateLimited extends UploadFileException
+    implements RateLimitedFailure {
   /// Creates an [UploadFileRateLimited].
   const UploadFileRateLimited();
 
@@ -124,15 +133,32 @@ final class UploadFileRejected extends UploadFileException {
   String toString() => 'UploadFileRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class UploadFileServerError extends UploadFileException
+    implements ServerErrorFailure {
+  /// Creates a [UploadFileServerError].
+  const UploadFileServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'UploadFileServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class UploadFileUnexpected extends UploadFileException {
+final class UploadFileUnexpected extends UploadFileException
+    implements UnexpectedFailure {
   /// Creates an [UploadFileUnexpected].
   const UploadFileUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -151,6 +177,9 @@ sealed class GetFileException implements Exception {
           const GetFileNotFound(),
         AppwriteException(code: 401 || 403) => const GetFileForbidden(),
         AppwriteException(code: 429) => const GetFileRateLimited(),
+        AppwriteException(serverErrorCode: final code?) => GetFileServerError(
+          code,
+        ),
         _ => GetFileUnexpected(error, stackTrace),
       };
 }
@@ -158,7 +187,8 @@ sealed class GetFileException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class GetFileNoConnection extends GetFileException {
+final class GetFileNoConnection extends GetFileException
+    implements NoConnectionFailure {
   /// Creates a [GetFileNoConnection].
   const GetFileNoConnection();
 
@@ -169,7 +199,8 @@ final class GetFileNoConnection extends GetFileException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class GetFileTimedOut extends GetFileException {
+final class GetFileTimedOut extends GetFileException
+    implements TimedOutFailure {
   /// Creates a [GetFileTimedOut].
   const GetFileTimedOut();
 
@@ -188,11 +219,13 @@ final class GetFileNotFound extends GetFileException {
 }
 
 /// The server answered, but the description of the file could not be read.
-final class GetFileMalformedFile extends GetFileException {
+final class GetFileMalformedFile extends GetFileException
+    implements MalformedFailure {
   /// Creates a [GetFileMalformedFile].
   const GetFileMalformedFile(this.failure);
 
   /// The file that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -200,7 +233,8 @@ final class GetFileMalformedFile extends GetFileException {
 }
 
 /// The current user is not allowed to do this.
-final class GetFileForbidden extends GetFileException {
+final class GetFileForbidden extends GetFileException
+    implements ForbiddenFailure {
   /// Creates a [GetFileForbidden].
   const GetFileForbidden();
 
@@ -209,7 +243,8 @@ final class GetFileForbidden extends GetFileException {
 }
 
 /// Too many requests: try again later.
-final class GetFileRateLimited extends GetFileException {
+final class GetFileRateLimited extends GetFileException
+    implements RateLimitedFailure {
   /// Creates a [GetFileRateLimited].
   const GetFileRateLimited();
 
@@ -217,15 +252,32 @@ final class GetFileRateLimited extends GetFileException {
   String toString() => 'GetFileRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class GetFileServerError extends GetFileException
+    implements ServerErrorFailure {
+  /// Creates a [GetFileServerError].
+  const GetFileServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'GetFileServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class GetFileUnexpected extends GetFileException {
+final class GetFileUnexpected extends GetFileException
+    implements UnexpectedFailure {
   /// Creates a [GetFileUnexpected].
   const GetFileUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -245,6 +297,9 @@ sealed class GetFilesException implements Exception {
         AppwriteException(code: 400, :final message) => GetFilesRejected(
           Option.fromNullable(message),
         ),
+        AppwriteException(serverErrorCode: final code?) => GetFilesServerError(
+          code,
+        ),
         _ => GetFilesUnexpected(error, stackTrace),
       };
 }
@@ -252,7 +307,8 @@ sealed class GetFilesException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class GetFilesNoConnection extends GetFilesException {
+final class GetFilesNoConnection extends GetFilesException
+    implements NoConnectionFailure {
   /// Creates a [GetFilesNoConnection].
   const GetFilesNoConnection();
 
@@ -263,7 +319,8 @@ final class GetFilesNoConnection extends GetFilesException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class GetFilesTimedOut extends GetFilesException {
+final class GetFilesTimedOut extends GetFilesException
+    implements TimedOutFailure {
   /// Creates a [GetFilesTimedOut].
   const GetFilesTimedOut();
 
@@ -272,7 +329,8 @@ final class GetFilesTimedOut extends GetFilesException {
 }
 
 /// The current user is not allowed to do this.
-final class GetFilesForbidden extends GetFilesException {
+final class GetFilesForbidden extends GetFilesException
+    implements ForbiddenFailure {
   /// Creates a [GetFilesForbidden].
   const GetFilesForbidden();
 
@@ -281,7 +339,8 @@ final class GetFilesForbidden extends GetFilesException {
 }
 
 /// Too many requests: try again later.
-final class GetFilesRateLimited extends GetFilesException {
+final class GetFilesRateLimited extends GetFilesException
+    implements RateLimitedFailure {
   /// Creates a [GetFilesRateLimited].
   const GetFilesRateLimited();
 
@@ -301,15 +360,32 @@ final class GetFilesRejected extends GetFilesException {
   String toString() => 'GetFilesRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class GetFilesServerError extends GetFilesException
+    implements ServerErrorFailure {
+  /// Creates a [GetFilesServerError].
+  const GetFilesServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'GetFilesServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class GetFilesUnexpected extends GetFilesException {
+final class GetFilesUnexpected extends GetFilesException
+    implements UnexpectedFailure {
   /// Creates a [GetFilesUnexpected].
   const GetFilesUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -331,6 +407,8 @@ sealed class UpdateFileException implements Exception {
         AppwriteException(code: 400, :final message) => UpdateFileRejected(
           Option.fromNullable(message),
         ),
+        AppwriteException(serverErrorCode: final code?) =>
+          UpdateFileServerError(code),
         _ => UpdateFileUnexpected(error, stackTrace),
       };
 }
@@ -338,7 +416,8 @@ sealed class UpdateFileException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class UpdateFileNoConnection extends UpdateFileException {
+final class UpdateFileNoConnection extends UpdateFileException
+    implements NoConnectionFailure {
   /// Creates a [UpdateFileNoConnection].
   const UpdateFileNoConnection();
 
@@ -349,7 +428,8 @@ final class UpdateFileNoConnection extends UpdateFileException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class UpdateFileTimedOut extends UpdateFileException {
+final class UpdateFileTimedOut extends UpdateFileException
+    implements TimedOutFailure {
   /// Creates a [UpdateFileTimedOut].
   const UpdateFileTimedOut();
 
@@ -378,11 +458,13 @@ final class UpdateFileNothingToUpdate extends UpdateFileException {
 }
 
 /// The server answered, but the description of the file could not be read.
-final class UpdateFileMalformedFile extends UpdateFileException {
+final class UpdateFileMalformedFile extends UpdateFileException
+    implements MalformedFailure {
   /// Creates an [UpdateFileMalformedFile].
   const UpdateFileMalformedFile(this.failure);
 
   /// The file that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -390,7 +472,8 @@ final class UpdateFileMalformedFile extends UpdateFileException {
 }
 
 /// The current user is not allowed to do this.
-final class UpdateFileForbidden extends UpdateFileException {
+final class UpdateFileForbidden extends UpdateFileException
+    implements ForbiddenFailure {
   /// Creates an [UpdateFileForbidden].
   const UpdateFileForbidden();
 
@@ -399,7 +482,8 @@ final class UpdateFileForbidden extends UpdateFileException {
 }
 
 /// Too many requests: try again later.
-final class UpdateFileRateLimited extends UpdateFileException {
+final class UpdateFileRateLimited extends UpdateFileException
+    implements RateLimitedFailure {
   /// Creates an [UpdateFileRateLimited].
   const UpdateFileRateLimited();
 
@@ -419,15 +503,32 @@ final class UpdateFileRejected extends UpdateFileException {
   String toString() => 'UpdateFileRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class UpdateFileServerError extends UpdateFileException
+    implements ServerErrorFailure {
+  /// Creates a [UpdateFileServerError].
+  const UpdateFileServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'UpdateFileServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class UpdateFileUnexpected extends UpdateFileException {
+final class UpdateFileUnexpected extends UpdateFileException
+    implements UnexpectedFailure {
   /// Creates an [UpdateFileUnexpected].
   const UpdateFileUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -446,6 +547,8 @@ sealed class DeleteFileException implements Exception {
           const DeleteFileNotFound(),
         AppwriteException(code: 401 || 403) => const DeleteFileForbidden(),
         AppwriteException(code: 429) => const DeleteFileRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          DeleteFileServerError(code),
         _ => DeleteFileUnexpected(error, stackTrace),
       };
 }
@@ -453,7 +556,8 @@ sealed class DeleteFileException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class DeleteFileNoConnection extends DeleteFileException {
+final class DeleteFileNoConnection extends DeleteFileException
+    implements NoConnectionFailure {
   /// Creates a [DeleteFileNoConnection].
   const DeleteFileNoConnection();
 
@@ -464,7 +568,8 @@ final class DeleteFileNoConnection extends DeleteFileException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class DeleteFileTimedOut extends DeleteFileException {
+final class DeleteFileTimedOut extends DeleteFileException
+    implements TimedOutFailure {
   /// Creates a [DeleteFileTimedOut].
   const DeleteFileTimedOut();
 
@@ -483,7 +588,8 @@ final class DeleteFileNotFound extends DeleteFileException {
 }
 
 /// The current user is not allowed to do this.
-final class DeleteFileForbidden extends DeleteFileException {
+final class DeleteFileForbidden extends DeleteFileException
+    implements ForbiddenFailure {
   /// Creates a [DeleteFileForbidden].
   const DeleteFileForbidden();
 
@@ -492,7 +598,8 @@ final class DeleteFileForbidden extends DeleteFileException {
 }
 
 /// Too many requests: try again later.
-final class DeleteFileRateLimited extends DeleteFileException {
+final class DeleteFileRateLimited extends DeleteFileException
+    implements RateLimitedFailure {
   /// Creates a [DeleteFileRateLimited].
   const DeleteFileRateLimited();
 
@@ -500,15 +607,32 @@ final class DeleteFileRateLimited extends DeleteFileException {
   String toString() => 'DeleteFileRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class DeleteFileServerError extends DeleteFileException
+    implements ServerErrorFailure {
+  /// Creates a [DeleteFileServerError].
+  const DeleteFileServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'DeleteFileServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class DeleteFileUnexpected extends DeleteFileException {
+final class DeleteFileUnexpected extends DeleteFileException
+    implements UnexpectedFailure {
   /// Creates a [DeleteFileUnexpected].
   const DeleteFileUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -531,6 +655,9 @@ sealed class ReadFileException implements Exception {
         AppwriteException(code: 400, :final message) => ReadFileRejected(
           Option.fromNullable(message),
         ),
+        AppwriteException(serverErrorCode: final code?) => ReadFileServerError(
+          code,
+        ),
         _ => ReadFileUnexpected(error, stackTrace),
       };
 }
@@ -538,7 +665,8 @@ sealed class ReadFileException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class ReadFileNoConnection extends ReadFileException {
+final class ReadFileNoConnection extends ReadFileException
+    implements NoConnectionFailure {
   /// Creates a [ReadFileNoConnection].
   const ReadFileNoConnection();
 
@@ -549,7 +677,8 @@ final class ReadFileNoConnection extends ReadFileException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class ReadFileTimedOut extends ReadFileException {
+final class ReadFileTimedOut extends ReadFileException
+    implements TimedOutFailure {
   /// Creates a [ReadFileTimedOut].
   const ReadFileTimedOut();
 
@@ -568,7 +697,8 @@ final class ReadFileNotFound extends ReadFileException {
 }
 
 /// The current user is not allowed to do this.
-final class ReadFileForbidden extends ReadFileException {
+final class ReadFileForbidden extends ReadFileException
+    implements ForbiddenFailure {
   /// Creates a [ReadFileForbidden].
   const ReadFileForbidden();
 
@@ -577,7 +707,8 @@ final class ReadFileForbidden extends ReadFileException {
 }
 
 /// Too many requests: try again later.
-final class ReadFileRateLimited extends ReadFileException {
+final class ReadFileRateLimited extends ReadFileException
+    implements RateLimitedFailure {
   /// Creates a [ReadFileRateLimited].
   const ReadFileRateLimited();
 
@@ -597,15 +728,32 @@ final class ReadFileRejected extends ReadFileException {
   String toString() => 'ReadFileRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class ReadFileServerError extends ReadFileException
+    implements ServerErrorFailure {
+  /// Creates a [ReadFileServerError].
+  const ReadFileServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'ReadFileServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class ReadFileUnexpected extends ReadFileException {
+final class ReadFileUnexpected extends ReadFileException
+    implements UnexpectedFailure {
   /// Creates a [ReadFileUnexpected].
   const ReadFileUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override

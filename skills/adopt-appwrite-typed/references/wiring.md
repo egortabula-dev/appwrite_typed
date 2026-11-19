@@ -176,9 +176,13 @@ text lines: `observer: Some(LineObserver(logger.d))` does for plain logging.
 - What an observer throws is swallowed: it cannot break a call.
 - **Keeping "no connection" out of crash reports.** Failures are values:
   nothing reaches a crash reporter unless you send it. Send only `…Unexpected`
-  (it carries `error` and `stackTrace`); log the rest. The families share no
-  supertype: name them, as below, or report from the repository, whose
-  exhaustive mapping already meets every `…Unexpected`.
+  (it carries `error` and `stackTrace`); log the rest. Every `…Unexpected` of
+  an operation implements `UnexpectedFailure` of the core, so one check covers
+  every client. `WatchUnexpected` of a stream does not: a dropped realtime
+  connection arrives in it. README «Общее у ошибок разных операций» lists the other shared
+  interfaces (`NoConnectionFailure`, `TimedOutFailure`, `RateLimitedFailure`,
+  `ServerErrorFailure`, `ForbiddenFailure`, `NotSignedInFailure`, `BlockedFailure`,
+  `MalformedFailure`).
 
 ```dart
 final class AppObserver extends ClientObserver {
@@ -190,12 +194,10 @@ final class AppObserver extends ClientObserver {
   @override
   void onFailure(ClientCall call, Object failure, Duration took) {
     log('$call failed in ${took.inMilliseconds} ms: $failure');
-    // NoConnection and TimedOut are not named, so they never get there.
-    switch (failure) {
-      case GetOrderUnexpected(:final error, :final stackTrace) ||
-          CreateOrderUnexpected(:final error, :final stackTrace) ||
-          GetAuthUserUnexpected(:final error, :final stackTrace):
-        recordError(error, stackTrace);
+    // NoConnection, TimedOut and a failing server are not this, so they
+    // never get there.
+    if (failure case UnexpectedFailure(:final error, :final stackTrace)) {
+      recordError(error, stackTrace);
     }
   }
 }
@@ -343,6 +345,11 @@ final class OrdersForbidden extends OrdersFailure {
   const OrdersForbidden();
 }
 
+/// The server answered that it failed (500 and above): try again later.
+final class OrdersServerDown extends OrdersFailure {
+  const OrdersServerDown();
+}
+
 /// Nothing the UI can act on: this is what goes to the crash reporter.
 final class OrdersUnexpected extends OrdersFailure {
   const OrdersUnexpected(this.error, this.stackTrace);
@@ -404,6 +411,7 @@ OrdersFailure _fromGet(GetOrderException exception) => switch (exception) {
   GetOrderMalformedRow(:final failure) =>
     OrdersUnexpected(failure.error, failure.stackTrace),
   GetOrderRateLimited() => OrdersUnexpected(exception, StackTrace.current),
+  GetOrderServerError() => const OrdersServerDown(),
   GetOrderUnexpected(:final error, :final stackTrace) =>
     OrdersUnexpected(error, stackTrace),
 };
@@ -422,10 +430,17 @@ Carry this over to the app's repositories:
   after either. Retry a write only when repeating it is safe: a `create` or
   upload with your own id (as `placeOrder`), an update that sets absolute
   values; never an `increment`/`decrement`. README «Нет соединения».
+- **`…ServerError` (an answer of 500 and above, except 501) is not a bug of
+  the app**:
+  give it a repository failure of its own or fold it into the one for
+  "try again later", not into `Unexpected`. README «Сервер ответил сбоем».
 - **`Unexpected` keeps its `error` and `stackTrace`** up to whoever reports
   crashes. For variants you fold into it, pass the exception itself.
 - **Do not inspect `…Unexpected.error` to detect the network**, as hand-written
-  clients did and one row of README «Уходит в `Unexpected`» still suggests.
+  clients did: `NoConnection` and `TimedOut` are variants of their own.
+- **The shared interfaces are for code that does not care which operation
+  failed** (an observer, a retry policy). The mapping of a repository stays an
+  exhaustive `switch` over the family, with no default case.
 
 ## 8. Boundary rules
 
@@ -558,6 +573,7 @@ void main() {
       const GetOrderNoConnection(): isA<OrdersNoConnection>(),
       const GetOrderTimedOut(): isA<OrdersTimedOut>(),
       const GetOrderNotFound(): isA<OrderNotFound>(),
+      const GetOrderServerError(503): isA<OrdersServerDown>(),
       GetOrderUnexpected(error, StackTrace.empty): isA<OrdersUnexpected>()
           .having((failure) => failure.error, 'error', same(error))
           .having((failure) => failure.stackTrace, 'trace', StackTrace.empty),

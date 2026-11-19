@@ -29,6 +29,9 @@ sealed class GetPostsException
           Option.fromNullable(message),
         ),
         AppwriteException(code: 429) => const GetPostsRateLimited(),
+        AppwriteException(serverErrorCode: final code?) => GetPostsServerError(
+          code,
+        ),
         _ => GetPostsUnexpected(error, stackTrace),
       };
 }
@@ -38,7 +41,8 @@ sealed class GetPostsException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostsNoConnection extends GetPostsException
-    with GetPostsNoConnectionMappable {
+    with GetPostsNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [GetPostsNoConnection].
   const GetPostsNoConnection();
 }
@@ -47,7 +51,9 @@ class GetPostsNoConnection extends GetPostsException
 /// there, so the request has most likely reached the server: a write may have
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetPostsTimedOut extends GetPostsException with GetPostsTimedOutMappable {
+class GetPostsTimedOut extends GetPostsException
+    with GetPostsTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [GetPostsTimedOut].
   const GetPostsTimedOut();
 }
@@ -55,7 +61,8 @@ class GetPostsTimedOut extends GetPostsException with GetPostsTimedOutMappable {
 /// The current user is not allowed to read posts.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostsForbidden extends GetPostsException
-    with GetPostsForbiddenMappable {
+    with GetPostsForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [GetPostsForbidden].
   const GetPostsForbidden();
 }
@@ -82,21 +89,36 @@ class GetPostsRejected extends GetPostsException with GetPostsRejectedMappable {
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostsRateLimited extends GetPostsException
-    with GetPostsRateLimitedMappable {
+    with GetPostsRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [GetPostsRateLimited].
   const GetPostsRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetPostsServerError extends GetPostsException
+    with GetPostsServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [GetPostsServerError].
+  const GetPostsServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostsUnexpected extends GetPostsException
-    with GetPostsUnexpectedMappable {
+    with GetPostsUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [GetPostsUnexpected].
   const GetPostsUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

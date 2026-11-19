@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -76,6 +77,9 @@ sealed class GetIdentitiesException implements Exception {
       const GetIdentitiesMfaRequired(),
     AppwriteException(code: 401) => const GetIdentitiesNotSignedIn(),
     AppwriteException(code: 429) => const GetIdentitiesRateLimited(),
+    AppwriteException(serverErrorCode: final code?) => GetIdentitiesServerError(
+      code,
+    ),
     _ => GetIdentitiesUnexpected(error, stackTrace),
   };
 }
@@ -83,7 +87,8 @@ sealed class GetIdentitiesException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class GetIdentitiesNoConnection extends GetIdentitiesException {
+final class GetIdentitiesNoConnection extends GetIdentitiesException
+    implements NoConnectionFailure {
   /// Creates a [GetIdentitiesNoConnection].
   const GetIdentitiesNoConnection();
 
@@ -94,7 +99,8 @@ final class GetIdentitiesNoConnection extends GetIdentitiesException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class GetIdentitiesTimedOut extends GetIdentitiesException {
+final class GetIdentitiesTimedOut extends GetIdentitiesException
+    implements TimedOutFailure {
   /// Creates a [GetIdentitiesTimedOut].
   const GetIdentitiesTimedOut();
 
@@ -103,7 +109,8 @@ final class GetIdentitiesTimedOut extends GetIdentitiesException {
 }
 
 /// The account is blocked.
-final class GetIdentitiesBlocked extends GetIdentitiesException {
+final class GetIdentitiesBlocked extends GetIdentitiesException
+    implements BlockedFailure {
   /// Creates a [GetIdentitiesBlocked].
   const GetIdentitiesBlocked();
 
@@ -112,11 +119,13 @@ final class GetIdentitiesBlocked extends GetIdentitiesException {
 }
 
 /// The server answered, but an identity it described could not be read.
-final class GetIdentitiesMalformedIdentity extends GetIdentitiesException {
+final class GetIdentitiesMalformedIdentity extends GetIdentitiesException
+    implements MalformedFailure {
   /// Creates a [GetIdentitiesMalformedIdentity].
   const GetIdentitiesMalformedIdentity(this.failure);
 
   /// The identity that failed and why.
+  @override
   final MappingFailure failure;
 
   @override
@@ -133,7 +142,8 @@ final class GetIdentitiesMfaRequired extends GetIdentitiesException {
 }
 
 /// Nobody is signed in.
-final class GetIdentitiesNotSignedIn extends GetIdentitiesException {
+final class GetIdentitiesNotSignedIn extends GetIdentitiesException
+    implements NotSignedInFailure {
   /// Creates a [GetIdentitiesNotSignedIn].
   const GetIdentitiesNotSignedIn();
 
@@ -142,7 +152,8 @@ final class GetIdentitiesNotSignedIn extends GetIdentitiesException {
 }
 
 /// Too many requests: try again later.
-final class GetIdentitiesRateLimited extends GetIdentitiesException {
+final class GetIdentitiesRateLimited extends GetIdentitiesException
+    implements RateLimitedFailure {
   /// Creates a [GetIdentitiesRateLimited].
   const GetIdentitiesRateLimited();
 
@@ -150,15 +161,32 @@ final class GetIdentitiesRateLimited extends GetIdentitiesException {
   String toString() => 'GetIdentitiesRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class GetIdentitiesServerError extends GetIdentitiesException
+    implements ServerErrorFailure {
+  /// Creates a [GetIdentitiesServerError].
+  const GetIdentitiesServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'GetIdentitiesServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class GetIdentitiesUnexpected extends GetIdentitiesException {
+final class GetIdentitiesUnexpected extends GetIdentitiesException
+    implements UnexpectedFailure {
   /// Creates a [GetIdentitiesUnexpected].
   const GetIdentitiesUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -181,6 +209,8 @@ sealed class RemoveIdentityException implements Exception {
     AppwriteException(code: 404) => const RemoveIdentityNotFound(),
     AppwriteException(code: 401) => const RemoveIdentityNotSignedIn(),
     AppwriteException(code: 429) => const RemoveIdentityRateLimited(),
+    AppwriteException(serverErrorCode: final code?) =>
+      RemoveIdentityServerError(code),
     _ => RemoveIdentityUnexpected(error, stackTrace),
   };
 }
@@ -188,7 +218,8 @@ sealed class RemoveIdentityException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class RemoveIdentityNoConnection extends RemoveIdentityException {
+final class RemoveIdentityNoConnection extends RemoveIdentityException
+    implements NoConnectionFailure {
   /// Creates a [RemoveIdentityNoConnection].
   const RemoveIdentityNoConnection();
 
@@ -199,7 +230,8 @@ final class RemoveIdentityNoConnection extends RemoveIdentityException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class RemoveIdentityTimedOut extends RemoveIdentityException {
+final class RemoveIdentityTimedOut extends RemoveIdentityException
+    implements TimedOutFailure {
   /// Creates a [RemoveIdentityTimedOut].
   const RemoveIdentityTimedOut();
 
@@ -208,7 +240,8 @@ final class RemoveIdentityTimedOut extends RemoveIdentityException {
 }
 
 /// The account is blocked.
-final class RemoveIdentityBlocked extends RemoveIdentityException {
+final class RemoveIdentityBlocked extends RemoveIdentityException
+    implements BlockedFailure {
   /// Creates a [RemoveIdentityBlocked].
   const RemoveIdentityBlocked();
 
@@ -235,7 +268,8 @@ final class RemoveIdentityNotFound extends RemoveIdentityException {
 }
 
 /// Nobody is signed in.
-final class RemoveIdentityNotSignedIn extends RemoveIdentityException {
+final class RemoveIdentityNotSignedIn extends RemoveIdentityException
+    implements NotSignedInFailure {
   /// Creates a [RemoveIdentityNotSignedIn].
   const RemoveIdentityNotSignedIn();
 
@@ -244,7 +278,8 @@ final class RemoveIdentityNotSignedIn extends RemoveIdentityException {
 }
 
 /// Too many requests: try again later.
-final class RemoveIdentityRateLimited extends RemoveIdentityException {
+final class RemoveIdentityRateLimited extends RemoveIdentityException
+    implements RateLimitedFailure {
   /// Creates a [RemoveIdentityRateLimited].
   const RemoveIdentityRateLimited();
 
@@ -252,15 +287,32 @@ final class RemoveIdentityRateLimited extends RemoveIdentityException {
   String toString() => 'RemoveIdentityRateLimited()';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class RemoveIdentityServerError extends RemoveIdentityException
+    implements ServerErrorFailure {
+  /// Creates a [RemoveIdentityServerError].
+  const RemoveIdentityServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'RemoveIdentityServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class RemoveIdentityUnexpected extends RemoveIdentityException {
+final class RemoveIdentityUnexpected extends RemoveIdentityException
+    implements UnexpectedFailure {
   /// Creates a [RemoveIdentityUnexpected].
   const RemoveIdentityUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override

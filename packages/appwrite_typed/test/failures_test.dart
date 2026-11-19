@@ -1,0 +1,242 @@
+import 'dart:io';
+
+import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:test/test.dart';
+
+/// The classifier of every operation that sends a request.
+const _families =
+    <String, Exception Function(Object error, StackTrace stackTrace)>{
+      'GetAuthUser': GetAuthUserException.fromError,
+      'SignUp': SignUpException.fromError,
+      'SignIn': SignInException.fromError,
+      'SignOut': SignOutException.fromError,
+      'GetSessions': GetSessionsException.fromError,
+      'UpdateAuthUser': UpdateAuthUserException.fromError,
+      'RequestEmailVerification': RequestEmailVerificationException.fromError,
+      'ConfirmEmailVerification': ConfirmEmailVerificationException.fromError,
+      'RequestRecovery': RequestRecoveryException.fromError,
+      'ConfirmRecovery': ConfirmRecoveryException.fromError,
+      'RequestSignIn': RequestSignInException.fromError,
+      'RequestPhoneVerification': RequestPhoneVerificationException.fromError,
+      'ConfirmPhoneVerification': ConfirmPhoneVerificationException.fromError,
+      'DeactivateAccount': DeactivateAccountException.fromError,
+      'GetSession': GetSessionException.fromError,
+      'RefreshSession': RefreshSessionException.fromError,
+      'PushTarget': PushTargetException.fromError,
+      'GetMemberships': GetMembershipsException.fromError,
+      'GetIdentities': GetIdentitiesException.fromError,
+      'RemoveIdentity': RemoveIdentityException.fromError,
+      'CreateJwt': CreateJwtException.fromError,
+      'GetMfaFactors': GetMfaFactorsException.fromError,
+      'StartMfaChallenge': StartMfaChallengeException.fromError,
+      'ConfirmMfaChallenge': ConfirmMfaChallengeException.fromError,
+      'MfaAuthenticator': MfaAuthenticatorException.fromError,
+      'MfaRecoveryCodes': MfaRecoveryCodesException.fromError,
+      'UploadFile': UploadFileException.fromError,
+      'GetFile': GetFileException.fromError,
+      'GetFiles': GetFilesException.fromError,
+      'UpdateFile': UpdateFileException.fromError,
+      'DeleteFile': DeleteFileException.fromError,
+      'ReadFile': ReadFileException.fromError,
+      'GetUserPhoto': GetUserPhotoException.fromError,
+      'SubscribeToTopic': SubscribeToTopicException.fromError,
+      'UnsubscribeFromTopic': UnsubscribeFromTopicException.fromError,
+      'Transaction': TransactionException.fromError,
+    };
+
+/// The variants that mean the same in every operation, by the end of their
+/// name, and the interface each of them implements.
+const _shared = {
+  'NoConnection': 'NoConnectionFailure',
+  'TimedOut': 'TimedOutFailure',
+  'RateLimited': 'RateLimitedFailure',
+  'ServerError': 'ServerErrorFailure',
+  'Forbidden': 'ForbiddenFailure',
+  'NotSignedIn': 'NotSignedInFailure',
+  'Blocked': 'BlockedFailure',
+  'Unexpected': 'UnexpectedFailure',
+};
+
+final _declaration = RegExp(
+  r'^(?:final |sealed )?class (\w+)\s+extends\s+(\w+Exception)'
+  r'(?:\s+implements\s+(\w+))?\s*\{',
+  multiLine: true,
+);
+
+/// Every variant the package declares: its name, its family, and what it
+/// implements.
+List<({String name, String family, String? interface})> _variants() => [
+  for (final file in Directory('lib/src').listSync().whereType<File>())
+    for (final match in _declaration.allMatches(file.readAsStringSync()))
+      (name: match[1]!, family: match[2]!, interface: match[3]),
+];
+
+void main() {
+  group('every operation that sends a request', () {
+    test('is in the list of this test', () {
+      // Arrange
+      final families = {
+        for (final variant in _variants())
+          if (variant.name.endsWith('NoConnection'))
+            variant.family.replaceFirst(RegExp(r'Exception$'), ''),
+      };
+
+      // Assert
+      expect(_families.keys.toSet(), families);
+    });
+
+    for (final MapEntry(key: family, value: classify) in _families.entries) {
+      test('$family names what it shares with the others', () {
+        // Arrange
+        final bug = StateError('bug');
+        final trace = StackTrace.current;
+
+        // Act
+        final offline = classify(
+          AppwriteException('SocketException: Connection refused'),
+          trace,
+        );
+        final limited = classify(
+          AppwriteException('slow down', 429, 'general_rate_limit_exceeded'),
+          trace,
+        );
+        final down = classify(
+          AppwriteException('Bad Gateway', 503, '', 'Bad Gateway'),
+          trace,
+        );
+        final madeBySdk = classify(AppwriteException('no session', 500), trace);
+        final unknown = classify(bug, trace);
+
+        // Assert
+        expect(offline, isA<NoConnectionFailure>());
+        expect(limited, isA<RateLimitedFailure>());
+        expect(
+          down,
+          isA<ServerErrorFailure>().having(
+            (it) => it.statusCode,
+            'statusCode',
+            503,
+          ),
+        );
+        expect('$down', '${family}ServerError(statusCode: 503)');
+        expect(madeBySdk, isA<UnexpectedFailure>());
+        expect(
+          unknown,
+          isA<UnexpectedFailure>()
+              .having((it) => it.error, 'error', same(bug))
+              .having((it) => it.stackTrace, 'stackTrace', same(trace)),
+        );
+      });
+    }
+  });
+
+  group('a variant', () {
+    test('that means the same in every operation implements the interface '
+        'of that meaning', () {
+      for (final variant in _variants()) {
+        if (variant.family == 'WatchException') continue;
+        for (final MapEntry(key: ending, value: interface) in _shared.entries) {
+          if (variant.name.endsWith(ending)) {
+            expect(variant.interface, interface, reason: variant.name);
+          }
+        }
+      }
+    });
+
+    test('of something that did not decode says what it was', () {
+      // Arrange
+      final malformed = [
+        for (final variant in _variants())
+          if (variant.name.contains('Malformed')) variant,
+      ];
+
+      // Assert
+      expect(malformed, isNotEmpty);
+      for (final variant in malformed) {
+        expect(
+          variant.interface,
+          // A token is not an item with an id: the failure to read one
+          // carries the error itself.
+          variant.name == 'CreateJwtMalformed' ? isNull : 'MalformedFailure',
+          reason: variant.name,
+        );
+      }
+    });
+
+    test('is read by this test, however it is declared', () {
+      // Arrange
+      final declared = RegExp(
+        r'^(?:final )?class \w+\s+extends\s+\w+Exception\b',
+        multiLine: true,
+      );
+      final all = [
+        for (final file in Directory('lib/src').listSync().whereType<File>())
+          ...declared.allMatches(file.readAsStringSync()),
+      ];
+
+      // Assert
+      expect(_variants(), hasLength(all.length));
+    });
+
+    test('of an operation alone implements none of them', () {
+      expect(
+        const UploadFileAlreadyExists(),
+        isNot(
+          anyOf(
+            isA<ForbiddenFailure>(),
+            isA<UnexpectedFailure>(),
+            isA<ServerErrorFailure>(),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('serverErrorCode', () {
+    test('is the code of an answer of 500 and above', () {
+      expect(
+        AppwriteException(
+          'down',
+          500,
+          'general_unknown',
+          '{}',
+        ).serverErrorCode,
+        500,
+      );
+      expect(AppwriteException('gate', 504, '', '').serverErrorCode, 504);
+    });
+
+    test('is nothing for another answer, or with no answer behind', () {
+      for (final error in [
+        AppwriteException('no', 404, 'row_not_found', '{}'),
+        // The server does not do this at all: nothing to wait out.
+        AppwriteException('off', 501, 'user_auth_method_unsupported', '{}'),
+        AppwriteException('Invalid OAuth2 Response.', 500),
+        AppwriteException('SocketException: Connection refused'),
+        AppwriteException(),
+      ]) {
+        expect(error.serverErrorCode, isNull, reason: '$error');
+      }
+    });
+  });
+
+  test('a stream of events shares what did not decode, and not its '
+      'catch-all: a lost connection arrives in it', () {
+    // Arrange
+    final bug = StateError('bug');
+
+    // Act
+    final unknown = WatchException.fromError(bug, StackTrace.empty);
+
+    // Assert
+    expect(unknown, isA<WatchUnexpected>());
+    expect(unknown, isNot(isA<UnexpectedFailure>()));
+    expect(
+      WatchMalformed(
+        MappingFailure(itemId: 'r1', error: bug, stackTrace: StackTrace.empty),
+      ),
+      isA<MalformedFailure>().having((it) => it.failure.itemId, 'itemId', 'r1'),
+    );
+  });
+}

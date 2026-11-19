@@ -1,6 +1,7 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/auth_exceptions.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways asking for a code or a link that verifies the email can fail.
@@ -26,6 +27,8 @@ sealed class RequestEmailVerificationException implements Exception {
       RequestEmailVerificationRejected(
         Option.fromNullable(message),
       ),
+    AppwriteException(serverErrorCode: final code?) =>
+      RequestEmailVerificationServerError(code),
     _ => RequestEmailVerificationUnexpected(error, stackTrace),
   };
 }
@@ -34,7 +37,8 @@ sealed class RequestEmailVerificationException implements Exception {
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
 final class RequestEmailVerificationNoConnection
-    extends RequestEmailVerificationException {
+    extends RequestEmailVerificationException
+    implements NoConnectionFailure {
   /// Creates a [RequestEmailVerificationNoConnection].
   const RequestEmailVerificationNoConnection();
 
@@ -46,7 +50,8 @@ final class RequestEmailVerificationNoConnection
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
 final class RequestEmailVerificationTimedOut
-    extends RequestEmailVerificationException {
+    extends RequestEmailVerificationException
+    implements TimedOutFailure {
   /// Creates a [RequestEmailVerificationTimedOut].
   const RequestEmailVerificationTimedOut();
 
@@ -56,7 +61,8 @@ final class RequestEmailVerificationTimedOut
 
 /// The account is blocked.
 final class RequestEmailVerificationBlocked
-    extends RequestEmailVerificationException {
+    extends RequestEmailVerificationException
+    implements BlockedFailure {
   /// Creates a [RequestEmailVerificationBlocked].
   const RequestEmailVerificationBlocked();
 
@@ -86,7 +92,8 @@ final class RequestEmailVerificationAlreadyVerified
 
 /// Nobody is signed in.
 final class RequestEmailVerificationNotSignedIn
-    extends RequestEmailVerificationException {
+    extends RequestEmailVerificationException
+    implements NotSignedInFailure {
   /// Creates a [RequestEmailVerificationNotSignedIn].
   const RequestEmailVerificationNotSignedIn();
 
@@ -96,7 +103,8 @@ final class RequestEmailVerificationNotSignedIn
 
 /// Too many requests: try again later.
 final class RequestEmailVerificationRateLimited
-    extends RequestEmailVerificationException {
+    extends RequestEmailVerificationException
+    implements RateLimitedFailure {
   /// Creates a [RequestEmailVerificationRateLimited].
   const RequestEmailVerificationRateLimited();
 
@@ -118,16 +126,35 @@ final class RequestEmailVerificationRejected
   String toString() => 'RequestEmailVerificationRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class RequestEmailVerificationServerError
+    extends RequestEmailVerificationException
+    implements ServerErrorFailure {
+  /// Creates a [RequestEmailVerificationServerError].
+  const RequestEmailVerificationServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() =>
+      'RequestEmailVerificationServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
 final class RequestEmailVerificationUnexpected
-    extends RequestEmailVerificationException {
+    extends RequestEmailVerificationException
+    implements UnexpectedFailure {
   /// Creates a [RequestEmailVerificationUnexpected].
   const RequestEmailVerificationUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -152,6 +179,8 @@ sealed class ConfirmEmailVerificationException implements Exception {
       ConfirmEmailVerificationRejected(
         Option.fromNullable(message),
       ),
+    AppwriteException(serverErrorCode: final code?) =>
+      ConfirmEmailVerificationServerError(code),
     _ => ConfirmEmailVerificationUnexpected(error, stackTrace),
   };
 }
@@ -160,7 +189,8 @@ sealed class ConfirmEmailVerificationException implements Exception {
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
 final class ConfirmEmailVerificationNoConnection
-    extends ConfirmEmailVerificationException {
+    extends ConfirmEmailVerificationException
+    implements NoConnectionFailure {
   /// Creates a [ConfirmEmailVerificationNoConnection].
   const ConfirmEmailVerificationNoConnection();
 
@@ -172,7 +202,8 @@ final class ConfirmEmailVerificationNoConnection
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
 final class ConfirmEmailVerificationTimedOut
-    extends ConfirmEmailVerificationException {
+    extends ConfirmEmailVerificationException
+    implements TimedOutFailure {
   /// Creates a [ConfirmEmailVerificationTimedOut].
   const ConfirmEmailVerificationTimedOut();
 
@@ -192,7 +223,8 @@ final class ConfirmEmailVerificationInvalidToken
 
 /// Too many requests: try again later.
 final class ConfirmEmailVerificationRateLimited
-    extends ConfirmEmailVerificationException {
+    extends ConfirmEmailVerificationException
+    implements RateLimitedFailure {
   /// Creates a [ConfirmEmailVerificationRateLimited].
   const ConfirmEmailVerificationRateLimited();
 
@@ -214,16 +246,35 @@ final class ConfirmEmailVerificationRejected
   String toString() => 'ConfirmEmailVerificationRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class ConfirmEmailVerificationServerError
+    extends ConfirmEmailVerificationException
+    implements ServerErrorFailure {
+  /// Creates a [ConfirmEmailVerificationServerError].
+  const ConfirmEmailVerificationServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() =>
+      'ConfirmEmailVerificationServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
 final class ConfirmEmailVerificationUnexpected
-    extends ConfirmEmailVerificationException {
+    extends ConfirmEmailVerificationException
+    implements UnexpectedFailure {
   /// Creates a [ConfirmEmailVerificationUnexpected].
   const ConfirmEmailVerificationUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -249,6 +300,8 @@ sealed class RequestRecoveryException implements Exception {
     AppwriteException(code: 400, :final message) => RequestRecoveryRejected(
       Option.fromNullable(message),
     ),
+    AppwriteException(serverErrorCode: final code?) =>
+      RequestRecoveryServerError(code),
     _ => RequestRecoveryUnexpected(error, stackTrace),
   };
 }
@@ -256,7 +309,8 @@ sealed class RequestRecoveryException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class RequestRecoveryNoConnection extends RequestRecoveryException {
+final class RequestRecoveryNoConnection extends RequestRecoveryException
+    implements NoConnectionFailure {
   /// Creates a [RequestRecoveryNoConnection].
   const RequestRecoveryNoConnection();
 
@@ -267,7 +321,8 @@ final class RequestRecoveryNoConnection extends RequestRecoveryException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class RequestRecoveryTimedOut extends RequestRecoveryException {
+final class RequestRecoveryTimedOut extends RequestRecoveryException
+    implements TimedOutFailure {
   /// Creates a [RequestRecoveryTimedOut].
   const RequestRecoveryTimedOut();
 
@@ -285,7 +340,8 @@ final class RequestRecoveryMailUnavailable extends RequestRecoveryException {
 }
 
 /// Too many requests: try again later.
-final class RequestRecoveryRateLimited extends RequestRecoveryException {
+final class RequestRecoveryRateLimited extends RequestRecoveryException
+    implements RateLimitedFailure {
   /// Creates a [RequestRecoveryRateLimited].
   const RequestRecoveryRateLimited();
 
@@ -306,15 +362,32 @@ final class RequestRecoveryRejected extends RequestRecoveryException {
   String toString() => 'RequestRecoveryRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class RequestRecoveryServerError extends RequestRecoveryException
+    implements ServerErrorFailure {
+  /// Creates a [RequestRecoveryServerError].
+  const RequestRecoveryServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'RequestRecoveryServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class RequestRecoveryUnexpected extends RequestRecoveryException {
+final class RequestRecoveryUnexpected extends RequestRecoveryException
+    implements UnexpectedFailure {
   /// Creates a [RequestRecoveryUnexpected].
   const RequestRecoveryUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -343,6 +416,8 @@ sealed class ConfirmRecoveryException implements Exception {
     AppwriteException(code: 400, :final message) => ConfirmRecoveryRejected(
       Option.fromNullable(message),
     ),
+    AppwriteException(serverErrorCode: final code?) =>
+      ConfirmRecoveryServerError(code),
     _ => ConfirmRecoveryUnexpected(error, stackTrace),
   };
 }
@@ -350,7 +425,8 @@ sealed class ConfirmRecoveryException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class ConfirmRecoveryNoConnection extends ConfirmRecoveryException {
+final class ConfirmRecoveryNoConnection extends ConfirmRecoveryException
+    implements NoConnectionFailure {
   /// Creates a [ConfirmRecoveryNoConnection].
   const ConfirmRecoveryNoConnection();
 
@@ -361,7 +437,8 @@ final class ConfirmRecoveryNoConnection extends ConfirmRecoveryException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class ConfirmRecoveryTimedOut extends ConfirmRecoveryException {
+final class ConfirmRecoveryTimedOut extends ConfirmRecoveryException
+    implements TimedOutFailure {
   /// Creates a [ConfirmRecoveryTimedOut].
   const ConfirmRecoveryTimedOut();
 
@@ -402,7 +479,8 @@ final class ConfirmRecoveryInvalidPassword extends ConfirmRecoveryException {
 }
 
 /// Too many requests: try again later.
-final class ConfirmRecoveryRateLimited extends ConfirmRecoveryException {
+final class ConfirmRecoveryRateLimited extends ConfirmRecoveryException
+    implements RateLimitedFailure {
   /// Creates a [ConfirmRecoveryRateLimited].
   const ConfirmRecoveryRateLimited();
 
@@ -423,15 +501,32 @@ final class ConfirmRecoveryRejected extends ConfirmRecoveryException {
   String toString() => 'ConfirmRecoveryRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class ConfirmRecoveryServerError extends ConfirmRecoveryException
+    implements ServerErrorFailure {
+  /// Creates a [ConfirmRecoveryServerError].
+  const ConfirmRecoveryServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'ConfirmRecoveryServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class ConfirmRecoveryUnexpected extends ConfirmRecoveryException {
+final class ConfirmRecoveryUnexpected extends ConfirmRecoveryException
+    implements UnexpectedFailure {
   /// Creates a [ConfirmRecoveryUnexpected].
   const ConfirmRecoveryUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -460,6 +555,9 @@ sealed class RequestSignInException implements Exception {
     AppwriteException(code: 400, :final message) => RequestSignInRejected(
       Option.fromNullable(message),
     ),
+    AppwriteException(serverErrorCode: final code?) => RequestSignInServerError(
+      code,
+    ),
     _ => RequestSignInUnexpected(error, stackTrace),
   };
 }
@@ -467,7 +565,8 @@ sealed class RequestSignInException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class RequestSignInNoConnection extends RequestSignInException {
+final class RequestSignInNoConnection extends RequestSignInException
+    implements NoConnectionFailure {
   /// Creates a [RequestSignInNoConnection].
   const RequestSignInNoConnection();
 
@@ -478,7 +577,8 @@ final class RequestSignInNoConnection extends RequestSignInException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class RequestSignInTimedOut extends RequestSignInException {
+final class RequestSignInTimedOut extends RequestSignInException
+    implements TimedOutFailure {
   /// Creates a [RequestSignInTimedOut].
   const RequestSignInTimedOut();
 
@@ -524,7 +624,8 @@ final class RequestSignInUserLimitReached extends RequestSignInException {
 }
 
 /// Too many requests: try again later.
-final class RequestSignInRateLimited extends RequestSignInException {
+final class RequestSignInRateLimited extends RequestSignInException
+    implements RateLimitedFailure {
   /// Creates a [RequestSignInRateLimited].
   const RequestSignInRateLimited();
 
@@ -546,15 +647,32 @@ final class RequestSignInRejected extends RequestSignInException {
   String toString() => 'RequestSignInRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class RequestSignInServerError extends RequestSignInException
+    implements ServerErrorFailure {
+  /// Creates a [RequestSignInServerError].
+  const RequestSignInServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'RequestSignInServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
-final class RequestSignInUnexpected extends RequestSignInException {
+final class RequestSignInUnexpected extends RequestSignInException
+    implements UnexpectedFailure {
   /// Creates a [RequestSignInUnexpected].
   const RequestSignInUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -586,6 +704,8 @@ sealed class RequestPhoneVerificationException implements Exception {
       RequestPhoneVerificationRejected(
         Option.fromNullable(message),
       ),
+    AppwriteException(serverErrorCode: final code?) =>
+      RequestPhoneVerificationServerError(code),
     _ => RequestPhoneVerificationUnexpected(error, stackTrace),
   };
 }
@@ -594,7 +714,8 @@ sealed class RequestPhoneVerificationException implements Exception {
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
 final class RequestPhoneVerificationNoConnection
-    extends RequestPhoneVerificationException {
+    extends RequestPhoneVerificationException
+    implements NoConnectionFailure {
   /// Creates a [RequestPhoneVerificationNoConnection].
   const RequestPhoneVerificationNoConnection();
 
@@ -606,7 +727,8 @@ final class RequestPhoneVerificationNoConnection
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
 final class RequestPhoneVerificationTimedOut
-    extends RequestPhoneVerificationException {
+    extends RequestPhoneVerificationException
+    implements TimedOutFailure {
   /// Creates a [RequestPhoneVerificationTimedOut].
   const RequestPhoneVerificationTimedOut();
 
@@ -616,7 +738,8 @@ final class RequestPhoneVerificationTimedOut
 
 /// The account is blocked.
 final class RequestPhoneVerificationBlocked
-    extends RequestPhoneVerificationException {
+    extends RequestPhoneVerificationException
+    implements BlockedFailure {
   /// Creates a [RequestPhoneVerificationBlocked].
   const RequestPhoneVerificationBlocked();
 
@@ -656,7 +779,8 @@ final class RequestPhoneVerificationNoPhone
 
 /// Nobody is signed in.
 final class RequestPhoneVerificationNotSignedIn
-    extends RequestPhoneVerificationException {
+    extends RequestPhoneVerificationException
+    implements NotSignedInFailure {
   /// Creates a [RequestPhoneVerificationNotSignedIn].
   const RequestPhoneVerificationNotSignedIn();
 
@@ -666,7 +790,8 @@ final class RequestPhoneVerificationNotSignedIn
 
 /// Too many requests: try again later.
 final class RequestPhoneVerificationRateLimited
-    extends RequestPhoneVerificationException {
+    extends RequestPhoneVerificationException
+    implements RateLimitedFailure {
   /// Creates a [RequestPhoneVerificationRateLimited].
   const RequestPhoneVerificationRateLimited();
 
@@ -687,16 +812,35 @@ final class RequestPhoneVerificationRejected
   String toString() => 'RequestPhoneVerificationRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class RequestPhoneVerificationServerError
+    extends RequestPhoneVerificationException
+    implements ServerErrorFailure {
+  /// Creates a [RequestPhoneVerificationServerError].
+  const RequestPhoneVerificationServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() =>
+      'RequestPhoneVerificationServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
 final class RequestPhoneVerificationUnexpected
-    extends RequestPhoneVerificationException {
+    extends RequestPhoneVerificationException
+    implements UnexpectedFailure {
   /// Creates a [RequestPhoneVerificationUnexpected].
   const RequestPhoneVerificationUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -721,6 +865,8 @@ sealed class ConfirmPhoneVerificationException implements Exception {
       ConfirmPhoneVerificationRejected(
         Option.fromNullable(message),
       ),
+    AppwriteException(serverErrorCode: final code?) =>
+      ConfirmPhoneVerificationServerError(code),
     _ => ConfirmPhoneVerificationUnexpected(error, stackTrace),
   };
 }
@@ -729,7 +875,8 @@ sealed class ConfirmPhoneVerificationException implements Exception {
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
 final class ConfirmPhoneVerificationNoConnection
-    extends ConfirmPhoneVerificationException {
+    extends ConfirmPhoneVerificationException
+    implements NoConnectionFailure {
   /// Creates a [ConfirmPhoneVerificationNoConnection].
   const ConfirmPhoneVerificationNoConnection();
 
@@ -741,7 +888,8 @@ final class ConfirmPhoneVerificationNoConnection
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
 final class ConfirmPhoneVerificationTimedOut
-    extends ConfirmPhoneVerificationException {
+    extends ConfirmPhoneVerificationException
+    implements TimedOutFailure {
   /// Creates a [ConfirmPhoneVerificationTimedOut].
   const ConfirmPhoneVerificationTimedOut();
 
@@ -761,7 +909,8 @@ final class ConfirmPhoneVerificationInvalidToken
 
 /// Too many requests: try again later.
 final class ConfirmPhoneVerificationRateLimited
-    extends ConfirmPhoneVerificationException {
+    extends ConfirmPhoneVerificationException
+    implements RateLimitedFailure {
   /// Creates a [ConfirmPhoneVerificationRateLimited].
   const ConfirmPhoneVerificationRateLimited();
 
@@ -782,16 +931,35 @@ final class ConfirmPhoneVerificationRejected
   String toString() => 'ConfirmPhoneVerificationRejected($message)';
 }
 
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class ConfirmPhoneVerificationServerError
+    extends ConfirmPhoneVerificationException
+    implements ServerErrorFailure {
+  /// Creates a [ConfirmPhoneVerificationServerError].
+  const ConfirmPhoneVerificationServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() =>
+      'ConfirmPhoneVerificationServerError(statusCode: $statusCode)';
+}
+
 /// Anything else.
 final class ConfirmPhoneVerificationUnexpected
-    extends ConfirmPhoneVerificationException {
+    extends ConfirmPhoneVerificationException
+    implements UnexpectedFailure {
   /// Creates a [ConfirmPhoneVerificationUnexpected].
   const ConfirmPhoneVerificationUnexpected(this.error, this.stackTrace);
 
   /// The original error.
+  @override
   final Object error;
 
   /// The stack trace of the original error.
+  @override
   final StackTrace stackTrace;
 
   @override

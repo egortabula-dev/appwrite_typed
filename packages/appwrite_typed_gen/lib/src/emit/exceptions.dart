@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 
 /// What a variant carries.
-enum _Payload { none, message, failure, error }
+enum _Payload { none, message, failure, error, statusCode }
 
 class _Variant {
   const _Variant(
@@ -10,6 +10,7 @@ class _Variant {
     this.doc, {
     this.match,
     this.payload = _Payload.none,
+    this.shared,
   });
 
   final String name;
@@ -19,6 +20,10 @@ class _Variant {
   /// from an SDK error.
   final String? match;
   final _Payload payload;
+
+  /// The interface of the core that the variant implements, when it means
+  /// the same in every operation.
+  final String? shared;
 }
 
 String _type(String name) =>
@@ -30,12 +35,25 @@ const _rateLimited = _Variant(
   'RateLimited',
   'Too many requests: the rate limit of the endpoint is exceeded.',
   match: 'AppwriteException(code: 429)',
+  shared: 'RateLimitedFailure',
+);
+
+// After every variant that matches a type: the server gives some of its
+// refusals a code of 500 and above.
+const _serverError = _Variant(
+  'ServerError',
+  'The server answered that it failed: a status code of 500 or above, '
+      'other than 501. The fault is not in the request.',
+  match: 'AppwriteException(serverErrorCode: final code?)',
+  payload: _Payload.statusCode,
+  shared: 'ServerErrorFailure',
 );
 
 const _unexpected = _Variant(
   'Unexpected',
   'Unexpected error catch-all.',
   payload: _Payload.error,
+  shared: 'UnexpectedFailure',
 );
 
 const _noConnection = _Variant(
@@ -44,6 +62,7 @@ const _noConnection = _Variant(
       'connection, or one that was not made in time. Nothing says whether '
       'the request got through.',
   match: '_ when isNoConnection(error)',
+  shared: 'NoConnectionFailure',
 );
 
 _Variant _notFound(TableIR t) => _Variant(
@@ -57,6 +76,7 @@ _Variant _malformed(String row) => _Variant(
   '$row arrived but did not decode: the model is out of sync with the '
       'table schema.',
   payload: _Payload.failure,
+  shared: 'MalformedFailure',
 );
 
 const _uniqueViolation = _Variant(
@@ -79,6 +99,7 @@ const _timedOut = _Variant(
   'No answer came within the time limit of the client. The connection was '
       'there, so the request has most likely reached the server: a write '
       'may have gone through.',
+  shared: 'TimedOutFailure',
 );
 
 /// The operations a client offers.
@@ -152,9 +173,11 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       'Forbidden',
       'The current user is not allowed to read ${t.nouns}.',
       match: _forbidden,
+      shared: 'ForbiddenFailure',
     ),
     _malformed('The row'),
     _rateLimited,
+    _serverError,
     _unexpected,
   ],
   Operation.list => [
@@ -162,6 +185,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       'Forbidden',
       'The current user is not allowed to read ${t.nouns}.',
       match: _forbidden,
+      shared: 'ForbiddenFailure',
     ),
     const _Variant(
       'CursorNotFound',
@@ -176,6 +200,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       payload: _Payload.message,
     ),
     _rateLimited,
+    _serverError,
     _unexpected,
   ],
   Operation.create => [
@@ -189,10 +214,12 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       'Forbidden',
       'The current user is not allowed to create ${t.nouns}.',
       match: _forbidden,
+      shared: 'ForbiddenFailure',
     ),
     _rejectedData,
     _malformed('The created row'),
     _rateLimited,
+    _serverError,
     _unexpected,
   ],
   Operation.update => [
@@ -212,10 +239,12 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       'Forbidden',
       'The current user is not allowed to update this ${t.noun}.',
       match: _forbidden,
+      shared: 'ForbiddenFailure',
     ),
     _rejectedData,
     _malformed('The updated row'),
     _rateLimited,
+    _serverError,
     _unexpected,
   ],
   Operation.upsert => [
@@ -225,10 +254,12 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       'The current user is not allowed to create or update this '
           '${t.noun}.',
       match: _forbidden,
+      shared: 'ForbiddenFailure',
     ),
     _rejectedData,
     _malformed('The written row'),
     _rateLimited,
+    _serverError,
     _unexpected,
   ],
   Operation.increment || Operation.decrement => [
@@ -248,6 +279,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       'Forbidden',
       'The current user is not allowed to update this ${t.noun}.',
       match: _forbidden,
+      shared: 'ForbiddenFailure',
     ),
     const _Variant(
       'Rejected',
@@ -258,6 +290,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
     ),
     _malformed('The updated row'),
     _rateLimited,
+    _serverError,
     _unexpected,
   ],
   Operation.aggregate => [
@@ -265,6 +298,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       'Forbidden',
       'The current user is not allowed to read ${t.nouns}.',
       match: _forbidden,
+      shared: 'ForbiddenFailure',
     ),
     const _Variant(
       'Rejected',
@@ -274,6 +308,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
     ),
     _malformed('The result'),
     _rateLimited,
+    _serverError,
     _unexpected,
   ],
   Operation.delete => [
@@ -288,8 +323,10 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       'Forbidden',
       'The current user is not allowed to delete this ${t.noun}.',
       match: _forbidden,
+      shared: 'ForbiddenFailure',
     ),
     _rateLimited,
+    _serverError,
     _unexpected,
   ],
 };
@@ -322,11 +359,15 @@ String emitException(Operation operation, TableIR table) {
 
   String construct(_Variant v) => switch (v.payload) {
     _Payload.message => '$prefix${v.name}(Option.fromNullable(message))',
+    _Payload.statusCode => '$prefix${v.name}(code)',
     _ => 'const $prefix${v.name}()',
   };
 
   String declare(_Variant v) {
     final name = '$prefix${v.name}';
+    // A shared variant takes the documentation of its fields from the
+    // interface it implements.
+    String field(String doc) => v.shared == null ? '/// $doc' : '@override';
     final body = switch (v.payload) {
       _Payload.none => 'const $name();',
       _Payload.message =>
@@ -335,19 +376,24 @@ String emitException(Operation operation, TableIR table) {
             'final Option<String> message;',
       _Payload.failure =>
         'const $name(this.failure);\n\n'
-            '/// Which row failed to decode and why.\n'
+            '${field('Which row failed to decode and why.')}\n'
             'final MappingFailure failure;',
       _Payload.error =>
         'const $name(this.error, this.stackTrace);\n\n'
-            '/// The original error object.\n'
+            '${field('The original error object.')}\n'
             'final Object error;\n\n'
-            '/// The stack trace of the error.\n'
+            '${field('The stack trace of the error.')}\n'
             'final StackTrace stackTrace;',
+      _Payload.statusCode =>
+        'const $name(this.statusCode);\n\n'
+            '${field('The status code of the answer.')}\n'
+            'final int statusCode;',
     };
+    final shared = v.shared == null ? '' : ' implements ${v.shared}';
     return '''
 ${docComment(v.doc)}
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class $name extends $sealed with ${name}Mappable {
+class $name extends $sealed with ${name}Mappable$shared {
   /// Creates ${article(name)} [$name].
   $body
 }

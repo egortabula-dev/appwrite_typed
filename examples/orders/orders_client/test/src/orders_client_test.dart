@@ -432,6 +432,84 @@ void main() {
         isA<DeleteOrderRateLimited>(),
       );
     });
+
+    test('what means the same in every method is told apart from the '
+        'method', () {
+      // Arrange
+      final bug = StateError('bug');
+      final classifiers = <Exception Function(Object, StackTrace)>[
+        GetOrderException.fromError,
+        GetOrdersException.fromError,
+        CreateOrderException.fromError,
+        UpdateOrderException.fromError,
+        DeleteOrderException.fromError,
+      ];
+
+      for (final classify in classifiers) {
+        // Act
+        final offline = classify(
+          AppwriteException('SocketException: Connection refused'),
+          stack,
+        );
+        final forbidden = classify(error(403, 'user_unauthorized'), stack);
+        final limited = classify(
+          error(429, 'general_rate_limit_exceeded'),
+          stack,
+        );
+        final down = classify(
+          AppwriteException('Server Error', 500, 'general_unknown', '{}'),
+          stack,
+        );
+        final madeBySdk = classify(error(500, ''), stack);
+        final unknown = classify(bug, stack);
+
+        // Assert
+        expect(offline, isA<NoConnectionFailure>());
+        expect(forbidden, isA<ForbiddenFailure>());
+        expect(limited, isA<RateLimitedFailure>());
+        expect(
+          down,
+          isA<ServerErrorFailure>().having(
+            (it) => it.statusCode,
+            'statusCode',
+            500,
+          ),
+        );
+        expect(madeBySdk, isA<UnexpectedFailure>());
+        expect(
+          unknown,
+          isA<UnexpectedFailure>().having((it) => it.error, 'error', same(bug)),
+        );
+      }
+    });
+
+    test('a variant written as text names itself and what it carries', () {
+      expect(
+        '${const GetOrderServerError(503)}',
+        'GetOrderServerError(statusCode: 503)',
+      );
+      expect('${const GetOrderTimedOut()}', 'GetOrderTimedOut()');
+      expect(const GetOrderTimedOut(), isA<TimedOutFailure>());
+    });
+
+    test('a row that did not decode says which one', () {
+      // Arrange
+      final failure = MappingFailure(
+        itemId: 'order-1',
+        error: StateError('bug'),
+        stackTrace: stack,
+      );
+
+      // Assert
+      expect(
+        GetOrderMalformedRow(failure),
+        isA<MalformedFailure>().having(
+          (it) => it.failure.itemId,
+          'itemId',
+          'order-1',
+        ),
+      );
+    });
   });
 
   group('query operators', () {

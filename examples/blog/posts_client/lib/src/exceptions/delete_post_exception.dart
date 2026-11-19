@@ -26,6 +26,8 @@ sealed class DeletePostException
           const DeletePostRestricted(),
         AppwriteException(code: 401 || 403) => const DeletePostForbidden(),
         AppwriteException(code: 429) => const DeletePostRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          DeletePostServerError(code),
         _ => DeletePostUnexpected(error, stackTrace),
       };
 }
@@ -35,7 +37,8 @@ sealed class DeletePostException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeletePostNoConnection extends DeletePostException
-    with DeletePostNoConnectionMappable {
+    with DeletePostNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [DeletePostNoConnection].
   const DeletePostNoConnection();
 }
@@ -45,7 +48,8 @@ class DeletePostNoConnection extends DeletePostException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeletePostTimedOut extends DeletePostException
-    with DeletePostTimedOutMappable {
+    with DeletePostTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [DeletePostTimedOut].
   const DeletePostTimedOut();
 }
@@ -70,7 +74,8 @@ class DeletePostRestricted extends DeletePostException
 /// The current user is not allowed to delete this post.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeletePostForbidden extends DeletePostException
-    with DeletePostForbiddenMappable {
+    with DeletePostForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [DeletePostForbidden].
   const DeletePostForbidden();
 }
@@ -78,21 +83,36 @@ class DeletePostForbidden extends DeletePostException
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeletePostRateLimited extends DeletePostException
-    with DeletePostRateLimitedMappable {
+    with DeletePostRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [DeletePostRateLimited].
   const DeletePostRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DeletePostServerError extends DeletePostException
+    with DeletePostServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [DeletePostServerError].
+  const DeletePostServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeletePostUnexpected extends DeletePostException
-    with DeletePostUnexpectedMappable {
+    with DeletePostUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [DeletePostUnexpected].
   const DeletePostUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

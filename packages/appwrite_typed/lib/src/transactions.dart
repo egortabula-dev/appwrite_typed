@@ -1,6 +1,7 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/call_timeout.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/observer.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -28,6 +29,8 @@ sealed class TransactionException implements Exception {
         AppwriteException(code: 400, :final message) => TransactionRejected(
           Option.fromNullable(message),
         ),
+        AppwriteException(serverErrorCode: final code?) =>
+          TransactionServerError(code),
         _ => TransactionUnexpected(error, stackTrace),
       };
 }
@@ -35,7 +38,8 @@ sealed class TransactionException implements Exception {
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the
 /// request got through.
-final class TransactionNoConnection extends TransactionException {
+final class TransactionNoConnection extends TransactionException
+    implements NoConnectionFailure {
   /// Creates a [TransactionNoConnection].
   const TransactionNoConnection();
 
@@ -46,7 +50,8 @@ final class TransactionNoConnection extends TransactionException {
 /// No answer came within the time limit of the client. The connection was
 /// there, so the request has most likely reached the server: a write may
 /// have gone through.
-final class TransactionTimedOut extends TransactionException {
+final class TransactionTimedOut extends TransactionException
+    implements TimedOutFailure {
   /// Creates a [TransactionTimedOut].
   const TransactionTimedOut();
 
@@ -84,7 +89,8 @@ final class TransactionLimitExceeded extends TransactionException {
 }
 
 /// The current user is not allowed to do what the transaction staged.
-final class TransactionForbidden extends TransactionException {
+final class TransactionForbidden extends TransactionException
+    implements ForbiddenFailure {
   /// Creates a [TransactionForbidden].
   const TransactionForbidden();
 
@@ -93,7 +99,8 @@ final class TransactionForbidden extends TransactionException {
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
-final class TransactionRateLimited extends TransactionException {
+final class TransactionRateLimited extends TransactionException
+    implements RateLimitedFailure {
   /// Creates a [TransactionRateLimited].
   const TransactionRateLimited();
 
@@ -117,15 +124,32 @@ final class TransactionRejected extends TransactionException {
   String toString() => 'TransactionRejected(message: $message)';
 }
 
-/// Unexpected error catch-all, network errors included.
-final class TransactionUnexpected extends TransactionException {
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class TransactionServerError extends TransactionException
+    implements ServerErrorFailure {
+  /// Creates a [TransactionServerError].
+  const TransactionServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'TransactionServerError(statusCode: $statusCode)';
+}
+
+/// Unexpected error catch-all.
+final class TransactionUnexpected extends TransactionException
+    implements UnexpectedFailure {
   /// Creates a [TransactionUnexpected].
   const TransactionUnexpected(this.error, this.stackTrace);
 
   /// The original error object.
+  @override
   final Object error;
 
   /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 
   @override

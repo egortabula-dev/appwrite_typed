@@ -30,6 +30,8 @@ sealed class CreateOrderException
           Option.fromNullable(message),
         ),
         AppwriteException(code: 429) => const CreateOrderRateLimited(),
+        AppwriteException(serverErrorCode: final code?) =>
+          CreateOrderServerError(code),
         _ => CreateOrderUnexpected(error, stackTrace),
       };
 }
@@ -39,7 +41,8 @@ sealed class CreateOrderException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateOrderNoConnection extends CreateOrderException
-    with CreateOrderNoConnectionMappable {
+    with CreateOrderNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [CreateOrderNoConnection].
   const CreateOrderNoConnection();
 }
@@ -49,7 +52,8 @@ class CreateOrderNoConnection extends CreateOrderException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateOrderTimedOut extends CreateOrderException
-    with CreateOrderTimedOutMappable {
+    with CreateOrderTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [CreateOrderTimedOut].
   const CreateOrderTimedOut();
 }
@@ -73,7 +77,8 @@ class CreateOrderAlreadyExists extends CreateOrderException
 /// The current user is not allowed to create orders.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateOrderForbidden extends CreateOrderException
-    with CreateOrderForbiddenMappable {
+    with CreateOrderForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [CreateOrderForbidden].
   const CreateOrderForbidden();
 }
@@ -93,32 +98,48 @@ class CreateOrderRejected extends CreateOrderException
 /// the table schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateOrderMalformedRow extends CreateOrderException
-    with CreateOrderMalformedRowMappable {
+    with CreateOrderMalformedRowMappable
+    implements MalformedFailure {
   /// Creates a [CreateOrderMalformedRow].
   const CreateOrderMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateOrderRateLimited extends CreateOrderException
-    with CreateOrderRateLimitedMappable {
+    with CreateOrderRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [CreateOrderRateLimited].
   const CreateOrderRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateOrderServerError extends CreateOrderException
+    with CreateOrderServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [CreateOrderServerError].
+  const CreateOrderServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateOrderUnexpected extends CreateOrderException
-    with CreateOrderUnexpectedMappable {
+    with CreateOrderUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [CreateOrderUnexpected].
   const CreateOrderUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

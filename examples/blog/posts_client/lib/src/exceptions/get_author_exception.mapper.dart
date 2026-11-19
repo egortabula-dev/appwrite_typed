@@ -21,6 +21,7 @@ class GetAuthorExceptionMapper extends ClassMapperBase<GetAuthorException> {
       GetAuthorForbiddenMapper.ensureInitialized();
       GetAuthorMalformedRowMapper.ensureInitialized();
       GetAuthorRateLimitedMapper.ensureInitialized();
+      GetAuthorServerErrorMapper.ensureInitialized();
       GetAuthorUnexpectedMapper.ensureInitialized();
     }
     return _instance!;
@@ -258,6 +259,49 @@ mixin GetAuthorRateLimitedMappable {
   String toString() {
     return GetAuthorRateLimitedMapper.ensureInitialized().stringifyValue(
       this as GetAuthorRateLimited,
+    );
+  }
+}
+
+class GetAuthorServerErrorMapper extends ClassMapperBase<GetAuthorServerError> {
+  GetAuthorServerErrorMapper._();
+
+  static GetAuthorServerErrorMapper? _instance;
+  static GetAuthorServerErrorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetAuthorServerErrorMapper._());
+      GetAuthorExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetAuthorServerError';
+
+  static int _$statusCode(GetAuthorServerError v) => v.statusCode;
+  static const Field<GetAuthorServerError, int> _f$statusCode = Field(
+    'statusCode',
+    _$statusCode,
+  );
+
+  @override
+  final MappableFields<GetAuthorServerError> fields = const {
+    #statusCode: _f$statusCode,
+  };
+
+  static GetAuthorServerError _instantiate(DecodingData data) {
+    return GetAuthorServerError(data.dec(_f$statusCode));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetAuthorServerErrorMappable {
+  @override
+  String toString() {
+    return GetAuthorServerErrorMapper.ensureInitialized().stringifyValue(
+      this as GetAuthorServerError,
     );
   }
 }

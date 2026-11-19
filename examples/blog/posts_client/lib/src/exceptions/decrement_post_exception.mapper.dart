@@ -24,6 +24,7 @@ class DecrementPostExceptionMapper
       DecrementPostRejectedMapper.ensureInitialized();
       DecrementPostMalformedRowMapper.ensureInitialized();
       DecrementPostRateLimitedMapper.ensureInitialized();
+      DecrementPostServerErrorMapper.ensureInitialized();
       DecrementPostUnexpectedMapper.ensureInitialized();
     }
     return _instance!;
@@ -351,6 +352,52 @@ mixin DecrementPostRateLimitedMappable {
   String toString() {
     return DecrementPostRateLimitedMapper.ensureInitialized().stringifyValue(
       this as DecrementPostRateLimited,
+    );
+  }
+}
+
+class DecrementPostServerErrorMapper
+    extends ClassMapperBase<DecrementPostServerError> {
+  DecrementPostServerErrorMapper._();
+
+  static DecrementPostServerErrorMapper? _instance;
+  static DecrementPostServerErrorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = DecrementPostServerErrorMapper._(),
+      );
+      DecrementPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'DecrementPostServerError';
+
+  static int _$statusCode(DecrementPostServerError v) => v.statusCode;
+  static const Field<DecrementPostServerError, int> _f$statusCode = Field(
+    'statusCode',
+    _$statusCode,
+  );
+
+  @override
+  final MappableFields<DecrementPostServerError> fields = const {
+    #statusCode: _f$statusCode,
+  };
+
+  static DecrementPostServerError _instantiate(DecodingData data) {
+    return DecrementPostServerError(data.dec(_f$statusCode));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin DecrementPostServerErrorMappable {
+  @override
+  String toString() {
+    return DecrementPostServerErrorMapper.ensureInitialized().stringifyValue(
+      this as DecrementPostServerError,
     );
   }
 }

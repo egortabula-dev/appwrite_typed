@@ -32,6 +32,9 @@ sealed class DecrementPostException
       Option.fromNullable(message),
     ),
     AppwriteException(code: 429) => const DecrementPostRateLimited(),
+    AppwriteException(serverErrorCode: final code?) => DecrementPostServerError(
+      code,
+    ),
     _ => DecrementPostUnexpected(error, stackTrace),
   };
 }
@@ -41,7 +44,8 @@ sealed class DecrementPostException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementPostNoConnection extends DecrementPostException
-    with DecrementPostNoConnectionMappable {
+    with DecrementPostNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [DecrementPostNoConnection].
   const DecrementPostNoConnection();
 }
@@ -51,7 +55,8 @@ class DecrementPostNoConnection extends DecrementPostException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementPostTimedOut extends DecrementPostException
-    with DecrementPostTimedOutMappable {
+    with DecrementPostTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [DecrementPostTimedOut].
   const DecrementPostTimedOut();
 }
@@ -76,7 +81,8 @@ class DecrementPostLimitReached extends DecrementPostException
 /// The current user is not allowed to update this post.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementPostForbidden extends DecrementPostException
-    with DecrementPostForbiddenMappable {
+    with DecrementPostForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [DecrementPostForbidden].
   const DecrementPostForbidden();
 }
@@ -97,32 +103,48 @@ class DecrementPostRejected extends DecrementPostException
 /// the table schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementPostMalformedRow extends DecrementPostException
-    with DecrementPostMalformedRowMappable {
+    with DecrementPostMalformedRowMappable
+    implements MalformedFailure {
   /// Creates a [DecrementPostMalformedRow].
   const DecrementPostMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementPostRateLimited extends DecrementPostException
-    with DecrementPostRateLimitedMappable {
+    with DecrementPostRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [DecrementPostRateLimited].
   const DecrementPostRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class DecrementPostServerError extends DecrementPostException
+    with DecrementPostServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [DecrementPostServerError].
+  const DecrementPostServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementPostUnexpected extends DecrementPostException
-    with DecrementPostUnexpectedMappable {
+    with DecrementPostUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [DecrementPostUnexpected].
   const DecrementPostUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

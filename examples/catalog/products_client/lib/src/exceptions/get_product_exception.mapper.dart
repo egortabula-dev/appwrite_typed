@@ -21,6 +21,7 @@ class GetProductExceptionMapper extends ClassMapperBase<GetProductException> {
       GetProductForbiddenMapper.ensureInitialized();
       GetProductMalformedRowMapper.ensureInitialized();
       GetProductRateLimitedMapper.ensureInitialized();
+      GetProductServerErrorMapper.ensureInitialized();
       GetProductUnexpectedMapper.ensureInitialized();
     }
     return _instance!;
@@ -259,6 +260,50 @@ mixin GetProductRateLimitedMappable {
   String toString() {
     return GetProductRateLimitedMapper.ensureInitialized().stringifyValue(
       this as GetProductRateLimited,
+    );
+  }
+}
+
+class GetProductServerErrorMapper
+    extends ClassMapperBase<GetProductServerError> {
+  GetProductServerErrorMapper._();
+
+  static GetProductServerErrorMapper? _instance;
+  static GetProductServerErrorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetProductServerErrorMapper._());
+      GetProductExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetProductServerError';
+
+  static int _$statusCode(GetProductServerError v) => v.statusCode;
+  static const Field<GetProductServerError, int> _f$statusCode = Field(
+    'statusCode',
+    _$statusCode,
+  );
+
+  @override
+  final MappableFields<GetProductServerError> fields = const {
+    #statusCode: _f$statusCode,
+  };
+
+  static GetProductServerError _instantiate(DecodingData data) {
+    return GetProductServerError(data.dec(_f$statusCode));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetProductServerErrorMappable {
+  @override
+  String toString() {
+    return GetProductServerErrorMapper.ensureInitialized().stringifyValue(
+      this as GetProductServerError,
     );
   }
 }

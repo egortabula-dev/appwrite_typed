@@ -26,6 +26,8 @@ sealed class AggregateUsersException
       Option.fromNullable(message),
     ),
     AppwriteException(code: 429) => const AggregateUsersRateLimited(),
+    AppwriteException(serverErrorCode: final code?) =>
+      AggregateUsersServerError(code),
     _ => AggregateUsersUnexpected(error, stackTrace),
   };
 }
@@ -35,7 +37,8 @@ sealed class AggregateUsersException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class AggregateUsersNoConnection extends AggregateUsersException
-    with AggregateUsersNoConnectionMappable {
+    with AggregateUsersNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates an [AggregateUsersNoConnection].
   const AggregateUsersNoConnection();
 }
@@ -45,7 +48,8 @@ class AggregateUsersNoConnection extends AggregateUsersException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class AggregateUsersTimedOut extends AggregateUsersException
-    with AggregateUsersTimedOutMappable {
+    with AggregateUsersTimedOutMappable
+    implements TimedOutFailure {
   /// Creates an [AggregateUsersTimedOut].
   const AggregateUsersTimedOut();
 }
@@ -53,7 +57,8 @@ class AggregateUsersTimedOut extends AggregateUsersException
 /// The current user is not allowed to read users.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class AggregateUsersForbidden extends AggregateUsersException
-    with AggregateUsersForbiddenMappable {
+    with AggregateUsersForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates an [AggregateUsersForbidden].
   const AggregateUsersForbidden();
 }
@@ -73,32 +78,48 @@ class AggregateUsersRejected extends AggregateUsersException
 /// table schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class AggregateUsersMalformedRow extends AggregateUsersException
-    with AggregateUsersMalformedRowMappable {
+    with AggregateUsersMalformedRowMappable
+    implements MalformedFailure {
   /// Creates an [AggregateUsersMalformedRow].
   const AggregateUsersMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class AggregateUsersRateLimited extends AggregateUsersException
-    with AggregateUsersRateLimitedMappable {
+    with AggregateUsersRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates an [AggregateUsersRateLimited].
   const AggregateUsersRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class AggregateUsersServerError extends AggregateUsersException
+    with AggregateUsersServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates an [AggregateUsersServerError].
+  const AggregateUsersServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class AggregateUsersUnexpected extends AggregateUsersException
-    with AggregateUsersUnexpectedMappable {
+    with AggregateUsersUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates an [AggregateUsersUnexpected].
   const AggregateUsersUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

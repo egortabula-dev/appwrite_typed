@@ -29,6 +29,9 @@ sealed class GetUsersException
           Option.fromNullable(message),
         ),
         AppwriteException(code: 429) => const GetUsersRateLimited(),
+        AppwriteException(serverErrorCode: final code?) => GetUsersServerError(
+          code,
+        ),
         _ => GetUsersUnexpected(error, stackTrace),
       };
 }
@@ -38,7 +41,8 @@ sealed class GetUsersException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUsersNoConnection extends GetUsersException
-    with GetUsersNoConnectionMappable {
+    with GetUsersNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [GetUsersNoConnection].
   const GetUsersNoConnection();
 }
@@ -47,7 +51,9 @@ class GetUsersNoConnection extends GetUsersException
 /// there, so the request has most likely reached the server: a write may have
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetUsersTimedOut extends GetUsersException with GetUsersTimedOutMappable {
+class GetUsersTimedOut extends GetUsersException
+    with GetUsersTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [GetUsersTimedOut].
   const GetUsersTimedOut();
 }
@@ -55,7 +61,8 @@ class GetUsersTimedOut extends GetUsersException with GetUsersTimedOutMappable {
 /// The current user is not allowed to read users.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUsersForbidden extends GetUsersException
-    with GetUsersForbiddenMappable {
+    with GetUsersForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [GetUsersForbidden].
   const GetUsersForbidden();
 }
@@ -82,21 +89,36 @@ class GetUsersRejected extends GetUsersException with GetUsersRejectedMappable {
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUsersRateLimited extends GetUsersException
-    with GetUsersRateLimitedMappable {
+    with GetUsersRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [GetUsersRateLimited].
   const GetUsersRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetUsersServerError extends GetUsersException
+    with GetUsersServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [GetUsersServerError].
+  const GetUsersServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUsersUnexpected extends GetUsersException
-    with GetUsersUnexpectedMappable {
+    with GetUsersUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [GetUsersUnexpected].
   const GetUsersUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

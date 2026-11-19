@@ -22,6 +22,9 @@ sealed class GetUserException
           const GetUserNotFound(),
         AppwriteException(code: 401 || 403) => const GetUserForbidden(),
         AppwriteException(code: 429) => const GetUserRateLimited(),
+        AppwriteException(serverErrorCode: final code?) => GetUserServerError(
+          code,
+        ),
         _ => GetUserUnexpected(error, stackTrace),
       };
 }
@@ -31,7 +34,8 @@ sealed class GetUserException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUserNoConnection extends GetUserException
-    with GetUserNoConnectionMappable {
+    with GetUserNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates a [GetUserNoConnection].
   const GetUserNoConnection();
 }
@@ -40,7 +44,9 @@ class GetUserNoConnection extends GetUserException
 /// there, so the request has most likely reached the server: a write may have
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetUserTimedOut extends GetUserException with GetUserTimedOutMappable {
+class GetUserTimedOut extends GetUserException
+    with GetUserTimedOutMappable
+    implements TimedOutFailure {
   /// Creates a [GetUserTimedOut].
   const GetUserTimedOut();
 }
@@ -54,7 +60,9 @@ class GetUserNotFound extends GetUserException with GetUserNotFoundMappable {
 
 /// The current user is not allowed to read users.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetUserForbidden extends GetUserException with GetUserForbiddenMappable {
+class GetUserForbidden extends GetUserException
+    with GetUserForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates a [GetUserForbidden].
   const GetUserForbidden();
 }
@@ -63,32 +71,48 @@ class GetUserForbidden extends GetUserException with GetUserForbiddenMappable {
 /// schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUserMalformedRow extends GetUserException
-    with GetUserMalformedRowMappable {
+    with GetUserMalformedRowMappable
+    implements MalformedFailure {
   /// Creates a [GetUserMalformedRow].
   const GetUserMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUserRateLimited extends GetUserException
-    with GetUserRateLimitedMappable {
+    with GetUserRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates a [GetUserRateLimited].
   const GetUserRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetUserServerError extends GetUserException
+    with GetUserServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates a [GetUserServerError].
+  const GetUserServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUserUnexpected extends GetUserException
-    with GetUserUnexpectedMappable {
+    with GetUserUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates a [GetUserUnexpected].
   const GetUserUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }

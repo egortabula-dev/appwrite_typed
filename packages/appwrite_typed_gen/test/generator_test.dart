@@ -1881,6 +1881,102 @@ $auth
       }
     });
 
+    test('the variants that mean the same in every operation implement the '
+        'interfaces of the core, the others none', () {
+      // Arrange
+      final variant = RegExp(
+        r'class(\w+?)extends\w+?Exceptionwith\w+?Mappable'
+        r'(?:implements(\w+?))?\{',
+      );
+      const shared = {
+        'NoConnection': 'NoConnectionFailure',
+        'TimedOut': 'TimedOutFailure',
+        'RateLimited': 'RateLimitedFailure',
+        'ServerError': 'ServerErrorFailure',
+        'Forbidden': 'ForbiddenFailure',
+        'MalformedRow': 'MalformedFailure',
+        'Unexpected': 'UnexpectedFailure',
+      };
+
+      // Act
+      final files = generate(
+        Spec.fromYaml(
+          File('../../examples/orders/appwrite_typed.yaml').readAsStringSync(),
+        ),
+        Snapshot.fromJson(
+          File('../../examples/orders/schema.snapshot.json').readAsStringSync(),
+        ),
+      );
+
+      // Assert
+      for (final MapEntry(key: path, value: source) in files.entries) {
+        if (!path.endsWith('_exception.dart')) continue;
+        final variants = {
+          for (final match in variant.allMatches(_squashed(source)))
+            match[1]!: match[2],
+        };
+        expect(
+          variants,
+          hasLength('Mappable'.allMatches(source).length ~/ 2 - 1),
+          reason: '$path: a variant this test does not read',
+        );
+        for (final ending in shared.keys.where((it) => it != 'MalformedRow')) {
+          expect(
+            variants.keys,
+            contains(endsWith(ending)),
+            reason: '$path has no $ending',
+          );
+        }
+        for (final MapEntry(key: name, value: interface) in variants.entries) {
+          expect(
+            interface,
+            shared.entries
+                .where((it) => name.endsWith(it.key))
+                .map((it) => it.value)
+                .firstOrNull,
+            reason: name,
+          );
+        }
+      }
+    });
+
+    test('an answer of 500 and above is matched after every type the '
+        'operation knows, and before the catch-all', () {
+      // Act
+      final source = _squashed(
+        generate(
+          Spec.fromYaml(
+            File(
+              '../../examples/orders/appwrite_typed.yaml',
+            ).readAsStringSync(),
+          ),
+          Snapshot.fromJson(
+            File(
+              '../../examples/orders/schema.snapshot.json',
+            ).readAsStringSync(),
+          ),
+        )['lib/src/exceptions/create_order_exception.dart']!,
+      );
+
+      // Assert
+      expect(
+        source,
+        contains(
+          'AppwriteException(code:429)=>constCreateOrderRateLimited(),'
+          'AppwriteException(serverErrorCode:finalcode?)=>'
+          'CreateOrderServerError(code),'
+          '_=>CreateOrderUnexpected(error,stackTrace),',
+        ),
+      );
+      expect(
+        source,
+        contains(
+          'constCreateOrderServerError(this.statusCode);'
+          '@overridefinalintstatusCode;',
+        ),
+      );
+    });
+
     test('signing in through the browser gets no time limit', () {
       // Act
       final squashed = _squashed(

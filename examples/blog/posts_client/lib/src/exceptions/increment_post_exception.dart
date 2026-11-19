@@ -32,6 +32,9 @@ sealed class IncrementPostException
       Option.fromNullable(message),
     ),
     AppwriteException(code: 429) => const IncrementPostRateLimited(),
+    AppwriteException(serverErrorCode: final code?) => IncrementPostServerError(
+      code,
+    ),
     _ => IncrementPostUnexpected(error, stackTrace),
   };
 }
@@ -41,7 +44,8 @@ sealed class IncrementPostException
 /// through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class IncrementPostNoConnection extends IncrementPostException
-    with IncrementPostNoConnectionMappable {
+    with IncrementPostNoConnectionMappable
+    implements NoConnectionFailure {
   /// Creates an [IncrementPostNoConnection].
   const IncrementPostNoConnection();
 }
@@ -51,7 +55,8 @@ class IncrementPostNoConnection extends IncrementPostException
 /// gone through.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class IncrementPostTimedOut extends IncrementPostException
-    with IncrementPostTimedOutMappable {
+    with IncrementPostTimedOutMappable
+    implements TimedOutFailure {
   /// Creates an [IncrementPostTimedOut].
   const IncrementPostTimedOut();
 }
@@ -76,7 +81,8 @@ class IncrementPostLimitReached extends IncrementPostException
 /// The current user is not allowed to update this post.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class IncrementPostForbidden extends IncrementPostException
-    with IncrementPostForbiddenMappable {
+    with IncrementPostForbiddenMappable
+    implements ForbiddenFailure {
   /// Creates an [IncrementPostForbidden].
   const IncrementPostForbidden();
 }
@@ -97,32 +103,48 @@ class IncrementPostRejected extends IncrementPostException
 /// the table schema.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class IncrementPostMalformedRow extends IncrementPostException
-    with IncrementPostMalformedRowMappable {
+    with IncrementPostMalformedRowMappable
+    implements MalformedFailure {
   /// Creates an [IncrementPostMalformedRow].
   const IncrementPostMalformedRow(this.failure);
 
-  /// Which row failed to decode and why.
+  @override
   final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class IncrementPostRateLimited extends IncrementPostException
-    with IncrementPostRateLimitedMappable {
+    with IncrementPostRateLimitedMappable
+    implements RateLimitedFailure {
   /// Creates an [IncrementPostRateLimited].
   const IncrementPostRateLimited();
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class IncrementPostServerError extends IncrementPostException
+    with IncrementPostServerErrorMappable
+    implements ServerErrorFailure {
+  /// Creates an [IncrementPostServerError].
+  const IncrementPostServerError(this.statusCode);
+
+  @override
+  final int statusCode;
 }
 
 /// Unexpected error catch-all.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class IncrementPostUnexpected extends IncrementPostException
-    with IncrementPostUnexpectedMappable {
+    with IncrementPostUnexpectedMappable
+    implements UnexpectedFailure {
   /// Creates an [IncrementPostUnexpected].
   const IncrementPostUnexpected(this.error, this.stackTrace);
 
-  /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 }
