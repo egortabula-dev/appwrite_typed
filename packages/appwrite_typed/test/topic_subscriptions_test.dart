@@ -74,6 +74,31 @@ void main() {
             .subscribe(topicId: 'news', targetId: const PushTargetId('t1'))
             .run();
 
+    test('takes a target that is not a device, such as the email of the '
+        'account', () async {
+      // Arrange
+      const email = TargetId('t-mail');
+      answer(
+        (invocation) async =>
+            _subscriber(invocation.namedArguments[#subscriberId] as String),
+      );
+
+      // Act
+      final result = await topics
+          .subscribe(topicId: 'news', targetId: email)
+          .run();
+
+      // Assert
+      expect(result.toNullable(), SubscriberId.of('news', email));
+      verify(
+        () => messaging.createSubscriber(
+          topicId: 'news',
+          subscriberId: SubscriberId.of('news', email).value,
+          targetId: 't-mail',
+        ),
+      ).called(1);
+    });
+
     test('creates the subscriber under the id made of the topic and the '
         'target', () async {
       // Arrange

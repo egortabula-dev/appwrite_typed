@@ -54,9 +54,11 @@ ${imports([
 /// Client for the topics of messaging: subscribes the targets of the
 /// signed-in account to them and removes the subscriptions.
 ///
-/// A message sent to a topic goes to every target subscribed to it. The
-/// target of a device comes from `registerPushTarget` of the auth client.
-/// Sending and the topics themselves belong to the server.
+/// A message sent to a topic goes to every target subscribed to it. A
+/// target is the push target of a device, which `registerPushTarget` of
+/// the auth client gives, or the email or the phone number of the account,
+/// which the account lists in `emailTargets` and `smsTargets`. Sending and
+/// the topics themselves belong to the server.
 class MessagingClient {
   /// Creates a [MessagingClient].
   MessagingClient({required Messaging messaging})
@@ -71,7 +73,7 @@ class MessagingClient {
   /// fails with [SubscribeToTopicAlreadySubscribed] and changes nothing.
   TaskEither<SubscribeToTopicException, SubscriberId> subscribe({
     required MessagingTopic topic,
-    required PushTargetId targetId,
+    required TargetId targetId,
   }) => _topics.subscribe(topicId: topic.id, targetId: targetId);
 
   /// Removes from [topic] the subscriber [subscribe] made for [targetId]:
@@ -81,7 +83,7 @@ class MessagingClient {
   /// has a subscriber with an id of its own: [removeSubscriber] takes it.
   TaskEither<UnsubscribeFromTopicException, Unit> unsubscribe({
     required MessagingTopic topic,
-    required PushTargetId targetId,
+    required TargetId targetId,
   }) => _topics.unsubscribe(topicId: topic.id, targetId: targetId);
 
   /// Removes the subscriber [subscriberId] from [topic], whoever made it.

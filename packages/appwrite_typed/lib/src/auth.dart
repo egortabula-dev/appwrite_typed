@@ -35,6 +35,7 @@ final class AuthAccount<I, P, L> {
     required this.labels,
     required this.unknownLabels,
     required this.prefs,
+    required this.targets,
     required this.registeredAt,
   });
 
@@ -70,6 +71,23 @@ final class AuthAccount<I, P, L> {
 
   /// The preferences of the account.
   final P prefs;
+
+  /// The targets of the account: its email, its phone number and the
+  /// devices registered for push notifications. Any of them can be
+  /// subscribed to a messaging topic.
+  final List<AuthTarget<I>> targets;
+
+  /// The [targets] that are the email of the account.
+  List<AuthEmailTarget<I>> get emailTargets =>
+      targets.whereType<AuthEmailTarget<I>>().toList();
+
+  /// The [targets] that are the phone number of the account.
+  List<AuthSmsTarget<I>> get smsTargets =>
+      targets.whereType<AuthSmsTarget<I>>().toList();
+
+  /// The [targets] that are devices registered for push notifications.
+  List<AuthPushTarget<I>> get pushTargets =>
+      targets.whereType<AuthPushTarget<I>>().toList();
 
   /// When the account was created.
   final DateTime registeredAt;
@@ -1275,31 +1293,72 @@ final class AccountAuth<I extends Object, P, L> {
   }) => TaskEither.tryCatch(() async {
     await _account.deletePushTarget(targetId: targetId.value);
     return unit;
-  }, PushTargetException.fromError);
+  }, PushTargetException.fromError).flatMap((_) => _refreshed());
 
+  /// Runs [request], which makes or changes a push target, and reads the
+  /// account again: its targets are not what they were.
   TaskEither<PushTargetException, AuthPushTarget<I>> _pushTarget(
     Future<models.Target> Function() request,
-  ) => TaskEither.tryCatch(request, PushTargetException.fromError).chainEither(
-    (target) => Either.tryCatch(
-      () => AuthPushTarget(
-        id: PushTargetId(target.$id),
-        userId: _toId(target.userId),
-        token: target.identifier,
-        providerId: Option.fromNullable(
-          target.providerId,
-        ).flatMap(_present),
-        isExpired: target.expired,
-        registeredAt: DateTime.parse(target.$createdAt),
-      ),
-      (error, stackTrace) => PushTargetMalformed(
-        MappingFailure(
-          itemId: target.$id,
-          error: error,
-          stackTrace: stackTrace,
+  ) => TaskEither.tryCatch(request, PushTargetException.fromError)
+      .chainEither(
+        (target) => Either.tryCatch(
+          () => _toPushTarget(target),
+          (error, stackTrace) => PushTargetMalformed(
+            MappingFailure(
+              itemId: target.$id,
+              error: error,
+              stackTrace: stackTrace,
+            ),
+          ),
         ),
-      ),
-    ),
+      )
+      .flatMap(
+        (target) => _refreshed<PushTargetException>().map((_) => target),
+      );
+
+  /// [target] as what it is an address of. Throws when the server sent a
+  /// date that cannot be read.
+  AuthTarget<I> _toTarget(models.Target target) =>
+      switch (target.providerType) {
+        'email' => AuthEmailTarget(
+          id: TargetId(target.$id),
+          email: target.identifier,
+          userId: _toId(target.userId),
+          providerId: _providerOf(target),
+          isExpired: target.expired,
+          registeredAt: DateTime.parse(target.$createdAt),
+        ),
+        'sms' => AuthSmsTarget(
+          id: TargetId(target.$id),
+          phone: target.identifier,
+          userId: _toId(target.userId),
+          providerId: _providerOf(target),
+          isExpired: target.expired,
+          registeredAt: DateTime.parse(target.$createdAt),
+        ),
+        'push' => _toPushTarget(target),
+        final kind => AuthOtherTarget(
+          id: TargetId(target.$id),
+          kind: kind,
+          address: target.identifier,
+          userId: _toId(target.userId),
+          providerId: _providerOf(target),
+          isExpired: target.expired,
+          registeredAt: DateTime.parse(target.$createdAt),
+        ),
+      };
+
+  AuthPushTarget<I> _toPushTarget(models.Target target) => AuthPushTarget(
+    id: PushTargetId(target.$id),
+    token: target.identifier,
+    userId: _toId(target.userId),
+    providerId: _providerOf(target),
+    isExpired: target.expired,
+    registeredAt: DateTime.parse(target.$createdAt),
   );
+
+  Option<String> _providerOf(models.Target target) =>
+      Option.fromNullable(target.providerId).flatMap(_present);
 
   /// Reads the teams the account is a member of, with its roles in each.
   TaskEither<GetMembershipsException, List<AuthMembership<I>>>
@@ -1646,11 +1705,11 @@ final class AccountAuth<I extends Object, P, L> {
   }, (_, _) => unit).run();
 
   /// The account as the string the store keeps: what the server sent, less
-  /// the fields a client has no use for.
+  /// the fields a client has no use for. The targets stay: an account read
+  /// back out of the store lists them as the one read from the server does.
   static String _toKept(models.User user) => jsonEncode({
     ...user.toMap(),
     'prefs': user.prefs.data,
-    'targets': const <Object>[],
     'password': null,
     'hash': null,
     'hashOptions': null,
@@ -1742,6 +1801,7 @@ final class AccountAuth<I extends Object, P, L> {
                   if (known.isNone()) label,
               },
               prefs: _toPrefs(Map<String, dynamic>.from(user.prefs.data)),
+              targets: List.unmodifiable(user.targets.map(_toTarget)),
               registeredAt: DateTime.parse(user.registration),
             ),
           ),

@@ -26,6 +26,7 @@ models.User _user({
   List<String> labels = const [],
   Map<String, dynamic> prefs = const {'theme': 'dark'},
   String registration = '2026-01-02T03:04:05.000+00:00',
+  List<Map<String, dynamic>> targets = const [],
 }) => models.User.fromMap({
   r'$id': 'u1',
   r'$createdAt': registration,
@@ -41,7 +42,7 @@ models.User _user({
   'phoneVerification': false,
   'mfa': false,
   'prefs': prefs,
-  'targets': <Map<String, dynamic>>[],
+  'targets': targets,
   'accessedAt': registration,
 });
 
@@ -145,6 +146,87 @@ void main() {
         auth.state.value,
         isA<SignedIn<_User>>().having((s) => s.user, 'user', same(user)),
       );
+    });
+
+    test('lists the targets of the account by what they are an address '
+        'of', () async {
+      // Arrange
+      Map<String, dynamic> target(String id, String type, String address) => {
+        r'$id': id,
+        r'$createdAt': '2026-01-02T03:04:05.000+00:00',
+        r'$updatedAt': '2026-01-02T03:04:05.000+00:00',
+        'name': '',
+        'userId': 'u1',
+        'providerId': type == 'push' ? 'fcm' : null,
+        'providerType': type,
+        'identifier': address,
+        'expired': type == 'push',
+      };
+      when(() => account.get()).thenAnswer(
+        (_) async => _user(
+          targets: [
+            target('t-mail', 'email', 'ann@example.com'),
+            target('t-phone', 'sms', '+1666'),
+            target('t-device', 'push', 'token'),
+            target('t-new', 'pigeon', 'loft 4'),
+          ],
+        ),
+      );
+
+      // Act
+      final user = _right(await auth.restore().run()).toNullable()!;
+
+      // Assert
+      expect(user.targets.map((target) => target.id.value), [
+        't-mail',
+        't-phone',
+        't-device',
+        't-new',
+      ]);
+      final email = user.emailTargets.single;
+      expect(email.email, 'ann@example.com');
+      expect(email.userId, const _UserId('u1'));
+      expect(email.providerId, const Option<String>.none());
+      expect(email.isExpired, isFalse);
+      expect(email.registeredAt, DateTime.utc(2026, 1, 2, 3, 4, 5));
+      expect(user.smsTargets.single.phone, '+1666');
+      // The target of a device comes with the id the push target methods
+      // take.
+      final device = user.pushTargets.single;
+      expect(device.id, const PushTargetId('t-device'));
+      expect(device.token, 'token');
+      expect(device.providerId, const Option.of('fcm'));
+      expect(device.isExpired, isTrue);
+      // A kind a newer server adds does not cost the account.
+      expect(
+        user.targets.last,
+        isA<AuthOtherTarget<_UserId>>()
+            .having((target) => target.kind, 'kind', 'pigeon')
+            .having((target) => target.address, 'address', 'loft 4'),
+      );
+    });
+
+    test('reports an account with a target that cannot be read', () async {
+      // Arrange
+      when(() => account.get()).thenAnswer(
+        (_) async => _user(
+          targets: [
+            {
+              r'$id': 't1',
+              r'$createdAt': 'not a date',
+              'userId': 'u1',
+              'providerType': 'email',
+              'identifier': 'ann@example.com',
+            },
+          ],
+        ),
+      );
+
+      // Act
+      final failure = _left(await auth.restore().run());
+
+      // Assert
+      expect(failure, isA<GetAuthUserMalformedUser>());
     });
 
     test('answers None and announces signed out when nobody is signed '
@@ -2479,6 +2561,43 @@ void main() {
       expect(registered.providerId, const Option<String>.none());
       expect(registered.isExpired, isFalse);
       expect(registered.registeredAt, DateTime.utc(2026, 1, 2, 3, 4, 5));
+    });
+
+    test('shows in the account on the state once registered, and no more '
+        'once removed', () async {
+      // Arrange
+      var onServer = <models.Target>[];
+      when(() => account.get()).thenAnswer(
+        (_) async => _user(
+          targets: [for (final target in onServer) target.toMap()],
+        ),
+      );
+      when(
+        () => account.createPushTarget(
+          targetId: any(named: 'targetId'),
+          identifier: 'fcm-token',
+          providerId: any(named: 'providerId'),
+        ),
+      ).thenAnswer((_) async => (onServer = [target()]).single);
+      when(() => account.deletePushTarget(targetId: 't1')).thenAnswer((
+        _,
+      ) async {
+        onServer = [];
+        return '';
+      });
+      List<PushTargetId> onState() => [
+        if (auth.state.value case SignedIn(:final user))
+          for (final target in user.pushTargets) target.id,
+      ];
+
+      // Act
+      await auth.registerPushTarget(token: 'fcm-token').run();
+      final afterRegistering = onState();
+      await auth.removePushTarget(targetId: const PushTargetId('t1')).run();
+
+      // Assert
+      expect(afterRegistering, [const PushTargetId('t1')]);
+      expect(onState(), isEmpty);
     });
 
     test('is registered for the id and the provider asked for', () async {

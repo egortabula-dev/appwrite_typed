@@ -55,14 +55,14 @@ void main() {
         client,
         contains(
           'TaskEither<SubscribeToTopicException,SubscriberId>subscribe({'
-          'requiredMessagingTopictopic,requiredPushTargetIdtargetId,})',
+          'requiredMessagingTopictopic,requiredTargetIdtargetId,})',
         ),
       );
       expect(
         client,
         contains(
           'TaskEither<UnsubscribeFromTopicException,Unit>unsubscribe({'
-          'requiredMessagingTopictopic,requiredPushTargetIdtargetId,})',
+          'requiredMessagingTopictopic,requiredTargetIdtargetId,})',
         ),
       );
       expect(

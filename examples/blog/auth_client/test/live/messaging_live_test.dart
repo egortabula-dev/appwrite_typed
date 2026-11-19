@@ -1,5 +1,5 @@
-// Checks subscribing a push target to a messaging topic against a real
-// Appwrite server.
+// Checks subscribing the targets of an account to a messaging topic against
+// a real Appwrite server.
 //
 // Skipped unless APPWRITE_API_KEY is set. The key creates the test account
 // and deletes it afterwards. It also makes the topic `news` when there is
@@ -170,6 +170,58 @@ void main() {
             .run(),
       ),
       isA<UnsubscribeFromTopicTopicNotFound>(),
+    );
+  });
+
+  _scenario('the account lists its email and its device as targets, also '
+      'after a change of the account', () async {
+    // Registering the device in `setUpAll` put it on the state already.
+    final onState = switch (auth.state.value) {
+      SignedIn(:final user) => user,
+      final other => fail('expected a signed-in account, got $other'),
+    };
+    expect(onState.pushTargets.map((target) => target.id), [targetId]);
+
+    // The server made the target of the email itself, and sends the targets
+    // with the answer to a change too.
+    final renamed = _right(await auth.updateName(name: 'Topics $run').run());
+    expect(renamed.emailTargets.single.email, email);
+    expect(renamed.pushTargets.single.token, 'topics-token-$run');
+  });
+
+  _scenario('the email of the account is a target a topic takes', () async {
+    final user = _right(await auth.restore().run()).toNullable()!;
+    final emailTarget = user.emailTargets.single.id;
+
+    // The server looks for the topic with the target of the email as it
+    // does with the one of a device.
+    expect(
+      _left(
+        await messaging
+            .subscribe(topic: MessagingTopic.promo, targetId: emailTarget)
+            .run(),
+      ),
+      isA<SubscribeToTopicTopicNotFound>(),
+    );
+    if (!hasTopic) {
+      markTestSkipped('the key cannot make a topic and the server has none');
+      return;
+    }
+    expect(
+      _right(
+        await messaging
+            .subscribe(topic: MessagingTopic.news, targetId: emailTarget)
+            .run(),
+      ),
+      SubscriberId.of(MessagingTopic.news.id, emailTarget),
+    );
+    expect(
+      _right(
+        await messaging
+            .unsubscribe(topic: MessagingTopic.news, targetId: emailTarget)
+            .run(),
+      ),
+      unit,
     );
   });
 

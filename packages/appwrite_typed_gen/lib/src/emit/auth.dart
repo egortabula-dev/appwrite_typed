@@ -296,6 +296,15 @@ typedef AuthUserIdentity = AuthIdentity<AuthUserId>;
 /// A short-lived token that proves to another server who the user is.
 typedef AuthUserJwt = AuthJwt<AuthUserId>;
 
+/// A target of the account: its email, its phone number or a device.
+typedef AuthUserTarget = AuthTarget<AuthUserId>;
+
+/// The email of the account as a target.
+typedef AuthUserEmailTarget = AuthEmailTarget<AuthUserId>;
+
+/// The phone number of the account as a target.
+typedef AuthUserSmsTarget = AuthSmsTarget<AuthUserId>;
+
 /// A device the server can send push notifications of the account to.
 typedef AuthUserPushTarget = AuthPushTarget<AuthUserId>;
 

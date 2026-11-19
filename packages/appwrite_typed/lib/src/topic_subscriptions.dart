@@ -19,7 +19,7 @@ extension type const SubscriberId(String value) implements Object {
   ///
   /// It is what [TopicSubscriptions.subscribe] creates the subscriber with
   /// and what [TopicSubscriptions.unsubscribe] removes it by.
-  factory SubscriberId.of(String topicId, PushTargetId targetId) {
+  factory SubscriberId.of(String topicId, TargetId targetId) {
     // The server takes an id of 36 letters, digits, dots, hyphens and
     // underscores at most. A hash of the two ids fits whatever they are; the
     // zero byte between them cannot be part of either.
@@ -311,7 +311,7 @@ class TopicSubscriptions {
   /// the first call. The id returned is [SubscriberId.of] the two.
   TaskEither<SubscribeToTopicException, SubscriberId> subscribe({
     required String topicId,
-    required PushTargetId targetId,
+    required TargetId targetId,
   }) => TaskEither.tryCatch(
     () => _messaging.createSubscriber(
       topicId: topicId,
@@ -326,7 +326,7 @@ class TopicSubscriptions {
   /// messages sent to the topic.
   TaskEither<UnsubscribeFromTopicException, Unit> unsubscribe({
     required String topicId,
-    required PushTargetId targetId,
+    required TargetId targetId,
   }) => removeSubscriber(
     topicId: topicId,
     subscriberId: SubscriberId.of(topicId, targetId),

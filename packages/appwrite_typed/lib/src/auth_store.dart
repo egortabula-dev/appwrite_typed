@@ -6,9 +6,11 @@ import 'package:fpdart/fpdart.dart';
 ///
 /// The application implements it over the storage it already uses. What is
 /// kept is one string: the account as the server described it. It holds the
-/// name, the email, the phone, the labels and the preferences; it holds no
-/// session and no token, those the SDK keeps itself. It is personal data, so
-/// a storage the system encrypts is the better place.
+/// name, the email, the phone, the labels, the preferences and the targets
+/// of the account, which are its email, its phone and the tokens its devices
+/// have at their push services. It holds no session and nothing that signs
+/// in: those the SDK keeps itself. It is personal data, so a storage the
+/// system encrypts is the better place.
 ///
 /// The client swallows whatever these methods throw: a broken storage costs
 /// the cached account and nothing else.

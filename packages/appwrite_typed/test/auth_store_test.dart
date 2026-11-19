@@ -55,6 +55,16 @@ models.User _user({String name = 'Ann', bool active = true}) =>
           'identifier': 'ann@example.com',
           'expired': false,
         },
+        {
+          r'$id': 't2',
+          r'$createdAt': _registered,
+          r'$updatedAt': _registered,
+          'name': '',
+          'userId': 'u1',
+          'providerType': 'push',
+          'identifier': 'device-token',
+          'expired': false,
+        },
       ],
       'accessedAt': _registered,
       'password': 'hash',
@@ -80,8 +90,8 @@ void main() {
 
   setUp(() => account = _MockAccount());
 
-  test('a confirmed account is kept, without what a client has no use '
-      'for', () async {
+  test('a confirmed account is kept with its targets, without what a '
+      'client has no use for', () async {
     // Arrange
     final store = InMemoryAuthStore();
     final auth = authWith(store);
@@ -98,7 +108,12 @@ void main() {
     expect(kept['labels'], ['admin', 'beta']);
     expect(kept['password'], isNull);
     expect(kept['hash'], isNull);
-    expect(kept['targets'], isEmpty);
+    // The targets are kept whole, the token of a device among them: the
+    // account read back lists what the one from the server does.
+    expect(kept['targets'], [
+      containsPair('identifier', 'ann@example.com'),
+      containsPair('identifier', 'device-token'),
+    ]);
     expect(
       auth.state.value,
       isA<SignedIn<_User>>().having(
@@ -141,6 +156,8 @@ void main() {
     expect(shown.labels, {_Label.admin});
     expect(shown.unknownLabels, {'beta'});
     expect(shown.prefs, (theme: 'dark'));
+    expect(shown.emailTargets.single.id, const TargetId('t1'));
+    expect(shown.pushTargets.single.token, 'device-token');
     expect(
       jsonDecode(store.kept.toNullable()!),
       containsPair('name', 'Ann Lee'),
