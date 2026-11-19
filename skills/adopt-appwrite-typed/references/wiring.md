@@ -441,6 +441,15 @@ No generated type appears in a repository's public API.
   `PartialList(items: [document], failures: const [], total: const
   Option.none())`. Usual cause of failures: README
   «Обязательная колонка, добавленная в непустую таблицу».
+- **Next page.** A `PartialList` carries `nextCursor` and `previousCursor`,
+  already of the id type of the table: pass them as `cursorAfter` and
+  `cursorBefore` of the next call. `None` means the page came shorter than
+  `limit`, so nothing follows. Replace hand-written `items.last.id` cursors
+  with them: they come from the rows the server sent, so a last row that
+  landed in `failures` is not asked for again. A page of exactly `limit` rows
+  still has a cursor and the page after it may be empty; keep the "has more"
+  flag of the old code on `nextCursor.isSome()`, or on `total` when the old
+  code counted. README «Списки: следующая страница».
 - **Relations** arrive as the spec says: an id, a narrow generated model, the
   whole row, or no field (README «Что читать у связанной строки»). When the
   domain model needs more of the related row, change the spec, not the mapper.
