@@ -11,7 +11,10 @@ part 'user_create_payload.mapper.dart';
 /// The columns of a new row of the `users` table.
 @MappableClass(
   hook: OptionHook(),
-  includeCustomMappers: [OptionMapper()],
+  includeCustomMappers: [
+    OptionMapper(),
+    ServerEnumMapper<UserGender>(UserGender.values),
+  ],
   generateMethods:
       GenerateMethods.encode |
       GenerateMethods.equals |

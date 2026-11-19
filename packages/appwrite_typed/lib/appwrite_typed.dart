@@ -13,6 +13,7 @@ export 'src/auth_token_exceptions.dart';
 export 'src/bucket_files.dart';
 export 'src/call_timeout.dart';
 export 'src/connection.dart';
+export 'src/enum_value.dart';
 export 'src/file_exceptions.dart';
 export 'src/file_urls.dart';
 export 'src/identities.dart';

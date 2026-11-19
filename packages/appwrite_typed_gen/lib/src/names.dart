@@ -82,7 +82,10 @@ const _reserved = {
   'class', 'const', 'continue', 'default', 'do', 'else', 'enum', 'extends',
   'false', 'final', 'finally', 'for', 'if', 'in', 'is', 'new', 'null',
   'return', 'super', 'switch', 'this', 'throw', 'true', 'try', 'var', 'void',
-  'while', 'with', 'values', 'index', 'name', //
+  'while', 'with', 'rethrow', //
+  // What every enum has, and what a generated one adds.
+  'values', 'index', 'name', 'value', 'hashCode', 'runtimeType', 'toString',
+  'noSuchMethod', //
 };
 
 /// A valid Dart identifier for an enum constant holding [element].
@@ -91,6 +94,18 @@ String enumConstant(String element) {
   if (name.isEmpty) return 'empty';
   if (RegExp('^[0-9]').hasMatch(name)) return 'value$name';
   return _reserved.contains(name) ? '${name}Value' : name;
+}
+
+/// Two of [values] that would become one constant of a generated enum, or
+/// null when every value gets a constant of its own.
+(String, String)? sameConstant(Iterable<String> values) {
+  final taken = <String, String>{};
+  for (final value in values) {
+    final other = taken[enumConstant(value)];
+    if (other != null) return (other, value);
+    taken[enumConstant(value)] = value;
+  }
+  return null;
 }
 
 /// Wraps [text] into `///` lines no longer than 80 columns at [indent].

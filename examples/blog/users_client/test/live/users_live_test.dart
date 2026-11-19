@@ -112,6 +112,11 @@ void main() {
       Set<UserId> local(bool Function(UserDocument) test) =>
           existing.where(test).map((user) => user.id).toSet();
       final sample = existing.first;
+      // A filter takes the enum itself; a read gives a value of it that this
+      // build may not know.
+      final gender = sample.gender.known.getOrElse(
+        () => fail('a gender this package does not know: ${sample.gender}'),
+      );
 
       expect(
         await ids([UserFields.age.greaterThanEqual(sample.age)]),
@@ -122,18 +127,18 @@ void main() {
         local((u) => u.height >= 100 && u.height <= 200),
       );
       expect(
-        await ids([UserFields.gender.equal(sample.gender)]),
+        await ids([UserFields.gender.equal(gender)]),
         local((u) => u.gender == sample.gender),
       );
       expect(
-        await ids([UserFields.gender.notEqual(sample.gender)]),
+        await ids([UserFields.gender.notEqual(gender)]),
         local((u) => u.gender != sample.gender),
       );
       expect(
         await ids([
           UserFields.gender.isIn([UserGender.male, UserGender.female]),
         ]),
-        local((u) => u.gender != UserGender.other),
+        local((u) => u.gender != const KnownValue(UserGender.other)),
       );
       expect(
         await ids([UserFields.hasKids.equal(false)]),
@@ -352,8 +357,14 @@ void main() {
         final men = _right(await client.getMen(limit: 100).run());
         final women = _right(await client.getWomen(limit: 100).run());
 
-        expect(ids(men), local((u) => u.gender == UserGender.male));
-        expect(ids(women), local((u) => u.gender == UserGender.female));
+        expect(
+          ids(men),
+          local((u) => u.gender == const KnownValue(UserGender.male)),
+        );
+        expect(
+          ids(women),
+          local((u) => u.gender == const KnownValue(UserGender.female)),
+        );
         expect(ids(men).intersection(ids(women)), isEmpty);
       });
 
@@ -365,7 +376,7 @@ void main() {
 
           expect(
             ids(page),
-            local((u) => u.gender == gender),
+            local((u) => u.gender == KnownValue(gender)),
             reason: '$gender',
           );
         }

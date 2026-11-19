@@ -15,8 +15,11 @@ class PostDocumentMapper extends ClassMapperBase<PostDocument> {
   static PostDocumentMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = PostDocumentMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      PostTypeMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<PostType>(PostType.values),
+      ]);
       PostUserDocumentMapper.ensureInitialized();
     }
     return _instance!;
@@ -49,8 +52,11 @@ class PostDocumentMapper extends ClassMapperBase<PostDocument> {
   static const Field<PostDocument, int> _f$views = Field('views', _$views);
   static int _$likes(PostDocument v) => v.likes;
   static const Field<PostDocument, int> _f$likes = Field('likes', _$likes);
-  static PostType _$type(PostDocument v) => v.type;
-  static const Field<PostDocument, PostType> _f$type = Field('type', _$type);
+  static EnumValue<PostType> _$type(PostDocument v) => v.type;
+  static const Field<PostDocument, EnumValue<PostType>> _f$type = Field(
+    'type',
+    _$type,
+  );
   static Option<String> _$body(PostDocument v) => v.body;
   static const Field<PostDocument, Option<String>> _f$body = Field(
     'body',
@@ -182,7 +188,7 @@ abstract class PostDocumentCopyWith<$R, $In extends PostDocument, $Out>
     String? title,
     int? views,
     int? likes,
-    PostType? type,
+    EnumValue<PostType>? type,
     Option<String>? body,
     Option<String>? videoId,
     Option<PostImageId>? imageId,
@@ -207,7 +213,7 @@ class _PostDocumentCopyWithImpl<$R, $Out>
     String? title,
     int? views,
     int? likes,
-    PostType? type,
+    EnumValue<PostType>? type,
     Option<String>? body,
     Option<String>? videoId,
     Option<PostImageId>? imageId,

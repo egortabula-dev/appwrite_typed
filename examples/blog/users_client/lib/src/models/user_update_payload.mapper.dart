@@ -15,8 +15,10 @@ class UserUpdatePayloadMapper extends ClassMapperBase<UserUpdatePayload> {
   static UserUpdatePayloadMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UserUpdatePayloadMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      UserGenderMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        ServerEnumMapper<UserGender>(UserGender.values),
+      ]);
     }
     return _instance!;
   }

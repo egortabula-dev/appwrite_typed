@@ -1919,11 +1919,14 @@ $auth
       final prefs = files['lib/src/models/auth_prefs.dart']!;
 
       // Assert
-      expect(prefs, contains('this.theme = AuthTheme.light,'));
+      expect(
+        prefs,
+        contains('this.theme = const KnownValue(AuthTheme.light),'),
+      );
       expect(prefs, contains('this.locale = const Option.none(),'));
       expect(prefs, contains('this.fontScale = 1.0,'));
       expect(prefs, contains('this.onboarded = false,'));
-      expect(prefs, contains('final AuthTheme theme;'));
+      expect(prefs, contains('final EnumValue<AuthTheme> theme;'));
       expect(prefs, contains('final Option<String> locale;'));
       expect(prefs, contains('final double fontScale;'));
       expect(
@@ -2560,7 +2563,7 @@ $auth
       expect(client, contains("Query.groupBy(['genre', 'in_print']),"));
       expect(client, contains('int limit = 25,'));
       expect(client, contains('Query.limit(limit),'));
-      expect(model, contains('final BookGenre genre;'));
+      expect(model, contains('final EnumValue<BookGenre> genre;'));
       expect(model, contains("@MappableField(key: 'in_print')"));
       expect(model, contains('final Option<bool> inPrint;'));
       expect(model, contains('final int count;'));

@@ -15,8 +15,11 @@ class UserDocumentMapper extends ClassMapperBase<UserDocument> {
   static UserDocumentMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UserDocumentMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      UserGenderMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<UserGender>(UserGender.values),
+      ]);
     }
     return _instance!;
   }
@@ -42,8 +45,8 @@ class UserDocumentMapper extends ClassMapperBase<UserDocument> {
     _$updatedAt,
     key: r'$updatedAt',
   );
-  static UserGender _$gender(UserDocument v) => v.gender;
-  static const Field<UserDocument, UserGender> _f$gender = Field(
+  static EnumValue<UserGender> _$gender(UserDocument v) => v.gender;
+  static const Field<UserDocument, EnumValue<UserGender>> _f$gender = Field(
     'gender',
     _$gender,
   );
@@ -211,7 +214,7 @@ abstract class UserDocumentCopyWith<$R, $In extends UserDocument, $Out>
     UserId? id,
     DateTime? createdAt,
     DateTime? updatedAt,
-    UserGender? gender,
+    EnumValue<UserGender>? gender,
     String? name,
     int? age,
     bool? hasKids,
@@ -246,7 +249,7 @@ class _UserDocumentCopyWithImpl<$R, $Out>
     UserId? id,
     DateTime? createdAt,
     DateTime? updatedAt,
-    UserGender? gender,
+    EnumValue<UserGender>? gender,
     String? name,
     int? age,
     bool? hasKids,

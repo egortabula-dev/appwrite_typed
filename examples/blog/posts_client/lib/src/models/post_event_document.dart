@@ -12,7 +12,14 @@ part 'post_event_document.mapper.dart';
 
 /// A row of the `posts` table as a realtime event carries it: without its
 /// relationships, which the server does not send with an event.
-@MappableClass(hook: OptionHook(), includeCustomMappers: [OptionMapper()])
+@MappableClass(
+  hook: OptionHook(),
+  includeCustomMappers: [
+    OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<PostType>(PostType.values),
+  ],
+)
 class PostEventDocument with PostEventDocumentMappable {
   /// Creates a [PostEventDocument].
   const PostEventDocument({
@@ -58,7 +65,7 @@ class PostEventDocument with PostEventDocumentMappable {
   final int likes;
 
   /// `type` — enum, required.
-  final PostType type;
+  final EnumValue<PostType> type;
 
   /// `body` — mediumtext, optional.
   final Option<String> body;

@@ -12,7 +12,10 @@ part 'order_create_payload.mapper.dart';
 /// The columns of a new row of the `orders` table.
 @MappableClass(
   hook: OptionHook(),
-  includeCustomMappers: [OptionMapper()],
+  includeCustomMappers: [
+    OptionMapper(),
+    ServerEnumMapper<OrderStatus>(OrderStatus.values),
+  ],
   generateMethods:
       GenerateMethods.encode |
       GenerateMethods.equals |

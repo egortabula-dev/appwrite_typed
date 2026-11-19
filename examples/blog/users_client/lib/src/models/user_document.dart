@@ -10,7 +10,14 @@ import 'package:users_client/src/models/user_id.dart';
 part 'user_document.mapper.dart';
 
 /// A row of the `users` table.
-@MappableClass(hook: OptionHook(), includeCustomMappers: [OptionMapper()])
+@MappableClass(
+  hook: OptionHook(),
+  includeCustomMappers: [
+    OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<UserGender>(UserGender.values),
+  ],
+)
 class UserDocument with UserDocumentMappable {
   /// Creates a [UserDocument].
   const UserDocument({
@@ -51,7 +58,7 @@ class UserDocument with UserDocumentMappable {
   final DateTime updatedAt;
 
   /// `gender` — enum, required.
-  final UserGender gender;
+  final EnumValue<UserGender> gender;
 
   /// `name` — varchar(255), required.
   final String name;

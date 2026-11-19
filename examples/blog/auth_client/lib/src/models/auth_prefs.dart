@@ -12,11 +12,23 @@ part 'auth_prefs.mapper.dart';
 ///
 /// The server keeps them as one object and replaces it whole: to change one
 /// preference, copy the current ones with `copyWith` and send the copy.
-@MappableClass(hook: OptionHook(), includeCustomMappers: [OptionMapper()])
+///
+/// A preference with a set of values is an `EnumValue`: the account may hold a
+/// value this build does not know, set by a newer one. Such a value goes back
+/// to the server as it was read. To set a value, wrap the constant in a
+/// `KnownValue`.
+@MappableClass(
+  hook: OptionHook(),
+  includeCustomMappers: [
+    OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<AuthTheme>(AuthTheme.values),
+  ],
+)
 class AuthPrefs with AuthPrefsMappable {
   /// Creates an [AuthPrefs].
   const AuthPrefs({
-    this.theme = AuthTheme.light,
+    this.theme = const KnownValue(AuthTheme.light),
     this.locale = const Option.none(),
     this.onboarded = false,
   });
@@ -26,7 +38,7 @@ class AuthPrefs with AuthPrefsMappable {
       AuthPrefsMapper.fromMap;
 
   /// `theme`; `light` until the account sets it.
-  final AuthTheme theme;
+  final EnumValue<AuthTheme> theme;
 
   /// `locale`, when the account has set it.
   final Option<String> locale;

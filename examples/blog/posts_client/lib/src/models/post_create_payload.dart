@@ -13,7 +13,10 @@ part 'post_create_payload.mapper.dart';
 /// The columns of a new row of the `posts` table.
 @MappableClass(
   hook: OptionHook(),
-  includeCustomMappers: [OptionMapper()],
+  includeCustomMappers: [
+    OptionMapper(),
+    ServerEnumMapper<PostType>(PostType.values),
+  ],
   generateMethods:
       GenerateMethods.encode |
       GenerateMethods.equals |

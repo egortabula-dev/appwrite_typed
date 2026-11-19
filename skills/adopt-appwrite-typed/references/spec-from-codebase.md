@@ -186,7 +186,7 @@ Each row names the README section to read before writing that key.
 | Sign-in through the app's own server function, then `Account.createSession(userId, secret)` | `- customToken` (`signInWithCustomToken`); the `Functions` call that gets the token stays a small hand-written client | In «Авторизация», search «Яндекс и другие провайдеры без ID-токена»; `Functions` is not covered. No server change. The tool's `oauthNative: yandex` is another function, with its own contract and account matching, plus `deploy` and a `clientId`: an alternative the user may choose, never a silent swap |
 | Verification, recovery, MFA, identities, JWT, push targets, team memberships | `auth.features` | Same section; one feature per group of calls |
 | `user.labels.contains('admin')` | `auth.labels: [admin, …]` | Labels are set on the server; the code may not show all of them. Ask |
-| `account.getPrefs/updatePrefs` with known keys | `auth.prefs` | Key in lowerCamelCase; type `string`, `int`, `double`, `bool` or `enum` with `values`; optional `default`. Decoding is strict: a stored value outside the declared type or `values` makes the whole account undecodable, so declare `enum` only when every stored value is known, otherwise `string` |
+| `account.getPrefs/updatePrefs` with known keys | `auth.prefs` | Key in lowerCamelCase; type `string`, `int`, `double`, `bool` or `enum` with `values`; optional `default`. An `enum` preference is read as an `EnumValue`: a stored value outside `values` is kept as `UnknownValue` and sent back as it was, so it does not break the account. The other types decode strictly: a stored value of another type (a non-bool where `bool` is declared) makes the whole account undecodable |
 
 ## 6. Worked example
 
@@ -379,7 +379,8 @@ Do this before touching the repositories, while changing the spec is cheap.
    - every field a repository reads exists in the result model (`columns`, a
      slice or a relation mode may have removed it);
    - every value a repository writes is in the create/update payload;
-   - related ids and file ids are typed ids, enums are generated enums,
+   - related ids and file ids are typed ids, enums are generated enums (read
+     as `EnumValue`, see `wiring.md`),
      optional columns are `Option`;
    - with a `permissions` policy, create and upsert require `ownerId` (and
      whatever the roles name): check the caller has it.

@@ -12,7 +12,14 @@ part 'users_by_gender.mapper.dart';
 /// table, grouped by `gender`.
 ///
 /// A value other than a count is `None` when no row with a value matched.
-@MappableClass(hook: OptionHook(), includeCustomMappers: [OptionMapper()])
+@MappableClass(
+  hook: OptionHook(),
+  includeCustomMappers: [
+    OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<UserGender>(UserGender.values),
+  ],
+)
 class UsersByGender with UsersByGenderMappable {
   /// Creates a [UsersByGender].
   const UsersByGender({
@@ -26,7 +33,7 @@ class UsersByGender with UsersByGenderMappable {
       UsersByGenderMapper.fromMap;
 
   /// The `gender` the rows of the group share.
-  final UserGender gender;
+  final EnumValue<UserGender> gender;
 
   /// How many rows matched.
   final int count;

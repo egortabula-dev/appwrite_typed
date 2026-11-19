@@ -15,8 +15,11 @@ class PostCardDocumentMapper extends ClassMapperBase<PostCardDocument> {
   static PostCardDocumentMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = PostCardDocumentMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      PostTypeMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<PostType>(PostType.values),
+      ]);
       PostCardUserDocumentMapper.ensureInitialized();
     }
     return _instance!;
@@ -52,8 +55,8 @@ class PostCardDocumentMapper extends ClassMapperBase<PostCardDocument> {
   static const Field<PostCardDocument, int> _f$views = Field('views', _$views);
   static int _$likes(PostCardDocument v) => v.likes;
   static const Field<PostCardDocument, int> _f$likes = Field('likes', _$likes);
-  static PostType _$type(PostCardDocument v) => v.type;
-  static const Field<PostCardDocument, PostType> _f$type = Field(
+  static EnumValue<PostType> _$type(PostCardDocument v) => v.type;
+  static const Field<PostCardDocument, EnumValue<PostType>> _f$type = Field(
     'type',
     _$type,
   );
@@ -166,7 +169,7 @@ abstract class PostCardDocumentCopyWith<$R, $In extends PostCardDocument, $Out>
     String? title,
     int? views,
     int? likes,
-    PostType? type,
+    EnumValue<PostType>? type,
     Option<String>? body,
     Option<PostCardUserDocument>? user,
   });
@@ -191,7 +194,7 @@ class _PostCardDocumentCopyWithImpl<$R, $Out>
     String? title,
     int? views,
     int? likes,
-    PostType? type,
+    EnumValue<PostType>? type,
     Option<String>? body,
     Option<PostCardUserDocument>? user,
   }) => $apply(

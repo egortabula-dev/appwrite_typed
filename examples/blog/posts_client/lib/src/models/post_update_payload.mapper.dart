@@ -15,8 +15,10 @@ class PostUpdatePayloadMapper extends ClassMapperBase<PostUpdatePayload> {
   static PostUpdatePayloadMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = PostUpdatePayloadMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      PostTypeMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        ServerEnumMapper<PostType>(PostType.values),
+      ]);
     }
     return _instance!;
   }

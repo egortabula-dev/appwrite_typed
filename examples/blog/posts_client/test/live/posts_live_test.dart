@@ -131,7 +131,7 @@ void main() {
         PostUserDocument(
           id: userId,
           name: userName,
-          gender: AuthorGender.other,
+          gender: const KnownValue(AuthorGender.other),
         ),
       ),
     );
@@ -213,7 +213,7 @@ void main() {
         PostCardUserDocument(
           id: userId,
           name: userName,
-          gender: AuthorGender.other,
+          gender: const KnownValue(AuthorGender.other),
         ),
       ),
     );

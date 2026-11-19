@@ -17,33 +17,65 @@ extension type const ${table.idType}(String value) implements Object {}
 ''';
 
 /// `order_status.dart`.
-String emitEnum(ColumnIR column) {
-  final file = snake(column.enumName);
+String emitEnum(ColumnIR column) => emitServerEnum(
+  name: column.enumName,
+  doc:
+      'The values of the `${column.key}` column of the `${column.owner.id}` '
+      'table.',
+  values: column.schema.elements,
+);
+
+/// An enum of the [values] the server allows somewhere, which [doc] names.
+///
+/// Its constants are the values the package was generated with. A read gives
+/// an `EnumValue` of it, because the server may have been given more since;
+/// a write and a filter take the enum itself.
+String emitServerEnum({
+  required String name,
+  required String doc,
+  required List<String> values,
+}) {
   final constants = [
-    for (final element in column.schema.elements)
-      [
-        '/// `$element`',
-        '@MappableValue(${literal(element)})',
-        '${enumConstant(element)}(${literal(element)})',
-      ].join('\n'),
+    for (final value in values)
+      '/// `$value`\n${enumConstant(value)}(${literal(value)})',
   ].join(',\n\n');
   return '''
-import '$_mappable';
+import '$_core';
 
-part '$file.mapper.dart';
-
-/// The values of the `${column.key}` column of the `${column.owner.id}` table.
-@MappableEnum()
-enum ${column.enumName} {
+${docComment(doc)}
+enum $name implements ServerEnum {
 $constants;
 
-  const ${column.enumName}(this.value);
+  const $name(this.value);
 
-  /// The value stored on the server.
+  @override
   final String value;
 }
 ''';
 }
+
+/// The arguments of `@MappableClass` for a model a read fills: what teaches
+/// `dart_mappable` its `Option` fields and the enums named in [enums].
+String modelAnnotation({
+  required bool hasOption,
+  Iterable<String> enums = const [],
+}) {
+  final names = enums.toSet().toList()..sort();
+  final mappers = [
+    if (hasOption) 'OptionMapper()',
+    if (names.isNotEmpty) 'EnumValueMapper()',
+    for (final name in names) 'ServerEnumMapper<$name>($name.values)',
+  ];
+  return [
+    if (hasOption) 'hook: OptionHook()',
+    if (mappers.isNotEmpty) 'includeCustomMappers: [${mappers.join(', ')}]',
+  ].join(', ');
+}
+
+Iterable<String> _enumsOf(Iterable<ColumnIR> columns) => [
+  for (final column in columns)
+    if (column.kind == Kind.enumeration) column.enumName,
+];
 
 String _readTypeOf(ViewIR view, ColumnIR column) => column.isArray
     ? 'List<${view.readType(column)}>'
@@ -56,7 +88,7 @@ String _readParameter(ColumnIR column) => column.isArray
     : !column.isPresent
     ? 'this.${column.name} = const Option.none(),'
     : column.defaultValue != null
-    ? 'this.${column.name} = ${column.defaultLiteral},'
+    ? 'this.${column.name} = ${_constant(column.readDefaultLiteral)},'
     : 'required this.${column.name},';
 
 List<ColumnIR> _readOrder(Iterable<ColumnIR> columns) => [
@@ -93,10 +125,18 @@ String _readField(ViewIR view, ColumnIR column) {
       'final ${_readTypeOf(view, column)} ${column.name};';
 }
 
+/// [literal] as it is written for the default of a parameter: a constant
+/// that is built says so.
+String _constant(String literal) =>
+    literal.contains('(') ? 'const $literal' : literal;
+
 /// The import a model needs for the type of [column].
 Iterable<String> _readUris(ViewIR view, ColumnIR column, String package) =>
     switch ((column.kind, _loadMode(view, column))) {
-      (Kind.enumeration, _) => [_model(package, snake(column.enumName))],
+      (Kind.enumeration, _) => [
+        _core,
+        _model(package, snake(column.enumName)),
+      ],
       (Kind.relation, RelationLoadMode.all) => [
         _model(package, '${column.related!.file}_document'),
       ],
@@ -111,9 +151,6 @@ Iterable<String> _readUris(ViewIR view, ColumnIR column, String package) =>
         if (column.bucket case final bucket?) _model(package, bucket.idFile),
       ],
     };
-
-const _optionAnnotation =
-    'hook: OptionHook(), includeCustomMappers: [OptionMapper()]';
 
 /// `order_document.dart`, or the model of a shape a named query declares.
 String emitDocument(ViewIR view, String package) {
@@ -143,7 +180,7 @@ ${imports(uris)}
 part '${view.file}.mapper.dart';
 
 ${docComment(intro)}
-@MappableClass(${hasOption ? _optionAnnotation : ''})
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns))})
 class $name with ${name}Mappable {
   /// Creates ${article(name)} [$name].
   const $name({
@@ -190,16 +227,17 @@ String emitProjection(ViewIR view, ColumnIR relation, String package) {
     if (hasOption) ...{_core, _fpdart},
     _model(package, '${related.file}_id'),
     for (final column in columns)
-      if (column.kind == Kind.enumeration)
-        _model(package, snake(column.enumName))
-      else if (column.bucket case final bucket?)
+      if (column.kind == Kind.enumeration) ...[
+        _core,
+        _model(package, snake(column.enumName)),
+      ] else if (column.bucket case final bucket?)
         _model(package, bucket.idFile),
   };
   String type(ColumnIR column) => column.isArray
-      ? 'List<${column.writeType}>'
+      ? 'List<${column.readType}>'
       : column.isPresent
-      ? column.writeType
-      : 'Option<${column.writeType}>';
+      ? column.readType
+      : 'Option<${column.readType}>';
   String field(ColumnIR column) =>
       '${docComment(column.doc(), indent: 2)}\n'
       '${_keyAnnotation(column)}'
@@ -216,7 +254,7 @@ part '${snake(name)}.mapper.dart';
 ///
 /// The spec lists them under `relations`. The other columns of the related
 /// row are not requested from the server.
-@MappableClass(${hasOption ? _optionAnnotation : ''})
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns))})
 class $name with ${name}Mappable {
   /// Creates ${article(name)} [$name].
   const $name({
@@ -320,16 +358,25 @@ Set<String> _payloadUris(TableIR table, String package, {required bool o}) => {
 /// The annotation of a payload class: only what a payload needs is generated,
 /// and its map is built by the mapper, with `OptionHook` leaving out the
 /// columns the payload does not touch.
-const _payloadAnnotation = '''
+/// The annotation of a write payload of [table]. A payload writes the enums
+/// themselves, so it lists their mappers, and no `EnumValue`.
+String _payloadAnnotation(TableIR table) {
+  final mappers = [
+    'OptionMapper()',
+    for (final name in _enumsOf(table.writeColumns).toSet().toList()..sort())
+      'ServerEnumMapper<$name>($name.values)',
+  ];
+  return '''
 @MappableClass(
   hook: OptionHook(),
-  includeCustomMappers: [OptionMapper()],
+  includeCustomMappers: [${mappers.join(', ')}],
   generateMethods:
       GenerateMethods.encode |
       GenerateMethods.equals |
       GenerateMethods.stringify |
       GenerateMethods.copy,
 )''';
+}
 
 /// The key annotation of a payload field, when the column key is not the
 /// field name.
@@ -378,7 +425,7 @@ ${imports(_payloadUris(table, package, o: hasOption))}
 part '${table.file}_create_payload.mapper.dart';
 
 /// The columns of a new row of the `${table.id}` table.
-$_payloadAnnotation
+${_payloadAnnotation(table)}
 class $name with ${name}Mappable {
   /// Creates ${article(name)} [$name].
   const $name({
@@ -422,7 +469,7 @@ part '${table.file}_update_payload.mapper.dart';
 ///
 /// `None` leaves a column untouched, `Some(value)` sets it. For an optional
 /// column the value is itself an [Option]: `Some(None)` clears the column.
-$_payloadAnnotation
+${_payloadAnnotation(table)}
 class $name with ${name}Mappable {
   /// Creates ${article(name)} [$name].
   const $name({

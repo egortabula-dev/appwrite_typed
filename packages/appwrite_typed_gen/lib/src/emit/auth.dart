@@ -1,4 +1,5 @@
 import 'package:appwrite_typed_gen/src/deploy.dart';
+import 'package:appwrite_typed_gen/src/emit/models.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -143,12 +144,14 @@ class AuthIR {
     'int' => 'int',
     'double' => 'double',
     'bool' => 'bool',
-    _ => enumOf(pref),
+    // Read and written as one: the preferences go back to the server whole,
+    // so a value this build does not know has to survive the way.
+    _ => 'EnumValue<${enumOf(pref)}>',
   };
 
   String _defaultOf(PrefSpec pref) => switch (pref.defaultValue) {
     final String value when pref.type == 'enum' =>
-      '${enumOf(pref)}.${enumConstant(value)}',
+      'const KnownValue(${enumOf(pref)}.${enumConstant(value)})',
     final String value => literal(value),
     final num value when pref.type == 'double' => '${value.toDouble()}',
     final Object value => '$value',
@@ -220,47 +223,48 @@ enum AuthLabel {
 }
 ''';
 
-  String _emitEnum(PrefSpec pref) {
-    final name = enumOf(pref);
-    return '''
-import '$_mappable';
-
-part '${snake(name)}.mapper.dart';
-
-/// The values of the `${pref.name}` preference of an account.
-@MappableEnum()
-enum $name {
-  ${pref.values.map((value) => '/// `$value`\n@MappableValue(${literal(value)})\n${enumConstant(value)}(${literal(value)})').join(',\n\n')};
-
-  const $name(this.value);
-
-  /// The value as the server stores it.
-  final String value;
-}
-''';
-  }
+  String _emitEnum(PrefSpec pref) => emitServerEnum(
+    name: enumOf(pref),
+    doc: 'The values of the `${pref.name}` preference of an account.',
+    values: pref.values,
+  );
 
   String _emitPrefs(String package) {
     final hasOption = spec.prefs.any((pref) => pref.defaultValue == null);
+    final enums = [
+      for (final pref in spec.prefs)
+        if (pref.type == 'enum') enumOf(pref),
+    ];
     final uris = {
       _mappable,
-      if (hasOption) ...{_core, _fpdart},
-      for (final pref in spec.prefs)
-        if (pref.type == 'enum')
-          'package:$package/src/models/${snake(enumOf(pref))}.dart',
+      if (hasOption || enums.isNotEmpty) _core,
+      if (hasOption) _fpdart,
+      for (final name in enums)
+        'package:$package/src/models/${snake(name)}.dart',
     };
     String fieldType(PrefSpec pref) =>
         pref.defaultValue == null ? 'Option<${_typeOf(pref)}>' : _typeOf(pref);
+    const replaced =
+        'The server keeps them as one object and replaces it whole: to change '
+        'one preference, copy the current ones with `copyWith` and send the '
+        'copy.';
+    const enumValues =
+        'A preference with a set of values is an `EnumValue`: the account '
+        'may hold a value this build does not know, set by a newer one. Such '
+        'a value goes back to the server as it was read. To set a value, '
+        'wrap the constant in a `KnownValue`.';
+    final intro = [
+      'The preferences of an account.',
+      replaced,
+      if (enums.isNotEmpty) enumValues,
+    ].join('\n\n');
     return '''
 ${imports(uris)}
 
 part 'auth_prefs.mapper.dart';
 
-/// The preferences of an account.
-///
-/// The server keeps them as one object and replaces it whole: to change one
-/// preference, copy the current ones with `copyWith` and send the copy.
-@MappableClass(${hasOption ? 'hook: OptionHook(), includeCustomMappers: [OptionMapper()]' : ''})
+${docComment(intro)}
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums)})
 class AuthPrefs with AuthPrefsMappable {
   /// Creates an [AuthPrefs].
   const AuthPrefs({

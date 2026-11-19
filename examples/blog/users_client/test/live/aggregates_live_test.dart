@@ -124,9 +124,16 @@ void main() {
       final groups = _right(await users.countUsersByGender(minCount: 0).run());
 
       final expected = byGender();
-      expect(groups.map((g) => g.gender).toSet(), expected.keys.toSet());
+      expect(
+        groups.map((g) => g.gender).toSet(),
+        expected.keys.map(KnownValue.new).toSet(),
+      );
       for (final group in groups) {
-        final groupAges = ages(expected[group.gender]!);
+        final groupAges = ages(
+          expected[group.gender.known.getOrElse(
+            () => fail('a gender this package does not know'),
+          )]!,
+        );
         expect(group.count, groupAges.length, reason: '${group.gender}');
         expect(
           group.averageAge.toNullable(),

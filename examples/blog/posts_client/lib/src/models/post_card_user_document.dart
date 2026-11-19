@@ -14,7 +14,14 @@ part 'post_card_user_document.mapper.dart';
 ///
 /// The spec lists them under `relations`. The other columns of the related
 /// row are not requested from the server.
-@MappableClass(hook: OptionHook(), includeCustomMappers: [OptionMapper()])
+@MappableClass(
+  hook: OptionHook(),
+  includeCustomMappers: [
+    OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<AuthorGender>(AuthorGender.values),
+  ],
+)
 class PostCardUserDocument with PostCardUserDocumentMappable {
   /// Creates a [PostCardUserDocument].
   const PostCardUserDocument({
@@ -40,7 +47,7 @@ class PostCardUserDocument with PostCardUserDocumentMappable {
   final String name;
 
   /// `gender` — enum, required.
-  final AuthorGender gender;
+  final EnumValue<AuthorGender> gender;
 
   /// `bio` — mediumtext, optional.
   final Option<String> bio;

@@ -15,8 +15,11 @@ class OrderDocumentMapper extends ClassMapperBase<OrderDocument> {
   static OrderDocumentMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = OrderDocumentMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      OrderStatusMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<OrderStatus>(OrderStatus.values),
+      ]);
       CustomerDocumentMapper.ensureInitialized();
     }
     return _instance!;
@@ -55,8 +58,8 @@ class OrderDocumentMapper extends ClassMapperBase<OrderDocument> {
     'itemsCount',
     _$itemsCount,
   );
-  static OrderStatus _$status(OrderDocument v) => v.status;
-  static const Field<OrderDocument, OrderStatus> _f$status = Field(
+  static EnumValue<OrderStatus> _$status(OrderDocument v) => v.status;
+  static const Field<OrderDocument, EnumValue<OrderStatus>> _f$status = Field(
     'status',
     _$status,
   );
@@ -197,7 +200,7 @@ abstract class OrderDocumentCopyWith<$R, $In extends OrderDocument, $Out>
     String? number,
     double? total,
     int? itemsCount,
-    OrderStatus? status,
+    EnumValue<OrderStatus>? status,
     bool? isPaid,
     List<String>? tags,
     Option<String>? comment,
@@ -230,7 +233,7 @@ class _OrderDocumentCopyWithImpl<$R, $Out>
     String? number,
     double? total,
     int? itemsCount,
-    OrderStatus? status,
+    EnumValue<OrderStatus>? status,
     bool? isPaid,
     List<String>? tags,
     Option<String>? comment,

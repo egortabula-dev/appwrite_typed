@@ -14,7 +14,14 @@ part 'post_card_document.mapper.dart';
 /// model read it in.
 ///
 /// The spec chooses its columns and what it loads through relationships.
-@MappableClass(hook: OptionHook(), includeCustomMappers: [OptionMapper()])
+@MappableClass(
+  hook: OptionHook(),
+  includeCustomMappers: [
+    OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<PostType>(PostType.values),
+  ],
+)
 class PostCardDocument with PostCardDocumentMappable {
   /// Creates a [PostCardDocument].
   const PostCardDocument({
@@ -59,7 +66,7 @@ class PostCardDocument with PostCardDocumentMappable {
   final int likes;
 
   /// `type` — enum, required.
-  final PostType type;
+  final EnumValue<PostType> type;
 
   /// `body` — mediumtext, optional.
   final Option<String> body;

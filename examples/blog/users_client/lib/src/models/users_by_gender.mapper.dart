@@ -15,8 +15,11 @@ class UsersByGenderMapper extends ClassMapperBase<UsersByGender> {
   static UsersByGenderMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = UsersByGenderMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      UserGenderMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<UserGender>(UserGender.values),
+      ]);
     }
     return _instance!;
   }
@@ -24,8 +27,8 @@ class UsersByGenderMapper extends ClassMapperBase<UsersByGender> {
   @override
   final String id = 'UsersByGender';
 
-  static UserGender _$gender(UsersByGender v) => v.gender;
-  static const Field<UsersByGender, UserGender> _f$gender = Field(
+  static EnumValue<UserGender> _$gender(UsersByGender v) => v.gender;
+  static const Field<UsersByGender, EnumValue<UserGender>> _f$gender = Field(
     'gender',
     _$gender,
   );
@@ -118,7 +121,11 @@ extension UsersByGenderValueCopy<$R, $Out>
 
 abstract class UsersByGenderCopyWith<$R, $In extends UsersByGender, $Out>
     implements ClassCopyWith<$R, $In, $Out> {
-  $R call({UserGender? gender, int? count, Option<double>? averageAge});
+  $R call({
+    EnumValue<UserGender>? gender,
+    int? count,
+    Option<double>? averageAge,
+  });
   UsersByGenderCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(Then<$Out2, $R2> t);
 }
 
@@ -131,14 +138,17 @@ class _UsersByGenderCopyWithImpl<$R, $Out>
   late final ClassMapperBase<UsersByGender> $mapper =
       UsersByGenderMapper.ensureInitialized();
   @override
-  $R call({UserGender? gender, int? count, Option<double>? averageAge}) =>
-      $apply(
-        FieldCopyWithData({
-          if (gender != null) #gender: gender,
-          if (count != null) #count: count,
-          if (averageAge != null) #averageAge: averageAge,
-        }),
-      );
+  $R call({
+    EnumValue<UserGender>? gender,
+    int? count,
+    Option<double>? averageAge,
+  }) => $apply(
+    FieldCopyWithData({
+      if (gender != null) #gender: gender,
+      if (count != null) #count: count,
+      if (averageAge != null) #averageAge: averageAge,
+    }),
+  );
   @override
   UsersByGender $make(CopyWithData data) => UsersByGender(
     gender: data.get(#gender, or: $value.gender),

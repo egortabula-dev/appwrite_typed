@@ -15,8 +15,11 @@ class PostCardUserDocumentMapper extends ClassMapperBase<PostCardUserDocument> {
   static PostCardUserDocumentMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = PostCardUserDocumentMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      AuthorGenderMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<AuthorGender>(AuthorGender.values),
+      ]);
     }
     return _instance!;
   }
@@ -35,11 +38,9 @@ class PostCardUserDocumentMapper extends ClassMapperBase<PostCardUserDocument> {
     'name',
     _$name,
   );
-  static AuthorGender _$gender(PostCardUserDocument v) => v.gender;
-  static const Field<PostCardUserDocument, AuthorGender> _f$gender = Field(
-    'gender',
-    _$gender,
-  );
+  static EnumValue<AuthorGender> _$gender(PostCardUserDocument v) => v.gender;
+  static const Field<PostCardUserDocument, EnumValue<AuthorGender>> _f$gender =
+      Field('gender', _$gender);
   static Option<String> _$bio(PostCardUserDocument v) => v.bio;
   static const Field<PostCardUserDocument, Option<String>> _f$bio = Field(
     'bio',
@@ -140,7 +141,7 @@ abstract class PostCardUserDocumentCopyWith<
   $R call({
     AuthorId? id,
     String? name,
-    AuthorGender? gender,
+    EnumValue<AuthorGender>? gender,
     Option<String>? bio,
   });
   PostCardUserDocumentCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(
@@ -160,7 +161,7 @@ class _PostCardUserDocumentCopyWithImpl<$R, $Out>
   $R call({
     AuthorId? id,
     String? name,
-    AuthorGender? gender,
+    EnumValue<AuthorGender>? gender,
     Option<String>? bio,
   }) => $apply(
     FieldCopyWithData({

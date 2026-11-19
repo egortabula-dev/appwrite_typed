@@ -15,8 +15,11 @@ class PostEventDocumentMapper extends ClassMapperBase<PostEventDocument> {
   static PostEventDocumentMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = PostEventDocumentMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      PostTypeMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<PostType>(PostType.values),
+      ]);
     }
     return _instance!;
   }
@@ -51,8 +54,8 @@ class PostEventDocumentMapper extends ClassMapperBase<PostEventDocument> {
   static const Field<PostEventDocument, int> _f$views = Field('views', _$views);
   static int _$likes(PostEventDocument v) => v.likes;
   static const Field<PostEventDocument, int> _f$likes = Field('likes', _$likes);
-  static PostType _$type(PostEventDocument v) => v.type;
-  static const Field<PostEventDocument, PostType> _f$type = Field(
+  static EnumValue<PostType> _$type(PostEventDocument v) => v.type;
+  static const Field<PostEventDocument, EnumValue<PostType>> _f$type = Field(
     'type',
     _$type,
   );
@@ -187,7 +190,7 @@ abstract class PostEventDocumentCopyWith<
     String? title,
     int? views,
     int? likes,
-    PostType? type,
+    EnumValue<PostType>? type,
     Option<String>? body,
     Option<String>? videoId,
     Option<PostImageId>? imageId,
@@ -213,7 +216,7 @@ class _PostEventDocumentCopyWithImpl<$R, $Out>
     String? title,
     int? views,
     int? likes,
-    PostType? type,
+    EnumValue<PostType>? type,
     Option<String>? body,
     Option<String>? videoId,
     Option<PostImageId>? imageId,

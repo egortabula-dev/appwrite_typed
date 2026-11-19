@@ -15,8 +15,11 @@ class ProductDocumentMapper extends ClassMapperBase<ProductDocument> {
   static ProductDocumentMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = ProductDocumentMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      ProductKindMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<ProductKind>(ProductKind.values),
+      ]);
     }
     return _instance!;
   }
@@ -61,12 +64,12 @@ class ProductDocumentMapper extends ClassMapperBase<ProductDocument> {
     opt: true,
     def: 0,
   );
-  static ProductKind _$kind(ProductDocument v) => v.kind;
-  static const Field<ProductDocument, ProductKind> _f$kind = Field(
+  static EnumValue<ProductKind> _$kind(ProductDocument v) => v.kind;
+  static const Field<ProductDocument, EnumValue<ProductKind>> _f$kind = Field(
     'kind',
     _$kind,
     opt: true,
-    def: ProductKind.physical,
+    def: const KnownValue(ProductKind.physical),
   );
   static bool _$isActive(ProductDocument v) => v.isActive;
   static const Field<ProductDocument, bool> _f$isActive = Field(
@@ -205,7 +208,7 @@ abstract class ProductDocumentCopyWith<$R, $In extends ProductDocument, $Out>
     String? sku,
     double? price,
     int? stock,
-    ProductKind? kind,
+    EnumValue<ProductKind>? kind,
     bool? isActive,
     String? currency,
     Option<DateTime>? releasedAt,
@@ -233,7 +236,7 @@ class _ProductDocumentCopyWithImpl<$R, $Out>
     String? sku,
     double? price,
     int? stock,
-    ProductKind? kind,
+    EnumValue<ProductKind>? kind,
     bool? isActive,
     String? currency,
     Option<DateTime>? releasedAt,

@@ -1,4 +1,5 @@
 import 'package:appwrite_typed_gen/src/emit/exceptions.dart';
+import 'package:appwrite_typed_gen/src/emit/models.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
@@ -31,6 +32,7 @@ class _Value {
     required this.function,
     required this.column,
     required this.type,
+    this.enumName,
   });
 
   final String alias;
@@ -41,6 +43,9 @@ class _Value {
 
   /// The Dart type of the value when it is present.
   final String type;
+
+  /// The name of the enum [type] is a value of, when it is one.
+  final String? enumName;
 
   /// Whether the value is missing when no row matched.
   bool get isOptional => !function.counts;
@@ -217,7 +222,12 @@ class AggregateIR {
         _Function.count || _Function.countDistinct => 'int',
         _Function.avg || _Function.stddev || _Function.variance => 'double',
         _Function.sum => column!.writeType,
-        _Function.min || _Function.max => column?.writeType ?? system[key]!,
+        _Function.min || _Function.max => column?.readType ?? system[key]!,
+      },
+      enumName: switch (function) {
+        _Function.min ||
+        _Function.max when column?.kind == Kind.enumeration => column!.enumName,
+        _ => null,
       },
     );
   }
@@ -296,26 +306,26 @@ class AggregateIR {
   }
 
   String _groupType(ColumnIR column) =>
-      column.isPresent ? column.writeType : 'Option<${column.writeType}>';
+      column.isPresent ? column.readType : 'Option<${column.readType}>';
 
   /// `user_stats.dart`: the model of one result.
   String emitModel(String package) {
     final hasOption =
         _values.any((v) => v.isOptional) || _groups.any((c) => !c.isPresent);
+    // The enums the result reads: the columns it is grouped by, and the
+    // columns it takes the smallest or the largest value of.
+    final enums = {
+      for (final column in _groups)
+        if (column.kind == Kind.enumeration) column.enumName,
+      for (final value in _values) ?value.enumName,
+    };
     final uris = {
       'package:dart_mappable/dart_mappable.dart',
-      if (hasOption) ...{
+      if (hasOption || enums.isNotEmpty)
         'package:appwrite_typed/appwrite_typed.dart',
-        'package:fpdart/fpdart.dart',
-      },
-      for (final column in _groups)
-        if (column.kind == Kind.enumeration)
-          'package:$package/src/models/${snake(column.enumName)}.dart',
-      for (final value in _values)
-        if (table.columns.any(
-          (c) => c.kind == Kind.enumeration && c.enumName == value.type,
-        ))
-          'package:$package/src/models/${snake(value.type)}.dart',
+      if (hasOption) 'package:fpdart/fpdart.dart',
+      for (final name in enums)
+        'package:$package/src/models/${snake(name)}.dart',
     };
     final what = isGrouped
         ? 'for one group of rows of the `${table.id}` table, grouped by '
@@ -327,7 +337,7 @@ ${imports(uris)}
 part '${snake(model)}.mapper.dart';
 
 ${docComment('What `${spec.name}` computes $what.\n\nA value other than a count is `None` when no row with a value matched.')}
-@MappableClass(${hasOption ? 'hook: OptionHook(), includeCustomMappers: [OptionMapper()]' : ''})
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums)})
 class $model with ${model}Mappable {
   /// Creates ${article(model)} [$model].
   const $model({

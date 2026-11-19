@@ -450,6 +450,23 @@ No generated type appears in a repository's public API.
   still has a cursor and the page after it may be empty; keep the "has more"
   flag of the old code on `nextCursor.isSome()`, or on `total` when the old
   code counted. README «Списки: следующая страница».
+- **Enum values.** A column of an enum is read as `EnumValue<E>`, not as
+  `E`: the server may hold a value added after the package was generated.
+  Map it with a `switch` that names every constant and `UnknownValue`:
+
+  ```dart
+  author: switch (row.authorRole) {
+    KnownValue(value: MessageAuthorRole.client) => MessageAuthor.client,
+    KnownValue(value: MessageAuthorRole.manager) => MessageAuthor.lawyer,
+    KnownValue(value: MessageAuthorRole.system) ||
+    UnknownValue() => MessageAuthor.system,
+  },
+  ```
+
+  Payloads and filters take `E` itself. `row.type == E.x` compiles and is
+  always false (the analyzer warns: `unrelated_type_equality_checks`);
+  compare with `const KnownValue(E.x)`. README «Новое значение enum на
+  сервере».
 - **Relations** arrive as the spec says: an id, a narrow generated model, the
   whole row, or no field (README «Что читать у связанной строки»). When the
   domain model needs more of the related row, change the spec, not the mapper.
@@ -628,7 +645,8 @@ report as a behaviour change, even when you kept the old behaviour.
 | treats every 404 as "not found" | only a missing row is `NotFound`; a missing table, database, project or route is `Unexpected` (README «Уходит в `Unexpected`») | map as generated; report |
 | fails the whole list when one row does not decode | returns the row in `PartialList.failures` and the rest in `items` | log or report the failures. No logger and the old code was all-or-nothing: fail the call when `failures` is not empty, and say that you kept it |
 | has no time limit | 30 seconds by default, then `TimedOut` (section 5) | keep the default and report the limit |
-| reads prefs tolerantly (an unknown theme becomes a default) | prefs decode strictly: a stored value the spec does not describe (an enum value outside `values`, a non-bool where `bool` is declared) makes the whole account fail to decode, as `…MalformedUser` on `restore` and sign-in | declare what the server really holds; when you cannot know, `type: string` plus a tolerant mapping in the repository keeps today's behaviour. Report the choice |
+| reads prefs tolerantly (an unknown theme becomes a default) | an `enum` preference is an `EnumValue`: a value outside `values` arrives as `UnknownValue(raw)` and goes back to the server unchanged. A value of another type (a non-bool where `bool` is declared) still makes the whole account fail to decode, as `…MalformedUser` on `restore` and sign-in | map `UnknownValue` to the old default in the repository: `prefs.theme.known.getOrElse(() => AuthTheme.light)`. Report the choice |
+| has a hand-added `unknown` member in an enum, or `@MappableEnum(defaultValue: ...)` | the generated enum holds the server values only; a read gives `EnumValue<E>`: `KnownValue(constant)` or `UnknownValue(raw)` | delete the extra member and the default; handle `UnknownValue` where the repository maps to the domain, with the same meaning the old code gave it (the same domain value, or the same fallback via `.known.getOrElse`). The domain type must not gain a member that can be written back |
 | sends on create only the keys the caller set | a column with a server default and an array column are plain payload fields with that default (`false`, `[]`) and are sent on every create: read the `…CreatePayload` constructor | report if the app relied on the server filling them |
 | signs in right after sign-up, in one method | `signUp` only creates the account | the repository calls the sign-in method after it |
 | leaves the password length to the server | checks it before the request: `…InvalidPassword` (`AuthClient.minimumPasswordLength`, `maximumPasswordLength`) | map the variant |

@@ -10,7 +10,14 @@ import 'package:products_client/src/models/product_kind.dart';
 part 'product_document.mapper.dart';
 
 /// A row of the `products` table.
-@MappableClass(hook: OptionHook(), includeCustomMappers: [OptionMapper()])
+@MappableClass(
+  hook: OptionHook(),
+  includeCustomMappers: [
+    OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<ProductKind>(ProductKind.values),
+  ],
+)
 class ProductDocument with ProductDocumentMappable {
   /// Creates a [ProductDocument].
   const ProductDocument({
@@ -21,7 +28,7 @@ class ProductDocument with ProductDocumentMappable {
     required this.sku,
     required this.price,
     this.stock = 0,
-    this.kind = ProductKind.physical,
+    this.kind = const KnownValue(ProductKind.physical),
     this.isActive = true,
     this.currency = 'RUB',
     this.releasedAt = const Option.none(),
@@ -63,7 +70,7 @@ class ProductDocument with ProductDocumentMappable {
   final int stock;
 
   /// `kind` — enum, default `physical`.
-  final ProductKind kind;
+  final EnumValue<ProductKind> kind;
 
   /// `is_active` — boolean, default `true`.
   @MappableField(key: 'is_active')

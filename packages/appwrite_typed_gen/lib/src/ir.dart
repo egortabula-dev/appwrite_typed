@@ -95,6 +95,16 @@ class ColumnIR {
     Kind.relation => related!.idType,
   };
 
+  /// The Dart type of one value as a read gives it, for a column that is
+  /// not a relationship. A value of an enum is read as an `EnumValue`: the
+  /// server may hold a value this package was not generated with.
+  String get readType =>
+      kind == Kind.enumeration ? 'EnumValue<$enumName>' : writeType;
+
+  /// The Dart constant for [defaultValue] in a model a read fills.
+  String get readDefaultLiteral =>
+      kind == Kind.enumeration ? 'KnownValue($defaultLiteral)' : defaultLiteral;
+
   /// The expression that turns the Dart [value] into what the server takes.
   String encode(String value) => switch (kind) {
     Kind.datetime => '$value.toUtc().toIso8601String()',
@@ -225,7 +235,7 @@ class ViewIR {
 
   /// The Dart type of one value of [column] in the model.
   String readType(ColumnIR column) => column.kind != Kind.relation
-      ? column.writeType
+      ? column.readType
       : switch (loadOf(column).mode) {
           RelationLoadMode.all => column.related!.document,
           RelationLoadMode.columns => projection(column),
@@ -689,6 +699,16 @@ ColumnIR _column(
       span: owner.spec.span,
     ),
   };
+  if (kind == Kind.enumeration) {
+    if (sameConstant(column.elements) case (final first, final second)) {
+      throw GenerationException(
+        '$where: the values `$first` and `$second` would both be the '
+        'constant `${enumConstant(first)}` of the generated enum. Rename one '
+        'of them on the server, or leave the column out with `columns`.',
+        span: owner.spec.span,
+      );
+    }
+  }
   if (kind != Kind.relation) {
     if (column.isArray && kind == Kind.enumeration) {
       throw GenerationException(

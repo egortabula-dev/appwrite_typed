@@ -11,7 +11,14 @@ import 'package:orders_client/src/models/order_status.dart';
 part 'order_document.mapper.dart';
 
 /// A row of the `orders` table.
-@MappableClass(hook: OptionHook(), includeCustomMappers: [OptionMapper()])
+@MappableClass(
+  hook: OptionHook(),
+  includeCustomMappers: [
+    OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<OrderStatus>(OrderStatus.values),
+  ],
+)
 class OrderDocument with OrderDocumentMappable {
   /// Creates an [OrderDocument].
   const OrderDocument({
@@ -59,7 +66,7 @@ class OrderDocument with OrderDocumentMappable {
   final int itemsCount;
 
   /// `status` — enum, required.
-  final OrderStatus status;
+  final EnumValue<OrderStatus> status;
 
   /// `isPaid` — boolean, default `false`.
   final bool isPaid;

@@ -287,7 +287,7 @@ void main() {
       await auth
           .updatePrefs(
             prefs: const AuthPrefs(
-              theme: AuthTheme.dark,
+              theme: KnownValue(AuthTheme.dark),
               locale: Option.of('ru'),
               onboarded: true,
             ),

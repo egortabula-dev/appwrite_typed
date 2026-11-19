@@ -15,8 +15,11 @@ class AuthPrefsMapper extends ClassMapperBase<AuthPrefs> {
   static AuthPrefsMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = AuthPrefsMapper._());
-      MapperContainer.globals.useAll([OptionMapper()]);
-      AuthThemeMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<AuthTheme>(AuthTheme.values),
+      ]);
     }
     return _instance!;
   }
@@ -24,12 +27,12 @@ class AuthPrefsMapper extends ClassMapperBase<AuthPrefs> {
   @override
   final String id = 'AuthPrefs';
 
-  static AuthTheme _$theme(AuthPrefs v) => v.theme;
-  static const Field<AuthPrefs, AuthTheme> _f$theme = Field(
+  static EnumValue<AuthTheme> _$theme(AuthPrefs v) => v.theme;
+  static const Field<AuthPrefs, EnumValue<AuthTheme>> _f$theme = Field(
     'theme',
     _$theme,
     opt: true,
-    def: AuthTheme.light,
+    def: const KnownValue(AuthTheme.light),
   );
   static Option<String> _$locale(AuthPrefs v) => v.locale;
   static const Field<AuthPrefs, Option<String>> _f$locale = Field(
@@ -122,7 +125,11 @@ extension AuthPrefsValueCopy<$R, $Out> on ObjectCopyWith<$R, AuthPrefs, $Out> {
 
 abstract class AuthPrefsCopyWith<$R, $In extends AuthPrefs, $Out>
     implements ClassCopyWith<$R, $In, $Out> {
-  $R call({AuthTheme? theme, Option<String>? locale, bool? onboarded});
+  $R call({
+    EnumValue<AuthTheme>? theme,
+    Option<String>? locale,
+    bool? onboarded,
+  });
   AuthPrefsCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(Then<$Out2, $R2> t);
 }
 
@@ -135,14 +142,17 @@ class _AuthPrefsCopyWithImpl<$R, $Out>
   late final ClassMapperBase<AuthPrefs> $mapper =
       AuthPrefsMapper.ensureInitialized();
   @override
-  $R call({AuthTheme? theme, Option<String>? locale, bool? onboarded}) =>
-      $apply(
-        FieldCopyWithData({
-          if (theme != null) #theme: theme,
-          if (locale != null) #locale: locale,
-          if (onboarded != null) #onboarded: onboarded,
-        }),
-      );
+  $R call({
+    EnumValue<AuthTheme>? theme,
+    Option<String>? locale,
+    bool? onboarded,
+  }) => $apply(
+    FieldCopyWithData({
+      if (theme != null) #theme: theme,
+      if (locale != null) #locale: locale,
+      if (onboarded != null) #onboarded: onboarded,
+    }),
+  );
   @override
   AuthPrefs $make(CopyWithData data) => AuthPrefs(
     theme: data.get(#theme, or: $value.theme),

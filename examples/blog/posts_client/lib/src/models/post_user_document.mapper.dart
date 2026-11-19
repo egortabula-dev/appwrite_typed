@@ -15,7 +15,10 @@ class PostUserDocumentMapper extends ClassMapperBase<PostUserDocument> {
   static PostUserDocumentMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = PostUserDocumentMapper._());
-      AuthorGenderMapper.ensureInitialized();
+      MapperContainer.globals.useAll([
+        EnumValueMapper(),
+        ServerEnumMapper<AuthorGender>(AuthorGender.values),
+      ]);
     }
     return _instance!;
   }
@@ -31,11 +34,9 @@ class PostUserDocumentMapper extends ClassMapperBase<PostUserDocument> {
   );
   static String _$name(PostUserDocument v) => v.name;
   static const Field<PostUserDocument, String> _f$name = Field('name', _$name);
-  static AuthorGender _$gender(PostUserDocument v) => v.gender;
-  static const Field<PostUserDocument, AuthorGender> _f$gender = Field(
-    'gender',
-    _$gender,
-  );
+  static EnumValue<AuthorGender> _$gender(PostUserDocument v) => v.gender;
+  static const Field<PostUserDocument, EnumValue<AuthorGender>> _f$gender =
+      Field('gender', _$gender);
 
   @override
   final MappableFields<PostUserDocument> fields = const {
@@ -114,7 +115,7 @@ extension PostUserDocumentValueCopy<$R, $Out>
 
 abstract class PostUserDocumentCopyWith<$R, $In extends PostUserDocument, $Out>
     implements ClassCopyWith<$R, $In, $Out> {
-  $R call({AuthorId? id, String? name, AuthorGender? gender});
+  $R call({AuthorId? id, String? name, EnumValue<AuthorGender>? gender});
   PostUserDocumentCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(
     Then<$Out2, $R2> t,
   );
@@ -129,13 +130,14 @@ class _PostUserDocumentCopyWithImpl<$R, $Out>
   late final ClassMapperBase<PostUserDocument> $mapper =
       PostUserDocumentMapper.ensureInitialized();
   @override
-  $R call({AuthorId? id, String? name, AuthorGender? gender}) => $apply(
-    FieldCopyWithData({
-      if (id != null) #id: id,
-      if (name != null) #name: name,
-      if (gender != null) #gender: gender,
-    }),
-  );
+  $R call({AuthorId? id, String? name, EnumValue<AuthorGender>? gender}) =>
+      $apply(
+        FieldCopyWithData({
+          if (id != null) #id: id,
+          if (name != null) #name: name,
+          if (gender != null) #gender: gender,
+        }),
+      );
   @override
   PostUserDocument $make(CopyWithData data) => PostUserDocument(
     id: data.get(#id, or: $value.id),

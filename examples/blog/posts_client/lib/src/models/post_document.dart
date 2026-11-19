@@ -12,7 +12,14 @@ import 'package:posts_client/src/models/post_user_document.dart';
 part 'post_document.mapper.dart';
 
 /// A row of the `posts` table.
-@MappableClass(hook: OptionHook(), includeCustomMappers: [OptionMapper()])
+@MappableClass(
+  hook: OptionHook(),
+  includeCustomMappers: [
+    OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<PostType>(PostType.values),
+  ],
+)
 class PostDocument with PostDocumentMappable {
   /// Creates a [PostDocument].
   const PostDocument({
@@ -59,7 +66,7 @@ class PostDocument with PostDocumentMappable {
   final int likes;
 
   /// `type` — enum, required.
-  final PostType type;
+  final EnumValue<PostType> type;
 
   /// `body` — mediumtext, optional.
   final Option<String> body;

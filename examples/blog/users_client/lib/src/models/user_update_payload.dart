@@ -14,7 +14,10 @@ part 'user_update_payload.mapper.dart';
 /// column the value is itself an [Option]: `Some(None)` clears the column.
 @MappableClass(
   hook: OptionHook(),
-  includeCustomMappers: [OptionMapper()],
+  includeCustomMappers: [
+    OptionMapper(),
+    ServerEnumMapper<UserGender>(UserGender.values),
+  ],
   generateMethods:
       GenerateMethods.encode |
       GenerateMethods.equals |
