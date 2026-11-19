@@ -3,19 +3,46 @@ import 'package:analyzer/dart/ast/ast.dart';
 import 'package:analyzer/dart/ast/visitor.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 
-/// What the calls of a client work on: the kind as `CallTargetKind` names
-/// it (`table`, `bucket`, `account`) and the id.
-///
-/// `untimed` names the methods that get no time limit at all, because a
-/// person is in the middle of them. `transfers` names the ones that move
-/// the content of a file: they take a limit of their own, which is off
-/// unless the application sets it.
-typedef ObservedTarget = ({
-  String kind,
-  String id,
-  Set<String> untimed,
-  Set<String> transfers,
-});
+/// What the calls of a client work on, and which of them get no time limit
+/// or a limit of their own.
+final class ObservedTarget {
+  /// The calls of the client work on one thing, whose id is [id]: a table,
+  /// a bucket, the account.
+  const ObservedTarget({
+    required this.kind,
+    required String this.id,
+    this.untimed = const {},
+    this.transfers = const {},
+  }) : expression = null;
+
+  /// Each call of the client says what it works on: [expression] is the
+  /// Dart that gives the id inside a method, such as `topic.id`.
+  const ObservedTarget.ofCall({
+    required this.kind,
+    required String this.expression,
+    this.untimed = const {},
+    this.transfers = const {},
+  }) : id = null;
+
+  /// The kind, as `CallTargetKind` names it: `table`, `bucket`, `account`,
+  /// `messaging`.
+  final String kind;
+
+  /// The id every call works on, when it is one for the whole client.
+  final String? id;
+
+  /// The Dart that gives the id inside a method, when each call has its
+  /// own.
+  final String? expression;
+
+  /// The methods that get no time limit at all, because a person is in the
+  /// middle of them.
+  final Set<String> untimed;
+
+  /// The methods that move the content of a file: they take a limit of
+  /// their own, which is off unless the application sets it.
+  final Set<String> transfers;
+}
 
 /// Makes every call of the clients in [source] visible to a
 /// `ClientObserver` and puts a time limit on it.
@@ -160,10 +187,12 @@ class _Edits extends RecursiveAstVisitor<void> {
     final target = _clients[client]!;
     final itemId = _itemId(node);
     final call = [
-      if (itemId == null) 'const ',
+      // A call is a constant unless something in it is known only when the
+      // method runs.
+      if (itemId == null && target.expression == null) 'const ',
       "ClientCall(client: '$client', method: '$method', ",
       'targetKind: CallTargetKind.${target.kind}, ',
-      "target: '${target.id}'",
+      "target: ${target.expression ?? "'${target.id}'"}",
       if (itemId != null) ', itemId: Some($itemId.value)',
       ',)',
     ].join();

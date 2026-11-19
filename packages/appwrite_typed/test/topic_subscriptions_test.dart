@@ -37,6 +37,29 @@ void main() {
     topics = TopicSubscriptions(messaging);
   });
 
+  group('SubscriberId.of', () {
+    test('is the same for the same topic and target, and fits an id of the '
+        'server', () {
+      final id = SubscriberId.of('news', const PushTargetId('t1'));
+
+      expect(id, SubscriberId.of('news', const PushTargetId('t1')));
+      expect(id.value, matches(RegExp(r'^[a-z0-9]{36}$')));
+    });
+
+    test('differs for another topic, another target, and for ids that only '
+        'join to the same text', () {
+      final ids = {
+        SubscriberId.of('news', const PushTargetId('t1')),
+        SubscriberId.of('promo', const PushTargetId('t1')),
+        SubscriberId.of('news', const PushTargetId('t2')),
+        SubscriberId.of('ab', const PushTargetId('c')),
+        SubscriberId.of('a', const PushTargetId('bc')),
+      };
+
+      expect(ids, hasLength(5));
+    });
+  });
+
   group('subscribe', () {
     void answer(Future<models.Subscriber> Function(Invocation) reply) => when(
       () => messaging.createSubscriber(
@@ -46,19 +69,16 @@ void main() {
       ),
     ).thenAnswer(reply);
 
-    Future<Either<SubscribeToTopicException, SubscriberId>> subscribe({
-      Option<SubscriberId> subscriberId = const Option.none(),
-    }) => topics
-        .subscribe(
-          topicId: 'news',
-          targetId: const PushTargetId('t1'),
-          subscriberId: subscriberId,
-        )
-        .run();
+    Future<Either<SubscribeToTopicException, SubscriberId>> subscribe() =>
+        topics
+            .subscribe(topicId: 'news', targetId: const PushTargetId('t1'))
+            .run();
 
-    test('returns the id of the subscriber the server made', () async {
+    test('creates the subscriber under the id made of the topic and the '
+        'target', () async {
       // Arrange
-      answer((_) async => _subscriber('s1'));
+      final expected = SubscriberId.of('news', const PushTargetId('t1'));
+      answer((_) async => _subscriber(expected.value));
 
       // Act
       final result = await subscribe();
@@ -66,54 +86,15 @@ void main() {
       // Assert
       expect(
         result,
-        const Right<SubscribeToTopicException, SubscriberId>(
-          SubscriberId('s1'),
-        ),
+        Right<SubscribeToTopicException, SubscriberId>(expected),
       );
       verify(
         () => messaging.createSubscriber(
           topicId: 'news',
-          subscriberId: any(named: 'subscriberId'),
+          subscriberId: expected.value,
           targetId: 't1',
         ),
       ).called(1);
-    });
-
-    test('sends the id of the subscriber it was given', () async {
-      // Arrange
-      answer((_) async => _subscriber('mine'));
-
-      // Act
-      await subscribe(subscriberId: const Option.of(SubscriberId('mine')));
-
-      // Assert
-      verify(
-        () => messaging.createSubscriber(
-          topicId: 'news',
-          subscriberId: 'mine',
-          targetId: 't1',
-        ),
-      ).called(1);
-    });
-
-    test('makes a new id every time the task is run', () async {
-      // Arrange
-      final ids = <String>[];
-      answer((invocation) async {
-        ids.add(invocation.namedArguments[#subscriberId] as String);
-        return _subscriber('s1');
-      });
-      final task = topics.subscribe(
-        topicId: 'news',
-        targetId: const PushTargetId('t1'),
-      );
-
-      // Act
-      await task.run();
-      await task.run();
-
-      // Assert
-      expect(ids.toSet(), hasLength(2));
     });
 
     final failures = <String, (AppwriteException, Matcher)>{
@@ -129,7 +110,11 @@ void main() {
         AppwriteException('no target', 404, 'user_target_not_found'),
         isA<SubscribeToTopicTargetNotFound>(),
       ),
-      'a user who may not subscribe': (
+      'a guest': (
+        AppwriteException('no scope', 401, 'general_unauthorized_scope'),
+        isA<SubscribeToTopicNotSignedIn>(),
+      ),
+      'a user the topic does not let subscribe': (
         AppwriteException('no', 401, 'user_unauthorized'),
         isA<SubscribeToTopicForbidden>(),
       ),
@@ -148,6 +133,10 @@ void main() {
       'no connection': (
         AppwriteException('Failed host lookup: no-such-host.invalid'),
         isA<SubscribeToTopicNoConnection>(),
+      ),
+      'a 404 that is about something else': (
+        AppwriteException('no route', 404, 'general_route_not_found'),
+        isA<SubscribeToTopicUnexpected>(),
       ),
       'anything else': (
         AppwriteException('boom', 500, 'general_unknown'),
@@ -178,10 +167,11 @@ void main() {
     ).thenAnswer(reply);
 
     Future<Either<UnsubscribeFromTopicException, Unit>> unsubscribe() => topics
-        .unsubscribe(topicId: 'news', subscriberId: const SubscriberId('s1'))
+        .unsubscribe(topicId: 'news', targetId: const PushTargetId('t1'))
         .run();
 
-    test('removes the subscriber from the topic', () async {
+    test('removes the subscriber the same topic and target were subscribed '
+        'under', () async {
       // Arrange
       answer((_) async {});
 
@@ -191,12 +181,40 @@ void main() {
       // Assert
       expect(result, const Right<UnsubscribeFromTopicException, Unit>(unit));
       verify(
-        () => messaging.deleteSubscriber(topicId: 'news', subscriberId: 's1'),
+        () => messaging.deleteSubscriber(
+          topicId: 'news',
+          subscriberId: SubscriberId.of(
+            'news',
+            const PushTargetId('t1'),
+          ).value,
+        ),
+      ).called(1);
+    });
+
+    test('a subscriber with an id of its own is removed by that id', () async {
+      // Arrange
+      answer((_) async {});
+
+      // Act
+      final result = await topics
+          .removeSubscriber(
+            topicId: 'news',
+            subscriberId: const SubscriberId('made-in-console'),
+          )
+          .run();
+
+      // Assert
+      expect(result.isRight(), isTrue);
+      verify(
+        () => messaging.deleteSubscriber(
+          topicId: 'news',
+          subscriberId: 'made-in-console',
+        ),
       ).called(1);
     });
 
     final failures = <String, (AppwriteException, Matcher)>{
-      'a subscriber that is gone already': (
+      'a subscriber that is not there': (
         AppwriteException('gone', 404, 'subscriber_not_found'),
         isA<UnsubscribeFromTopicNotSubscribed>(),
       ),
@@ -204,8 +222,12 @@ void main() {
         AppwriteException('no topic', 404, 'topic_not_found'),
         isA<UnsubscribeFromTopicTopicNotFound>(),
       ),
-      'a user who may not remove it': (
-        AppwriteException('no', 403, 'user_unauthorized'),
+      'a guest': (
+        AppwriteException('no scope', 401, 'general_unauthorized_scope'),
+        isA<UnsubscribeFromTopicNotSignedIn>(),
+      ),
+      'a refusal for the rights of the user': (
+        AppwriteException('no', 401, 'user_unauthorized'),
         isA<UnsubscribeFromTopicForbidden>(),
       ),
       'too many requests': (

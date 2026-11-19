@@ -52,13 +52,31 @@ void main() {
     );
     expect(
       calls.seen.last,
-      'MessagingClient.subscribe(messaging topics, t1)',
+      'MessagingClient.subscribe(messaging news, t1)',
     );
   });
 
   test('unsubscribing without a connection is NoConnection', () async {
     final result = await messaging
         .unsubscribe(
+          topic: MessagingTopic.promo,
+          targetId: const PushTargetId('t1'),
+        )
+        .run();
+
+    expect(
+      result.getLeft().toNullable(),
+      isA<UnsubscribeFromTopicNoConnection>(),
+    );
+    expect(
+      calls.seen.last,
+      'MessagingClient.unsubscribe(messaging promo, t1)',
+    );
+  });
+
+  test('removing a subscriber by its id names the id', () async {
+    final result = await messaging
+        .removeSubscriber(
           topic: MessagingTopic.promo,
           subscriberId: const SubscriberId('s1'),
         )
@@ -70,7 +88,7 @@ void main() {
     );
     expect(
       calls.seen.last,
-      'MessagingClient.unsubscribe(messaging topics, s1)',
+      'MessagingClient.removeSubscriber(messaging promo, s1)',
     );
   });
 }

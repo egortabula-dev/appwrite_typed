@@ -166,10 +166,7 @@ void main() {
     expect(
       _left(
         await messaging
-            .unsubscribe(
-              topic: MessagingTopic.promo,
-              subscriberId: const SubscriberId('no-such-one'),
-            )
+            .unsubscribe(topic: MessagingTopic.promo, targetId: targetId)
             .run(),
       ),
       isA<UnsubscribeFromTopicTopicNotFound>(),
@@ -177,7 +174,7 @@ void main() {
   });
 
   _scenario('a target is subscribed, found subscribed again, and '
-      'unsubscribed', () async {
+      'unsubscribed by the topic and the target alone', () async {
     if (!hasTopic) {
       markTestSkipped('the key cannot make a topic and the server has none');
       return;
@@ -188,7 +185,8 @@ void main() {
           .run(),
     );
 
-    expect(subscriberId.value, isNotEmpty);
+    // The server took the id made of the topic and the target.
+    expect(subscriberId, SubscriberId.of(MessagingTopic.news.id, targetId));
     // The same target once more is told to be there already.
     expect(
       _left(
@@ -201,10 +199,7 @@ void main() {
     expect(
       _right(
         await messaging
-            .unsubscribe(
-              topic: MessagingTopic.news,
-              subscriberId: subscriberId,
-            )
+            .unsubscribe(topic: MessagingTopic.news, targetId: targetId)
             .run(),
       ),
       unit,
@@ -213,38 +208,35 @@ void main() {
     expect(
       _left(
         await messaging
-            .unsubscribe(
-              topic: MessagingTopic.news,
-              subscriberId: subscriberId,
-            )
+            .unsubscribe(topic: MessagingTopic.news, targetId: targetId)
             .run(),
       ),
       isA<UnsubscribeFromTopicNotSubscribed>(),
     );
   });
 
-  _scenario('the id of the subscriber can be chosen', () async {
+  _scenario('a subscriber is removed by its id', () async {
     if (!hasTopic) {
       markTestSkipped('the key cannot make a topic and the server has none');
       return;
     }
-    final chosen = SubscriberId('sub-$run');
+    final subscriberId = _right(
+      await messaging
+          .subscribe(topic: MessagingTopic.news, targetId: targetId)
+          .run(),
+    );
 
     expect(
       _right(
         await messaging
-            .subscribe(
+            .removeSubscriber(
               topic: MessagingTopic.news,
-              targetId: targetId,
-              subscriberId: Some(chosen),
+              subscriberId: subscriberId,
             )
             .run(),
       ),
-      chosen,
+      unit,
     );
-    await messaging
-        .unsubscribe(topic: MessagingTopic.news, subscriberId: chosen)
-        .run();
   });
 
   _scenario('a target the account does not have is told apart', () async {
@@ -276,7 +268,7 @@ void main() {
             .subscribe(topic: MessagingTopic.news, targetId: targetId)
             .run(),
       ),
-      isA<SubscribeToTopicForbidden>(),
+      isA<SubscribeToTopicNotSignedIn>(),
     );
   });
 }

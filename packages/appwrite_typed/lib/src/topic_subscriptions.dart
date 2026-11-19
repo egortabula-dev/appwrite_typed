@@ -1,12 +1,34 @@
+import 'dart:convert';
+
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/account_extras.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:crypto/crypto.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The id of a subscriber: the link between one target and one topic.
 ///
-/// Unsubscribing takes it, not the target, so whoever subscribes keeps it.
-extension type const SubscriberId(String value) implements Object {}
+/// The server keeps the ids of all the subscribers of a project together,
+/// whatever topic they are on, and removing a subscription takes this id and
+/// nothing else. So that an application has nothing to keep, the id is made
+/// of the topic and the target: see [SubscriberId.of].
+extension type const SubscriberId(String value) implements Object {
+  /// The id of the subscriber that links the target [targetId] to the topic
+  /// [topicId]: always the same for the same two, and different for any
+  /// other two.
+  ///
+  /// It is what [TopicSubscriptions.subscribe] creates the subscriber with
+  /// and what [TopicSubscriptions.unsubscribe] removes it by.
+  factory SubscriberId.of(String topicId, PushTargetId targetId) {
+    // The server takes an id of 36 letters, digits, dots, hyphens and
+    // underscores at most. A hash of the two ids fits whatever they are; the
+    // zero byte between them cannot be part of either.
+    final hash = sha256.convert(
+      utf8.encode('$topicId\u0000${targetId.value}'),
+    );
+    return SubscriberId('s${hash.toString().substring(0, 35)}');
+  }
+}
 
 /// The ways subscribing a target to a topic can fail.
 sealed class SubscribeToTopicException implements Exception {
@@ -24,6 +46,8 @@ sealed class SubscribeToTopicException implements Exception {
       const SubscribeToTopicTopicNotFound(),
     AppwriteException(type: 'user_target_not_found') =>
       const SubscribeToTopicTargetNotFound(),
+    AppwriteException(type: 'general_unauthorized_scope') =>
+      const SubscribeToTopicNotSignedIn(),
     AppwriteException(code: 401 || 403) => const SubscribeToTopicForbidden(),
     AppwriteException(code: 429) => const SubscribeToTopicRateLimited(),
     AppwriteException(code: 400, :final message) => SubscribeToTopicRejected(
@@ -55,10 +79,13 @@ final class SubscribeToTopicTimedOut extends SubscribeToTopicException {
   String toString() => 'SubscribeToTopicTimedOut()';
 }
 
-/// The target is on the topic already, or the id given for the subscriber
-/// is taken. The state asked for may well be the state that holds: a caller
-/// that only wants the target subscribed can take this for a success, but
-/// it has no id of the subscriber to unsubscribe with.
+/// The target is on the topic already. The state asked for is the state
+/// that holds, so a caller that only wants the target subscribed can take
+/// this for a success.
+///
+/// A subscriber made some other way, in the console or by a server, has an
+/// id of its own: [TopicSubscriptions.unsubscribe] does not find it, and it
+/// is removed by that id, with [TopicSubscriptions.removeSubscriber].
 final class SubscribeToTopicAlreadySubscribed
     extends SubscribeToTopicException {
   /// Creates a [SubscribeToTopicAlreadySubscribed].
@@ -88,8 +115,17 @@ final class SubscribeToTopicTargetNotFound extends SubscribeToTopicException {
   String toString() => 'SubscribeToTopicTargetNotFound()';
 }
 
-/// The current user may not subscribe to the topic: nobody is signed in, or
-/// the roles the topic lets subscribe do not include this user.
+/// Nobody is signed in: a guest has no targets and subscribes to nothing.
+final class SubscribeToTopicNotSignedIn extends SubscribeToTopicException {
+  /// Creates a [SubscribeToTopicNotSignedIn].
+  const SubscribeToTopicNotSignedIn();
+
+  @override
+  String toString() => 'SubscribeToTopicNotSignedIn()';
+}
+
+/// The topic does not let this user subscribe: the roles set on the topic
+/// on the server do not include the user.
 final class SubscribeToTopicForbidden extends SubscribeToTopicException {
   /// Creates a [SubscribeToTopicForbidden].
   const SubscribeToTopicForbidden();
@@ -148,6 +184,8 @@ sealed class UnsubscribeFromTopicException implements Exception {
       const UnsubscribeFromTopicNotSubscribed(),
     AppwriteException(type: 'topic_not_found') =>
       const UnsubscribeFromTopicTopicNotFound(),
+    AppwriteException(type: 'general_unauthorized_scope') =>
+      const UnsubscribeFromTopicNotSignedIn(),
     AppwriteException(code: 401 || 403) =>
       const UnsubscribeFromTopicForbidden(),
     AppwriteException(code: 429) => const UnsubscribeFromTopicRateLimited(),
@@ -178,8 +216,10 @@ final class UnsubscribeFromTopicTimedOut extends UnsubscribeFromTopicException {
   String toString() => 'UnsubscribeFromTopicTimedOut()';
 }
 
-/// The topic has no such subscriber: it is gone already. A caller that only
-/// wants the subscription gone can take this for a success.
+/// The topic has no such subscriber: it is gone already, it is on another
+/// topic, or it belongs to another account, which the server does not tell
+/// apart. A caller that only wants the subscription gone can take this for
+/// a success.
 final class UnsubscribeFromTopicNotSubscribed
     extends UnsubscribeFromTopicException {
   /// Creates an [UnsubscribeFromTopicNotSubscribed].
@@ -199,8 +239,17 @@ final class UnsubscribeFromTopicTopicNotFound
   String toString() => 'UnsubscribeFromTopicTopicNotFound()';
 }
 
-/// The current user may not remove the subscription: nobody is signed in,
-/// or it belongs to another account.
+/// Nobody is signed in.
+final class UnsubscribeFromTopicNotSignedIn
+    extends UnsubscribeFromTopicException {
+  /// Creates an [UnsubscribeFromTopicNotSignedIn].
+  const UnsubscribeFromTopicNotSignedIn();
+
+  @override
+  String toString() => 'UnsubscribeFromTopicNotSignedIn()';
+}
+
+/// The server refused the request for the rights of the current user.
 final class UnsubscribeFromTopicForbidden
     extends UnsubscribeFromTopicException {
   /// Creates an [UnsubscribeFromTopicForbidden].
@@ -244,6 +293,9 @@ final class UnsubscribeFromTopicUnexpected
 /// to every target subscribed to it. Topics themselves are made on the
 /// server.
 ///
+/// The application keeps nothing: a subscriber is found again by its topic
+/// and its target, see [SubscriberId.of].
+///
 /// The generated `MessagingClient` gives this the topics of the spec as an
 /// enum; here a topic is its id.
 class TopicSubscriptions {
@@ -252,30 +304,40 @@ class TopicSubscriptions {
 
   final Messaging _messaging;
 
-  /// Subscribes the target [targetId] to the topic [topicId] and returns
-  /// the id of the subscriber, which [unsubscribe] takes.
+  /// Subscribes the target [targetId] to the topic [topicId].
   ///
-  /// Pass [subscriberId] to choose the id, which makes a retry safe: a
-  /// repeated call then fails with [SubscribeToTopicAlreadySubscribed]
-  /// instead of leaving the outcome unknown.
+  /// A target is on a topic once: subscribing it again fails with
+  /// [SubscribeToTopicAlreadySubscribed], whatever happened to the answer of
+  /// the first call. The id returned is [SubscriberId.of] the two.
   TaskEither<SubscribeToTopicException, SubscriberId> subscribe({
     required String topicId,
     required PushTargetId targetId,
-    Option<SubscriberId> subscriberId = const Option.none(),
   }) => TaskEither.tryCatch(
-    // The id is made when the task runs, not when it is built: a task can
-    // be run again, and each run is a subscriber of its own.
     () => _messaging.createSubscriber(
       topicId: topicId,
-      subscriberId: subscriberId.map((id) => id.value).getOrElse(ID.unique),
+      subscriberId: SubscriberId.of(topicId, targetId).value,
       targetId: targetId.value,
     ),
     SubscribeToTopicException.fromError,
   ).map((subscriber) => SubscriberId(subscriber.$id));
 
-  /// Removes the subscriber [subscriberId] from the topic [topicId]: its
-  /// target gets no more of the messages sent to the topic.
+  /// Removes the subscription of the target [targetId] to the topic
+  /// [topicId], made by [subscribe]: the target gets no more of the
+  /// messages sent to the topic.
   TaskEither<UnsubscribeFromTopicException, Unit> unsubscribe({
+    required String topicId,
+    required PushTargetId targetId,
+  }) => removeSubscriber(
+    topicId: topicId,
+    subscriberId: SubscriberId.of(topicId, targetId),
+  );
+
+  /// Removes the subscriber [subscriberId] from the topic [topicId].
+  ///
+  /// For a subscriber that was not made by [subscribe] and so has an id of
+  /// its own: one made in the console or by a server, or by an earlier
+  /// version of the application that kept the id it was given.
+  TaskEither<UnsubscribeFromTopicException, Unit> removeSubscriber({
     required String topicId,
     required SubscriberId subscriberId,
   }) => TaskEither.tryCatch(() async {

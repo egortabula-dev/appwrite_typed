@@ -45,7 +45,7 @@ void main() {
   final observed = observe(
     _source,
     clients: const {
-      'PostsClient': (
+      'PostsClient': ObservedTarget(
         kind: 'table',
         id: 'posts',
         untimed: {'getPosts'},
@@ -117,7 +117,10 @@ void main() {
     final plain = observe(
       _source,
       clients: const {
-        'PostsClient': (kind: 'table', id: 'posts', untimed: {}, transfers: {}),
+        'PostsClient': ObservedTarget(
+          kind: 'table',
+          id: 'posts',
+        ),
       },
     );
 
@@ -170,7 +173,10 @@ void main() {
         'class A { const A({required this.x}); final int x; '
         'TaskEither<E, int> get() { return TaskEither.right(1); } }',
         clients: const {
-          'A': (kind: 'table', id: 'a', untimed: {}, transfers: {}),
+          'A': ObservedTarget(
+            kind: 'table',
+            id: 'a',
+          ),
         },
       ),
       throwsA(

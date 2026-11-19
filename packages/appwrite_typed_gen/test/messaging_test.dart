@@ -36,8 +36,17 @@ void main() {
       expect(topics, contains('final String id;'));
     });
 
-    test('get a client that subscribes a target and removes a '
-        'subscription', () {
+    test('one named as a member of the enum gets a name of its own', () {
+      final topics = _generate(
+        '  topics: [id, name]\n',
+      )['lib/src/models/messaging_topic.dart']!;
+
+      expect(topics, contains("idValue('id')"));
+      expect(topics, contains("nameValue('name');"));
+    });
+
+    test('get a client that subscribes a target and removes the '
+        'subscription by the same two', () {
       final client = _squashed(
         _generate('  topics: [news]\n')['lib/src/messaging_client.dart']!,
       );
@@ -46,34 +55,54 @@ void main() {
         client,
         contains(
           'TaskEither<SubscribeToTopicException,SubscriberId>subscribe({'
-          'requiredMessagingTopictopic,requiredPushTargetIdtargetId,',
+          'requiredMessagingTopictopic,requiredPushTargetIdtargetId,})',
         ),
       );
       expect(
         client,
         contains(
           'TaskEither<UnsubscribeFromTopicException,Unit>unsubscribe({'
+          'requiredMessagingTopictopic,requiredPushTargetIdtargetId,})',
+        ),
+      );
+      expect(
+        client,
+        contains(
+          'TaskEither<UnsubscribeFromTopicException,Unit>removeSubscriber({'
           'requiredMessagingTopictopic,requiredSubscriberIdsubscriberId,})',
         ),
       );
-      expect(client, contains('_topics.subscribe(topicId:topic.id,'));
+      expect(
+        client,
+        contains('_topics.subscribe(topicId:topic.id,targetId:targetId)'),
+      );
     });
 
-    test('have every call observed and limited in time once', () {
+    test('have every call observed with its topic and limited in time '
+        'once', () {
       final client = _squashed(
         _generate('  topics: [news]\n')['lib/src/messaging_client.dart']!,
       );
 
-      expect('.observed('.allMatches(client), hasLength(2));
+      expect('.observed('.allMatches(client), hasLength(3));
       expect(
         client,
         contains('.timedOut(_timeout,SubscribeToTopicTimedOut.new)'),
       );
       expect(
-        client,
-        contains('.timedOut(_timeout,UnsubscribeFromTopicTimedOut.new)'),
+        '.timedOut(_timeout,UnsubscribeFromTopicTimedOut.new)'.allMatches(
+          client,
+        ),
+        hasLength(2),
       );
-      expect(client, contains('targetKind:CallTargetKind.messaging'));
+      expect(
+        client,
+        contains(
+          "ClientCall(client:'MessagingClient',method:'subscribe',"
+          'targetKind:CallTargetKind.messaging,target:topic.id,'
+          'itemId:Some(targetId.value),)',
+        ),
+      );
       expect(client, contains('this._observer=constOption.none(),'));
     });
 
@@ -130,10 +159,35 @@ packages:
       );
     });
 
+    test('a topic is not text', () {
+      expect(
+        () => _generate('  topics: [news, 2026]\n'),
+        _fails('must be text, but is a number'),
+      );
+      expect(
+        () => _generate('  topics: [true]\n'),
+        _fails('must be text'),
+      );
+    });
+
     test('a topic is listed twice', () {
       expect(
         () => _generate('  topics: [news, promo, news]\n'),
         _fails('lists `news` twice'),
+      );
+    });
+
+    test('two topics come to one name in Dart', () {
+      expect(
+        () => _generate('  topics: [in-progress, in_progress]\n'),
+        _fails(
+          '`in-progress` and `in_progress` come to one name in Dart, '
+          '`inProgress`',
+        ),
+      );
+      expect(
+        () => _generate('  topics: [id, id-value]\n'),
+        _fails('`id` and `id-value` come to one name in Dart, `idValue`'),
       );
     });
 

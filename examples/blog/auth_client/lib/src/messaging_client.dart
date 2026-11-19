@@ -29,22 +29,16 @@ class MessagingClient {
 
   final TopicSubscriptions _topics;
 
-  /// Subscribes the target [targetId] to [topic] and returns the id of the
-  /// subscriber, which [unsubscribe] takes: keep it.
+  /// Subscribes the target [targetId] to [topic].
   ///
-  /// Pass [subscriberId] to choose the id, which makes a retry safe: a
-  /// repeated call then fails with [SubscribeToTopicAlreadySubscribed]
-  /// instead of leaving the outcome unknown.
+  /// The id of the subscriber it returns is made of the two, so nothing
+  /// has to be kept to [unsubscribe] later, and a repeated call is safe: it
+  /// fails with [SubscribeToTopicAlreadySubscribed] and changes nothing.
   TaskEither<SubscribeToTopicException, SubscriberId> subscribe({
     required MessagingTopic topic,
     required PushTargetId targetId,
-    Option<SubscriberId> subscriberId = const Option.none(),
   }) => _topics
-      .subscribe(
-        topicId: topic.id,
-        targetId: targetId,
-        subscriberId: subscriberId,
-      )
+      .subscribe(topicId: topic.id, targetId: targetId)
       .timedOut(_timeout, SubscribeToTopicTimedOut.new)
       .observed(
         _observer,
@@ -52,18 +46,21 @@ class MessagingClient {
           client: 'MessagingClient',
           method: 'subscribe',
           targetKind: CallTargetKind.messaging,
-          target: 'topics',
+          target: topic.id,
           itemId: Some(targetId.value),
         ),
       );
 
-  /// Removes the subscriber [subscriberId] from [topic]: its target gets no
-  /// more of the messages sent to the topic.
+  /// Removes from [topic] the subscriber [subscribe] made for [targetId]:
+  /// the target gets no more of the messages sent to the topic.
+  ///
+  /// A target subscribed some other way, in the console or by a server,
+  /// has a subscriber with an id of its own: [removeSubscriber] takes it.
   TaskEither<UnsubscribeFromTopicException, Unit> unsubscribe({
     required MessagingTopic topic,
-    required SubscriberId subscriberId,
+    required PushTargetId targetId,
   }) => _topics
-      .unsubscribe(topicId: topic.id, subscriberId: subscriberId)
+      .unsubscribe(topicId: topic.id, targetId: targetId)
       .timedOut(_timeout, UnsubscribeFromTopicTimedOut.new)
       .observed(
         _observer,
@@ -71,7 +68,25 @@ class MessagingClient {
           client: 'MessagingClient',
           method: 'unsubscribe',
           targetKind: CallTargetKind.messaging,
-          target: 'topics',
+          target: topic.id,
+          itemId: Some(targetId.value),
+        ),
+      );
+
+  /// Removes the subscriber [subscriberId] from [topic], whoever made it.
+  TaskEither<UnsubscribeFromTopicException, Unit> removeSubscriber({
+    required MessagingTopic topic,
+    required SubscriberId subscriberId,
+  }) => _topics
+      .removeSubscriber(topicId: topic.id, subscriberId: subscriberId)
+      .timedOut(_timeout, UnsubscribeFromTopicTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'MessagingClient',
+          method: 'removeSubscriber',
+          targetKind: CallTargetKind.messaging,
+          target: topic.id,
           itemId: Some(subscriberId.value),
         ),
       );

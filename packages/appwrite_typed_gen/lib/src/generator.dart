@@ -161,19 +161,15 @@ Map<String, String> generate(
         aggregates: aggregates[table]!,
       ),
       clients: {
-        table.client: (
+        table.client: ObservedTarget(
           kind: 'table',
           id: table.id,
-          untimed: const {},
-          transfers: const {},
         ),
         // The staged operations of the client: the same table, the
         // observer and the limit of the client itself.
-        'Staged${table.client}': (
+        'Staged${table.client}': ObservedTarget(
           kind: 'table',
           id: table.id,
-          untimed: const {},
-          transfers: const {},
         ),
       },
       wired: {'Staged${table.client}'},
@@ -197,10 +193,9 @@ Map<String, String> generate(
       'lib/src/${snake(bucket.client)}.dart': observe(
         bucket.emitClient(package),
         clients: {
-          bucket.client: (
+          bucket.client: ObservedTarget(
             kind: 'bucket',
             id: bucket.id,
-            untimed: const {},
             // Sending and fetching the content of a file takes as long as
             // the file is large.
             transfers: {

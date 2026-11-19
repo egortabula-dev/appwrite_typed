@@ -923,8 +923,12 @@ class MessagingSpec {
         'application subscribes to.',
       );
     }
-    final topics = listed.names();
-    final seen = <String>{};
+    // An id is text: a number YAML reads is not what the schema of the spec
+    // allows here.
+    final topics = [
+      for (final item in listed.items) SpecText(item.text(), item.span),
+    ];
+    final constants = <String, SpecText>{};
     for (final topic in topics) {
       if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$').hasMatch(topic.value)) {
         throw GenerationException(
@@ -934,15 +938,32 @@ class MessagingSpec {
           span: topic.span,
         );
       }
-      if (!seen.add(topic.value)) {
+      // The topics are the choice of the project, unlike the values of a
+      // column: two that read as one name in Dart are told apart there, not
+      // by a number here.
+      final constant = enumConstant(topic.value, members: enumMembers);
+      final other = constants.putIfAbsent(constant, () => topic);
+      if (other.value == topic.value && !identical(other, topic)) {
         throw GenerationException(
           '`messaging.topics` lists `$topic` twice.',
           span: topic.span,
         );
       }
+      if (other.value != topic.value) {
+        throw GenerationException(
+          '`messaging.topics`: `$other` and `$topic` come to one name in '
+          'Dart, `$constant`. The generated enum cannot tell them apart.',
+          span: topic.span,
+          hint: 'Give one of the topics another id on the server.',
+        );
+      }
     }
     return MessagingSpec(topics: topics, span: yaml.span);
   }
+
+  /// What the generated enum of the topics declares besides its constants:
+  /// no constant can take such a name.
+  static const enumMembers = {'id'};
 
   /// The ids of the topics.
   final List<SpecText> topics;

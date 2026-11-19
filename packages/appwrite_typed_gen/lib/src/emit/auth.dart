@@ -176,13 +176,12 @@ extension type const AuthUserId(String value) implements Object {}
     'lib/src/auth_client.dart': observe(
       _emitClient(package),
       clients: const {
-        'AuthClient': (
+        'AuthClient': ObservedTarget(
           kind: 'account',
           id: 'account',
           // The user is in the browser of the provider for as long as it
           // takes.
           untimed: {'signInWithOAuth'},
-          transfers: {},
         ),
       },
     ),

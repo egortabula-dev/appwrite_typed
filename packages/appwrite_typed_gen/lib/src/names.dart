@@ -90,24 +90,33 @@ const _reserved = {
 
 /// A valid Dart identifier for an enum constant holding [element].
 ///
+/// [members] names what the enum declares besides its constants and what
+/// every generated enum has, such as a field `id`: a constant cannot take
+/// the name of one.
+///
 /// Two values can come to one identifier: use [enumConstants] for the
 /// constants of one enum.
-String enumConstant(String element) {
+String enumConstant(String element, {Set<String> members = const {}}) {
   // A value with no letter and no digit of the identifiers of Dart, such as
   // an empty one or one in another script, has nothing to make a name of.
   if (_split(element).isEmpty) return 'empty';
   final name = camel(element);
   if (RegExp('^[0-9]').hasMatch(name)) return 'value$name';
-  return _reserved.contains(name) ? '${name}Value' : name;
+  return _reserved.contains(name) || members.contains(name)
+      ? '${name}Value'
+      : name;
 }
 
 /// The constants of a generated enum of [values]: each value to its own
-/// identifier.
+/// identifier. [members] is what [enumConstant] takes.
 ///
 /// Values that would come to one identifier, such as `in-progress` and
 /// `in_progress`, are told apart by a number, in the order of [values]: the
 /// first keeps the name, the next ones are `inProgress2`, `inProgress3`.
-Map<String, String> enumConstants(Iterable<String> values) {
+Map<String, String> enumConstants(
+  Iterable<String> values, {
+  Set<String> members = const {},
+}) {
   final taken = <String>{};
   String free(String base) {
     var name = base;
@@ -118,7 +127,8 @@ Map<String, String> enumConstants(Iterable<String> values) {
   }
 
   return {
-    for (final value in values.toSet()) value: free(enumConstant(value)),
+    for (final value in values.toSet())
+      value: free(enumConstant(value, members: members)),
   };
 }
 

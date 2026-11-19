@@ -49,7 +49,8 @@ final class ClientCall {
   /// What kind of thing the call works on.
   final CallTargetKind targetKind;
 
-  /// The id of the table or the bucket; `account` for the account.
+  /// The id of the table, the bucket or the messaging topic; `account` for
+  /// the account.
   final String target;
 
   /// The id of the row, the file or whatever else the call was given an id

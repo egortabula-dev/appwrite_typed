@@ -199,9 +199,9 @@ Rules:
 
 - The snapshot is produced by `pull` only. Do not write or edit it by hand:
   `check` compares the server with it, and a hand-made snapshot defeats that.
-- A spec with no tables and no buckets (only `auth`) needs no snapshot:
-  `generate` works without the file, and `pull` prints `Nothing to pull`
-  and exits 0 without asking for `database` or the key.
+- A spec with no tables and no buckets (only `auth`, `messaging`) needs no
+  snapshot: `generate` works without the file, and `pull` prints
+  `Nothing to pull` and exits 0 without asking for `database` or the key.
 - **The first `pull` checks no required column for empty values** (README,
   section «Обязательная колонка, добавленная в непустую таблицу»: with no
   previous snapshot nothing is checked). Adoption is always a first pull, and

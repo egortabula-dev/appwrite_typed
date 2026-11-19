@@ -538,7 +538,7 @@
                 "type": "array",
                 "minItems": 1,
                 "uniqueItems": true,
-                "description": "The ids of the topics on the server, each once.",
+                "description": "The ids of the topics on the server, each once, as text: an id that reads as a number goes in quotes. Two ids that come to one name in Dart, such as `in-progress` and `in_progress`, are rejected.",
                 "items": {
                   "type": "string",
                   "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
@@ -884,7 +884,7 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "description": "The ids of the topics on the server, each once.",
+          "description": "The ids of the topics on the server, each once, as text: an id that reads as a number goes in quotes. Two ids that come to one name in Dart, such as `in-progress` and `in_progress`, are rejected.",
           "items": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
