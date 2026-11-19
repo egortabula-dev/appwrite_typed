@@ -159,14 +159,16 @@ String emitClient(
   final delete = Operation.delete.prefix(t);
   final upsert = Operation.upsert.prefix(t);
   final offered = Operation.of(t).toSet();
-  // Named queries run through the list method. When the spec does not offer
-  // it, it is still generated, but private.
-  final hasList =
-      offered.contains(Operation.list) ||
-      queries.any((query) => t.viewOf(query.spec) == t.view);
-  final listMethod = offered.contains(Operation.list)
-      ? camel(list)
-      : '_${camel(list)}';
+  // Named queries that return the row model read through the same request
+  // as the list method. They share a private method that does the work, so
+  // each public method is observed and limited in time once, by itself: a
+  // query that called the public list method would be reported as two
+  // calls.
+  final offersList = offered.contains(Operation.list);
+  final queriesList = queries.any((query) => t.viewOf(query.spec) == t.view);
+  final hasList = offersList || queriesList;
+  final listWorker = '_${camel(list)}';
+  final listMethod = queriesList ? listWorker : camel(list);
   final reads = offered.contains(Operation.get) || hasList;
   // The mapper of the row model is needed by whatever returns it.
   final decodesRow =
@@ -217,6 +219,17 @@ String emitClient(
       : '///\n/// The permissions of the row are set by the spec and are not '
             'changed here.';
 
+  final listDoc =
+      '''
+  /// Reads a page of ${t.nouns} matching every filter in [where].
+  ///
+  /// Rows that fail to decode do not fail the page: they are reported in
+  /// [PartialList.failures].
+  ///
+  /// Pass `countTotal: false` to spare the server counting every matching
+  /// row: [PartialList.total] is then `None`. Pass [cacheFor] to let the
+  /// server answer repeated identical requests from its cache for that long.''';
+
   final methods = [
     if (offered.contains(Operation.get))
       '''
@@ -236,16 +249,33 @@ String emitClient(
         (row) => $toDocument(row).mapLeft(${get}MalformedRow.new),
       );
 ''',
+    if (offersList && queriesList)
+      '''
+$listDoc
+  TaskEither<${list}Exception, PartialList<${t.document}>> ${camel(list)}({
+    List<Filter<${t.document}>> where = const [],
+    List<Sort<${t.document}>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<${t.idType}> cursorAfter = const Option.none(),
+    Option<${t.idType}> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      $listWorker(
+        where: where,
+        orderBy: orderBy,
+        limit: limit,
+        offset: offset,
+        cursorAfter: cursorAfter,
+        cursorBefore: cursorBefore,
+        countTotal: countTotal,
+        cacheFor: cacheFor,
+      );
+''',
     if (hasList)
       '''
-  /// Reads a page of ${t.nouns} matching every filter in [where].
-  ///
-  /// Rows that fail to decode do not fail the page: they are reported in
-  /// [PartialList.failures].
-  ///
-  /// Pass `countTotal: false` to spare the server counting every matching
-  /// row: [PartialList.total] is then `None`. Pass [cacheFor] to let the
-  /// server answer repeated identical requests from its cache for that long.
+${queriesList ? '  /// Reads a page of ${t.nouns}: the request the list method and the named\n  /// queries share.' : listDoc}
   TaskEither<${list}Exception, PartialList<${t.document}>> $listMethod({
     List<Filter<${t.document}>> where = const [],
     List<Sort<${t.document}>> orderBy = const [],

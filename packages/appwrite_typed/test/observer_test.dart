@@ -19,12 +19,24 @@ class _Recorder extends ClientObserver {
       events.add('failure ${call.name} $failure');
 
   @override
+  void onPartial(ClientCall call, List<MappingFailure> failures) => events.add(
+    'partial ${call.name} ${failures.map((failure) => failure.itemId)}',
+  );
+
+  @override
   void onListen(ClientCall call) => events.add('listen ${call.name}');
+
+  @override
+  void onStreamFailure(ClientCall call, Object failure) =>
+      events.add('stream failure ${call.name} $failure');
 
   @override
   void onClose(ClientCall call, Duration lasted) =>
       events.add('close ${call.name}');
 }
+
+MappingFailure _notDecoded(String id) =>
+    MappingFailure(itemId: id, error: 'bad', stackTrace: StackTrace.empty);
 
 class _Throwing extends ClientObserver {
   @override
@@ -38,7 +50,15 @@ class _Throwing extends ClientObserver {
       throw StateError('o');
 
   @override
+  void onPartial(ClientCall call, List<MappingFailure> failures) =>
+      throw StateError('o');
+
+  @override
   void onListen(ClientCall call) => throw StateError('o');
+
+  @override
+  void onStreamFailure(ClientCall call, Object failure) =>
+      throw StateError('o');
 
   @override
   void onClose(ClientCall call, Duration lasted) => throw StateError('o');
@@ -212,6 +232,132 @@ void main() {
     });
   });
 
+  group('a page of which some rows were not decoded', () {
+    TaskEither<String, PartialList<int>> page(List<MappingFailure> failures) =>
+        TaskEither.right(
+          PartialList(
+            items: const [1],
+            failures: failures,
+            total: const Option.none(),
+          ),
+        );
+
+    test('is a success that is also reported with the rows', () async {
+      // Arrange
+      final recorder = _Recorder();
+
+      // Act
+      final result = await page([
+        _notDecoded('a'),
+        _notDecoded('b'),
+      ]).observed(Some(recorder), _call).run();
+
+      // Assert
+      expect(result.isRight(), isTrue);
+      expect(recorder.events, [
+        'call PostsClient.getPost',
+        'success PostsClient.getPost',
+        'partial PostsClient.getPost (a, b)',
+      ]);
+    });
+
+    test('is not reported when every row was decoded', () async {
+      // Arrange
+      final recorder = _Recorder();
+
+      // Act
+      await page(const []).observed(Some(recorder), _call).run();
+
+      // Assert
+      expect(recorder.events, [
+        'call PostsClient.getPost',
+        'success PostsClient.getPost',
+      ]);
+    });
+
+    test('is returned as it is when the observer throws', () async {
+      // Act
+      final result = await page([
+        _notDecoded('a'),
+      ]).observed(Some(_Throwing()), _call).run();
+
+      // Assert
+      expect(result.toNullable()?.failures.single.itemId, 'a');
+    });
+  });
+
+  group('a failure a stream gives', () {
+    test('as a value is reported, and the stream goes on', () async {
+      // Arrange
+      final recorder = _Recorder();
+      final stream = Stream<Either<String, int>>.fromIterable(const [
+        Right(1),
+        Left('lost'),
+        Right(2),
+      ]);
+
+      // Act
+      final events = await stream.observed(Some(recorder), _call).toList();
+
+      // Assert
+      expect(events, const [
+        Right<String, int>(1),
+        Left<String, int>('lost'),
+        Right<String, int>(2),
+      ]);
+      expect(recorder.events, [
+        'listen PostsClient.getPost',
+        'stream failure PostsClient.getPost lost',
+        'close PostsClient.getPost',
+      ]);
+    });
+
+    test('as an error is reported and passed on', () async {
+      // Arrange
+      final recorder = _Recorder();
+      final stream = Stream<int>.error(StateError('broken'));
+
+      // Act
+      final errors = <Object>[];
+      await stream
+          .observed(Some(recorder), _call)
+          .handleError(errors.add)
+          .drain<void>();
+
+      // Assert
+      expect(errors.single, isA<StateError>());
+      expect(recorder.events[1], contains('stream failure'));
+    });
+
+    test('reaches the listener when the observer throws', () async {
+      // Act
+      final events = await Stream<Either<String, int>>.value(
+        const Left('lost'),
+      ).observed(Some(_Throwing()), _call).toList();
+
+      // Assert
+      expect(events, const [Left<String, int>('lost')]);
+    });
+
+    test('is not taken from an event that is not one', () async {
+      // Arrange
+      final recorder = _Recorder();
+
+      // Act
+      await Stream<Object>.fromIterable([
+        1,
+        'text',
+        const Right<String, int>(1),
+      ]).observed(Some(recorder), _call).drain<void>();
+
+      // Assert
+      expect(recorder.events, [
+        'listen PostsClient.getPost',
+        'close PostsClient.getPost',
+      ]);
+    });
+  });
+
   test('LineObserver writes one line per event', () async {
     // Arrange
     final lines = <String>[];
@@ -231,5 +377,31 @@ void main() {
       lines[3],
       matches(r'^✗ PostsClient\.getPost\(table posts, p1\) \d+ ms: no$'),
     );
+  });
+
+  test('LineObserver writes the rows of a page that were not decoded and '
+      'the failures of a stream', () async {
+    // Arrange
+    final lines = <String>[];
+    final observer = Some(LineObserver(lines.add));
+
+    // Act
+    await TaskEither<String, PartialList<int>>.right(
+      PartialList(
+        items: const [],
+        failures: [_notDecoded('a'), _notDecoded('b')],
+        total: const Option.none(),
+      ),
+    ).observed(observer, _call).run();
+    await Stream<Either<String, int>>.value(
+      const Left('lost'),
+    ).observed(observer, _call).drain<void>();
+
+    // Assert
+    expect(
+      lines[2],
+      '! PostsClient.getPost(table posts, p1) 2 not decoded: a, b',
+    );
+    expect(lines[4], '✗ PostsClient.getPost(table posts, p1) event: lost');
   });
 }

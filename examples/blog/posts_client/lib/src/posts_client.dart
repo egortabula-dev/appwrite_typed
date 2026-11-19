@@ -97,34 +97,15 @@ class PostsClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.listRows(
-              databaseId: _databaseId,
-              tableId: _postsTableId,
-              queries: rowQueries(
-                select: _select,
-                where: where,
-                orderBy: orderBy,
-                limit: Option.of(limit),
-                offset: offset,
-                cursorAfter: cursorAfter,
-                cursorBefore: cursorBefore,
-              ),
-              total: countTotal,
-              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-            ),
-            GetPostsException.fromError,
-          )
-          .map(
-            (rowList) => rowList.rows
-                .map(_toPostDocument)
-                .toPartialList(
-                  total: countTotal
-                      ? Option.of(rowList.total)
-                      : const Option.none(),
-                  ids: [for (final row in rowList.rows) row.$id],
-                  limit: limit,
-                ),
+      _getPosts(
+            where: where,
+            orderBy: orderBy,
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
           )
           .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
@@ -136,6 +117,47 @@ class PostsClient {
               target: 'posts',
             ),
           );
+
+  /// Reads a page of posts: the request the list method and the named
+  /// queries share.
+  TaskEither<GetPostsException, PartialList<PostDocument>> _getPosts({
+    List<Filter<PostDocument>> where = const [],
+    List<Sort<PostDocument>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<PostId> cursorAfter = const Option.none(),
+    Option<PostId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.listRows(
+          databaseId: _databaseId,
+          tableId: _postsTableId,
+          queries: rowQueries(
+            select: _select,
+            where: where,
+            orderBy: orderBy,
+            limit: Option.of(limit),
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+          ),
+          total: countTotal,
+          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+        ),
+        GetPostsException.fromError,
+      ).map(
+        (rowList) => rowList.rows
+            .map(_toPostDocument)
+            .toPartialList(
+              total: countTotal
+                  ? Option.of(rowList.total)
+                  : const Option.none(),
+              ids: [for (final row in rowList.rows) row.$id],
+              limit: limit,
+            ),
+      );
 
   /// Reads the previews of the posts, the most viewed first.
   TaskEither<GetPostsException, PartialList<PostPreviewDocument>>
@@ -278,7 +300,7 @@ class PostsClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getPosts(
+      _getPosts(
             where: [PostFields.user.where(AuthorFields.id.equal(userId))],
             orderBy: [PostFields.views.desc],
             limit: limit,
@@ -314,7 +336,7 @@ class PostsClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getPosts(
+      _getPosts(
             where: [
               Filter.or<PostDocument>([
                 PostFields.likes.greaterThanEqual(minLikes),

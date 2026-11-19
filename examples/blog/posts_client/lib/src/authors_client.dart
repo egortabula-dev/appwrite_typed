@@ -81,34 +81,15 @@ class AuthorsClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.listRows(
-              databaseId: _databaseId,
-              tableId: _authorsTableId,
-              queries: rowQueries(
-                select: _select,
-                where: where,
-                orderBy: orderBy,
-                limit: Option.of(limit),
-                offset: offset,
-                cursorAfter: cursorAfter,
-                cursorBefore: cursorBefore,
-              ),
-              total: countTotal,
-              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-            ),
-            GetAuthorsException.fromError,
-          )
-          .map(
-            (rowList) => rowList.rows
-                .map(_toAuthorDocument)
-                .toPartialList(
-                  total: countTotal
-                      ? Option.of(rowList.total)
-                      : const Option.none(),
-                  ids: [for (final row in rowList.rows) row.$id],
-                  limit: limit,
-                ),
+      _getAuthors(
+            where: where,
+            orderBy: orderBy,
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
           )
           .timedOut(_timeout, GetAuthorsTimedOut.new)
           .observed(
@@ -121,6 +102,47 @@ class AuthorsClient {
             ),
           );
 
+  /// Reads a page of authors: the request the list method and the named
+  /// queries share.
+  TaskEither<GetAuthorsException, PartialList<AuthorDocument>> _getAuthors({
+    List<Filter<AuthorDocument>> where = const [],
+    List<Sort<AuthorDocument>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<AuthorId> cursorAfter = const Option.none(),
+    Option<AuthorId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.listRows(
+          databaseId: _databaseId,
+          tableId: _authorsTableId,
+          queries: rowQueries(
+            select: _select,
+            where: where,
+            orderBy: orderBy,
+            limit: Option.of(limit),
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+          ),
+          total: countTotal,
+          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+        ),
+        GetAuthorsException.fromError,
+      ).map(
+        (rowList) => rowList.rows
+            .map(_toAuthorDocument)
+            .toPartialList(
+              total: countTotal
+                  ? Option.of(rowList.total)
+                  : const Option.none(),
+              ids: [for (final row in rowList.rows) row.$id],
+              limit: limit,
+            ),
+      );
+
   /// Reads the authors whose name starts with [prefix].
   TaskEither<GetAuthorsException, PartialList<AuthorDocument>>
   findAuthorsByName({
@@ -132,7 +154,7 @@ class AuthorsClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getAuthors(
+      _getAuthors(
             where: [AuthorFields.name.startsWith(prefix)],
             orderBy: [AuthorFields.name.asc],
             limit: limit,

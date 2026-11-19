@@ -81,34 +81,15 @@ class OrdersClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.listRows(
-              databaseId: _databaseId,
-              tableId: _ordersTableId,
-              queries: rowQueries(
-                select: _select,
-                where: where,
-                orderBy: orderBy,
-                limit: Option.of(limit),
-                offset: offset,
-                cursorAfter: cursorAfter,
-                cursorBefore: cursorBefore,
-              ),
-              total: countTotal,
-              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-            ),
-            GetOrdersException.fromError,
-          )
-          .map(
-            (rowList) => rowList.rows
-                .map(_toOrderDocument)
-                .toPartialList(
-                  total: countTotal
-                      ? Option.of(rowList.total)
-                      : const Option.none(),
-                  ids: [for (final row in rowList.rows) row.$id],
-                  limit: limit,
-                ),
+      _getOrders(
+            where: where,
+            orderBy: orderBy,
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
           )
           .timedOut(_timeout, GetOrdersTimedOut.new)
           .observed(
@@ -120,6 +101,47 @@ class OrdersClient {
               target: 'orders',
             ),
           );
+
+  /// Reads a page of orders: the request the list method and the named
+  /// queries share.
+  TaskEither<GetOrdersException, PartialList<OrderDocument>> _getOrders({
+    List<Filter<OrderDocument>> where = const [],
+    List<Sort<OrderDocument>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<OrderId> cursorAfter = const Option.none(),
+    Option<OrderId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.listRows(
+          databaseId: _databaseId,
+          tableId: _ordersTableId,
+          queries: rowQueries(
+            select: _select,
+            where: where,
+            orderBy: orderBy,
+            limit: Option.of(limit),
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+          ),
+          total: countTotal,
+          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+        ),
+        GetOrdersException.fromError,
+      ).map(
+        (rowList) => rowList.rows
+            .map(_toOrderDocument)
+            .toPartialList(
+              total: countTotal
+                  ? Option.of(rowList.total)
+                  : const Option.none(),
+              ids: [for (final row in rowList.rows) row.$id],
+              limit: limit,
+            ),
+      );
 
   /// Reads the unpaid orders of the customer with [customerId], the ones
   /// to deliver soonest first.
@@ -133,7 +155,7 @@ class OrdersClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getOrders(
+      _getOrders(
             where: [
               OrderFields.isPaid.equal(false),
               OrderFields.customer.where(CustomerFields.id.equal(customerId)),

@@ -1078,7 +1078,7 @@ packages:
         contains('final Option<String> body;'),
       );
       expect(client, contains('getLong({'));
-      expect(_squashed(client), contains('=>getBooks('));
+      expect(_squashed(client), contains('=>_getBooks(where:[BookFields'));
     });
 
     test('shares one model between queries that declare it the same', () {

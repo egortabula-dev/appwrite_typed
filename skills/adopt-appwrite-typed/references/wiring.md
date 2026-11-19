@@ -153,11 +153,19 @@ text lines: `observer: Some(LineObserver(logger.d))` does for plain logging.
 
 - Pass the same observer to **every** client: there is no global setting.
 - It receives a `ClientCall` (client, method, target, row or file id) and, on
-  failure, the typed failure. It does not receive argument values, stream
-  events (only listen and close), or changes of `AuthClient.state`. Calls
-  staged in a transaction are reported like any other call of their client;
-  `TransactionsClient` reports `open`, `commit` and `rollback` with the
-  target kind `transaction`. What it throws is swallowed.
+  failure, the typed failure. It does not receive argument values, the
+  ordinary events of a stream (only listen, close and the failures a stream
+  gives, in `onStreamFailure`), or changes of `AuthClient.state`. A named
+  query is one call under its own name.
+- **Rows that did not decode.** A page that came with `failures` is a
+  success for `onSuccess`; `onPartial(call, failures)` is where it is
+  reported. When the old code logged or reported undecodable rows, override
+  `onPartial` in the observer instead of repeating the report in every
+  repository.
+- Calls staged in a transaction are reported like any other call of their
+  client; `TransactionsClient` reports `open`, `commit` and `rollback` with
+  the target kind `transaction`.
+- What an observer throws is swallowed: it cannot break a call.
 - **Keeping "no connection" out of crash reports.** Failures are values:
   nothing reaches a crash reporter unless you send it. Send only `…Unexpected`
   (it carries `error` and `stackTrace`); log the rest. The families share no

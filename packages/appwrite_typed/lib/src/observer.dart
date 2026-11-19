@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:appwrite_typed/src/mapping_failure.dart';
+import 'package:appwrite_typed/src/partial_list.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// What a call works on.
@@ -84,8 +86,21 @@ abstract class ClientObserver {
   /// [call] ended with [failure], after [took].
   void onFailure(ClientCall call, Object failure, Duration took) {}
 
+  /// [call] read a page of which some rows could not be decoded: [failures]
+  /// names them. The call itself succeeded, so [onSuccess] was told first;
+  /// the page holds the rest of the rows.
+  ///
+  /// Such rows contradict the schema the package was generated from, which
+  /// nobody notices unless it is reported here.
+  void onPartial(ClientCall call, List<MappingFailure> failures) {}
+
   /// Somebody started listening to the stream [call] returned.
   void onListen(ClientCall call) {}
+
+  /// The stream [call] returned gave [failure] and goes on: an event that
+  /// could not be decoded, a problem of the connection. It is the value the
+  /// stream emitted in a `Left`, or the error it emitted.
+  void onStreamFailure(ClientCall call, Object failure) {}
 
   /// The stream [call] returned was cancelled or closed, after [lasted].
   void onClose(ClientCall call, Duration lasted) {}
@@ -113,7 +128,17 @@ final class LineObserver extends ClientObserver {
       write('✗ $call ${took.inMilliseconds} ms: $failure');
 
   @override
+  void onPartial(ClientCall call, List<MappingFailure> failures) => write(
+    '! $call ${failures.length} not decoded: '
+    '${failures.map((failure) => failure.itemId).join(', ')}',
+  );
+
+  @override
   void onListen(ClientCall call) => write('◉ $call listening');
+
+  @override
+  void onStreamFailure(ClientCall call, Object failure) =>
+      write('✗ $call event: $failure');
 
   @override
   void onClose(ClientCall call, Duration lasted) =>
@@ -140,7 +165,14 @@ extension ObservedTask<L, R> on TaskEither<L, R> {
             (failure) => _safely(
               () => observer.onFailure(call, failure as Object, watch.elapsed),
             ),
-            (_) => _safely(() => observer.onSuccess(call, watch.elapsed)),
+            (value) {
+              _safely(() => observer.onSuccess(call, watch.elapsed));
+              if (value case PartialList<Object?>(
+                :final failures,
+              ) when failures.isNotEmpty) {
+                _safely(() => observer.onPartial(call, failures));
+              }
+            },
           );
           return result;
         }),
@@ -149,9 +181,10 @@ extension ObservedTask<L, R> on TaskEither<L, R> {
 
 /// Lets a [ClientObserver] watch a stream.
 extension ObservedStream<T> on Stream<T> {
-  /// The same stream, telling [observer] when somebody starts listening and
-  /// when the listening ends. The events themselves are not reported.
-  /// Without an observer it is the stream itself.
+  /// The same stream, telling [observer] when somebody starts listening,
+  /// when the stream gives a failure, and when the listening ends. The
+  /// events that are not failures are not reported. Without an observer it
+  /// is the stream itself.
   Stream<T> observed(Option<ClientObserver> observer, ClientCall call) =>
       observer.match(
         () => this,
@@ -166,8 +199,16 @@ extension ObservedStream<T> on Stream<T> {
 
           _safely(() => observer.onListen(call));
           final listening = listen(
-            controller.addSync,
-            onError: controller.addErrorSync,
+            (event) {
+              if (event case Left<Object?, Object?>(:final Object value)) {
+                _safely(() => observer.onStreamFailure(call, value));
+              }
+              controller.addSync(event);
+            },
+            onError: (Object error, StackTrace stackTrace) {
+              _safely(() => observer.onStreamFailure(call, error));
+              controller.addErrorSync(error, stackTrace);
+            },
             onDone: () {
               close();
               controller.closeSync();

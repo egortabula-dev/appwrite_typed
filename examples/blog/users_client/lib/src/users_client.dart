@@ -81,34 +81,15 @@ class UsersClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.listRows(
-              databaseId: _databaseId,
-              tableId: _usersTableId,
-              queries: rowQueries(
-                select: _select,
-                where: where,
-                orderBy: orderBy,
-                limit: Option.of(limit),
-                offset: offset,
-                cursorAfter: cursorAfter,
-                cursorBefore: cursorBefore,
-              ),
-              total: countTotal,
-              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-            ),
-            GetUsersException.fromError,
-          )
-          .map(
-            (rowList) => rowList.rows
-                .map(_toUserDocument)
-                .toPartialList(
-                  total: countTotal
-                      ? Option.of(rowList.total)
-                      : const Option.none(),
-                  ids: [for (final row in rowList.rows) row.$id],
-                  limit: limit,
-                ),
+      _getUsers(
+            where: where,
+            orderBy: orderBy,
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
           )
           .timedOut(_timeout, GetUsersTimedOut.new)
           .observed(
@@ -121,6 +102,47 @@ class UsersClient {
             ),
           );
 
+  /// Reads a page of users: the request the list method and the named
+  /// queries share.
+  TaskEither<GetUsersException, PartialList<UserDocument>> _getUsers({
+    List<Filter<UserDocument>> where = const [],
+    List<Sort<UserDocument>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<UserId> cursorAfter = const Option.none(),
+    Option<UserId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.listRows(
+          databaseId: _databaseId,
+          tableId: _usersTableId,
+          queries: rowQueries(
+            select: _select,
+            where: where,
+            orderBy: orderBy,
+            limit: Option.of(limit),
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+          ),
+          total: countTotal,
+          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+        ),
+        GetUsersException.fromError,
+      ).map(
+        (rowList) => rowList.rows
+            .map(_toUserDocument)
+            .toPartialList(
+              total: countTotal
+                  ? Option.of(rowList.total)
+                  : const Option.none(),
+              ids: [for (final row in rowList.rows) row.$id],
+              limit: limit,
+            ),
+      );
+
   /// Reads the users who are 18 or older, the youngest first.
   TaskEither<GetUsersException, PartialList<UserDocument>> getAdults({
     int limit = 25,
@@ -130,7 +152,7 @@ class UsersClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getUsers(
+      _getUsers(
             where: [UserFields.age.greaterThanEqual(18)],
             orderBy: [UserFields.age.asc],
             limit: limit,
@@ -161,7 +183,7 @@ class UsersClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getUsers(
+      _getUsers(
             where: [UserFields.name.contains(name)],
             orderBy: [UserFields.name.asc],
             limit: limit,
@@ -191,7 +213,7 @@ class UsersClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getUsers(
+      _getUsers(
             where: [UserFields.gender.equal(UserGender.male)],
 
             limit: limit,
@@ -221,7 +243,7 @@ class UsersClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getUsers(
+      _getUsers(
             where: [UserFields.gender.equal(UserGender.female)],
 
             limit: limit,
@@ -252,7 +274,7 @@ class UsersClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getUsers(
+      _getUsers(
             where: [UserFields.gender.equal(gender)],
 
             limit: limit,
@@ -285,7 +307,7 @@ class UsersClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getUsers(
+      _getUsers(
             where: [
               UserFields.age.greaterThanEqual(minAge),
               UserFields.name.startsWith(prefix),

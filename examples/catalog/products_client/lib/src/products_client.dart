@@ -82,34 +82,15 @@ class ProductsClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.listRows(
-              databaseId: _databaseId,
-              tableId: _productsTableId,
-              queries: rowQueries(
-                select: _select,
-                where: where,
-                orderBy: orderBy,
-                limit: Option.of(limit),
-                offset: offset,
-                cursorAfter: cursorAfter,
-                cursorBefore: cursorBefore,
-              ),
-              total: countTotal,
-              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
-            ),
-            GetProductsException.fromError,
-          )
-          .map(
-            (rowList) => rowList.rows
-                .map(_toProductDocument)
-                .toPartialList(
-                  total: countTotal
-                      ? Option.of(rowList.total)
-                      : const Option.none(),
-                  ids: [for (final row in rowList.rows) row.$id],
-                  limit: limit,
-                ),
+      _getProducts(
+            where: where,
+            orderBy: orderBy,
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
           )
           .timedOut(_timeout, GetProductsTimedOut.new)
           .observed(
@@ -121,6 +102,47 @@ class ProductsClient {
               target: 'products',
             ),
           );
+
+  /// Reads a page of products: the request the list method and the named
+  /// queries share.
+  TaskEither<GetProductsException, PartialList<ProductDocument>> _getProducts({
+    List<Filter<ProductDocument>> where = const [],
+    List<Sort<ProductDocument>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<ProductId> cursorAfter = const Option.none(),
+    Option<ProductId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.listRows(
+          databaseId: _databaseId,
+          tableId: _productsTableId,
+          queries: rowQueries(
+            select: _select,
+            where: where,
+            orderBy: orderBy,
+            limit: Option.of(limit),
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+          ),
+          total: countTotal,
+          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+        ),
+        GetProductsException.fromError,
+      ).map(
+        (rowList) => rowList.rows
+            .map(_toProductDocument)
+            .toPartialList(
+              total: countTotal
+                  ? Option.of(rowList.total)
+                  : const Option.none(),
+              ids: [for (final row in rowList.rows) row.$id],
+              limit: limit,
+            ),
+      );
 
   /// Reads a page of products selected by `getActiveProductsOfKinds`.
   TaskEither<GetProductsException, PartialList<ProductDocument>>
@@ -134,7 +156,7 @@ class ProductsClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getProducts(
+      _getProducts(
             where: [
               ProductFields.isActive.equal(true),
               ProductFields.kind.isIn(kinds),
@@ -169,7 +191,7 @@ class ProductsClient {
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      getProducts(
+      _getProducts(
             where: [
               ProductFields.kind.equal(ProductKind.giftCard),
               ProductFields.stock.greaterThan(0),
