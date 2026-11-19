@@ -16,6 +16,7 @@ class BucketIR {
         'Bucket `$id`: the spec lists `preview`, but image transformations '
         'are disabled on the bucket. Enable them on the server and pull the '
         'schema again, or remove `preview` from `operations`.',
+        span: spec.span,
       );
     }
   }

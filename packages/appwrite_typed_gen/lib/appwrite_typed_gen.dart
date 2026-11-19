@@ -1,6 +1,7 @@
 /// Generates typed fpdart data clients from an Appwrite table schema.
 library;
 
+export 'src/cli.dart' show runAwgen;
 export 'src/deploy.dart';
 export 'src/errors.dart';
 export 'src/generator.dart';

@@ -49,8 +49,10 @@ correct spec. `<AWT>` is the appwrite_typed checkout, as in
    --no-build` after each one, so an error points at what you just wrote.
 
 The whole body can be drafted before the snapshot exists, but not validated.
-`generate` parses the spec first, so structural mistakes are reported
-(unknown keys in a table or query, `auth.methods`); then it stops at `No
+`generate` reads the spec first, so every structural mistake is reported in
+one run, each with its file, line and column (a value of the wrong shape, an
+unknown key with the key that was probably meant, `auth.methods`); then it
+stops at `No
 schema snapshot at …` before any column, filter or relation is checked
 *(seen)*. Reaching that message proves nothing about those: call the draft
 unvalidated. Do not hand-make a throwaway snapshot to "validate" it either:
@@ -331,7 +333,8 @@ and the evidence from the inventory.
 
    | Message | Meaning |
    |---|---|
-   | ``Query `orders.getX`: unknown keys limit.`` | Not a query key; paging is passed at call time |
+   | ``Query `orders.getX`: unknown key `limit`. Known keys: by, columns, doc, model, orderBy, relations, where.`` | Not a query key; paging is passed at call time |
+   | ``Table `orders`: `client` must be `true` or `false`, but is text.`` | A value of the wrong shape; here `client: no`, which YAML reads as text |
    | ``Query `customers.q`: table `customers` has no column `nam`.`` | Typo, or the snapshot is stale |
    | ``Table `orders`: a row cannot be created without the required columns itemsCount, status. Add them to `columns`, or leave `create` out of `operations`.`` | `columns` is too narrow for `create` |
    | ``Column `orders.customer` points at table `customers`, which is not in the spec. Add it under `tables`, with `client: false` if it needs no client of its own.`` | Add the target table to this package |

@@ -142,7 +142,12 @@ extension ${view.name}PageCursors on PartialList<${view.name}> {
 ''';
 
 /// `orders_client.dart`.
-String emitClient(TableIR t, String package) {
+String emitClient(
+  TableIR t,
+  String package, {
+  required List<QueryIR> queries,
+  required List<AggregateIR> aggregates,
+}) {
   final id = '${camel(t.model)}Id';
   final tableId = '_${camel(t.plural)}TableId';
   final toDocument = '_to${t.document}';
@@ -154,8 +159,6 @@ String emitClient(TableIR t, String package) {
   final delete = Operation.delete.prefix(t);
   final upsert = Operation.upsert.prefix(t);
   final offered = Operation.of(t).toSet();
-  final queries = [for (final q in t.spec.queries) QueryIR(q, t)];
-  final aggregates = [for (final a in t.spec.aggregates) AggregateIR(a, t)];
   // Named queries run through the list method. When the spec does not offer
   // it, it is still generated, but private.
   final hasList =

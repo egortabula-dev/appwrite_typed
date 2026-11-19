@@ -62,6 +62,10 @@ the generator's own dependencies from pub.dev.
 | `--data` | `pull`, `check`, `sync`: look for empty values in every required column, one query per column. Slow on a large table without an index. Offer it on the first `pull` of an adoption, see "pull and sync" |
 | `--no-build` | `generate`, `sync`: write files only, skip `flutter pub get` and `build_runner` |
 
+Options go after the command, and each command takes only its own: `awgen
+deploy --no-build` is wrong usage. `awgen --help` lists the commands, `awgen
+<command> --help` the options of one, `awgen --version` prints the version.
+
 Paths inside the spec (`snapshot`, `output`, `core.path`) resolve against the
 directory of the spec file, not against the working directory *(seen)*.
 
@@ -383,7 +387,8 @@ Show it to the user; the cause is on the server.
 | 0 | done; for `check`, no difference |
 | 1 | `check` found a difference between the server and the snapshot |
 | 2 | the command could not do its work and stopped with a message: a wrong spec, no key, no snapshot, a server that cannot be reached |
-| 64 | unknown command or option; the usage text is printed *(seen)* |
+| 64 | unknown command or option, an option of another command, or no command; the usage text is printed *(seen)* |
+| 70 | a bug in the generator itself: the message says so and carries a stack trace. Not a mistake in the spec; show it to the user as it is |
 | other | `generate` passes on the exit code of a failed `flutter pub get` or `build_runner` (69 was seen when a dependency could not be resolved) |
 
 ## Failures and what to do
@@ -391,6 +396,7 @@ Show it to the user; the cause is on the server.
 | Message or symptom | Cause | Action |
 |---|---|---|
 | `Cannot open file: appwrite_typed.yaml` *(seen)* | no spec in the working directory | run from the directory of the spec or pass `--spec` |
+| `appwrite_typed.yaml:6:5: Table ...` followed by the line of the file, and `N errors.` at the end *(seen)* | mistakes in the spec; all that can be found independently are listed in one run | fix every one listed, then run again: a second pass checks the spec against the snapshot and may list more |
 | `Set the APPWRITE_API_KEY environment variable ...` *(seen)* | key not in the environment | stop and ask, see "The API key" |
 | `To read the schema from the server the spec needs: ...` *(seen)* | `endpoint`, `project` or `database` missing | fill from the app code; ask if the code does not answer. `endpoint` and `project` may also come from `APPWRITE_ENDPOINT` and `APPWRITE_PROJECT`, which lets one spec be checked against several servers |
 | `Cannot reach <endpoint>: Connection refused` *(seen, against a closed local port)* | wrong endpoint, server down, VPN needed | check the endpoint against the app code, then ask the user |

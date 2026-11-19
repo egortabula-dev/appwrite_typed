@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:source_span/source_span.dart';
 
 /// One column of a table, as Appwrite describes it.
 class ColumnSchema {
@@ -203,20 +204,22 @@ class Snapshot {
   }
 
   /// The bucket with [id].
-  BucketSchema bucket(String id) => buckets.firstWhere(
+  BucketSchema bucket(String id, {SourceSpan? at}) => buckets.firstWhere(
     (bucket) => bucket.id == id,
     orElse: () => throw GenerationException(
       'Bucket `$id` is in the spec but not in the schema snapshot. '
       'Pull the schema again.',
+      span: at,
     ),
   );
 
   /// The table with [id].
-  TableSchema table(String id) => tables.firstWhere(
+  TableSchema table(String id, {SourceSpan? at}) => tables.firstWhere(
     (table) => table.id == id,
     orElse: () => throw GenerationException(
       'Table `$id` is in the spec but not in the schema snapshot. '
       'Pull the schema again.',
+      span: at,
     ),
   );
 }

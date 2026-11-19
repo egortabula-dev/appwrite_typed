@@ -56,9 +56,11 @@ class _Target {
 class QueryIR {
   /// Translates [spec] for [table].
   QueryIR(this.spec, TableIR table) {
-    final at = 'Query `${table.id}.${spec.name}`';
+    final at = At('Query `${table.id}.${spec.name}`', spec.span);
     where = [for (final e in spec.where) _condition(e, table, at)];
-    orderBy = [for (final e in spec.orderBy) _sort(e, table, at)];
+    orderBy = [
+      for (final e in spec.orderBy) _sort(e.value, table, at.at(e.span)),
+    ];
   }
 
   /// The declaration in the spec.
@@ -73,7 +75,7 @@ class QueryIR {
   /// The sort expressions.
   late final List<String> orderBy;
 
-  _Target _target(String path, TableIR table, String at) {
+  _Target _target(String path, TableIR table, At at) {
     switch (path) {
       case r'$id':
         return _Target(
@@ -92,6 +94,8 @@ class QueryIR {
     if (column == null) {
       throw GenerationException(
         '$at: table `${table.id}` has no column `$path`.',
+        span: at.span,
+        hint: didYouMean(path, table.columns.map((c) => c.key)),
       );
     }
     return _Target(
@@ -105,18 +109,23 @@ class QueryIR {
   String _condition(
     Condition condition,
     TableIR table,
-    String at, {
+    At at, {
     String? group,
   }) => switch (condition) {
-    Comparison(:final expression)
+    Comparison(:final expression, :final span)
         when group != null &&
             expression.trim().split(' ').first.contains('.') =>
       throw GenerationException(
+        span: span ?? at.span,
         '$at: `$expression` filters by a column of a related row, which the '
         'server does not accept inside `$group`. Move it out of the group, '
         'next to it.',
       ),
-    Comparison(:final expression) => _filter(expression, table, at),
+    Comparison(:final expression, :final span) => _filter(
+      expression,
+      table,
+      at.at(span),
+    ),
     ConditionGroup(:final isOr, :final conditions) => _group(
       isOr ? 'or' : 'and',
       conditions,
@@ -129,7 +138,7 @@ class QueryIR {
     String kind,
     List<Condition> conditions,
     TableIR table,
-    String at,
+    At at,
   ) {
     final filters = [
       for (final condition in conditions)
@@ -138,10 +147,13 @@ class QueryIR {
     return 'Filter.$kind<${table.rowType}>([${filters.join()}])';
   }
 
-  String _filter(String expression, TableIR table, String at) {
+  String _filter(String expression, TableIR table, At at) {
     final tokens = expression.trim().split(RegExp(r'\s+'));
     if (tokens.length < 2) {
-      throw GenerationException('$at: cannot read filter `$expression`.');
+      throw GenerationException(
+        '$at: cannot read filter `$expression`.',
+        span: at.span,
+      );
     }
     final path = tokens.first;
     final dot = path.indexOf('.');
@@ -150,6 +162,7 @@ class QueryIR {
       if (relation?.kind != Kind.relation) {
         throw GenerationException(
           '$at: `${path.substring(0, dot)}` is not a relationship.',
+          span: at.span,
         );
       }
       final inner = _filter(
@@ -168,12 +181,14 @@ class QueryIR {
       throw GenerationException(
         '$at: cannot read filter `$expression`. Known operators: '
         '${[..._binary.keys, ..._ranges, ..._unary].join(', ')}.',
+        span: at.span,
       );
     }
     if (isRange && tokens.length != 4) {
       throw GenerationException(
         '$at: `$operator` takes two values, the ends of the range: '
         '`$path $operator <from> <to>`.',
+        span: at.span,
       );
     }
     if (isRange && target.kind != Kind.relation) {
@@ -185,6 +200,7 @@ class QueryIR {
       throw GenerationException(
         '$at: compare a column of the related row, for example '
         '`$path.\$id $operator ...`, not the relationship itself.',
+        span: at.span,
       );
     }
     final value = _value(
@@ -196,7 +212,7 @@ class QueryIR {
     return '${target.reference}.$method($value)';
   }
 
-  String _value(String raw, _Target target, String at, {required bool isList}) {
+  String _value(String raw, _Target target, At at, {required bool isList}) {
     if (raw.startsWith(r'$')) {
       final name = raw.substring(1);
       final type = isList ? 'List<${target.type}>' : target.type;
@@ -204,6 +220,7 @@ class QueryIR {
       if (known != null && known != type) {
         throw GenerationException(
           '$at: parameter `$name` is used as both $known and $type.',
+          span: at.span,
         );
       }
       parameters[name] = type;
@@ -211,7 +228,10 @@ class QueryIR {
     }
     if (isList) {
       if (!raw.startsWith('[') || !raw.endsWith(']')) {
-        throw GenerationException('$at: `$raw` must be a list like [a, b].');
+        throw GenerationException(
+          '$at: `$raw` must be a list like [a, b].',
+          span: at.span,
+        );
       }
       final items = raw
           .substring(1, raw.length - 1)
@@ -222,10 +242,10 @@ class QueryIR {
     return _literal(raw, target, at);
   }
 
-  String _literal(String raw, _Target target, String at) {
+  String _literal(String raw, _Target target, At at) {
     final quoted = RegExp(r'''^(['"])(.*)\1$''').firstMatch(raw)?.group(2);
     GenerationException bad(String expected) =>
-        GenerationException('$at: `$raw` is not $expected.');
+        GenerationException('$at: `$raw` is not $expected.', span: at.span);
     switch (target.kind) {
       case null:
         if (quoted == null) throw bad('a quoted row id');
@@ -253,13 +273,14 @@ class QueryIR {
       case Kind.datetime:
         throw GenerationException(
           '$at: a date cannot be written in the spec, use a parameter.',
+          span: at.span,
         );
       case Kind.relation:
         throw StateError('unreachable');
     }
   }
 
-  String _sort(String expression, TableIR table, String at) {
+  String _sort(String expression, TableIR table, At at) {
     if (expression.trim() == 'random') return 'Sort.random()';
     final tokens = expression.trim().split(RegExp(r'\s+'));
     final direction = tokens.length == 2 ? tokens[1] : '';
@@ -267,6 +288,7 @@ class QueryIR {
       throw GenerationException(
         '$at: sort `$expression` must be `<column> asc`, `<column> desc` or '
         '`random`.',
+        span: at.span,
       );
     }
     return '${_target(tokens.first, table, at).reference}.$direction';

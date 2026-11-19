@@ -6,6 +6,7 @@ import 'package:appwrite_typed_gen/src/emit/buckets.dart';
 import 'package:appwrite_typed_gen/src/emit/client.dart';
 import 'package:appwrite_typed_gen/src/emit/exceptions.dart';
 import 'package:appwrite_typed_gen/src/emit/models.dart';
+import 'package:appwrite_typed_gen/src/emit/queries.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
@@ -19,6 +20,10 @@ import 'package:path/path.dart' as p;
 ///
 /// The generator version repeats it.
 const appwriteServerVersion = '2.7';
+
+/// The version of the generator, the one in its `pubspec.yaml`: a test keeps
+/// the two the same.
+const generatorVersion = '2.7.0';
 
 /// The exact SDK version generated packages depend on.
 const appwriteSdkVersion = '28.4.0';
@@ -40,12 +45,41 @@ Map<String, String> generate(
       'This generator emits code for Appwrite $appwriteServerVersion, but the '
       'spec targets Appwrite ${spec.appwrite}. Use the generator of the '
       '${spec.appwrite} line.',
+      span: spec.appwriteSpan,
     );
   }
   final tables = resolve(spec, snapshot);
   final package = spec.packageName;
   final clients = tables.where((table) => table.spec.hasClient).toList();
   final dart = <String, String>{};
+
+  // Every query, aggregate and bucket is checked against the schema here,
+  // each on its own, so one run reports all that do not fit it.
+  final problems = Problems();
+  final queries = {
+    for (final table in clients)
+      table: [
+        for (final query in table.spec.queries)
+          ?problems.guard(() => QueryIR(query, table)),
+      ],
+  };
+  final aggregates = {
+    for (final table in clients)
+      table: [
+        for (final aggregate in table.spec.aggregates)
+          ?problems.guard(() => AggregateIR(aggregate, table)),
+      ],
+  };
+  final buckets = [
+    for (final bucket in spec.buckets)
+      ?problems.guard(
+        () => BucketIR(
+          spec: bucket,
+          schema: snapshot.bucket(bucket.id, at: bucket.span),
+        ),
+      ),
+  ];
+  problems.throwIfAny();
 
   for (final table in tables) {
     final models = 'lib/src/models/${table.file}';
@@ -83,6 +117,7 @@ Map<String, String> generate(
         throw GenerationException(
           'Table `${table.id}`: two methods of the client would be named '
           '`$name`. Rename the query or the aggregate in the spec.',
+          span: table.spec.span,
         );
       }
     }
@@ -99,20 +134,26 @@ Map<String, String> generate(
         table,
       );
     }
-    for (final spec in table.spec.aggregates) {
-      final aggregate = AggregateIR(spec, table);
+    for (final aggregate in aggregates[table]!) {
+      final spec = aggregate.spec;
       final path = 'lib/src/models/${snake(aggregate.model)}.dart';
       if (dart.containsKey(path)) {
         throw GenerationException(
           'Aggregate `${table.id}.${spec.name}`: the model '
           '`${aggregate.model}` has the name of another generated class. '
           'Choose another name.',
+          span: spec.span,
         );
       }
       dart[path] = aggregate.emitModel(package);
     }
     dart['lib/src/${snake(table.client)}.dart'] = observe(
-      emitClient(table, package),
+      emitClient(
+        table,
+        package,
+        queries: queries[table]!,
+        aggregates: aggregates[table]!,
+      ),
       clients: {
         table.client: (
           kind: 'table',
@@ -132,18 +173,15 @@ Map<String, String> generate(
       wired: {'Staged${table.client}'},
     );
   }
-  final buckets = [
-    for (final bucket in spec.buckets)
-      BucketIR(spec: bucket, schema: snapshot.bucket(bucket.id)),
-  ];
   for (final bucket in buckets) {
-    final at = 'Bucket `${bucket.id}`';
+    final at = At('Bucket `${bucket.id}`', bucket.spec.span);
     final names = <String>{};
     for (final method in bucket.methods) {
       if (!names.add(method)) {
         throw GenerationException(
           '$at: two methods of the client would be named `$method`. Set '
           '`model` and `plural` of the bucket to different names.',
+          span: at.span,
         );
       }
     }
@@ -174,6 +212,7 @@ Map<String, String> generate(
           '$at: its `${p.basename(path)}` has the name of a file generated '
           'for a table or another bucket. Set `model` and `plural` of the '
           'bucket to names nothing else uses.',
+          span: at.span,
         );
       }
       dart[path] = source;
@@ -292,13 +331,20 @@ dev_dependencies:
   very_good_analysis: ^10.3.0
 ''';
 
+/// Reads the spec file at [specPath]. What is wrong in it is reported with
+/// the path and the line.
+ProjectSpec readProjectSpec(String specPath) => ProjectSpec.fromYaml(
+  File(specPath).readAsStringSync(),
+  sourceUrl: p.toUri(specPath),
+);
+
 /// Reads the spec at [specPath] and writes every package it describes to
 /// disk.
 ///
 /// Returns the directories of the packages.
 List<String> generateToDisk(String specPath) {
   final root = p.dirname(p.absolute(specPath));
-  final project = ProjectSpec.fromYaml(File(specPath).readAsStringSync());
+  final project = readProjectSpec(specPath);
   final snapshotFile = File(p.join(root, project.snapshot));
   // A spec with no tables and no buckets, such as one with `auth` alone,
   // reads nothing from the schema, so it needs no snapshot.
@@ -317,7 +363,9 @@ List<String> generateToDisk(String specPath) {
           tables: const [],
         );
   // Generate everything before writing anything: a mistake in one package
-  // must not leave the others half updated.
+  // must not leave the others half updated. The packages do not depend on
+  // each other, so the mistakes of all of them are reported together.
+  final problems = Problems();
   final generated =
       {
         for (final spec in project.packages)
@@ -326,24 +374,30 @@ List<String> generateToDisk(String specPath) {
         final manifest = File(p.join(output, 'pubspec.yaml'));
         return MapEntry(
           output,
-          generate(
-            spec,
-            snapshot,
-            corePath: switch (spec.corePath) {
-              final String path => p.relative(p.join(root, path), from: output),
-              null => null,
-            },
-            version: manifest.existsSync()
-                ? RegExp(
-                    r'^version: (\S+)$',
-                    multiLine: true,
-                  ).firstMatch(manifest.readAsStringSync())?.group(1)
-                : null,
+          problems.guard(
+            () => generate(
+              spec,
+              snapshot,
+              corePath: switch (spec.corePath) {
+                final String path => p.relative(
+                  p.join(root, path),
+                  from: output,
+                ),
+                null => null,
+              },
+              version: manifest.existsSync()
+                  ? RegExp(
+                      r'^version: (\S+)$',
+                      multiLine: true,
+                    ).firstMatch(manifest.readAsStringSync())?.group(1)
+                  : null,
+            ),
           ),
         );
       });
+  problems.throwIfAny();
   for (final MapEntry(key: output, value: files) in generated.entries) {
-    _write(output, files);
+    _write(output, files!);
   }
   return generated.keys.toList();
 }

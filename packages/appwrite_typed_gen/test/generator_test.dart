@@ -1433,7 +1433,7 @@ $body
       );
       expect(
         () => generateWith('buckets:\n  covers:\n    colour: red'),
-        _fails('unknown keys colour'),
+        _fails('unknown key `colour`'),
       );
       expect(
         () => generateWith('buckets:\n  avatars: {}'),
@@ -1958,7 +1958,7 @@ $auth
       expect(() => generateWith('  methods: []'), _fails('the list is empty'));
       expect(
         () => generateWith('  methods: [emailPassword]\n  colour: red'),
-        _fails('unknown keys colour'),
+        _fails('unknown key `colour`'),
       );
       expect(
         () => generateWith('  methods: [emailPassword]\n  labels: [a, a]'),
@@ -1974,7 +1974,7 @@ $auth
           'theme: { type: enum, values: [a, b], default: c }',
           'is not a value',
         ),
-        ('theme: { type: string, size: 3 }', 'unknown keys size'),
+        ('theme: { type: string, size: 3 }', 'unknown key `size`'),
       ]) {
         expect(
           () => generateWith('  methods: [emailPassword]\n  prefs:\n    $pref'),
@@ -2734,7 +2734,7 @@ $auth
     test('an unknown table option', () {
       expect(
         () => _generate('  authors:\n    cleint: false'),
-        _fails('unknown keys cleint'),
+        _fails('unknown key `cleint`'),
       );
     });
 

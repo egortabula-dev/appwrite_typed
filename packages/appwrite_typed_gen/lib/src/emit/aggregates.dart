@@ -67,25 +67,36 @@ class _Value {
 class AggregateIR {
   /// Translates [spec] for [table].
   AggregateIR(this.spec, this.table) {
-    final at = 'Aggregate `${table.id}.${spec.name}`';
+    final at = At('Aggregate `${table.id}.${spec.name}`', spec.span);
     if (spec.select.isEmpty) {
       throw GenerationException(
         '$at computes nothing: list what to compute under `select`.',
+        span: at.span,
       );
     }
-    _groups = [for (final key in spec.groupBy) _groupColumn(key, at)];
+    _groups = [
+      for (final key in spec.groupBy) _groupColumn(key.value, at.at(key.span)),
+    ];
     _values = [
       for (final MapEntry(key: alias, value: expression) in spec.select.entries)
-        _value(alias, expression, at),
+        _value(alias, expression.value, at.at(expression.span)),
     ];
     final filters = QueryIR(
-      QuerySpec(name: spec.name, doc: '', where: spec.where, orderBy: const []),
+      QuerySpec(
+        name: spec.name,
+        doc: '',
+        where: spec.where,
+        orderBy: const [],
+        span: spec.span,
+      ),
       table,
     );
     _where = filters.where;
     parameters.addAll(filters.parameters);
-    _having = [for (final e in spec.having) _havingExpression(e, at)];
-    _orderBy = [for (final e in spec.orderBy) _order(e, at)];
+    _having = [
+      for (final e in spec.having) _havingExpression(e.value, at.at(e.span)),
+    ];
+    _orderBy = [for (final e in spec.orderBy) _order(e.value, at.at(e.span))];
   }
 
   /// The declaration in the spec.
@@ -109,32 +120,36 @@ class AggregateIR {
   /// Whether the query returns one result per group, not one in total.
   bool get isGrouped => _groups.isNotEmpty;
 
-  ColumnIR _groupColumn(String key, String at) {
+  ColumnIR _groupColumn(String key, At at) {
     final column = table.columns.where((c) => c.key == key).firstOrNull;
     if (column == null) {
       throw GenerationException(
         '$at: table `${table.id}` has no column `$key` to group by.',
+        span: at.span,
       );
     }
     if (column.kind == Kind.relation || column.isArray) {
       throw GenerationException(
         '$at: cannot group by `$key`: it is a relationship or an array.',
+        span: at.span,
       );
     }
     return column;
   }
 
-  _Value _value(String alias, String expression, String at) {
+  _Value _value(String alias, String expression, At at) {
     if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(alias)) {
       throw GenerationException(
         '$at: `$alias` is not a name for a result. Use lowerCamelCase, for '
         'example averageAge.',
+        span: at.span,
       );
     }
     if (_groups.any((column) => column.name == alias)) {
       throw GenerationException(
         '$at: the result `$alias` has the name of a column the query groups '
         'by. Choose another name.',
+        span: at.span,
       );
     }
     final match = RegExp(r'^(\w+)\((.+)\)$').firstMatch(expression.trim());
@@ -146,6 +161,7 @@ class AggregateIR {
         '$at: cannot read `$alias: $expression`. Write a function of a '
         'column, for example `avg(age)` or `count(*)`. Known functions: '
         '${_Function.values.map((f) => f.name).join(', ')}.',
+        span: at.span,
       );
     }
     final key = match.group(2)!.trim();
@@ -153,6 +169,7 @@ class AggregateIR {
       if (function != _Function.count) {
         throw GenerationException(
           '$at: `*` only goes with count: `count(*)`.',
+          span: at.span,
         );
       }
       return _Value(
@@ -167,12 +184,14 @@ class AggregateIR {
     if (column == null && !system.containsKey(key)) {
       throw GenerationException(
         '$at: table `${table.id}` has no column `$key`.',
+        span: at.span,
       );
     }
     if (column != null && (column.kind == Kind.relation || column.isArray)) {
       throw GenerationException(
         '$at: `${function.name}` cannot be applied to `$key`: it is a '
         'relationship or an array.',
+        span: at.span,
       );
     }
     final numeric = column?.kind == Kind.integer || column?.kind == Kind.float;
@@ -180,12 +199,14 @@ class AggregateIR {
       throw GenerationException(
         '$at: `${function.name}` needs a numeric column, and `$key` is not '
         'one.',
+        span: at.span,
       );
     }
     if ((function == _Function.min || function == _Function.max) &&
         column?.kind == Kind.boolean) {
       throw GenerationException(
         '$at: `${function.name}` cannot be applied to the boolean `$key`.',
+        span: at.span,
       );
     }
     return _Value(
@@ -201,7 +222,7 @@ class AggregateIR {
     );
   }
 
-  String _havingExpression(String expression, String at) {
+  String _havingExpression(String expression, At at) {
     const operators = {
       '==': 'equal',
       '!=': 'notEqual',
@@ -221,11 +242,13 @@ class AggregateIR {
         '`<result> <operator> <number>`, where the result is one of '
         '${_values.map((v) => v.alias).join(', ')} and the operator one of '
         '${operators.keys.join(', ')}.',
+        span: at.span,
       );
     }
     if (value.type != 'int' && value.type != 'double') {
       throw GenerationException(
         '$at: `having` compares numbers, and `${value.alias}` is not one.',
+        span: at.span,
       );
     }
     final raw = tokens[2];
@@ -237,19 +260,23 @@ class AggregateIR {
       if (known != null && known != type) {
         throw GenerationException(
           '$at: parameter `$operand` is used as both $known and $type.',
+          span: at.span,
         );
       }
       parameters[operand] = type;
     } else {
       if (num.tryParse(raw) == null) {
-        throw GenerationException('$at: `$raw` is not a number.');
+        throw GenerationException(
+          '$at: `$raw` is not a number.',
+          span: at.span,
+        );
       }
       operand = raw;
     }
     return 'Query.$method(${literal(value.alias)}, $operand)';
   }
 
-  String _order(String expression, String at) {
+  String _order(String expression, At at) {
     final tokens = expression.trim().split(RegExp(r'\s+'));
     final names = {
       ..._values.map((v) => v.alias),
@@ -261,6 +288,7 @@ class AggregateIR {
       throw GenerationException(
         '$at: cannot read the sort `$expression`. Write `<name> asc` or '
         '`<name> desc`, where the name is one of ${names.join(', ')}.',
+        span: at.span,
       );
     }
     final method = direction == 'asc' ? 'orderAsc' : 'orderDesc';

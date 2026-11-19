@@ -1,30 +1,33 @@
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
-import 'package:yaml/yaml.dart';
+import 'package:appwrite_typed_gen/src/spec_reader.dart';
+import 'package:source_span/source_span.dart';
+
+export 'package:appwrite_typed_gen/src/spec_reader.dart' show SpecText;
 
 /// One entry of a `where` list.
 sealed class Condition {
   const Condition();
 
   /// Reads one entry of the `where` list of [at].
-  factory Condition.fromYaml(Object? yaml, String at) {
-    if (yaml is! YamlMap) return Comparison('$yaml');
-    final key = yaml.keys.length == 1 ? '${yaml.keys.single}' : '';
-    final nested = yaml[key];
-    if ((key != 'or' && key != 'and') || nested is! YamlList) {
-      throw GenerationException(
+  factory Condition.read(SpecNode node, String at) {
+    if (node is! SpecMap) return Comparison(node.name(), node.span);
+    final entries = node.entries();
+    final nested = entries.length == 1 ? entries.single.$2 : null;
+    final key = entries.length == 1 ? entries.single.$1.value : '';
+    if ((key != 'or' && key != 'and') || nested is! SpecList) {
+      node.fail(
         '$at: a filter is `<column> <operator> <value>`, or a group: `or:` '
         'or `and:` with a list of filters under it.',
       );
     }
-    if (nested.length < 2) {
-      throw GenerationException(
-        '$at: a group under `$key` needs at least two filters.',
-      );
+    final items = nested.items;
+    if (items.length < 2) {
+      nested.fail('$at: a group under `$key` needs at least two filters.');
     }
     return ConditionGroup(
       isOr: key == 'or',
-      conditions: [for (final item in nested) Condition.fromYaml(item, at)],
+      conditions: [for (final item in items) Condition.read(item, at)],
     );
   }
 }
@@ -32,10 +35,13 @@ sealed class Condition {
 /// A filter on one column: `<column> <operator> <value>`.
 final class Comparison extends Condition {
   /// Creates a [Comparison].
-  const Comparison(this.expression);
+  const Comparison(this.expression, [this.span]);
 
   /// The filter as written in the spec.
   final String expression;
+
+  /// Where the filter is in the spec file.
+  final SourceSpan? span;
 }
 
 /// Filters joined by `or` or by `and`.
@@ -62,10 +68,14 @@ class QuerySpec {
     this.columns,
     this.relations = const {},
     this.byId = false,
+    this.span,
   });
 
   /// The method name.
   final String name;
+
+  /// Where the query is declared in the spec file.
+  final SourceSpan? span;
 
   /// The doc comment of the method.
   final String doc;
@@ -74,7 +84,7 @@ class QuerySpec {
   final List<Condition> where;
 
   /// Sort expressions.
-  final List<String> orderBy;
+  final List<SpecText> orderBy;
 
   /// The name of the model of the query's own shape of a row, without the
   /// `Document` suffix. Null when the query returns the row model of the
@@ -83,7 +93,7 @@ class QuerySpec {
 
   /// The keys of the columns of the query's own shape, or null for every
   /// column.
-  final List<String>? columns;
+  final List<SpecText>? columns;
 
   /// How the query's own shape loads relationships, by column key.
   final Map<String, RelationLoad> relations;
@@ -106,10 +116,14 @@ class AggregateSpec {
     required this.groupBy,
     required this.having,
     required this.orderBy,
+    this.span,
   });
 
   /// The method name.
   final String name;
+
+  /// Where the aggregate is declared in the spec file.
+  final SourceSpan? span;
 
   /// The doc comment of the method.
   final String doc;
@@ -119,19 +133,19 @@ class AggregateSpec {
 
   /// What to compute: the name of each result to its function, such as
   /// `averageAge` to `avg(age)`.
-  final Map<String, String> select;
+  final Map<String, SpecText> select;
 
   /// Filters that pick the rows to compute over.
   final List<Condition> where;
 
   /// The keys of the columns to group the rows by.
-  final List<String> groupBy;
+  final List<SpecText> groupBy;
 
   /// Conditions on the results that pick the groups to return.
-  final List<String> having;
+  final List<SpecText> having;
 
   /// Sort expressions over the results and the grouped columns.
-  final List<String> orderBy;
+  final List<SpecText> orderBy;
 }
 
 /// How much of the related row a read loads through a relationship.
@@ -152,13 +166,16 @@ enum RelationLoadMode {
 /// The loading of one relationship, as declared in the spec.
 class RelationLoad {
   /// Creates a [RelationLoad].
-  const RelationLoad(this.mode, [this.columns = const []]);
+  const RelationLoad(this.mode, {this.columns = const [], this.span});
 
   /// How much is loaded.
   final RelationLoadMode mode;
 
   /// The keys of the columns to load, for [RelationLoadMode.columns].
-  final List<String> columns;
+  final List<SpecText> columns;
+
+  /// Where the relationship is configured in the spec file.
+  final SourceSpan? span;
 }
 
 /// The row permissions the client gives to every row it creates.
@@ -166,14 +183,8 @@ class RelationLoad {
 /// Either one of the ready-made sets of the runtime package, named in the
 /// spec, or a description of the spec's own: who reads, updates and deletes.
 class PermissionPolicy {
-  const PermissionPolicy._({
-    required this.label,
-    required this.parameters,
-    required this.expression,
-  });
-
   /// One of the ready-made sets, by its name.
-  factory PermissionPolicy.preset(String table, String name) {
+  factory PermissionPolicy.preset(String owner, SpecText name) {
     const sets = {
       'private': ['ownerId'],
       'publicRead': ['ownerId'],
@@ -182,25 +193,27 @@ class PermissionPolicy {
       'team': ['teamId'],
       'readOnly': <String>[],
     };
-    final parameters = sets[name];
+    final parameters = sets[name.value];
     if (parameters == null) {
       throw GenerationException(
-        'Table `$table`: `permissions: $name` is not known. Known sets: '
+        '$owner: `permissions: $name` is not known. Known sets: '
         '${sets.keys.join(', ')}. For anything else describe the permissions '
         'as `read`, `update` and `delete` lists.',
+        span: name.span,
+        hint: didYouMean(name.value, sets.keys),
       );
     }
     final arguments = parameters.map((p) => '$p: $p').join(', ');
     return PermissionPolicy._(
-      label: name,
+      label: name.value,
       parameters: parameters,
       expression: 'RowPermissions.$name($arguments)',
     );
   }
 
   /// A description of the spec's own: lists of roles by action.
-  factory PermissionPolicy.custom(String table, YamlMap yaml) {
-    final at = 'Table `$table`, `permissions`';
+  factory PermissionPolicy.custom(String owner, SpecMap yaml) {
+    final at = '$owner, `permissions`';
     const actions = {
       'read': ['read'],
       'update': ['update'],
@@ -209,36 +222,39 @@ class PermissionPolicy {
     };
     final parameters = <String>[];
     final grants = <String>[];
-    for (final entry in yaml.entries) {
-      final action = '${entry.key}';
-      if (action == 'create') {
+    for (final (action, roles) in yaml.entries()) {
+      if (action.value == 'create') {
         throw GenerationException(
           '$at: a row cannot carry a `create` permission. Who may create '
           'rows is a permission of the table, set in the console.',
+          span: action.span,
         );
       }
-      final expanded = actions[action];
+      final expanded = actions[action.value];
       if (expanded == null) {
         throw GenerationException(
           '$at: unknown action `$action`. Known actions: '
           '${actions.keys.join(', ')}.',
+          span: action.span,
+          hint: didYouMean(action.value, actions.keys),
         );
       }
-      final roles = entry.value;
-      if (roles is! YamlList || roles.isEmpty) {
-        throw GenerationException(
-          '$at: `$action` must be a non-empty list of roles.',
-        );
+      if (roles is! SpecList || roles.isEmpty) {
+        roles.fail('$at: `$action` must be a non-empty list of roles.');
       }
-      for (final role in roles) {
-        if (role is! String) {
-          throw GenerationException(
+      for (final role in roles.items) {
+        if (role is! SpecScalar || role.value is! String) {
+          role.fail(
             '$at, `$action`: a role must be plain text such as '
             r'`user:$peerId`, without a space after the colon. '
-            'YAML read `$role` as something else.',
+            'YAML read it as something else.',
           );
         }
-        final expression = _role('$at, `$action`', role, parameters);
+        final expression = _role(
+          At('$at, `$action`', role.span),
+          role.text(),
+          parameters,
+        );
         for (final permission in expanded) {
           final grant = 'Permission.$permission($expression)';
           if (!grants.contains(grant)) grants.add(grant);
@@ -246,7 +262,7 @@ class PermissionPolicy {
       }
     }
     if (grants.isEmpty) {
-      throw GenerationException('$at: the description grants nothing.');
+      yaml.fail('$at: the description grants nothing.');
     }
     return PermissionPolicy._(
       label: 'custom',
@@ -254,6 +270,29 @@ class PermissionPolicy {
       expression: '[${grants.map((grant) => '$grant,').join()}]',
     );
   }
+  const PermissionPolicy._({
+    required this.label,
+    required this.parameters,
+    required this.expression,
+  });
+
+  /// Reads `permissions` of the table or the bucket [owner]: the name of a
+  /// ready-made set, or a description of the spec's own.
+  static PermissionPolicy? read(String owner, SpecNode? node) => switch (node) {
+    null => null,
+    final SpecMap description => PermissionPolicy.custom(
+      owner,
+      description,
+    ),
+    final SpecScalar name => PermissionPolicy.preset(
+      owner,
+      name.located(),
+    ),
+    SpecList() => node.fail(
+      '$owner: `permissions` is the name of a ready-made set, or `read`, '
+      '`update` and `delete` lists of roles.',
+    ),
+  };
 
   /// The name of the ready-made set, or `custom`.
   final String label;
@@ -270,12 +309,13 @@ class PermissionPolicy {
 
   /// Turns one role of the spec into the `Role` expression of the SDK,
   /// collecting the parameters it mentions.
-  static String _role(String at, String role, List<String> parameters) {
+  static String _role(At at, String role, List<String> parameters) {
     GenerationException unknown() => GenerationException(
       '$at: cannot read the role `$role`. Known roles: any, guests, users, '
       'users/verified, users/unverified, owner, user:<id>, '
       'user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, '
       r'label:<name>. An id is a literal or a $parameter of the method.',
+      span: at.span,
     );
 
     // A value is a literal, or `$name`: a parameter of the generated method.
@@ -289,12 +329,14 @@ class PermissionPolicy {
         throw GenerationException(
           '$at: `$raw` is not a parameter name. Use lowerCamelCase, for '
           r'example $courierId.',
+          span: at.span,
         );
       }
       if (_reserved.contains(name)) {
         throw GenerationException(
           '$at: the parameter `$raw` would clash with a parameter the method '
           'already has. Choose another name.',
+          span: at.span,
         );
       }
       if (!parameters.contains(name)) parameters.add(name);
@@ -346,7 +388,11 @@ class TableSpec {
     this.permissions,
     this.aggregates = const [],
     this.files = const {},
+    this.span,
   });
+
+  /// Where the table is declared in the spec file.
+  final SourceSpan? span;
 
   /// The names of the operations a client can offer.
   static const allOperations = [
@@ -387,7 +433,7 @@ class TableSpec {
   /// The keys of the columns this package works with, or null for all of
   /// them. The row model holds only these, the read methods ask the server
   /// only for these, and the write payloads set only these.
-  final List<String>? columns;
+  final List<SpecText>? columns;
 
   /// How relationships are loaded, by column key. A relationship that is not
   /// listed loads its default: the id for one related row, nothing for many.
@@ -400,8 +446,9 @@ class TableSpec {
   /// The aggregate queries of the client.
   final List<AggregateSpec> aggregates;
 
-  /// The columns that hold the id of a file, column key to bucket id.
-  final Map<String, String> files;
+  /// The columns that hold the id of a file, column key to bucket id. The
+  /// place of the bucket id is the place of the entry.
+  final Map<String, SpecText> files;
 
   /// Whether a client is generated, or only the models.
   bool get hasClient =>
@@ -422,46 +469,44 @@ class PrefSpec {
   });
 
   /// Reads the preference [name] of the `auth` section.
-  factory PrefSpec.fromYaml(String name, Object? yaml) {
+  factory PrefSpec.read(SpecText name, SpecNode node) {
     final at = '`auth.prefs.$name`';
-    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name)) {
+    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name.value)) {
       throw GenerationException(
         '$at: a preference is named in lowerCamelCase, for example '
         '`onboarded`.',
+        span: name.span,
       );
     }
-    final settings = switch (yaml) {
-      final String type => {'type': type},
-      final YamlMap map => {
-        for (final entry in map.entries) '${entry.key}': entry.value,
-      },
-      _ => throw GenerationException(
-        '$at must be a type or a mapping with `type`.',
-      ),
+    final settings = switch (node) {
+      SpecScalar(value: String()) => null,
+      SpecMap() => node.map(at),
+      _ => node.fail('$at must be a type or a mapping with `type`.'),
     };
-    final unknown = settings.keys.where(
-      (key) => !const {'type', 'values', 'default'}.contains(key),
-    );
-    if (unknown.isNotEmpty) {
-      throw GenerationException('$at: unknown keys ${unknown.join(', ')}.');
-    }
-    final type = '${settings['type']}';
-    if (!types.contains(type)) {
-      throw GenerationException(
+    final typeNode = settings == null ? node : settings['type'];
+    final type = typeNode?.name();
+    if (type == null || !types.contains(type)) {
+      (typeNode ?? node).fail(
         '$at: unknown type `$type`. Known types: ${types.join(', ')}.',
+        hint: type == null ? null : didYouMean(type, types),
       );
     }
     final values = [
-      for (final value in settings['values'] as YamlList? ?? YamlList())
-        '$value',
+      for (final value in settings?['values']?.list().names() ?? <SpecText>[])
+        value.value,
     ];
     if ((type == 'enum') != values.isNotEmpty) {
-      throw GenerationException(
+      node.fail(
         '$at: `values` lists the values of an `enum` and goes with no other '
         'type.',
       );
     }
-    final defaultValue = settings['default'];
+    final defaultNode = settings?['default'];
+    final defaultValue = switch (defaultNode) {
+      null => null,
+      SpecScalar(:final value) => value,
+      _ => defaultNode.fail('$at: the default must be a single value.'),
+    };
     final fits = switch (type) {
       _ when defaultValue == null => true,
       'string' => defaultValue is String,
@@ -471,13 +516,14 @@ class PrefSpec {
       _ => values.contains('$defaultValue'),
     };
     if (!fits) {
-      throw GenerationException(
+      defaultNode!.fail(
         '$at: the default `$defaultValue` is not a value of the type '
         '`$type`.',
       );
     }
+    settings?.close();
     return PrefSpec(
-      name: name,
+      name: name.value,
       type: type,
       values: values,
       defaultValue: defaultValue,
@@ -515,76 +561,85 @@ class AuthSpec {
   });
 
   /// Reads the `auth` section.
-  factory AuthSpec.fromYaml(YamlMap yaml) {
-    const known = {'methods', 'features', 'labels', 'prefs'};
-    final unknown = yaml.keys.where((key) => !known.contains(key));
-    if (unknown.isNotEmpty) {
-      throw GenerationException('`auth`: unknown keys ${unknown.join(', ')}.');
-    }
+  factory AuthSpec.read(SpecMap yaml) {
     final listed = yaml['methods'];
-    final browserProviders = <String>[
-      if (listed is YamlList)
-        for (final entry in listed)
-          if (entry case YamlMap(keys: Iterable(single: 'oauthBrowser')))
-            for (final provider
-                in entry['oauthBrowser'] as YamlList? ?? YamlList())
-              '$provider',
-    ];
-    final nativeEntries = <Object?>[
-      if (listed is YamlList)
-        for (final entry in listed)
-          if (entry case YamlMap(keys: Iterable(single: 'oauthNative')))
-            ...entry['oauthNative'] as YamlList? ?? YamlList(),
-    ];
+    if (listed is! SpecList) {
+      (listed ?? yaml).fail(
+        '`auth` needs `methods`: the list of the ways to sign in. Known '
+        'methods: ${allMethods.join(', ')}.',
+      );
+    }
+    final methods = <String>{};
+    final browserProviders = <String>[];
     // A provider the server takes by itself is written as its name; one that
     // goes through the deployed function, as a mapping with its settings.
-    final nativeNames = [
-      for (final entry in nativeEntries)
-        switch (entry) {
-          YamlMap(keys: Iterable(length: 1, first: final name)) => '$name',
-          _ => '$entry',
-        },
-    ];
+    final nativeNames = <String>[];
+    final functionProviders = <String, Map<String, String>>{};
+    for (final entry in listed.items) {
+      if (entry is! SpecMap) {
+        methods.add(entry.name());
+        continue;
+      }
+      final (method, settings) = _single(
+        entry,
+        '`auth.methods`: a method is its name, or its name with its '
+        'settings under it, for example `- oauthBrowser: [google, apple]`.',
+      );
+      methods.add(method.value);
+      final items = switch (settings) {
+        SpecScalar(value: null) => const <SpecNode>[],
+        _ when !allMethods.contains(method.value) => const <SpecNode>[],
+        _ => settings.list().items,
+      };
+      switch (method.value) {
+        case 'oauthBrowser':
+          browserProviders.addAll([for (final item in items) item.name()]);
+        case 'oauthNative':
+          for (final item in items) {
+            if (item is! SpecMap) {
+              final name = item.name();
+              nativeNames.add(name);
+              if (allFunctionProviders.contains(name)) {
+                functionProviders[name] = const {};
+              }
+              continue;
+            }
+            final (provider, described) = _single(
+              item,
+              '`auth.methods`, `oauthNative`: a provider is its name, or its '
+              'name with its settings under it, for example '
+              '`- yandex: {clientId: ...}`.',
+            );
+            nativeNames.add(provider.value);
+            functionProviders[provider.value] = switch (described) {
+              SpecMap() => {
+                for (final (key, value) in described.entries())
+                  key.value: value.name(),
+              },
+              _ => const {},
+            };
+          }
+        case final other when allMethods.contains(other) && items.isNotEmpty:
+          settings.fail('`auth.methods`: `$other` takes no settings.');
+      }
+    }
     final nativeProviders = [
       for (final name in nativeNames)
         if (allNativeProviders.contains(name)) name,
     ];
-    final functionProviders = {
-      for (final entry in nativeEntries)
-        if (entry case YamlMap(keys: Iterable(length: 1, first: final name)))
-          '$name': switch (entry[name]) {
-            final YamlMap settings => {
-              for (final MapEntry(:key, :value) in settings.entries)
-                '$key': '$value',
-            },
-            _ => const <String, String>{},
-          }
-        else if (allFunctionProviders.contains('$entry'))
-          '$entry': const <String, String>{},
-    };
-    final methods = switch (listed) {
-      final YamlList list => {
-        for (final entry in list)
-          switch (entry) {
-            YamlMap(keys: Iterable(length: 1, first: final key)) => '$key',
-            _ => '$entry',
-          },
-      },
-      _ => throw GenerationException(
-        '`auth` needs `methods`: the list of the ways to sign in. Known '
-        'methods: ${allMethods.join(', ')}.',
-      ),
-    };
     final unknownMethods = methods.difference(allMethods.toSet());
     if (methods.isEmpty || unknownMethods.isNotEmpty) {
-      throw GenerationException(
+      listed.fail(
         '`auth.methods`: ${methods.isEmpty ? 'the list is empty' : 'unknown '
                   'methods ${unknownMethods.join(', ')}'}. Known methods: '
         '${allMethods.join(', ')}.',
+        hint: unknownMethods.length == 1
+            ? didYouMean(unknownMethods.single, allMethods)
+            : null,
       );
     }
     if (methods.contains('oauthBrowser') && browserProviders.isEmpty) {
-      throw const GenerationException(
+      listed.fail(
         '`auth.methods`: `oauthBrowser` needs the list of the providers, for '
         'example `- oauthBrowser: [google, apple]`.',
       );
@@ -594,12 +649,15 @@ class AuthSpec {
     );
     if (unknownProviders.isNotEmpty ||
         browserProviders.toSet().length != browserProviders.length) {
-      throw GenerationException(
+      listed.fail(
         '`auth.methods`, `oauthBrowser`: '
         '${unknownProviders.isEmpty ? 'a provider is listed twice' : 'unknown '
                   'providers ${unknownProviders.join(', ')}'}. '
         'Known providers: '
         '${allOAuthProviders.join(', ')}.',
+        hint: unknownProviders.length == 1
+            ? didYouMean(unknownProviders.single, allOAuthProviders)
+            : null,
       );
     }
     final unknownNative = nativeNames.toSet().difference({
@@ -610,7 +668,7 @@ class AuthSpec {
         (nativeNames.isEmpty ||
             unknownNative.isNotEmpty ||
             nativeNames.toSet().length != nativeNames.length)) {
-      throw GenerationException(
+      listed.fail(
         '`auth.methods`, `oauthNative`: ${nativeNames.isEmpty
             ? 'the list of the providers is missing'
             : unknownNative.isEmpty
@@ -626,14 +684,14 @@ class AuthSpec {
     for (final MapEntry(key: name, value: settings)
         in functionProviders.entries) {
       if (allNativeProviders.contains(name)) {
-        throw GenerationException(
+        listed.fail(
           '`auth.methods`, `oauthNative`: `$name` takes no settings, write '
           'it as `- $name`.',
         );
       }
       if (settings.keys.toSet().difference({'clientId'}).isNotEmpty ||
           (settings['clientId'] ?? '').isEmpty) {
-        throw GenerationException(
+        listed.fail(
           '`auth.methods`, `oauthNative`: `$name` needs `clientId`, the id '
           'of the application at the provider, and nothing else: '
           '`- $name: {clientId: ...}`. The deployed function refuses the '
@@ -641,23 +699,34 @@ class AuthSpec {
         );
       }
     }
+    final labelsNode = yaml['labels']?.list();
     final labels = [
-      for (final label in yaml['labels'] as YamlList? ?? YamlList()) '$label',
+      for (final label in labelsNode?.names() ?? <SpecText>[]) label.value,
     ];
     if (labels.toSet().length != labels.length) {
-      throw const GenerationException('`auth.labels` lists a label twice.');
+      labelsNode!.fail('`auth.labels` lists a label twice.');
     }
+    final featuresNode = yaml['features']?.list();
     final features = {
-      for (final feature in yaml['features'] as YamlList? ?? YamlList())
-        '$feature',
+      for (final feature in featuresNode?.names() ?? <SpecText>[])
+        feature.value,
     };
     final unknownFeatures = features.difference(allFeatures.toSet());
     if (unknownFeatures.isNotEmpty) {
-      throw GenerationException(
+      featuresNode!.fail(
         '`auth.features`: unknown features ${unknownFeatures.join(', ')}. '
         'Known features: ${allFeatures.join(', ')}.',
+        hint: unknownFeatures.length == 1
+            ? didYouMean(unknownFeatures.single, allFeatures)
+            : null,
       );
     }
+    final prefs = [
+      for (final (name, node)
+          in yaml['prefs']?.map().entries() ?? const <(SpecText, SpecNode)>[])
+        ?yaml.problems.guard(() => PrefSpec.read(name, node)),
+    ];
+    yaml.close();
     return AuthSpec(
       methods: methods,
       browserProviders: browserProviders,
@@ -665,11 +734,15 @@ class AuthSpec {
       functionProviders: functionProviders,
       features: features,
       labels: labels,
-      prefs: [
-        for (final entry in (yaml['prefs'] as YamlMap? ?? YamlMap()).entries)
-          PrefSpec.fromYaml('${entry.key}', entry.value),
-      ],
+      prefs: prefs,
     );
+  }
+
+  /// The one entry of [node], a mapping written to give a name its settings.
+  static (SpecText, SpecNode) _single(SpecMap node, String message) {
+    final entries = node.entries();
+    if (entries.length != 1) node.fail(message);
+    return entries.single;
   }
 
   /// The ways to sign in a client can offer.
@@ -795,47 +868,36 @@ class BucketSpec {
     required this.plural,
     required this.operations,
     this.permissions,
+    this.span,
   });
 
   /// Reads the description of the bucket [id].
-  factory BucketSpec.fromYaml(String id, YamlMap yaml) {
+  factory BucketSpec.read(SpecText id, SpecMap yaml) {
     final at = 'Bucket `$id`';
-    const known = {'model', 'plural', 'operations', 'permissions'};
-    final unknown = yaml.keys.where((key) => !known.contains(key));
-    if (unknown.isNotEmpty) {
-      throw GenerationException('$at: unknown keys ${unknown.join(', ')}.');
-    }
-    final operations = switch (yaml['operations']) {
-      null => defaultOperations.toSet(),
-      final YamlList list => list.map((e) => '$e').toSet(),
-      _ => throw GenerationException('$at: `operations` must be a list.'),
-    };
-    final unknownOperations = operations.difference(allOperations.toSet());
-    if (unknownOperations.isNotEmpty) {
-      throw GenerationException(
-        '$at: unknown operations ${unknownOperations.join(', ')}. Known '
-        'operations: ${allOperations.join(', ')}.',
-      );
-    }
+    final operations = _operations(
+      yaml,
+      at,
+      all: allOperations,
+      byDefault: defaultOperations,
+    );
     final permissions = yaml['permissions'];
     if (permissions != null && !operations.contains('upload')) {
-      throw GenerationException(
+      permissions.fail(
         '$at: `permissions` set the permissions of an uploaded file, but '
         'the client does not upload. Add `upload` to `operations` or remove '
         '`permissions`.',
       );
     }
-    return BucketSpec(
-      id: id,
-      model: yaml['model'] as String?,
-      plural: yaml['plural'] as String?,
+    final bucket = BucketSpec(
+      id: id.value,
+      span: id.span,
+      model: yaml['model']?.text(),
+      plural: yaml['plural']?.text(),
       operations: operations,
-      permissions: switch (permissions) {
-        null => null,
-        final YamlMap description => PermissionPolicy.custom(id, description),
-        final Object name => PermissionPolicy.preset(id, '$name'),
-      },
+      permissions: PermissionPolicy.read(at, permissions),
     );
+    yaml.close();
+    return bucket;
   }
 
   /// The names of the operations a bucket client can offer.
@@ -862,6 +924,9 @@ class BucketSpec {
 
   /// The bucket id.
   final String id;
+
+  /// Where the bucket is declared in the spec file.
+  final SourceSpan? span;
 
   /// The singular name of a file, from [model] or from the bucket id.
   String get modelName => model ?? pascal(singular(id));
@@ -904,149 +969,206 @@ class ProjectSpec {
   });
 
   /// Parses the YAML spec file.
-  factory ProjectSpec.fromYaml(String source) {
-    final yaml = loadYaml(source);
-    if (yaml is! YamlMap) {
-      throw const GenerationException('The spec must be a YAML mapping.');
-    }
-    final single = yaml.containsKey('package') || yaml.containsKey('tables');
-    final many = yaml.containsKey('packages');
+  ///
+  /// [sourceUrl] is the address of the file, which the problems found in it
+  /// are reported with. Everything that is wrong with the spec itself is
+  /// found in one go and thrown together.
+  factory ProjectSpec.fromYaml(String source, {Uri? sourceUrl}) {
+    final problems = Problems();
+    final yaml = readSpec(source, sourceUrl: sourceUrl, problems: problems);
+    final single = yaml.contains('package') || yaml.contains('tables');
+    final many = yaml.contains('packages');
     if (single == many) {
-      throw const GenerationException(
+      yaml.fail(
         'The spec needs either `package` with `tables`, for one package, or '
         '`packages`, for several. It cannot have both.',
       );
     }
-    Spec._known(
-      yaml,
-      'The spec',
-      {
-        'appwrite', 'endpoint', 'project', 'database', 'snapshot', 'core',
-        'workspace', 'package', 'packages', //
-        // These describe the one package of the short form; next to
-        // `packages` they would belong to no package.
-        if (!many) ...{'tables', 'buckets', 'auth'},
-      },
-      hint: many
+    final appwriteNode = problems.guard(
+      () => yaml.need('appwrite', 'The spec needs a `appwrite` value.'),
+    );
+    final appwrite = problems.guard(() => appwriteNode?.located());
+    final endpoint = problems.guard(() => yaml['endpoint']?.text());
+    final project = problems.guard(() => yaml['project']?.name());
+    final database = problems.guard(() => yaml['database']?.name());
+    final snapshot =
+        problems.guard(() => yaml['snapshot']?.text()) ??
+        'schema.snapshot.json';
+    final sharedCore = problems.guard(() => _core(yaml));
+    final sharedWorkspace = problems.guard(
+      () => yaml['workspace']?.boolean(),
+    );
+
+    // The settings of a package and what it holds are one mapping when the
+    // spec lists several packages, and two when it describes one: `package`
+    // and the spec itself.
+    Spec described(SpecText name, SpecMap settings, SpecMap holder) {
+      final at = 'Package `$name`';
+      if (!RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(name.value)) {
+        throw GenerationException(
+          '$at: the name of a package is lower case letters, digits and '
+          'underscores, and starts with a letter.',
+          span: name.span,
+        );
+      }
+      final description = problems.guard(
+        () => settings['description']?.text(),
+      );
+      final output = problems.guard(() => settings['output']?.text());
+      final core = problems.guard(() => _core(settings));
+      final isWorkspaceMember = problems.guard(
+        () => settings['workspace']?.boolean(),
+      );
+      final tables = [
+        for (final (id, node)
+            in holder['tables']?.map().entries() ??
+                const <(SpecText, SpecNode)>[])
+          ?problems.guard(
+            () => Spec._table(id, node.mapOrEmpty('Table `$id`')),
+          ),
+      ];
+      final buckets = [
+        for (final (id, node)
+            in holder['buckets']?.map().entries() ??
+                const <(SpecText, SpecNode)>[])
+          ?problems.guard(
+            () => BucketSpec.read(id, node.mapOrEmpty('Bucket `$id`')),
+          ),
+      ];
+      final authNode = holder['auth']?.map('`auth`');
+      final auth = authNode == null
+          ? null
+          : problems.guard(() => AuthSpec.read(authNode));
+      if ((holder['tables']?.map().isEmpty ?? true) &&
+          (holder['buckets']?.map().isEmpty ?? true) &&
+          authNode == null) {
+        throw GenerationException(
+          '$at needs a `tables` mapping, a `buckets` mapping, an `auth` '
+          'mapping, or several of them.',
+          span: name.span,
+        );
+      }
+      return Spec(
+        auth: auth,
+        appwrite: appwrite?.value ?? '',
+        appwriteSpan: appwrite?.span,
+        endpoint: endpoint,
+        project: project,
+        database: database,
+        snapshot: snapshot,
+        packageName: name.value,
+        packageDescription: description ?? 'Generated Appwrite data client.',
+        output: output ?? name.value,
+        corePath: (core?.isSet ?? false) ? core?.path : sharedCore?.path,
+        coreGit: (core?.isSet ?? false) ? core?.git : sharedCore?.git,
+        isWorkspaceMember: isWorkspaceMember ?? sharedWorkspace ?? false,
+        tables: tables,
+        buckets: buckets,
+        span: name.span,
+      );
+    }
+
+    final packages = <Spec>[];
+    if (single) {
+      final package = problems.guard(() {
+        final settings = yaml
+            .need('package', 'The spec needs a `package` mapping.')
+            .map('`package`');
+        final name = settings
+            .need('name', 'The spec needs a `name` value.')
+            .located();
+        final spec = described(name, settings, yaml);
+        settings.close();
+        return spec;
+      });
+      if (package != null) packages.add(package);
+    } else {
+      final listed = problems.guard(
+        () => yaml
+            .need('packages', 'The spec needs a `packages` mapping.')
+            .map()
+            .entries(),
+      );
+      for (final (name, node) in listed ?? const <(SpecText, SpecNode)>[]) {
+        final package = problems.guard(() {
+          final settings = node.mapOrEmpty('Package `$name`');
+          final spec = described(name, settings, settings);
+          settings.close();
+          return spec;
+        });
+        if (package != null) packages.add(package);
+      }
+      if (listed != null && listed.isEmpty) {
+        problems.add(
+          Problem('The spec lists no packages.', span: yaml['packages']?.span),
+        );
+      }
+    }
+    yaml.close(
+      // `tables`, `buckets` and `auth` describe the one package of the short
+      // form; next to `packages` they would belong to no package.
+      note: many
           ? ' With `packages`, `tables`, `buckets` and `auth` go under a '
                 'package.'
           : '',
     );
-    final appwrite = Spec._string(yaml, 'appwrite');
-    final endpoint = yaml['endpoint'] as String?;
-    final project = yaml['project'] as String?;
-    final database = yaml['database'] as String?;
-    final snapshot = yaml['snapshot'] as String? ?? 'schema.snapshot.json';
-    final sharedCore = yaml['core'] as YamlMap?;
-    final sharedWorkspace = yaml['workspace'] as bool? ?? false;
-
-    Spec package(
-      String name,
-      YamlMap settings,
-      YamlMap tables,
-      YamlMap buckets,
-      YamlMap? auth,
-    ) => Spec(
-      auth: auth == null ? null : AuthSpec.fromYaml(auth),
-      appwrite: appwrite,
-      endpoint: endpoint,
-      project: project,
-      database: database,
-      snapshot: snapshot,
-      packageName: name,
-      packageDescription:
-          settings['description'] as String? ??
-          'Generated Appwrite data client.',
-      output: settings['output'] as String? ?? name,
-      corePath:
-          ((settings['core'] as YamlMap?) ?? sharedCore)?['path'] as String?,
-      coreGit: CoreGit.fromYaml((settings['core'] as YamlMap?) ?? sharedCore),
-      isWorkspaceMember: settings['workspace'] as bool? ?? sharedWorkspace,
-      tables: [
-        for (final entry in tables.entries)
-          Spec._table(
-            entry.key as String,
-            entry.value as YamlMap? ?? YamlMap(),
-          ),
-      ],
-      buckets: [
-        for (final entry in buckets.entries)
-          BucketSpec.fromYaml(
-            entry.key as String,
-            entry.value as YamlMap? ?? YamlMap(),
-          ),
-      ],
-    );
-
-    YamlMap part(YamlMap of, String key, String at) => switch (of[key]) {
-      null => YamlMap(),
-      final YamlMap map => map,
-      _ => throw GenerationException('$at: `$key` must be a mapping.'),
-    };
-    Spec described(String name, YamlMap settings, YamlMap holder) {
-      if (!RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(name)) {
-        throw GenerationException(
-          'Package `$name`: the name of a package is lower case letters, '
-          'digits and underscores, and starts with a letter.',
-        );
-      }
-      Spec._known(settings, 'Package `$name`', {
-        'description', 'output', 'core', 'workspace', //
-        if (single) 'name' else ...{'tables', 'buckets', 'auth'},
-      });
-      final tables = part(holder, 'tables', 'Package `$name`');
-      final buckets = part(holder, 'buckets', 'Package `$name`');
-      final auth = switch (holder['auth']) {
-        null => null,
-        final YamlMap map => map,
-        _ => throw GenerationException(
-          'Package `$name`: `auth` must be a mapping.',
-        ),
-      };
-      if (tables.isEmpty && buckets.isEmpty && auth == null) {
-        throw GenerationException(
-          'Package `$name` needs a `tables` mapping, a `buckets` mapping, '
-          'an `auth` mapping, or several of them.',
-        );
-      }
-      return package(name, settings, tables, buckets, auth);
-    }
-
-    final packages = [
-      if (single)
-        described(
-          Spec._string(Spec._map(yaml, 'package'), 'name'),
-          Spec._map(yaml, 'package'),
-          yaml,
-        )
-      else
-        for (final entry in Spec._map(yaml, 'packages').entries)
-          described(
-            entry.key as String,
-            entry.value as YamlMap? ?? YamlMap(),
-            entry.value as YamlMap? ?? YamlMap(),
-          ),
-    ];
-    if (packages.isEmpty) {
-      throw const GenerationException('The spec lists no packages.');
-    }
     final outputs = <String>{};
     for (final package in packages) {
       if (!outputs.add(package.output)) {
-        throw GenerationException(
-          'Two packages are written to the same directory '
-          '`${package.output}`.',
+        problems.add(
+          Problem(
+            'Two packages are written to the same directory '
+            '`${package.output}`.',
+            span: package.span,
+          ),
         );
       }
     }
+    problems.throwIfAny();
     return ProjectSpec(
-      appwrite: appwrite,
+      appwrite: appwrite!.value,
       endpoint: endpoint,
       project: project,
       database: database,
       snapshot: snapshot,
       packages: packages,
     );
+  }
+
+  /// Reads `core` of [holder]: where the runtime package is taken from.
+  static ({bool isSet, String? path, CoreGit? git}) _core(SpecMap holder) {
+    final core = holder['core']?.map();
+    if (core == null) return (isSet: false, path: null, git: null);
+    final path = core['path'];
+    final git = core['git'];
+    if (path != null && git != null) {
+      core.fail('`core` takes either `path` or `git`, not both.');
+    }
+    final repository = switch (git) {
+      null => null,
+      SpecScalar() => CoreGit(url: git.text(), path: CoreGit.defaultPath),
+      SpecMap() => () {
+        final repository = CoreGit(
+          url: git
+              .need(
+                'url',
+                '`core.git` is the address of a repository, or a map with '
+                    '`url` and optionally `ref` and `path`.',
+              )
+              .text(),
+          ref: git['ref']?.name(),
+          path: git['path']?.text() ?? CoreGit.defaultPath,
+        );
+        git.close();
+        return repository;
+      }(),
+      SpecList() => git.fail(
+        '`core.git` is the address of a repository, or a map with `url` and '
+        'optionally `ref` and `path`.',
+      ),
+    };
+    core.close();
+    return (isSet: true, path: path?.text(), git: repository);
   }
 
   /// The Appwrite release line the packages are generated for.
@@ -1101,11 +1223,16 @@ class Spec {
     this.isWorkspaceMember = false,
     this.buckets = const [],
     this.auth,
+    this.appwriteSpan,
+    this.span,
   });
 
   /// Parses a spec that describes exactly one package.
-  factory Spec.fromYaml(String source) {
-    final packages = ProjectSpec.fromYaml(source).packages;
+  factory Spec.fromYaml(String source, {Uri? sourceUrl}) {
+    final packages = ProjectSpec.fromYaml(
+      source,
+      sourceUrl: sourceUrl,
+    ).packages;
     if (packages.length != 1) {
       throw GenerationException(
         'The spec describes ${packages.length} packages, expected one.',
@@ -1116,6 +1243,12 @@ class Spec {
 
   /// The Appwrite release line the package is generated for.
   final String appwrite;
+
+  /// Where the release line is written in the spec file.
+  final SourceSpan? appwriteSpan;
+
+  /// Where the package is named in the spec file.
+  final SourceSpan? span;
 
   /// The API endpoint of the server the schema is pulled from.
   final String? endpoint;
@@ -1158,317 +1291,266 @@ class Spec {
   /// The client of the account of the user, when the package has one.
   final AuthSpec? auth;
 
-  static TableSpec _table(String id, YamlMap yaml) {
-    const known = {
-      'model',
-      'plural',
-      'client',
-      'operations',
-      'columns',
-      'relations',
-      'permissions',
-      'aggregates',
-      'files',
-      'list',
-      'queries',
-    };
-    final unknown = yaml.keys.where((key) => !known.contains(key));
-    if (unknown.isNotEmpty) {
-      throw GenerationException(
-        'Table `$id`: unknown keys ${unknown.join(', ')}.',
-      );
-    }
-    final list = yaml['list'] as String? ?? 'partial';
-    if (list != 'partial') {
-      throw GenerationException(
-        'Table `$id`: `list: $list` is not supported yet, only `partial`.',
-      );
-    }
-    final queries = yaml['queries'] as YamlMap? ?? YamlMap();
-    final hasClient = yaml['client'] as bool? ?? true;
-    final operations = switch (yaml['operations']) {
-      null => TableSpec.defaultOperations.toSet(),
-      final YamlList list => list.map((e) => '$e').toSet(),
-      _ => throw GenerationException(
-        'Table `$id`: `operations` must be a list.',
+  static TableSpec _table(SpecText id, SpecMap yaml) {
+    final at = 'Table `$id`';
+    // Each setting of a table is read on its own: a mistake in one of them
+    // does not hide the mistakes in the others, or in the queries.
+    final problems = yaml.problems
+      ..guard(() {
+        final node = yaml['list'];
+        final list = node?.name() ?? 'partial';
+        if (list != 'partial') {
+          node!.fail(
+            '$at: `list: $list` is not supported yet, only `partial`.',
+          );
+        }
+      });
+    final queries = problems.guard(() => yaml['queries']?.map());
+    final aggregates = problems.guard(() => yaml['aggregates']?.map());
+    final hasClient = problems.guard(() => yaml['client']?.boolean()) ?? true;
+    final operations = problems.guard(
+      () => _operations(
+        yaml,
+        at,
+        all: TableSpec.allOperations,
+        byDefault: TableSpec.defaultOperations,
       ),
-    };
-    final unknownOperations = operations.difference(
-      TableSpec.allOperations.toSet(),
     );
-    if (unknownOperations.isNotEmpty) {
-      throw GenerationException(
-        'Table `$id`: unknown operations ${unknownOperations.join(', ')}. '
-        'Known operations: ${TableSpec.allOperations.join(', ')}.',
-      );
-    }
-    if (!hasClient && yaml['permissions'] != null) {
-      throw GenerationException(
-        'Table `$id`: `client: false` generates no write methods, so '
-        '`permissions` has nothing to apply to.',
-      );
-    }
-    if (!hasClient && yaml['aggregates'] != null) {
-      throw GenerationException(
-        'Table `$id`: `client: false` generates the models only, it cannot '
-        'be combined with `aggregates`.',
-      );
-    }
-    if (!hasClient && (yaml['operations'] != null || queries.isNotEmpty)) {
-      throw GenerationException(
-        'Table `$id`: `client: false` generates the models only, it cannot '
-        'be combined with `operations` or `queries`.',
-      );
-    }
-    return TableSpec(
-      id: id,
-      model: yaml['model'] as String?,
-      plural: yaml['plural'] as String?,
-      operations: hasClient ? operations : const {},
-      permissions: switch (yaml['permissions']) {
-        null => null,
-        final YamlMap description => PermissionPolicy.custom(id, description),
-        final Object name => PermissionPolicy.preset(id, '$name'),
-      },
-      columns: _columns('Table `$id`', yaml),
-      files: switch (yaml['files']) {
-        null => const {},
-        final YamlMap files => {
-          for (final entry in files.entries) '${entry.key}': '${entry.value}',
-        },
-        _ => throw GenerationException(
-          'Table `$id`: `files` must map column keys to bucket ids.',
-        ),
-      },
+    final permissions = yaml['permissions'];
+    problems.guard(() {
+      if (hasClient) return;
+      if (permissions != null) {
+        permissions.fail(
+          '$at: `client: false` generates no write methods, so `permissions` '
+          'has nothing to apply to.',
+        );
+      }
+      if (aggregates != null) {
+        aggregates.fail(
+          '$at: `client: false` generates the models only, it cannot be '
+          'combined with `aggregates`.',
+        );
+      }
+      if (yaml.contains('operations') || !(queries?.isEmpty ?? true)) {
+        yaml['client']!.fail(
+          '$at: `client: false` generates the models only, it cannot be '
+          'combined with `operations` or `queries`.',
+        );
+      }
+    });
+    final table = TableSpec(
+      id: id.value,
+      span: id.span,
+      model: problems.guard<String?>(() => yaml['model']?.text()),
+      plural: problems.guard<String?>(() => yaml['plural']?.text()),
+      operations: hasClient ? operations ?? const {} : const {},
+      permissions: problems.guard<PermissionPolicy?>(
+        () => PermissionPolicy.read(at, permissions),
+      ),
+      columns: problems.guard<List<SpecText>?>(() => _columns(yaml)),
+      files:
+          problems.guard(
+            () => switch (yaml['files']) {
+              null => const <String, SpecText>{},
+              final SpecMap files => {
+                for (final (column, bucket) in files.entries())
+                  column.value: SpecText(bucket.name(), column.span),
+              },
+              final other => other.fail(
+                '$at: `files` must map column keys to bucket ids.',
+              ),
+            },
+          ) ??
+          const {},
       aggregates: [
-        for (final entry
-            in (yaml['aggregates'] as YamlMap? ?? YamlMap()).entries)
-          _aggregate(id, entry.key as String, entry.value),
+        for (final (name, node)
+            in aggregates?.entries() ?? const <(SpecText, SpecNode)>[])
+          ?problems.guard(() => _aggregate(id.value, name, node)),
       ],
-      relations: _relations(id, yaml),
+      relations: problems.guard(() => _relations(id.value, yaml)) ?? const {},
       queries: [
-        for (final entry in queries.entries)
-          _query(id, entry.key as String, entry.value),
+        for (final (name, node)
+            in queries?.entries() ?? const <(SpecText, SpecNode)>[])
+          ?problems.guard(() => _query(id.value, name, node)),
       ],
     );
+    yaml.close();
+    return table;
   }
 
-  static AggregateSpec _aggregate(String table, String name, Object? yaml) {
+  static AggregateSpec _aggregate(String table, SpecText name, SpecNode node) {
     final at = 'Aggregate `$table.$name`';
-    if (yaml is! YamlMap) {
-      throw GenerationException('$at must be a mapping.');
-    }
-    const known = {
-      'doc',
-      'model',
-      'select',
-      'where',
-      'groupBy',
-      'having',
-      'orderBy',
-    };
-    final unknown = yaml.keys.where((key) => !known.contains(key));
-    if (unknown.isNotEmpty) {
-      throw GenerationException('$at: unknown keys ${unknown.join(', ')}.');
-    }
-    final model = yaml['model'];
-    if (model is! String || !RegExp(r'^[A-Z][A-Za-z0-9]*$').hasMatch(model)) {
-      throw GenerationException(
+    final yaml = node.map(at);
+    final modelNode = yaml['model'];
+    final model = switch (modelNode) {
+      SpecScalar(value: final String model)
+          when RegExp(r'^[A-Z][A-Za-z0-9]*$').hasMatch(model) =>
+        model,
+      _ => (modelNode ?? yaml).fail(
         '$at needs a `model`: the name of the class that holds its result, '
         'in UpperCamelCase.',
-      );
-    }
+      ),
+    };
     final select = yaml['select'];
-    if (select is! YamlMap || select.isEmpty) {
-      throw GenerationException(
+    if (select is! SpecMap || select.isEmpty) {
+      (select ?? yaml).fail(
         '$at needs `select`: what to compute, such as `count: count(*)`.',
       );
     }
-    final groupBy = _strings(yaml, 'groupBy');
-    if (groupBy.isEmpty &&
-        (yaml['having'] != null || yaml['orderBy'] != null)) {
-      throw GenerationException(
+    final groupBy = _names(yaml, 'groupBy');
+    final having = _names(yaml, 'having');
+    final orderBy = _names(yaml, 'orderBy');
+    if (groupBy.isEmpty && (having.isNotEmpty || orderBy.isNotEmpty)) {
+      yaml.fail(
         '$at has `having` or `orderBy` but no `groupBy`. Without groups '
         'there is one result, with nothing to pick from or to sort.',
       );
     }
-    return AggregateSpec(
-      name: name,
-      doc: (yaml['doc'] as String? ?? '').trim(),
+    final aggregate = AggregateSpec(
+      name: name.value,
+      span: name.span,
+      doc: (yaml['doc']?.text() ?? '').trim(),
       model: model,
       select: {
-        for (final entry in select.entries) '${entry.key}': '${entry.value}',
+        for (final (alias, expression) in select.entries())
+          alias.value: SpecText(expression.name(), alias.span),
       },
-      where: [
-        for (final item in yaml['where'] as YamlList? ?? YamlList())
-          Condition.fromYaml(item, at),
-      ],
+      where: _where(yaml, at),
       groupBy: groupBy,
-      having: _strings(yaml, 'having'),
-      orderBy: _strings(yaml, 'orderBy'),
+      having: having,
+      orderBy: orderBy,
     );
+    yaml.close();
+    return aggregate;
   }
 
-  static QuerySpec _query(String table, String name, Object? yaml) {
+  static QuerySpec _query(String table, SpecText name, SpecNode node) {
     final at = 'Query `$table.$name`';
-    if (yaml is! YamlMap) {
-      throw GenerationException('$at must be a mapping.');
-    }
-    const known = {
-      'doc',
-      'by',
-      'where',
-      'orderBy',
-      'model',
-      'columns',
-      'relations',
-    };
-    final unknown = yaml.keys.where((key) => !known.contains(key));
-    if (unknown.isNotEmpty) {
-      throw GenerationException('$at: unknown keys ${unknown.join(', ')}.');
-    }
-    final model = yaml['model'] as String?;
-    final shaped = yaml['columns'] != null || yaml['relations'] != null;
+    final yaml = node.map(at);
+    final model = yaml['model']?.text();
+    final columns = _columns(yaml);
+    final relations = _relations(table, yaml);
+    final shaped = columns != null || yaml.contains('relations');
     if (shaped && model == null) {
-      throw GenerationException(
+      yaml.fail(
         '$at chooses `columns` or `relations` of its own, so it needs a '
         '`model`: the name of the class that holds them.',
       );
     }
     if (model != null && !shaped) {
-      throw GenerationException(
+      yaml['model']!.fail(
         '$at has a `model` but no `columns` or `relations` of its own. '
         'Without them it returns the row model of the table.',
       );
     }
-    final byId = switch (yaml['by']) {
+    final byNode = yaml['by'];
+    final byId = switch (byNode?.name()) {
       null => false,
       'id' => true,
-      final other => throw GenerationException(
+      final other => byNode!.fail(
         '$at: `by: $other` is not known. The only value is `id`: read one '
         'row by its id.',
       ),
     };
-    if (byId && (yaml['where'] != null || yaml['orderBy'] != null)) {
-      throw GenerationException(
+    final where = _where(yaml, at);
+    final orderBy = _names(yaml, 'orderBy');
+    if (byId && (where.isNotEmpty || orderBy.isNotEmpty)) {
+      byNode!.fail(
         '$at reads one row by its id, so it cannot have `where` or '
         '`orderBy`.',
       );
     }
     if (byId && model == null) {
-      throw GenerationException(
+      byNode!.fail(
         '$at reads one row by its id. Without a `model` of its own it would '
         'repeat the `get` operation of the client.',
       );
     }
-    return QuerySpec(
-      name: name,
+    final query = QuerySpec(
+      name: name.value,
+      span: name.span,
       byId: byId,
-      doc: (yaml['doc'] as String? ?? '').trim(),
-      where: [
-        for (final item in yaml['where'] as YamlList? ?? YamlList())
-          Condition.fromYaml(item, at),
-      ],
-      orderBy: _strings(yaml, 'orderBy'),
+      doc: (yaml['doc']?.text() ?? '').trim(),
+      where: where,
+      orderBy: orderBy,
       model: model,
-      columns: _columns(at, yaml),
-      relations: _relations(table, yaml),
+      columns: columns,
+      relations: relations,
     );
+    yaml.close();
+    return query;
   }
 
-  static List<String>? _columns(String at, YamlMap yaml) =>
-      switch (yaml['columns']) {
-        null => null,
-        final YamlList list when list.isNotEmpty =>
-          list.map((column) => '$column').toList(),
-        _ => throw GenerationException(
-          '$at: `columns` must be a non-empty list of column keys.',
-        ),
-      };
+  static List<Condition> _where(SpecMap yaml, String at) => [
+    for (final item in yaml['where']?.list().items ?? const <SpecNode>[])
+      Condition.read(item, at),
+  ];
 
-  static Map<String, RelationLoad> _relations(String table, YamlMap yaml) => {
-    for (final entry in (yaml['relations'] as YamlMap? ?? YamlMap()).entries)
-      entry.key as String: _relationLoad(
-        table,
-        entry.key as String,
-        entry.value,
-      ),
+  static List<SpecText>? _columns(SpecMap yaml) => switch (yaml['columns']) {
+    null => null,
+    final SpecList list when !list.isEmpty => list.names(),
+    final other => other.fail(
+      '${yaml.subject}: `columns` must be a non-empty list of column keys.',
+    ),
   };
 
-  static RelationLoad _relationLoad(String table, String key, Object? yaml) =>
-      switch (yaml) {
-        'none' => const RelationLoad(RelationLoadMode.none),
-        'id' => const RelationLoad(RelationLoadMode.id),
-        'all' => const RelationLoad(RelationLoadMode.all),
-        final YamlList columns when columns.isNotEmpty => RelationLoad(
-          RelationLoadMode.columns,
-          columns.map((column) => '$column').toList(),
+  static Map<String, RelationLoad> _relations(String table, SpecMap yaml) => {
+    for (final (key, node)
+        in yaml['relations']?.map().entries() ?? const <(SpecText, SpecNode)>[])
+      key.value: switch (node) {
+        SpecScalar(value: 'none') => RelationLoad(
+          RelationLoadMode.none,
+          span: key.span,
         ),
-        _ => throw GenerationException(
+        SpecScalar(value: 'id') => RelationLoad(
+          RelationLoadMode.id,
+          span: key.span,
+        ),
+        SpecScalar(value: 'all') => RelationLoad(
+          RelationLoadMode.all,
+          span: key.span,
+        ),
+        final SpecList columns when !columns.isEmpty => RelationLoad(
+          RelationLoadMode.columns,
+          columns: columns.names(),
+          span: key.span,
+        ),
+        _ => node.fail(
           'Relationship `$table.$key`: expected `none`, `id`, `all` or a list '
           'of column keys of the related table.',
         ),
-      };
-
-  static YamlMap _map(YamlMap yaml, String key) => switch (yaml[key]) {
-    final YamlMap map => map,
-    _ => throw GenerationException('The spec needs a `$key` mapping.'),
+      },
   };
 
-  /// Fails when [yaml] has a key that is not in [keys]: a misspelled key
-  /// would otherwise be left out without a word.
-  static void _known(
-    YamlMap yaml,
-    String at,
-    Set<String> keys, {
-    String hint = '',
-  }) {
-    final unknown = yaml.keys.where((key) => !keys.contains(key)).toList();
-    if (unknown.isEmpty) return;
-    throw GenerationException(
-      '$at: unknown key${unknown.length == 1 ? '' : 's'} '
-      '${unknown.map((key) => '`$key`').join(', ')}. Known keys: '
-      '${(keys.toList()..sort()).join(', ')}.$hint',
+  static List<SpecText> _names(SpecMap yaml, String key) =>
+      yaml[key]?.list().names() ?? const [];
+}
+
+/// Reads `operations` of a table or a bucket named [at].
+Set<String> _operations(
+  SpecMap yaml,
+  String at, {
+  required List<String> all,
+  required List<String> byDefault,
+}) {
+  final node = yaml['operations'];
+  if (node == null) return byDefault.toSet();
+  final operations = {for (final name in node.list().names()) name.value};
+  final unknown = operations.difference(all.toSet());
+  if (unknown.isNotEmpty) {
+    node.fail(
+      '$at: unknown operations ${unknown.join(', ')}. Known operations: '
+      '${all.join(', ')}.',
+      hint: unknown.length == 1 ? didYouMean(unknown.single, all) : null,
     );
   }
-
-  static String _string(YamlMap yaml, String key) => switch (yaml[key]) {
-    final String value => value,
-    final num value => '$value',
-    _ => throw GenerationException('The spec needs a `$key` value.'),
-  };
-
-  static List<String> _strings(YamlMap yaml, String key) =>
-      (yaml[key] as YamlList? ?? YamlList()).map((e) => '$e').toList();
+  return operations;
 }
 
 /// The runtime package taken from a git repository: `core.git` of the spec.
 class CoreGit {
   /// Creates a [CoreGit].
   const CoreGit({required this.url, required this.path, this.ref});
-
-  /// Reads `core`, or returns null when it names no repository.
-  static CoreGit? fromYaml(YamlMap? core) {
-    final git = core?['git'];
-    if (git == null) return null;
-    if (core!['path'] != null) {
-      throw const GenerationException(
-        '`core` takes either `path` or `git`, not both.',
-      );
-    }
-    return switch (git) {
-      final String url => CoreGit(url: url, path: defaultPath),
-      YamlMap(nodes: _) when git['url'] is String => CoreGit(
-        url: git['url'] as String,
-        ref: git['ref'] as String?,
-        path: git['path'] as String? ?? defaultPath,
-      ),
-      _ => throw const GenerationException(
-        '`core.git` is the address of a repository, or a map with `url` and '
-        'optionally `ref` and `path`.',
-      ),
-    };
-  }
 
   /// Where the runtime package lives in its own repository.
   static const defaultPath = 'packages/appwrite_typed';

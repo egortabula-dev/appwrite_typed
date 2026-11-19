@@ -382,107 +382,139 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
     throw GenerationException(
       'The spec targets Appwrite ${spec.appwrite}, but the schema snapshot '
       'was pulled from Appwrite ${snapshot.appwrite}.',
+      span: spec.appwriteSpan,
     );
   }
-  final tables = {
-    for (final table in spec.tables)
-      table.id: TableIR(spec: table, schema: snapshot.table(table.id)),
-  };
-  for (final table in tables.values) {
-    final chosen = table.spec.columns;
-    table.columns = [
-      for (final column in table.schema.columns)
-        // A column of a type the generator does not know stops the table
-        // only when the table uses it.
-        if (_isSupported(column) || (chosen?.contains(column.key) ?? true))
-          _column(column, table, tables)
-        else if (column.isRequired &&
-            column.defaultValue == null &&
-            !column.isArray &&
-            table.spec.operations.contains('create'))
-          throw GenerationException(
-            'Table `${table.id}`: a row cannot be created without the '
-            'required column `${column.key}`, and its type `${column.type}` '
-            'is not supported. Leave `create` out of `operations`.',
-          ),
-    ];
+  // The tables are resolved one step at a time, every table at each step: a
+  // step reports what is wrong in each table, and the next one starts only
+  // when nothing was, because it builds on all of them.
+  final problems = Problems();
+  final tables = <String, TableIR>{};
+  for (final table in spec.tables) {
+    problems.guard(
+      () => tables[table.id] = TableIR(
+        spec: table,
+        schema: snapshot.table(table.id, at: table.span),
+      ),
+    );
   }
+  problems.throwIfAny();
+  for (final table in tables.values) {
+    final chosen = table.spec.columns?.map((column) => column.value).toSet();
+    problems.guard(
+      () => table.columns = [
+        for (final column in table.schema.columns)
+          // A column of a type the generator does not know stops the table
+          // only when the table uses it.
+          if (_isSupported(column) || (chosen?.contains(column.key) ?? true))
+            _column(column, table, tables)
+          else if (column.isRequired &&
+              column.defaultValue == null &&
+              !column.isArray &&
+              table.spec.operations.contains('create'))
+            throw GenerationException(
+              'Table `${table.id}`: a row cannot be created without the '
+              'required column `${column.key}`, and its type `${column.type}` '
+              'is not supported. Leave `create` out of `operations`.',
+              span: table.spec.span,
+            ),
+      ],
+    );
+  }
+  problems.throwIfAny();
   for (final table in tables.values) {
     for (final MapEntry(:key, value: bucketId) in table.spec.files.entries) {
-      final at = 'Table `${table.id}`, `files`';
-      final column = table.columns.where((c) => c.key == key).firstOrNull;
-      if (column == null) {
-        throw GenerationException(
-          '$at: the table has no column `$key`.',
-        );
-      }
-      if (column.kind != Kind.string) {
-        throw GenerationException(
-          '$at: `$key` cannot hold file ids: it is not a text column.',
-        );
-      }
-      final bucket = spec.buckets.where((b) => b.id == bucketId).firstOrNull;
-      if (bucket == null) {
-        throw GenerationException(
-          '$at: `$key` points at bucket `$bucketId`, which is not under '
-          '`buckets` of this package. Add it there.',
-        );
-      }
-      column.bucket = bucket;
+      problems.guard(() {
+        final at = At('Table `${table.id}`, `files`', bucketId.span);
+        final column = table.columns.where((c) => c.key == key).firstOrNull;
+        if (column == null) {
+          throw GenerationException(
+            '$at: the table has no column `$key`.',
+            span: at.span,
+          );
+        }
+        if (column.kind != Kind.string) {
+          throw GenerationException(
+            '$at: `$key` cannot hold file ids: it is not a text column.',
+            span: at.span,
+          );
+        }
+        final bucket = spec.buckets
+            .where((b) => b.id == bucketId.value)
+            .firstOrNull;
+        if (bucket == null) {
+          throw GenerationException(
+            '$at: `$key` points at bucket `$bucketId`, which is not under '
+            '`buckets` of this package. Add it there.',
+            span: at.span,
+          );
+        }
+        column.bucket = bucket;
+      });
     }
   }
+  problems.throwIfAny();
   for (final table in tables.values) {
-    table.view = _view(
-      table,
-      name: table.document,
-      at: 'Table `${table.id}`',
-      columns: table.spec.columns,
-      relations: table.spec.relations,
-    );
-    if (table.spec.operations.contains('create')) {
-      final left = table.columns
-          .where((c) => c.isRequiredOnCreate && !table.view.isChosen(c))
-          .map((c) => c.key);
-      if (left.isNotEmpty) {
-        throw GenerationException(
-          'Table `${table.id}`: a row cannot be created without the required '
-          'columns ${left.join(', ')}. Add them to `columns`, or leave '
-          '`create` out of `operations`.',
-        );
+    problems.guard(() {
+      table.view = _view(
+        table,
+        name: table.document,
+        at: At('Table `${table.id}`', table.spec.span),
+        columns: table.spec.columns,
+        relations: table.spec.relations,
+      );
+      if (table.spec.operations.contains('create')) {
+        final left = table.columns
+            .where((c) => c.isRequiredOnCreate && !table.view.isChosen(c))
+            .map((c) => c.key);
+        if (left.isNotEmpty) {
+          throw GenerationException(
+            'Table `${table.id}`: a row cannot be created without the required '
+            'columns ${left.join(', ')}. Add them to `columns`, or leave '
+            '`create` out of `operations`.',
+            span: table.spec.span,
+          );
+        }
       }
-    }
+    });
   }
+  problems.throwIfAny();
   final taken = {for (final table in tables.values) table.document};
   for (final table in tables.values) {
     table.slices = {};
     for (final query in table.spec.queries) {
       final model = query.model;
       if (model == null) continue;
-      final at = 'Query `${table.id}.${query.name}`';
-      final view = _view(
-        table,
-        name: '${model}Document',
-        at: at,
-        columns: query.columns,
-        relations: query.relations,
-      );
-      if (taken.contains(view.name)) {
-        throw GenerationException(
-          '$at: the model `$model` would be named `${view.name}`, which is '
-          'the row model of a table. Choose another name.',
+      problems.guard(() {
+        final at = At('Query `${table.id}.${query.name}`', query.span);
+        final view = _view(
+          table,
+          name: '${model}Document',
+          at: at,
+          columns: query.columns,
+          relations: query.relations,
         );
-      }
-      final known = table.slices[view.name];
-      if (known != null && known.signature != view.signature) {
-        throw GenerationException(
-          '$at: another query of the table declares the model `$model` with '
-          'other columns or relations. Queries that share a model must '
-          'declare it the same way; give this one another name otherwise.',
-        );
-      }
-      table.slices[view.name] = known ?? view;
+        if (taken.contains(view.name)) {
+          throw GenerationException(
+            '$at: the model `$model` would be named `${view.name}`, which is '
+            'the row model of a table. Choose another name.',
+            span: at.span,
+          );
+        }
+        final known = table.slices[view.name];
+        if (known != null && known.signature != view.signature) {
+          throw GenerationException(
+            '$at: another query of the table declares the model `$model` with '
+            'other columns or relations. Queries that share a model must '
+            'declare it the same way; give this one another name otherwise.',
+            span: at.span,
+          );
+        }
+        table.slices[view.name] = known ?? view;
+      });
     }
   }
+  problems.throwIfAny();
   for (final table in tables.values) {
     if (!table.watches) continue;
     final own = table.view.readColumns.where((c) => c.kind != Kind.relation);
@@ -496,6 +528,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
       throw GenerationException(
         'Table `${table.id}`: the model of its realtime events would be '
         'named `$name`, which another model already is. Rename that model.',
+        span: table.spec.span,
       );
     }
     table.eventView = ViewIR(
@@ -542,8 +575,8 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
 ViewIR _view(
   TableIR table, {
   required String name,
-  required String at,
-  required List<String>? columns,
+  required At at,
+  required List<SpecText>? columns,
   required Map<String, RelationLoad> relations,
 }) {
   final unknown = relations.keys.where(
@@ -553,18 +586,26 @@ ViewIR _view(
     throw GenerationException(
       '$at: table `${table.id}` has no relationships ${unknown.join(', ')}, '
       'which the spec lists under `relations`.',
+      span: relations[unknown.first]?.span ?? at.span,
+      hint: unknown.length == 1
+          ? didYouMean(unknown.single, table.relations.map((r) => r.key))
+          : null,
     );
   }
-  final missing = (columns ?? const <String>[]).where(
-    (key) => table.columns.every((column) => column.key != key),
+  final missing = (columns ?? const <SpecText>[]).where(
+    (key) => table.columns.every((column) => column.key != key.value),
   );
   if (missing.isNotEmpty) {
     throw GenerationException(
       '$at: table `${table.id}` has no columns ${missing.join(', ')}, which '
       'the spec lists under `columns`.',
+      span: missing.first.span ?? at.span,
+      hint: missing.length == 1
+          ? didYouMean(missing.single.value, table.columns.map((c) => c.key))
+          : null,
     );
   }
-  final chosen = columns?.toSet();
+  final chosen = columns?.map((column) => column.value).toSet();
   return ViewIR(
     table: table,
     name: name,
@@ -572,9 +613,10 @@ ViewIR _view(
     loads: {
       for (final relation in table.relations)
         relation.key: switch (relations[relation.key]) {
-          RelationLoad()
+          RelationLoad(:final span)
               when chosen != null && !chosen.contains(relation.key) =>
             throw GenerationException(
+              span: span ?? at.span,
               '$at: relationship `${relation.key}` is configured under '
               '`relations`, but is not listed under `columns`.',
             ),
@@ -591,20 +633,22 @@ ViewIR _view(
   );
 }
 
-ColumnIR _loadedColumn(ColumnIR relation, String key) {
+ColumnIR _loadedColumn(ColumnIR relation, SpecText key) {
   final where = 'Relationship `${relation.owner.id}.${relation.key}`';
   final column = relation.related!.columns
-      .where((column) => column.key == key)
+      .where((column) => column.key == key.value)
       .firstOrNull;
   if (column == null) {
     throw GenerationException(
       '$where: table `${relation.related!.id}` has no column `$key`.',
+      span: key.span,
     );
   }
   if (column.kind == Kind.relation) {
     throw GenerationException(
       '$where: `$key` is itself a relationship. Only plain columns of the '
       'related row can be loaded.',
+      span: key.span,
     );
   }
   return column;
@@ -637,11 +681,15 @@ ColumnIR _column(
     'relationship' => Kind.relation,
     final type => throw GenerationException(
       '$where: type `$type` is not supported.',
+      span: owner.spec.span,
     ),
   };
   if (kind != Kind.relation) {
     if (column.isArray && kind == Kind.enumeration) {
-      throw GenerationException('$where: enum arrays are not supported.');
+      throw GenerationException(
+        '$where: enum arrays are not supported.',
+        span: owner.spec.span,
+      );
     }
     return ColumnIR(schema: column, kind: kind, owner: owner);
   }
@@ -649,6 +697,7 @@ ColumnIR _column(
   if (!relationTypes.contains(column.relationType)) {
     throw GenerationException(
       '$where: `${column.relationType}` relationships are not supported.',
+      span: owner.spec.span,
     );
   }
   final related = tables[column.relatedTable];
@@ -657,6 +706,7 @@ ColumnIR _column(
       '$where points at table `${column.relatedTable}`, which is not in the '
       'spec. Add it under `tables`, with `client: false` if it needs no '
       'client of its own.',
+      span: owner.spec.span,
     );
   }
   return ColumnIR(schema: column, kind: kind, owner: owner, related: related);
