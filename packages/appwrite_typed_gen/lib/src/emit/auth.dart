@@ -151,7 +151,8 @@ class AuthIR {
 
   String _defaultOf(PrefSpec pref) => switch (pref.defaultValue) {
     final String value when pref.type == 'enum' =>
-      'const KnownValue(${enumOf(pref)}.${enumConstant(value)})',
+      'const KnownValue(${enumOf(pref)}.'
+          '${enumConstants(pref.values)[value] ?? enumConstant(value)})',
     final String value => literal(value),
     final num value when pref.type == 'double' => '${value.toDouble()}',
     final Object value => '$value',
@@ -209,7 +210,7 @@ import '$_fpdart';
 
 /// The labels of an account that the application knows about.
 enum AuthLabel {
-  ${spec.labels.map((label) => '/// `$label`\n${enumConstant(label)}(${literal(label)})').join(',\n\n')};
+  ${enumConstants(spec.labels).entries.map((label) => '/// `${label.key}`\n${label.value}(${literal(label.key)})').join(',\n\n')};
 
   const AuthLabel(this.value);
 

@@ -64,12 +64,16 @@ final class KnownValue<E> extends EnumValue<E> {
   @override
   Option<E> get known => Option.of(value);
 
+  // Two values are the same only when they are values of the same enum,
+  // whichever of them is asked.
   @override
   bool operator ==(Object other) =>
-      other is KnownValue<E> && other.value == value;
+      other is KnownValue<Object?> &&
+      other.runtimeType == runtimeType &&
+      other.value == value;
 
   @override
-  int get hashCode => value.hashCode;
+  int get hashCode => Object.hash(runtimeType, value);
 
   @override
   String toString() => 'KnownValue($value)';
@@ -90,10 +94,12 @@ final class UnknownValue<E> extends EnumValue<E> {
 
   @override
   bool operator ==(Object other) =>
-      other is UnknownValue<E> && other.raw == raw;
+      other is UnknownValue<Object?> &&
+      other.runtimeType == runtimeType &&
+      other.raw == raw;
 
   @override
-  int get hashCode => raw.hashCode;
+  int get hashCode => Object.hash(runtimeType, raw);
 
   @override
   String toString() => 'UnknownValue($raw)';

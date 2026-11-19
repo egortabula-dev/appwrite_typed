@@ -89,23 +89,37 @@ const _reserved = {
 };
 
 /// A valid Dart identifier for an enum constant holding [element].
+///
+/// Two values can come to one identifier: use [enumConstants] for the
+/// constants of one enum.
 String enumConstant(String element) {
+  // A value with no letter and no digit of the identifiers of Dart, such as
+  // an empty one or one in another script, has nothing to make a name of.
+  if (_split(element).isEmpty) return 'empty';
   final name = camel(element);
-  if (name.isEmpty) return 'empty';
   if (RegExp('^[0-9]').hasMatch(name)) return 'value$name';
   return _reserved.contains(name) ? '${name}Value' : name;
 }
 
-/// Two of [values] that would become one constant of a generated enum, or
-/// null when every value gets a constant of its own.
-(String, String)? sameConstant(Iterable<String> values) {
-  final taken = <String, String>{};
-  for (final value in values) {
-    final other = taken[enumConstant(value)];
-    if (other != null) return (other, value);
-    taken[enumConstant(value)] = value;
+/// The constants of a generated enum of [values]: each value to its own
+/// identifier.
+///
+/// Values that would come to one identifier, such as `in-progress` and
+/// `in_progress`, are told apart by a number, in the order of [values]: the
+/// first keeps the name, the next ones are `inProgress2`, `inProgress3`.
+Map<String, String> enumConstants(Iterable<String> values) {
+  final taken = <String>{};
+  String free(String base) {
+    var name = base;
+    for (var number = 2; !taken.add(name); number++) {
+      name = '$base$number';
+    }
+    return name;
   }
-  return null;
+
+  return {
+    for (final value in values.toSet()) value: free(enumConstant(value)),
+  };
 }
 
 /// Wraps [text] into `///` lines no longer than 80 columns at [indent].
@@ -132,9 +146,14 @@ String docComment(String text, {int indent = 0}) {
 }
 
 /// A Dart string literal for [value].
-String literal(String value) => value.contains(r'$')
-    ? "r'${value.replaceAll("'", r"\'")}'"
-    : "'${value.replaceAll(r'\', r'\\').replaceAll("'", r"\'")}'";
+String literal(String value) {
+  if (value.contains(r'$') && !value.contains("'")) return "r'$value'";
+  final escaped = value
+      .replaceAll(r'\', r'\\')
+      .replaceAll("'", r"\'")
+      .replaceAll(r'$', r'\$');
+  return "'$escaped'";
+}
 
 /// Sorted import directives for [uris].
 String imports(Iterable<String> uris) {

@@ -168,20 +168,56 @@ void main() {
       }
     });
 
-    test('with two values that would be one constant is rejected', () {
+    test('with two values of one identifier gets a constant for each', () {
+      final files = _generate(
+        elements: '["in-progress", "live", "in_progress", "In Progress"]',
+        more: ', "default": "in_progress"',
+      );
+
       expect(
-        () => _generate(elements: '["in-progress", "in_progress", "live"]'),
-        throwsA(
-          isA<GenerationException>().having(
-            (error) => error.message,
-            'message',
-            allOf(
-              contains('Column `posts.state`'),
-              contains('`in-progress` and `in_progress`'),
-              contains('`inProgress`'),
-            ),
-          ),
+        files['lib/src/models/post_state.dart'],
+        allOf(
+          contains("inProgress('in-progress')"),
+          contains("inProgress2('in_progress')"),
+          contains("inProgress3('In Progress')"),
         ),
+      );
+      // Whatever names the value uses the constant of that value.
+      expect(
+        files['lib/src/models/post_document.dart'],
+        contains('this.state = const KnownValue(PostState.inProgress2),'),
+      );
+    });
+
+    test('with a value that has nothing to make a name of still gets a '
+        'constant', () {
+      final source = _generate(
+        elements: r'["live", "", "---", "тёмная", "c$d\u0027s"]',
+      )['lib/src/models/post_state.dart']!;
+
+      expect(source, contains("empty('')"));
+      expect(source, contains("empty2('---')"));
+      expect(source, contains("empty3('тёмная')"));
+      expect(source, contains(r"cDS('c\$d\'s')"));
+    });
+
+    test('next to a text column whose default has a bracket in it', () {
+      // The default of a text column is written as it is, whatever it holds.
+      final files = generate(
+        Spec.fromYaml(
+          'appwrite: "2.7"\npackage: {name: blog_client}\n'
+          'tables: {notes: {operations: [get]}}\n',
+        ),
+        Snapshot.fromJson(r'''
+{"appwrite": "2.7", "databaseId": "main", "tables": [{"$id": "notes",
+  "columns": [{"key": "note", "type": "varchar", "size": 64,
+    "required": false, "default": "n/a (none)"}]}]}
+'''),
+      );
+
+      expect(
+        files['lib/src/models/note_document.dart'],
+        contains("this.note = 'n/a (none)',"),
       );
     });
   });
@@ -226,24 +262,14 @@ auth:
         contains('final Option<EnumValue<AuthTheme>> theme;'),
       );
     });
-
-    test('with two values that would be one constant is rejected', () {
-      expect(
-        () => generateWith('{type: enum, values: [a-b, a_b]}'),
-        throwsA(
-          isA<GenerationException>().having(
-            (error) => error.message,
-            'message',
-            contains('`a-b` and `a_b`'),
-          ),
-        ),
-      );
-    });
   });
 
-  test('sameConstant finds the first two values of one constant', () {
-    expect(sameConstant(['a', 'b', 'ab']), isNull);
-    expect(sameConstant(['Text', 'text']), ('Text', 'text'));
-    expect(sameConstant(['x-y', 'z', 'x_y']), ('x-y', 'x_y'));
+  test('enumConstants tells apart the values of one identifier', () {
+    expect(enumConstants(['a', 'b', 'ab']), {'a': 'a', 'b': 'b', 'ab': 'ab'});
+    expect(enumConstants(['Text', 'text', 'text2']), {
+      'Text': 'text',
+      'text': 'text2',
+      'text2': 'text22',
+    });
   });
 }

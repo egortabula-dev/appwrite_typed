@@ -463,10 +463,19 @@ No generated type appears in a repository's public API.
   },
   ```
 
-  Payloads and filters take `E` itself. `row.type == E.x` compiles and is
-  always false (the analyzer warns: `unrelated_type_equality_checks`);
-  compare with `const KnownValue(E.x)`. README «Новое значение enum на
-  сервере».
+  Payloads and filters take `E` itself. Code written against a bare enum
+  still compiles and changes meaning; fix every analyzer warning of these
+  kinds after switching a client: `unrelated_type_equality_checks`
+  (`row.type == E.x` is always false; compare with `const KnownValue(E.x)`),
+  `collection_methods_unrelated_type` (`set.contains(row.type)`,
+  `map[row.type]`), `constant_pattern_never_matches_value_type`
+  (`case E.x:` next to a `default`). Two changes get no warning:
+  `'${row.type}'` in a log is now `KnownValue(E.x)` (use `row.type.raw`),
+  and `expect(row.type, E.x)` in a test fails at run time. An application
+  class of its own with `@MappableClass` that holds `E` or `EnumValue<E>`
+  must list `EnumValueMapper()` and `ServerEnumMapper<E>(E.values)` in
+  `includeCustomMappers`: the enum has no mapper of its own any more. README
+  «Новое значение enum на сервере».
 - **Relations** arrive as the spec says: an id, a narrow generated model, the
   whole row, or no field (README «Что читать у связанной строки»). When the
   domain model needs more of the related row, change the spec, not the mapper.

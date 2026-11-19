@@ -78,6 +78,19 @@ void main() {
     );
   });
 
+  test('equality does not depend on which side is asked', () {
+    const typed = UnknownValue<Kind>('a');
+    const loose = UnknownValue<Object?>('a');
+
+    expect(typed == loose, isFalse);
+    expect(loose == typed, isFalse);
+    expect({typed, loose}, hasLength(2));
+    expect(
+      const KnownValue<Object?>(Kind.text) == const KnownValue(Kind.text),
+      isFalse,
+    );
+  });
+
   group('EnumValueMapper', () {
     test('reads a known and an unknown value of the right enum', () {
       expect(read<EnumValue<Kind>>('text'), const KnownValue(Kind.text));

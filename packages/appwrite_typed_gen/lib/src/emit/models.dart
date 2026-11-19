@@ -36,8 +36,10 @@ String emitServerEnum({
   required List<String> values,
 }) {
   final constants = [
-    for (final value in values)
-      '/// `$value`\n${enumConstant(value)}(${literal(value)})',
+    for (final MapEntry(key: value, value: constant) in enumConstants(
+      values,
+    ).entries)
+      '/// `$value`\n$constant(${literal(value)})',
   ].join(',\n\n');
   return '''
 import '$_core';
@@ -88,7 +90,7 @@ String _readParameter(ColumnIR column) => column.isArray
     : !column.isPresent
     ? 'this.${column.name} = const Option.none(),'
     : column.defaultValue != null
-    ? 'this.${column.name} = ${_constant(column.readDefaultLiteral)},'
+    ? 'this.${column.name} = ${column.readDefaultLiteral},'
     : 'required this.${column.name},';
 
 List<ColumnIR> _readOrder(Iterable<ColumnIR> columns) => [
@@ -124,11 +126,6 @@ String _readField(ViewIR view, ColumnIR column) {
       '${arguments.isEmpty ? '' : '@MappableField(${arguments.join(', ')})\n'}'
       'final ${_readTypeOf(view, column)} ${column.name};';
 }
-
-/// [literal] as it is written for the default of a parameter: a constant
-/// that is built says so.
-String _constant(String literal) =>
-    literal.contains('(') ? 'const $literal' : literal;
 
 /// The import a model needs for the type of [column].
 Iterable<String> _readUris(ViewIR view, ColumnIR column, String package) =>
@@ -355,11 +352,10 @@ Set<String> _payloadUris(TableIR table, String package, {required bool o}) => {
       _model(package, bucket.idFile),
 };
 
-/// The annotation of a payload class: only what a payload needs is generated,
-/// and its map is built by the mapper, with `OptionHook` leaving out the
-/// columns the payload does not touch.
-/// The annotation of a write payload of [table]. A payload writes the enums
-/// themselves, so it lists their mappers, and no `EnumValue`.
+/// The annotation of a write payload of [table]: only what a payload needs
+/// is generated, and its map is built by the mapper, with `OptionHook`
+/// leaving out the columns the payload does not touch. A payload writes the
+/// enums themselves, so it lists their mappers, and no `EnumValue`.
 String _payloadAnnotation(TableIR table) {
   final mappers = [
     'OptionMapper()',

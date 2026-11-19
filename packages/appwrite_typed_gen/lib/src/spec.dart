@@ -495,12 +495,6 @@ class PrefSpec {
       for (final value in settings?['values']?.list().names() ?? <SpecText>[])
         value.value,
     ];
-    if (sameConstant(values) case (final first, final second)) {
-      node.fail(
-        '$at: the values `$first` and `$second` would both be the constant '
-        '`${enumConstant(first)}` of the generated enum. Rename one of them.',
-      );
-    }
     if ((type == 'enum') != values.isNotEmpty) {
       node.fail(
         '$at: `values` lists the values of an `enum` and goes with no other '

@@ -269,7 +269,7 @@ class QueryIR {
         if (!column.schema.elements.contains(raw)) {
           throw bad('one of ${column.schema.elements.join(', ')}');
         }
-        return '${column.enumName}.${enumConstant(raw)}';
+        return '${column.enumName}.${column.enumConstantOf(raw)}';
       case Kind.datetime:
         throw GenerationException(
           '$at: a date cannot be written in the spec, use a parameter.',

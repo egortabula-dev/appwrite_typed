@@ -101,9 +101,14 @@ class ColumnIR {
   String get readType =>
       kind == Kind.enumeration ? 'EnumValue<$enumName>' : writeType;
 
-  /// The Dart constant for [defaultValue] in a model a read fills.
-  String get readDefaultLiteral =>
-      kind == Kind.enumeration ? 'KnownValue($defaultLiteral)' : defaultLiteral;
+  /// The Dart expression for [defaultValue] in a model a read fills.
+  String get readDefaultLiteral => kind == Kind.enumeration
+      ? 'const KnownValue($defaultLiteral)'
+      : defaultLiteral;
+
+  /// The constant of the generated enum that holds [value].
+  String enumConstantOf(String value) =>
+      enumConstants(schema.elements)[value] ?? enumConstant(value);
 
   /// The expression that turns the Dart [value] into what the server takes.
   String encode(String value) => switch (kind) {
@@ -116,7 +121,7 @@ class ColumnIR {
   /// The Dart constant for [defaultValue].
   String get defaultLiteral => switch (defaultValue) {
     final String value when kind == Kind.enumeration =>
-      '$enumName.${enumConstant(value)}',
+      '$enumName.${enumConstantOf(value)}',
     final String value => literal(value),
     final num value when kind == Kind.float => '${value.toDouble()}',
     final Object value => '$value',
@@ -699,16 +704,6 @@ ColumnIR _column(
       span: owner.spec.span,
     ),
   };
-  if (kind == Kind.enumeration) {
-    if (sameConstant(column.elements) case (final first, final second)) {
-      throw GenerationException(
-        '$where: the values `$first` and `$second` would both be the '
-        'constant `${enumConstant(first)}` of the generated enum. Rename one '
-        'of them on the server, or leave the column out with `columns`.',
-        span: owner.spec.span,
-      );
-    }
-  }
   if (kind != Kind.relation) {
     if (column.isArray && kind == Kind.enumeration) {
       throw GenerationException(

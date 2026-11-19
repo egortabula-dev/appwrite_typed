@@ -1955,9 +1955,20 @@ Realtime, группа и `min`/`max` агрегата. Сам enum — везд
 не скомпилируется.
 
 **Сравнение.** `post.type == PostType.text` компилируется и всегда ложно:
-слева `EnumValue`, справа enum. Анализатор отмечает это предупреждением
-`unrelated_type_equality_checks`. Сравнивать нужно с
-`const KnownValue(PostType.text)` или через `switch`.
+слева `EnumValue`, справа enum. Сравнивать нужно с
+`const KnownValue(PostType.text)` или через `switch`. Код, написанный под
+прежний тип, анализатор отмечает предупреждениями:
+
+| Код | Предупреждение |
+|---|---|
+| `post.type == PostType.text` | `unrelated_type_equality_checks` |
+| `set.contains(post.type)`, `map[post.type]` | `collection_methods_unrelated_type` |
+| `case PostType.text:` рядом с `default` или `_` | `constant_pattern_never_matches_value_type` |
+
+Без предупреждений меняются только строка в логах — `'${post.type}'` теперь
+`KnownValue(PostType.text)`, для текста значения есть `post.type.raw` — и
+`expect(post.type, PostType.text)` в тестах: аргументы `expect` не
+типизированы, тест просто перестаёт проходить.
 
 **Что не изменилось.** Значение, которое не является текстом, по-прежнему
 значит, что строка противоречит схеме: она попадает в `PartialList.failures`,
@@ -1984,8 +1995,29 @@ Realtime, группа и `min`/`max` агрегата. Сам enum — везд
 удаление.
 
 Сам enum повторяет значения сервера и ничего больше: в нём нет добавочного
-`unknown`. Два значения, которые дали бы одну константу Dart (`in-progress` и
-`in_progress`), генератор отклоняет с указанием колонки.
+`unknown`. Значения, которые дали бы одну константу Dart, различаются номером
+в порядке сервера: `in-progress` — `inProgress`, `in_progress` —
+`inProgress2`. Значение, из которого имя не составить (пустое, не из
+латинских букв и цифр), получает константу `empty`.
+
+**Свои классы с `dart_mappable`.** У сгенерированного enum больше нет
+собственного маппера `PostTypeMapper` и метода `toValue()`: читает и пишет
+его ядро. Сгенерированные модели и payload'ы перечисляют нужное сами. Если
+приложение хранит enum или `EnumValue` в своём `@MappableClass` (кеш,
+сохранённое состояние), этот класс должен перечислить мапперы сам:
+
+```dart
+@MappableClass(
+  includeCustomMappers: [
+    EnumValueMapper(),
+    ServerEnumMapper<PostType>(PostType.values),
+  ],
+)
+class CachedPost with CachedPostMappable { ... }
+```
+
+Для поля с самим enum достаточно `ServerEnumMapper`, для `EnumValue` нужны
+оба.
 
 Не проверено на сервере: что Appwrite делает со строками, когда значение
 удаляют из enum, а строки с ним остаются.
@@ -1999,7 +2031,6 @@ Realtime, группа и `min`/`max` агрегата. Сам enum — везд
 | Таблицы из спеки нет в снимке | Забрать схему заново |
 | Связь указывает на таблицу, которой нет в спеке | Добавить её в `tables`, при необходимости с `client: false` |
 | Колонка геометрии, массив enum | Не поддержано |
-| Два значения enum дают одну константу Dart (`in-progress` и `in_progress`) | Переименовать одно на сервере или исключить колонку через `columns` |
 | В спеке есть и `package`, и `packages` | Оставить один вид |
 | Два пакета пишутся в один каталог | Развести `output` |
 | У пакета нет `tables` | Добавить таблицы |
