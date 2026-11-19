@@ -480,7 +480,7 @@ class PrefSpec {
     }
     final settings = switch (node) {
       SpecScalar(value: String()) => null,
-      SpecMap() => node.map(at),
+      SpecMap() => node.map(at)..keys(const {'type', 'values', 'default'}),
       _ => node.fail('$at must be a type or a mapping with `type`.'),
     };
     final typeNode = settings == null ? node : settings['type'];
@@ -521,7 +521,6 @@ class PrefSpec {
         '`$type`.',
       );
     }
-    settings?.close();
     return PrefSpec(
       name: name.value,
       type: type,
@@ -562,187 +561,54 @@ class AuthSpec {
 
   /// Reads the `auth` section.
   factory AuthSpec.read(SpecMap yaml) {
-    final listed = yaml['methods'];
-    if (listed is! SpecList) {
-      (listed ?? yaml).fail(
-        '`auth` needs `methods`: the list of the ways to sign in. Known '
-        'methods: ${allMethods.join(', ')}.',
-      );
-    }
-    final methods = <String>{};
-    final browserProviders = <String>[];
-    // A provider the server takes by itself is written as its name; one that
-    // goes through the deployed function, as a mapping with its settings.
-    final nativeNames = <String>[];
-    final functionProviders = <String, Map<String, String>>{};
-    for (final entry in listed.items) {
-      if (entry is! SpecMap) {
-        methods.add(entry.name());
-        continue;
+    yaml.keys(const {'methods', 'features', 'labels', 'prefs'});
+    final problems = yaml.problems;
+    // The methods, the labels, the features and each preference are read on
+    // their own: a mistake in one does not hide the mistakes in the others.
+    final methods = problems.guard(() => _Methods.read(yaml));
+    final labels = problems.guard(() {
+      final listed = yaml['labels']?.list().names() ?? const <SpecText>[];
+      final seen = <String>{};
+      for (final label in listed) {
+        if (!seen.add(label.value)) {
+          throw GenerationException(
+            '`auth.labels` lists a label twice.',
+            span: label.span,
+          );
+        }
       }
-      final (method, settings) = _single(
-        entry,
-        '`auth.methods`: a method is its name, or its name with its '
-        'settings under it, for example `- oauthBrowser: [google, apple]`.',
-      );
-      methods.add(method.value);
-      final items = switch (settings) {
-        SpecScalar(value: null) => const <SpecNode>[],
-        _ when !allMethods.contains(method.value) => const <SpecNode>[],
-        _ => settings.list().items,
-      };
-      switch (method.value) {
-        case 'oauthBrowser':
-          browserProviders.addAll([for (final item in items) item.name()]);
-        case 'oauthNative':
-          for (final item in items) {
-            if (item is! SpecMap) {
-              final name = item.name();
-              nativeNames.add(name);
-              if (allFunctionProviders.contains(name)) {
-                functionProviders[name] = const {};
-              }
-              continue;
-            }
-            final (provider, described) = _single(
-              item,
-              '`auth.methods`, `oauthNative`: a provider is its name, or its '
-              'name with its settings under it, for example '
-              '`- yandex: {clientId: ...}`.',
-            );
-            nativeNames.add(provider.value);
-            functionProviders[provider.value] = switch (described) {
-              SpecMap() => {
-                for (final (key, value) in described.entries())
-                  key.value: value.name(),
-              },
-              _ => const {},
-            };
-          }
-        case final other when allMethods.contains(other) && items.isNotEmpty:
-          settings.fail('`auth.methods`: `$other` takes no settings.');
-      }
-    }
-    final nativeProviders = [
-      for (final name in nativeNames)
-        if (allNativeProviders.contains(name)) name,
-    ];
-    final unknownMethods = methods.difference(allMethods.toSet());
-    if (methods.isEmpty || unknownMethods.isNotEmpty) {
-      listed.fail(
-        '`auth.methods`: ${methods.isEmpty ? 'the list is empty' : 'unknown '
-                  'methods ${unknownMethods.join(', ')}'}. Known methods: '
-        '${allMethods.join(', ')}.',
-        hint: unknownMethods.length == 1
-            ? didYouMean(unknownMethods.single, allMethods)
-            : null,
-      );
-    }
-    if (methods.contains('oauthBrowser') && browserProviders.isEmpty) {
-      listed.fail(
-        '`auth.methods`: `oauthBrowser` needs the list of the providers, for '
-        'example `- oauthBrowser: [google, apple]`.',
-      );
-    }
-    final unknownProviders = browserProviders.toSet().difference(
-      allOAuthProviders.toSet(),
-    );
-    if (unknownProviders.isNotEmpty ||
-        browserProviders.toSet().length != browserProviders.length) {
-      listed.fail(
-        '`auth.methods`, `oauthBrowser`: '
-        '${unknownProviders.isEmpty ? 'a provider is listed twice' : 'unknown '
-                  'providers ${unknownProviders.join(', ')}'}. '
-        'Known providers: '
-        '${allOAuthProviders.join(', ')}.',
-        hint: unknownProviders.length == 1
-            ? didYouMean(unknownProviders.single, allOAuthProviders)
-            : null,
-      );
-    }
-    final unknownNative = nativeNames.toSet().difference({
-      ...allNativeProviders,
-      ...allFunctionProviders,
+      return seen.toList();
     });
-    if (methods.contains('oauthNative') &&
-        (nativeNames.isEmpty ||
-            unknownNative.isNotEmpty ||
-            nativeNames.toSet().length != nativeNames.length)) {
-      listed.fail(
-        '`auth.methods`, `oauthNative`: ${nativeNames.isEmpty
-            ? 'the list of the providers is missing'
-            : unknownNative.isEmpty
-            ? 'a provider is listed twice'
-            : 'unknown providers ${unknownNative.join(', ')}'}. The server '
-        'takes the tokens of ${allNativeProviders.join(' and ')} by itself, '
-        'and the deployed function those of '
-        '${allFunctionProviders.join(', ')}, for example '
-        '`- oauthNative: [google, apple, {yandex: {clientId: ...}}]`. For '
-        'any other provider use `customToken`.',
-      );
-    }
-    for (final MapEntry(key: name, value: settings)
-        in functionProviders.entries) {
-      if (allNativeProviders.contains(name)) {
-        listed.fail(
-          '`auth.methods`, `oauthNative`: `$name` takes no settings, write '
-          'it as `- $name`.',
+    final features = problems.guard(() {
+      final listed = yaml['features']?.list().names() ?? const <SpecText>[];
+      for (final feature in listed) {
+        if (allFeatures.contains(feature.value)) continue;
+        throw GenerationException(
+          '`auth.features`: unknown features $feature. Known features: '
+          '${allFeatures.join(', ')}.',
+          span: feature.span,
+          hint: didYouMean(feature.value, allFeatures),
         );
       }
-      if (settings.keys.toSet().difference({'clientId'}).isNotEmpty ||
-          (settings['clientId'] ?? '').isEmpty) {
-        listed.fail(
-          '`auth.methods`, `oauthNative`: `$name` needs `clientId`, the id '
-          'of the application at the provider, and nothing else: '
-          '`- $name: {clientId: ...}`. The deployed function refuses the '
-          'tokens issued for any other application.',
-        );
-      }
-    }
-    final labelsNode = yaml['labels']?.list();
-    final labels = [
-      for (final label in labelsNode?.names() ?? <SpecText>[]) label.value,
-    ];
-    if (labels.toSet().length != labels.length) {
-      labelsNode!.fail('`auth.labels` lists a label twice.');
-    }
-    final featuresNode = yaml['features']?.list();
-    final features = {
-      for (final feature in featuresNode?.names() ?? <SpecText>[])
-        feature.value,
-    };
-    final unknownFeatures = features.difference(allFeatures.toSet());
-    if (unknownFeatures.isNotEmpty) {
-      featuresNode!.fail(
-        '`auth.features`: unknown features ${unknownFeatures.join(', ')}. '
-        'Known features: ${allFeatures.join(', ')}.',
-        hint: unknownFeatures.length == 1
-            ? didYouMean(unknownFeatures.single, allFeatures)
-            : null,
-      );
-    }
+      return {for (final feature in listed) feature.value};
+    });
     final prefs = [
       for (final (name, node)
-          in yaml['prefs']?.map().entries() ?? const <(SpecText, SpecNode)>[])
-        ?yaml.problems.guard(() => PrefSpec.read(name, node)),
+          in problems.guard<List<(SpecText, SpecNode)>?>(
+                () => yaml['prefs']?.map().entries(),
+              ) ??
+              const <(SpecText, SpecNode)>[])
+        ?problems.guard(() => PrefSpec.read(name, node)),
     ];
-    yaml.close();
     return AuthSpec(
-      methods: methods,
-      browserProviders: browserProviders,
-      nativeProviders: nativeProviders,
-      functionProviders: functionProviders,
-      features: features,
-      labels: labels,
+      methods: methods?.names ?? const {},
+      browserProviders: methods?.browserProviders ?? const [],
+      nativeProviders: methods?.nativeProviders ?? const [],
+      functionProviders: methods?.functionProviders ?? const {},
+      features: features ?? const {},
+      labels: labels ?? const [],
       prefs: prefs,
     );
-  }
-
-  /// The one entry of [node], a mapping written to give a name its settings.
-  static (SpecText, SpecNode) _single(SpecMap node, String message) {
-    final entries = node.entries();
-    if (entries.length != 1) node.fail(message);
-    return entries.single;
   }
 
   /// The ways to sign in a client can offer.
@@ -859,6 +725,188 @@ class AuthSpec {
   final List<PrefSpec> prefs;
 }
 
+/// `auth.methods` as it is written: the ways to sign in, some of them with
+/// the providers they go through.
+final class _Methods {
+  _Methods._(
+    this.names,
+    this.browserProviders,
+    this.nativeProviders,
+    this.functionProviders,
+  );
+
+  factory _Methods.read(SpecMap auth) {
+    final listed = auth['methods'];
+    if (listed is! SpecList) {
+      (listed ?? auth).fail(
+        '`auth` needs `methods`: the list of the ways to sign in. Known '
+        'methods: ${AuthSpec.allMethods.join(', ')}.',
+      );
+    }
+    final names = <String>{};
+    final browserProviders = <String>[];
+    final nativeProviders = <String>[];
+    final functionProviders = <String, Map<String, String>>{};
+    var hasNative = false;
+    for (final entry in listed.items) {
+      // A method is its name, or a mapping of the name to its settings.
+      final (method, settings) = switch (entry) {
+        SpecMap() => _single(
+          entry,
+          '`auth.methods`: a method is its name, or its name with its '
+          'settings under it, for example `- oauthBrowser: [google, apple]`.',
+        ),
+        _ => (entry.located(), null),
+      };
+      if (!AuthSpec.allMethods.contains(method.value)) {
+        throw GenerationException(
+          '`auth.methods`: unknown methods $method. Known methods: '
+          '${AuthSpec.allMethods.join(', ')}.',
+          span: method.span,
+          hint: didYouMean(method.value, AuthSpec.allMethods),
+        );
+      }
+      names.add(method.value);
+      final given = switch (settings) {
+        null || SpecScalar(value: null) => null,
+        final SpecNode node => node,
+      };
+      switch (method.value) {
+        case 'oauthBrowser':
+          for (final provider in given?.list().names() ?? const <SpecText>[]) {
+            final isKnown = AuthSpec.allOAuthProviders.contains(provider.value);
+            if (!isKnown || browserProviders.contains(provider.value)) {
+              throw GenerationException(
+                '`auth.methods`, `oauthBrowser`: '
+                '${isKnown ? 'a provider is listed twice' : 'unknown '
+                          'providers $provider'}. '
+                'Known providers: '
+                '${AuthSpec.allOAuthProviders.join(', ')}.',
+                span: provider.span,
+                hint: isKnown
+                    ? null
+                    : didYouMean(provider.value, AuthSpec.allOAuthProviders),
+              );
+            }
+            browserProviders.add(provider.value);
+          }
+        case 'oauthNative':
+          hasNative = true;
+          for (final item in given?.list().items ?? const <SpecNode>[]) {
+            _native(item, nativeProviders, functionProviders);
+          }
+        case _ when given != null:
+          given.fail('`auth.methods`: `$method` takes no settings.');
+      }
+    }
+    if (names.isEmpty) {
+      listed.fail(
+        '`auth.methods`: the list is empty. Known methods: '
+        '${AuthSpec.allMethods.join(', ')}.',
+      );
+    }
+    if (names.contains('oauthBrowser') && browserProviders.isEmpty) {
+      listed.fail(
+        '`auth.methods`: `oauthBrowser` needs the list of the providers, for '
+        'example `- oauthBrowser: [google, apple]`.',
+      );
+    }
+    if (hasNative && nativeProviders.isEmpty && functionProviders.isEmpty) {
+      listed.fail(_nativeProblem('the list of the providers is missing'));
+    }
+    return _Methods._(
+      names,
+      browserProviders,
+      nativeProviders,
+      functionProviders,
+    );
+  }
+
+  final Set<String> names;
+  final List<String> browserProviders;
+  final List<String> nativeProviders;
+  final Map<String, Map<String, String>> functionProviders;
+
+  /// Reads one provider of `oauthNative`. A provider the server takes by
+  /// itself is written as its name; one that goes through the deployed
+  /// function, as a mapping of its name to its settings.
+  static void _native(
+    SpecNode item,
+    List<String> nativeProviders,
+    Map<String, Map<String, String>> functionProviders,
+  ) {
+    final (provider, described) = switch (item) {
+      SpecMap() => _single(
+        item,
+        '`auth.methods`, `oauthNative`: a provider is its name, or its name '
+        'with its settings under it, for example '
+        '`- yandex: {clientId: ...}`.',
+      ),
+      _ => (item.located(), null),
+    };
+    final name = provider.value;
+    final isNative = AuthSpec.allNativeProviders.contains(name);
+    final isFunction = AuthSpec.allFunctionProviders.contains(name);
+    if (!isNative && !isFunction) {
+      throw GenerationException(
+        _nativeProblem('unknown providers $name'),
+        span: provider.span,
+        hint: didYouMean(name, [
+          ...AuthSpec.allNativeProviders,
+          ...AuthSpec.allFunctionProviders,
+        ]),
+      );
+    }
+    if (nativeProviders.contains(name) || functionProviders.containsKey(name)) {
+      throw GenerationException(
+        _nativeProblem('a provider is listed twice'),
+        span: provider.span,
+      );
+    }
+    if (isNative) {
+      if (described != null) {
+        described.fail(
+          '`auth.methods`, `oauthNative`: `$name` takes no settings, write '
+          'it as `- $name`.',
+        );
+      }
+      nativeProviders.add(name);
+      return;
+    }
+    final settings = switch (described) {
+      SpecMap() => {
+        for (final (key, value) in described.entries()) key.value: value.name(),
+      },
+      _ => const <String, String>{},
+    };
+    if (settings.keys.toSet().difference({'clientId'}).isNotEmpty ||
+        (settings['clientId'] ?? '').isEmpty) {
+      (described ?? item).fail(
+        '`auth.methods`, `oauthNative`: `$name` needs `clientId`, the id of '
+        'the application at the provider, and nothing else: '
+        '`- $name: {clientId: ...}`. The deployed function refuses the '
+        'tokens issued for any other application.',
+      );
+    }
+    functionProviders[name] = settings;
+  }
+
+  static String _nativeProblem(String what) =>
+      '`auth.methods`, `oauthNative`: $what. The server takes the tokens of '
+      '${AuthSpec.allNativeProviders.join(' and ')} by itself, and the '
+      'deployed function those of '
+      '${AuthSpec.allFunctionProviders.join(', ')}, for example '
+      '`- oauthNative: [google, apple, {yandex: {clientId: ...}}]`. For any '
+      'other provider use `customToken`.';
+
+  /// The one entry of [node], a mapping written to give a name its settings.
+  static (SpecText, SpecNode?) _single(SpecMap node, String message) {
+    final entries = node.entries();
+    if (entries.length != 1) node.fail(message);
+    return entries.single;
+  }
+}
+
 /// A storage bucket declared in the spec.
 class BucketSpec {
   /// Creates a [BucketSpec].
@@ -874,6 +922,7 @@ class BucketSpec {
   /// Reads the description of the bucket [id].
   factory BucketSpec.read(SpecText id, SpecMap yaml) {
     final at = 'Bucket `$id`';
+    yaml.keys(const {'model', 'plural', 'operations', 'permissions'});
     final operations = _operations(
       yaml,
       at,
@@ -896,7 +945,6 @@ class BucketSpec {
       operations: operations,
       permissions: PermissionPolicy.read(at, permissions),
     );
-    yaml.close();
     return bucket;
   }
 
@@ -984,10 +1032,23 @@ class ProjectSpec {
         '`packages`, for several. It cannot have both.',
       );
     }
-    final appwriteNode = problems.guard(
-      () => yaml.need('appwrite', 'The spec needs a `appwrite` value.'),
+    yaml.keys(
+      {
+        'appwrite', 'endpoint', 'project', 'database', 'snapshot', 'core',
+        'workspace', //
+        // `tables`, `buckets` and `auth` describe the one package of the
+        // short form; next to `packages` they would belong to no package.
+        if (many) 'packages' else ...{'package', 'tables', 'buckets', 'auth'},
+      },
+      note: many
+          ? ' With `packages`, `tables`, `buckets` and `auth` go under a '
+                'package.'
+          : '',
     );
-    final appwrite = problems.guard(() => appwriteNode?.located());
+    // Every package is generated for this line, so without it none is read.
+    final appwrite = yaml
+        .need('appwrite', 'The spec needs a `appwrite` value.')
+        .located();
     final endpoint = problems.guard(() => yaml['endpoint']?.text());
     final project = problems.guard(() => yaml['project']?.name());
     final database = problems.guard(() => yaml['database']?.name());
@@ -1050,8 +1111,8 @@ class ProjectSpec {
       }
       return Spec(
         auth: auth,
-        appwrite: appwrite?.value ?? '',
-        appwriteSpan: appwrite?.span,
+        appwrite: appwrite.value,
+        appwriteSpan: appwrite.span,
         endpoint: endpoint,
         project: project,
         database: database,
@@ -1071,14 +1132,21 @@ class ProjectSpec {
     final packages = <Spec>[];
     if (single) {
       final package = problems.guard(() {
-        final settings = yaml
-            .need('package', 'The spec needs a `package` mapping.')
-            .map('`package`');
+        final settings =
+            yaml
+                .need('package', 'The spec needs a `package` mapping.')
+                .map('`package`')
+              ..keys(const {
+                'name',
+                'description',
+                'output',
+                'core',
+                'workspace',
+              });
         final name = settings
             .need('name', 'The spec needs a `name` value.')
             .located();
         final spec = described(name, settings, yaml);
-        settings.close();
         return spec;
       });
       if (package != null) packages.add(package);
@@ -1091,9 +1159,12 @@ class ProjectSpec {
       );
       for (final (name, node) in listed ?? const <(SpecText, SpecNode)>[]) {
         final package = problems.guard(() {
-          final settings = node.mapOrEmpty('Package `$name`');
+          final settings = node.mapOrEmpty('Package `$name`')
+            ..keys(const {
+              'description', 'output', 'core', 'workspace', //
+              'tables', 'buckets', 'auth',
+            });
           final spec = described(name, settings, settings);
-          settings.close();
           return spec;
         });
         if (package != null) packages.add(package);
@@ -1104,14 +1175,6 @@ class ProjectSpec {
         );
       }
     }
-    yaml.close(
-      // `tables`, `buckets` and `auth` describe the one package of the short
-      // form; next to `packages` they would belong to no package.
-      note: many
-          ? ' With `packages`, `tables`, `buckets` and `auth` go under a '
-                'package.'
-          : '',
-    );
     final outputs = <String>{};
     for (final package in packages) {
       if (!outputs.add(package.output)) {
@@ -1126,7 +1189,7 @@ class ProjectSpec {
     }
     problems.throwIfAny();
     return ProjectSpec(
-      appwrite: appwrite!.value,
+      appwrite: appwrite.value,
       endpoint: endpoint,
       project: project,
       database: database,
@@ -1138,6 +1201,7 @@ class ProjectSpec {
   /// Reads `core` of [holder]: where the runtime package is taken from.
   static ({bool isSet, String? path, CoreGit? git}) _core(SpecMap holder) {
     final core = holder['core']?.map();
+    core?.keys(const {'path', 'git'});
     if (core == null) return (isSet: false, path: null, git: null);
     final path = core['path'];
     final git = core['git'];
@@ -1148,6 +1212,7 @@ class ProjectSpec {
       null => null,
       SpecScalar() => CoreGit(url: git.text(), path: CoreGit.defaultPath),
       SpecMap() => () {
+        git.keys(const {'url', 'ref', 'path'});
         final repository = CoreGit(
           url: git
               .need(
@@ -1159,7 +1224,6 @@ class ProjectSpec {
           ref: git['ref']?.name(),
           path: git['path']?.text() ?? CoreGit.defaultPath,
         );
-        git.close();
         return repository;
       }(),
       SpecList() => git.fail(
@@ -1167,7 +1231,6 @@ class ProjectSpec {
         'optionally `ref` and `path`.',
       ),
     };
-    core.close();
     return (isSet: true, path: path?.text(), git: repository);
   }
 
@@ -1293,6 +1356,10 @@ class Spec {
 
   static TableSpec _table(SpecText id, SpecMap yaml) {
     final at = 'Table `$id`';
+    yaml.keys(const {
+      'model', 'plural', 'client', 'operations', 'columns', 'relations',
+      'permissions', 'aggregates', 'files', 'list', 'queries', //
+    });
     // Each setting of a table is read on its own: a mistake in one of them
     // does not hide the mistakes in the others, or in the queries.
     final problems = yaml.problems
@@ -1331,7 +1398,7 @@ class Spec {
           'combined with `aggregates`.',
         );
       }
-      if (yaml.contains('operations') || !(queries?.isEmpty ?? true)) {
+      if (yaml['operations'] != null || !(queries?.isEmpty ?? true)) {
         yaml['client']!.fail(
           '$at: `client: false` generates the models only, it cannot be '
           'combined with `operations` or `queries`.',
@@ -1364,23 +1431,31 @@ class Spec {
           const {},
       aggregates: [
         for (final (name, node)
-            in aggregates?.entries() ?? const <(SpecText, SpecNode)>[])
+            in problems.guard<List<(SpecText, SpecNode)>?>(
+                  () => aggregates?.entries(),
+                ) ??
+                const <(SpecText, SpecNode)>[])
           ?problems.guard(() => _aggregate(id.value, name, node)),
       ],
       relations: problems.guard(() => _relations(id.value, yaml)) ?? const {},
       queries: [
         for (final (name, node)
-            in queries?.entries() ?? const <(SpecText, SpecNode)>[])
+            in problems.guard<List<(SpecText, SpecNode)>?>(
+                  () => queries?.entries(),
+                ) ??
+                const <(SpecText, SpecNode)>[])
           ?problems.guard(() => _query(id.value, name, node)),
       ],
     );
-    yaml.close();
     return table;
   }
 
   static AggregateSpec _aggregate(String table, SpecText name, SpecNode node) {
     final at = 'Aggregate `$table.$name`';
-    final yaml = node.map(at);
+    final yaml = node.map(at)
+      ..keys(const {
+        'doc', 'model', 'select', 'where', 'groupBy', 'having', 'orderBy', //
+      });
     final modelNode = yaml['model'];
     final model = switch (modelNode) {
       SpecScalar(value: final String model)
@@ -1420,17 +1495,19 @@ class Spec {
       having: having,
       orderBy: orderBy,
     );
-    yaml.close();
     return aggregate;
   }
 
   static QuerySpec _query(String table, SpecText name, SpecNode node) {
     final at = 'Query `$table.$name`';
-    final yaml = node.map(at);
+    final yaml = node.map(at)
+      ..keys(const {
+        'doc', 'by', 'where', 'orderBy', 'model', 'columns', 'relations', //
+      });
     final model = yaml['model']?.text();
     final columns = _columns(yaml);
     final relations = _relations(table, yaml);
-    final shaped = columns != null || yaml.contains('relations');
+    final shaped = columns != null || yaml['relations'] != null;
     if (shaped && model == null) {
       yaml.fail(
         '$at chooses `columns` or `relations` of its own, so it needs a '
@@ -1477,7 +1554,6 @@ class Spec {
       columns: columns,
       relations: relations,
     );
-    yaml.close();
     return query;
   }
 

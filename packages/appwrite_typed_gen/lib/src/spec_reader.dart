@@ -34,7 +34,10 @@ SpecMap readSpec(
   } on YamlException catch (error) {
     throw GenerationException(
       'The spec is not valid YAML: ${error.message}',
-      span: error.span,
+      span: switch (error.span) {
+        final SourceSpan span => _onOneLine(span),
+        null => null,
+      },
     );
   }
   final start = root.span.start.pointSpan();
@@ -178,16 +181,23 @@ sealed class SpecNode {
     SpecScalar(:final String value) => value,
     SpecScalar(value: num() || bool()) => _mismatch(
       'text',
-      hint: 'Write it in quotes: "${_node.span.text}".',
+      hint: 'Write it in quotes.',
     ),
     _ => _mismatch('text'),
   };
 
-  /// This node as a name or an id: text, or a number written without quotes,
-  /// which is then taken as it is written.
+  /// This node as a name or an id: text, or a number written without quotes
+  /// in the very way it reads. A number YAML reads into something else than
+  /// was written, such as `2.10` or `007`, has to be put in quotes: what was
+  /// meant cannot be told from it.
   String name() => switch (this) {
     SpecScalar(:final String value) => value,
-    SpecScalar(value: num() || bool()) => _node.span.text,
+    SpecScalar(value: final Object number) when '$number' == _node.span.text =>
+      '$number',
+    SpecScalar(value: num() || bool()) => _mismatch(
+      'text',
+      hint: 'Write it in quotes.',
+    ),
     _ => _mismatch('text'),
   };
 
@@ -203,9 +213,9 @@ sealed class SpecNode {
 
 /// A mapping of the spec.
 ///
-/// It remembers which keys were asked for, so [close] can tell the keys
-/// nothing reads: a misspelled key would otherwise be left out without a
-/// word.
+/// Either its keys are names the spec chooses, read with [entries], or they
+/// are the keys the generator knows, declared with [keys] and read one by
+/// one: a misspelled key is then reported, not left out without a word.
 final class SpecMap extends SpecNode {
   SpecMap._(
     this._node,
@@ -219,7 +229,7 @@ final class SpecMap extends SpecNode {
   @override
   final YamlMap _node;
 
-  final _asked = <String>{};
+  Set<String>? _known;
 
   @override
   String get _kind => 'a mapping';
@@ -233,10 +243,39 @@ final class SpecMap extends SpecNode {
   /// Whether [key] is written, with a value or without one.
   bool contains(String key) => _node.containsKey(key);
 
+  /// Says which keys the spec knows at this place, and reports every other
+  /// key that is written. [note] is added to each report.
+  ///
+  /// A mapping read by its keys is opened with this, before anything is read
+  /// from it: what is known does not depend on what was read by the time a
+  /// problem stopped the reading, and reading a key that is not listed here
+  /// is a mistake of the generator, which its tests then catch.
+  void keys(Set<String> known, {String note = ''}) {
+    _known = known;
+    final sorted = known.toList()..sort();
+    for (final key in _node.nodes.keys.cast<YamlNode>()) {
+      final name = '${key.value}';
+      if (key.value is String && known.contains(name)) continue;
+      problems.add(
+        Problem(
+          '$subject: unknown key `${_short(name)}`. Known keys: '
+          '${sorted.join(', ')}.$note',
+          span: _onOneLine(key.span),
+          hint: didYouMean(name, sorted),
+        ),
+      );
+    }
+  }
+
   /// What is written under [key], or null when the key is absent or has no
   /// value.
   SpecNode? operator [](String key) {
-    _asked.add(key);
+    if (!(_known?.contains(key) ?? false)) {
+      throw StateError(
+        'The generator reads `$key` of $subject, which is not among the '
+        'keys it says it knows there.',
+      );
+    }
     final value = _node.nodes[key];
     if (value == null || (value is YamlScalar && value.value == null)) {
       return null;
@@ -252,8 +291,13 @@ final class SpecMap extends SpecNode {
   }
 
   /// What is written under [key], which the spec cannot go without:
-  /// [message] says so.
-  SpecNode need(String key, String message) => this[key] ?? fail(message);
+  /// [message] says so, at the key when it is there with nothing under it.
+  SpecNode need(String key, String message) =>
+      this[key] ??
+      (throw GenerationException(
+        message,
+        span: contains(key) ? _keySpan(key) : span,
+      ));
 
   /// Every key with what is under it, for a mapping whose keys are names the
   /// spec chooses: table ids, query names and the like.
@@ -262,13 +306,15 @@ final class SpecMap extends SpecNode {
       (
         switch (key) {
           YamlScalar(value: final String name) => SpecText(name, key.span),
-          YamlScalar(value: num() || bool()) => SpecText(
-            key.span.text,
-            key.span,
-          ),
+          YamlScalar(value: final Object number)
+              when '$number' == key.span.text =>
+            SpecText('$number', key.span),
           _ => throw GenerationException(
             '$subject: a key must be text.',
             span: key.span.start.pointSpan(),
+            hint: key is YamlScalar && key.value != null
+                ? 'Write it in quotes.'
+                : null,
           ),
         },
         SpecNode._of(
@@ -284,28 +330,6 @@ final class SpecMap extends SpecNode {
         ),
       ),
   ];
-
-  /// Reports the keys nothing asked for. [note] is added to each report.
-  ///
-  /// Called when the mapping has been read: the keys asked for by then are
-  /// the keys the spec knows at this place.
-  void close({String note = ''}) {
-    final known = _asked.toList()..sort();
-    for (final key in _node.nodes.keys.cast<YamlNode>()) {
-      final name = '${key.value}';
-      if (key.value is String && _asked.contains(name)) continue;
-      problems.add(
-        Problem(
-          '$subject: unknown key `${_short(name)}`. Known keys: '
-          '${known.join(', ')}.$note',
-          span: key.span.start.line == key.span.end.line
-              ? key.span
-              : key.span.start.pointSpan(),
-          hint: didYouMean(name, known),
-        ),
-      );
-    }
-  }
 
   SourceSpan _keySpan(String key) => _node.nodes.keys
       .cast<YamlNode>()
@@ -376,6 +400,11 @@ final class SpecScalar extends SpecNode {
     _ => 'something else',
   };
 }
+
+/// [span] when it is on one line, otherwise the point it starts at: several
+/// lines say less than the first one.
+SourceSpan _onOneLine(SourceSpan span) =>
+    span.start.line == span.end.line ? span : span.start.pointSpan();
 
 /// [text] cut to a length that fits a message.
 String _short(String text) =>

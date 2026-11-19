@@ -94,6 +94,29 @@ void main() {
     expect('$err', contains('no.yaml'));
   });
 
+  test('a damaged snapshot is a problem of the files, not of the '
+      'generator', () async {
+    final path = spec('appwrite: "2.7"\npackage: {name: a}\ntables: {t: }\n');
+    final snapshot = File(p.join(directory.path, 'schema.snapshot.json'));
+    for (final content in ['<<<<<<< HEAD\n{', '{"appwrite": 5, "tables": 1}']) {
+      snapshot.writeAsStringSync(content);
+      err.clear();
+      expect(await awgen(['generate', '--no-build', '--spec', path]), 2);
+      expect('$err', contains('Pull the schema again.'));
+    }
+  });
+
+  test('a release line that does not fit is said once for the whole '
+      'spec', () async {
+    final path = spec(
+      'appwrite: "2.6"\npackages:\n  a: {auth: {methods: [anonymous]}}\n'
+      '  b: {auth: {methods: [anonymous]}}\n',
+    );
+    expect(await awgen(['generate', '--no-build', '--spec', path]), 2);
+    expect('This generator emits'.allMatches('$err'), hasLength(1));
+    expect('$err', isNot(contains('errors.')));
+  });
+
   test('a right spec is generated', () async {
     final path = spec(
       File('../../examples/orders/appwrite_typed.yaml').readAsStringSync(),

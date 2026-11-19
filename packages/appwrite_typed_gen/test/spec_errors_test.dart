@@ -97,12 +97,107 @@ void main() {
     });
   });
 
-  test('a number written as a name is taken as it is written', () {
-    final spec = ProjectSpec.fromYaml(
-      'appwrite: 2.10\nproject: 0123\npackage: {name: a}\ntables: {t: }\n',
+  group('a number written where a name goes', () {
+    test('is taken when it reads the way it is written', () {
+      final spec = ProjectSpec.fromYaml(
+        'appwrite: 2.7\nproject: 123456\npackage: {name: a}\ntables: {7: }\n',
+      );
+      expect(spec.appwrite, '2.7');
+      expect(spec.project, '123456');
+      expect(spec.tableIds, ['7']);
+    });
+
+    test('has to be in quotes when YAML reads it into something else', () {
+      for (final written in ['2.10', '007', '&line 2.7']) {
+        final problem = _problemsOf(
+          'appwrite: $written\npackage: {name: a}\ntables: {t: }\n',
+        ).single;
+        expect(
+          problem.message,
+          'The spec: `appwrite` must be text, but is a number.',
+        );
+        expect(problem.hint, 'Write it in quotes.');
+      }
+    });
+  });
+
+  group('the keys the spec knows at a place', () {
+    test('do not depend on where the reading stopped', () {
+      // The name of the package is wrong, which ends the package before
+      // `tables` is read; `tables` is still a key of the spec.
+      final problems = _problemsOf(
+        'appwrite: "2.7"\npackage:\n  name: Orders-Client\n'
+        'tables:\n  orders:\nbuckets: [a]\n',
+      );
+      expect(problems.single.message, contains('the name of a package'));
+    });
+
+    test('are named with a misspelled one, also when the right one is then '
+        'missing', () {
+      final problems = _problemsOf(
+        'appwrite: "2.7"\npackages:\n  a:\n    tabels:\n      orders:\n',
+      );
+      expect(problems.map((problem) => problem.message), [
+        contains('needs a `tables` mapping'),
+        contains('unknown key `tabels`'),
+      ]);
+      expect(problems.last.hint, 'Did you mean `tables`?');
+    });
+
+    test('a key with nothing under it is the same as no key', () {
+      final spec = Spec.fromYaml(
+        '${_head}tables:\n  orders:\n    queries:\n      late:\n'
+        '        relations:\n        where: [isPaid == true]\n'
+        '  customers:\n    client: false\n    operations:\n',
+      );
+      expect(spec.tables.first.queries.single.model, isNull);
+      expect(spec.tables.last.hasClient, isFalse);
+    });
+
+    test('a value the spec needs is asked for at its key', () {
+      final problem = _problemsOf('${_head}appwrite:\ntables: {t: }\n').first;
+      // The first `appwrite` of the head is a duplicate key here, so take a
+      // spec with the one empty key.
+      expect(problem.span, isNotNull);
+      final empty = _problemsOf(
+        'package: {name: a}\nappwrite:\ntables: {t: }\n',
+      ).single;
+      expect(empty.message, 'The spec needs a `appwrite` value.');
+      expect(_line(empty), 2);
+    });
+  });
+
+  test('the parts of `auth` are read on their own, each mistake at its '
+      'place', () {
+    final problems = _problemsOf('''
+${_head}auth:
+  methods:
+    - anonymous
+    - oauthBrowser: [google, gogle]
+  labels: [admin, admin]
+  features: [jtw]
+  prefs:
+    Theme: string
+    size: {type: int, default: big}
+''');
+    expect(problems.map(_line), [7, 8, 9, 11, 12]);
+    expect(problems.map((problem) => problem.span!.text), [
+      'gogle',
+      'admin',
+      'jtw',
+      'Theme',
+      'big',
+    ]);
+    expect(problems.first.hint, 'Did you mean `google`?');
+  });
+
+  test('a method that takes no settings says so', () {
+    expect(
+      _problemsOf(
+        '${_head}auth: {methods: [{emailPassword: {a: 1}}]}',
+      ).single.message,
+      '`auth.methods`: `emailPassword` takes no settings.',
     );
-    expect(spec.appwrite, '2.10');
-    expect(spec.project, '0123');
   });
 
   test('every problem of the spec is reported in one go, in the order of '

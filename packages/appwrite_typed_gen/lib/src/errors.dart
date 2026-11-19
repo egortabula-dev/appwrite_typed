@@ -102,18 +102,13 @@ final class Problems {
   /// on parts that are missing.
   void throwIfAny() {
     if (_found.isEmpty) return;
-    final seen = <(String, int?)>{};
-    final unique = [
-      for (final problem in _found)
-        if (seen.add((problem.message, problem.span?.start.offset))) problem,
-    ];
     // In the order of the file; the ones without a place come last, in the
     // order they were found.
     final ordered = [
-      ...unique.where((problem) => problem.span != null).toList()..sort(
+      ..._found.where((problem) => problem.span != null).toList()..sort(
         (a, b) => a.span!.start.offset.compareTo(b.span!.start.offset),
       ),
-      ...unique.where((problem) => problem.span == null),
+      ..._found.where((problem) => problem.span == null),
     ];
     throw ordered.length == 1
         ? GenerationException(

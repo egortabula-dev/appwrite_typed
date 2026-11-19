@@ -211,11 +211,20 @@ abstract class _SpecCommand extends Command<int> {
         ['dart', 'run', 'build_runner', 'build'],
       ]) {
         io.out.writeln('Running ${command.join(' ')}');
-        final result = await Process.run(
-          command.first,
-          command.skip(1).toList(),
-          workingDirectory: output,
-        );
+        final ProcessResult result;
+        try {
+          result = await Process.run(
+            command.first,
+            command.skip(1).toList(),
+            workingDirectory: output,
+          );
+        } on ProcessException catch (error) {
+          throw GenerationException(
+            'Cannot run `${command.first}` to build $output: '
+            '${error.message}. The package is written; pass `--no-build` to '
+            'stop there.',
+          );
+        }
         if (result.exitCode != 0) {
           io.err
             ..writeln(result.stdout)

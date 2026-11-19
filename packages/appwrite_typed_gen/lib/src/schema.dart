@@ -132,31 +132,67 @@ class Snapshot {
   });
 
   /// Parses the snapshot file.
+  ///
+  /// The file is written by `pull`, but it lives in the repository, where a
+  /// merge or a hand can damage it: what is not a snapshot is said to be so.
   factory Snapshot.fromJson(String source) {
-    final json = jsonDecode(source) as Map<String, dynamic>;
-    return Snapshot(
-      appwrite: json['appwrite'] as String,
-      databaseId: json['databaseId'] as String,
-      tables: [
-        for (final table
-            in (json['tables'] as List<dynamic>).cast<Map<String, dynamic>>())
-          TableSchema(
-            id: table[r'$id'] as String,
-            columns: [
-              for (final column
-                  in (table['columns'] as List<dynamic>)
-                      .cast<Map<String, dynamic>>())
-                ColumnSchema(column),
-            ],
-          ),
-      ],
-      buckets: [
-        for (final bucket
-            in (json['buckets'] as List<dynamic>? ?? const [])
-                .cast<Map<String, dynamic>>())
-          BucketSchema(bucket),
-      ],
+    const invalid = GenerationException(
+      'The schema snapshot is not one the generator wrote: it may have been '
+      'edited or left with the marks of a merge. Pull the schema again.',
     );
+    final Object? json;
+    try {
+      json = jsonDecode(source);
+    } on FormatException {
+      throw invalid;
+    }
+    if (json
+        case final Map<String, dynamic> snapshot &&
+            {
+              'appwrite': final String appwrite,
+              'databaseId': final String databaseId,
+              'tables': final List<dynamic> tables,
+            }) {
+      return Snapshot(
+        appwrite: appwrite,
+        databaseId: databaseId,
+        tables: [
+          for (final table in tables)
+            switch (table) {
+              {
+                r'$id': final String id,
+                'columns': final List<dynamic> columns,
+              } =>
+                TableSchema(
+                  id: id,
+                  columns: [
+                    for (final column in columns)
+                      switch (column) {
+                        final Map<String, dynamic> column &&
+                            {'key': String _, 'type': String _} =>
+                          ColumnSchema(column),
+                        _ => throw invalid,
+                      },
+                  ],
+                ),
+              _ => throw invalid,
+            },
+        ],
+        buckets: switch (snapshot['buckets']) {
+          null => const [],
+          final List<dynamic> buckets => [
+            for (final bucket in buckets)
+              switch (bucket) {
+                final Map<String, dynamic> bucket && {r'$id': String _} =>
+                  BucketSchema(bucket),
+                _ => throw invalid,
+              },
+          ],
+          _ => throw invalid,
+        },
+      );
+    }
+    throw invalid;
   }
 
   /// The Appwrite release line of the server, as `major.minor`.

@@ -376,15 +376,20 @@ class TableIR {
   Iterable<ColumnIR> get writeColumns => columns.where(view.isChosen);
 }
 
+/// Fails when [snapshot] was pulled from another Appwrite release line than
+/// the one [spec] is written for.
+void checkLineOfSnapshot(Spec spec, Snapshot snapshot) {
+  if (spec.appwrite == snapshot.appwrite) return;
+  throw GenerationException(
+    'The spec targets Appwrite ${spec.appwrite}, but the schema snapshot '
+    'was pulled from Appwrite ${snapshot.appwrite}.',
+    span: spec.appwriteSpan,
+  );
+}
+
 /// Resolves the spec against the schema snapshot.
 List<TableIR> resolve(Spec spec, Snapshot snapshot) {
-  if (spec.appwrite != snapshot.appwrite) {
-    throw GenerationException(
-      'The spec targets Appwrite ${spec.appwrite}, but the schema snapshot '
-      'was pulled from Appwrite ${snapshot.appwrite}.',
-      span: spec.appwriteSpan,
-    );
-  }
+  checkLineOfSnapshot(spec, snapshot);
   // The tables are resolved one step at a time, every table at each step: a
   // step reports what is wrong in each table, and the next one starts only
   // when nothing was, because it builds on all of them.

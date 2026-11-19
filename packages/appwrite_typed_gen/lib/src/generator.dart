@@ -28,6 +28,18 @@ const generatorVersion = '2.7.0';
 /// The exact SDK version generated packages depend on.
 const appwriteSdkVersion = '28.4.0';
 
+/// Fails when [spec] is written for another Appwrite release line than the
+/// one this generator emits code for.
+void _checkLine(Spec spec) {
+  if (spec.appwrite == appwriteServerVersion) return;
+  throw GenerationException(
+    'This generator emits code for Appwrite $appwriteServerVersion, but the '
+    'spec targets Appwrite ${spec.appwrite}. Use the generator of the '
+    '${spec.appwrite} line.',
+    span: spec.appwriteSpan,
+  );
+}
+
 /// Generates the package described by [spec] from [snapshot].
 ///
 /// Returns the files of the package: path relative to the package root to
@@ -40,14 +52,7 @@ Map<String, String> generate(
   String? corePath,
   String? version,
 }) {
-  if (spec.appwrite != appwriteServerVersion) {
-    throw GenerationException(
-      'This generator emits code for Appwrite $appwriteServerVersion, but the '
-      'spec targets Appwrite ${spec.appwrite}. Use the generator of the '
-      '${spec.appwrite} line.',
-      span: spec.appwriteSpan,
-    );
-  }
+  _checkLine(spec);
   final tables = resolve(spec, snapshot);
   final package = spec.packageName;
   final clients = tables.where((table) => table.spec.hasClient).toList();
@@ -362,6 +367,10 @@ List<String> generateToDisk(String specPath) {
           databaseId: project.database ?? '',
           tables: const [],
         );
+  // The release line is one for the whole spec: it is checked once, not
+  // again for every package.
+  _checkLine(project.packages.first);
+  checkLineOfSnapshot(project.packages.first, snapshot);
   // Generate everything before writing anything: a mistake in one package
   // must not leave the others half updated. The packages do not depend on
   // each other, so the mistakes of all of them are reported together.
