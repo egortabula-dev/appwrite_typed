@@ -907,6 +907,50 @@ final class _Methods {
   }
 }
 
+/// The `messaging` section of a package: the topics the application
+/// subscribes the targets of an account to.
+class MessagingSpec {
+  /// Creates a [MessagingSpec].
+  const MessagingSpec({required this.topics, this.span});
+
+  /// Reads the `messaging` section.
+  factory MessagingSpec.read(SpecMap yaml) {
+    yaml.keys(const {'topics'});
+    final listed = yaml['topics'];
+    if (listed is! SpecList || listed.isEmpty) {
+      (listed ?? yaml).fail(
+        '`messaging` needs `topics`: the list of the ids of the topics the '
+        'application subscribes to.',
+      );
+    }
+    final topics = listed.names();
+    final seen = <String>{};
+    for (final topic in topics) {
+      if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$').hasMatch(topic.value)) {
+        throw GenerationException(
+          '`messaging.topics`: `$topic` is not the id of a topic. An id is '
+          'up to 36 letters, digits, dots, hyphens and underscores, and '
+          'starts with a letter or a digit.',
+          span: topic.span,
+        );
+      }
+      if (!seen.add(topic.value)) {
+        throw GenerationException(
+          '`messaging.topics` lists `$topic` twice.',
+          span: topic.span,
+        );
+      }
+    }
+    return MessagingSpec(topics: topics, span: yaml.span);
+  }
+
+  /// The ids of the topics.
+  final List<SpecText> topics;
+
+  /// Where the section is in the spec file.
+  final SourceSpan? span;
+}
+
 /// A storage bucket declared in the spec.
 class BucketSpec {
   /// Creates a [BucketSpec].
@@ -1036,13 +1080,22 @@ class ProjectSpec {
       {
         'appwrite', 'endpoint', 'project', 'database', 'snapshot', 'core',
         'workspace', //
-        // `tables`, `buckets` and `auth` describe the one package of the
-        // short form; next to `packages` they would belong to no package.
-        if (many) 'packages' else ...{'package', 'tables', 'buckets', 'auth'},
+        // `tables`, `buckets`, `auth` and `messaging` describe the one
+        // package of the short form; next to `packages` they would belong to
+        // no package.
+        if (many)
+          'packages'
+        else ...{
+          'package',
+          'tables',
+          'buckets',
+          'auth',
+          'messaging',
+        },
       },
       note: many
-          ? ' With `packages`, `tables`, `buckets` and `auth` go under a '
-                'package.'
+          ? ' With `packages`, `tables`, `buckets`, `auth` and `messaging` '
+                'go under a package.'
           : '',
     );
     // Every package is generated for this line, so without it none is read.
@@ -1100,17 +1153,23 @@ class ProjectSpec {
       final auth = authNode == null
           ? null
           : problems.guard(() => AuthSpec.read(authNode));
+      final messagingNode = holder['messaging']?.map('`messaging`');
+      final messaging = messagingNode == null
+          ? null
+          : problems.guard(() => MessagingSpec.read(messagingNode));
       if ((holder['tables']?.map().isEmpty ?? true) &&
           (holder['buckets']?.map().isEmpty ?? true) &&
-          authNode == null) {
+          authNode == null &&
+          messagingNode == null) {
         throw GenerationException(
           '$at needs a `tables` mapping, a `buckets` mapping, an `auth` '
-          'mapping, or several of them.',
+          'mapping, a `messaging` mapping, or several of them.',
           span: name.span,
         );
       }
       return Spec(
         auth: auth,
+        messaging: messaging,
         appwrite: appwrite.value,
         appwriteSpan: appwrite.span,
         endpoint: endpoint,
@@ -1162,7 +1221,7 @@ class ProjectSpec {
           final settings = node.mapOrEmpty('Package `$name`')
             ..keys(const {
               'description', 'output', 'core', 'workspace', //
-              'tables', 'buckets', 'auth',
+              'tables', 'buckets', 'auth', 'messaging',
             });
           final spec = described(name, settings, settings);
           return spec;
@@ -1286,6 +1345,7 @@ class Spec {
     this.isWorkspaceMember = false,
     this.buckets = const [],
     this.auth,
+    this.messaging,
     this.appwriteSpan,
     this.span,
   });
@@ -1353,6 +1413,9 @@ class Spec {
 
   /// The client of the account of the user, when the package has one.
   final AuthSpec? auth;
+
+  /// The client of the messaging topics, when the package has one.
+  final MessagingSpec? messaging;
 
   static TableSpec _table(SpecText id, SpecMap yaml) {
     final at = 'Table `$id`';

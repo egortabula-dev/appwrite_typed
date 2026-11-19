@@ -15,6 +15,9 @@ enum CallTargetKind {
   /// The account of the user.
   account,
 
+  /// The topics of messaging: what the targets of the account subscribe to.
+  messaging,
+
   /// A transaction. The target is its id, or `new` while it is being
   /// opened.
   transaction,

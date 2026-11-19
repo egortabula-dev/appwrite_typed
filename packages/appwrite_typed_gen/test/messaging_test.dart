@@ -1,0 +1,157 @@
+import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
+import 'package:test/test.dart';
+
+const _empty = Snapshot(appwrite: '2.7', databaseId: '', tables: []);
+
+Map<String, String> _generate(String messaging) => generate(
+  Spec.fromYaml(
+    'appwrite: "2.7"\npackage: {name: push_client}\nmessaging:\n$messaging',
+  ),
+  _empty,
+);
+
+Matcher _fails(String fragment) => throwsA(
+  isA<GenerationException>().having(
+    (error) => error.message,
+    'message',
+    contains(fragment),
+  ),
+);
+
+/// [source] without whitespace, so a check does not depend on how the
+/// formatter breaks lines.
+String _squashed(String source) => source.replaceAll(RegExp(r'\s+'), '');
+
+void main() {
+  group('messaging topics', () {
+    test('become an enum of their ids', () {
+      final topics = _generate(
+        '  topics: [news, promo-2026, 2fa]\n',
+      )['lib/src/models/messaging_topic.dart']!;
+
+      expect(topics, contains('enum MessagingTopic {'));
+      expect(topics, contains("news('news')"));
+      expect(topics, contains("promo2026('promo-2026')"));
+      expect(topics, contains("value2fa('2fa');"));
+      expect(topics, contains('final String id;'));
+    });
+
+    test('get a client that subscribes a target and removes a '
+        'subscription', () {
+      final client = _squashed(
+        _generate('  topics: [news]\n')['lib/src/messaging_client.dart']!,
+      );
+
+      expect(
+        client,
+        contains(
+          'TaskEither<SubscribeToTopicException,SubscriberId>subscribe({'
+          'requiredMessagingTopictopic,requiredPushTargetIdtargetId,',
+        ),
+      );
+      expect(
+        client,
+        contains(
+          'TaskEither<UnsubscribeFromTopicException,Unit>unsubscribe({'
+          'requiredMessagingTopictopic,requiredSubscriberIdsubscriberId,})',
+        ),
+      );
+      expect(client, contains('_topics.subscribe(topicId:topic.id,'));
+    });
+
+    test('have every call observed and limited in time once', () {
+      final client = _squashed(
+        _generate('  topics: [news]\n')['lib/src/messaging_client.dart']!,
+      );
+
+      expect('.observed('.allMatches(client), hasLength(2));
+      expect(
+        client,
+        contains('.timedOut(_timeout,SubscribeToTopicTimedOut.new)'),
+      );
+      expect(
+        client,
+        contains('.timedOut(_timeout,UnsubscribeFromTopicTimedOut.new)'),
+      );
+      expect(client, contains('targetKind:CallTargetKind.messaging'));
+      expect(client, contains('this._observer=constOption.none(),'));
+    });
+
+    test('are exported by the package, which needs nothing else', () {
+      final files = _generate('  topics: [news]\n');
+
+      expect(
+        files['lib/push_client.dart'],
+        allOf(
+          contains("export 'src/messaging_client.dart';"),
+          contains("export 'src/models/models.dart';"),
+        ),
+      );
+      expect(
+        files['lib/src/models/models.dart'],
+        contains("export 'messaging_topic.dart';"),
+      );
+    });
+
+    test('live next to tables, buckets and auth in one package', () {
+      final files = generate(
+        Spec.fromYaml('''
+appwrite: "2.7"
+packages:
+  app_client:
+    auth:
+      methods: [anonymous]
+      features: [push]
+    messaging:
+      topics: [news]
+'''),
+        _empty,
+      );
+
+      expect(files.keys, contains('lib/src/auth_client.dart'));
+      expect(files.keys, contains('lib/src/messaging_client.dart'));
+    });
+  });
+
+  group('a `messaging` section is rejected when', () {
+    test('it lists no topics', () {
+      expect(() => _generate('  topics: []\n'), _fails('needs `topics`'));
+      expect(() => _generate('  {}\n'), _fails('needs `topics`'));
+    });
+
+    test('a topic is not an id', () {
+      expect(
+        () => _generate('  topics: [news, "my topic"]\n'),
+        _fails('`my topic` is not the id of a topic'),
+      );
+      expect(
+        () => _generate('  topics: [_hidden]\n'),
+        _fails('is not the id of a topic'),
+      );
+    });
+
+    test('a topic is listed twice', () {
+      expect(
+        () => _generate('  topics: [news, promo, news]\n'),
+        _fails('lists `news` twice'),
+      );
+    });
+
+    test('it has a key the spec does not know', () {
+      expect(
+        () => _generate('  topics: [news]\n  topic: [promo]\n'),
+        _fails('`messaging`: unknown key `topic`'),
+      );
+    });
+
+    test('it stands next to `packages`', () {
+      expect(
+        () => Spec.fromYaml(
+          'appwrite: "2.7"\npackages:\n  a: {messaging: {topics: [n]}}\n'
+          'messaging: {topics: [n]}\n',
+        ),
+        _fails('unknown key `messaging`'),
+      );
+    });
+  });
+}

@@ -7,4 +7,5 @@ library;
 export 'package:appwrite_typed/appwrite_typed.dart';
 
 export 'src/auth_client.dart';
+export 'src/messaging_client.dart';
 export 'src/models/models.dart';

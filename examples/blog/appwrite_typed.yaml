@@ -277,3 +277,10 @@ packages:
         theme: { type: enum, values: [light, dark], default: light }
         locale: string
         onboarded: { type: bool, default: false }
+
+    # Темы рассылок: клиент подписывает на них цель устройства, полученную
+    # через registerPushTarget, и снимает подписку. Сами темы создаются на
+    # сервере; здесь их id. Даёт MessagingClient и перечисление
+    # MessagingTopic.
+    messaging:
+      topics: [news, promo]

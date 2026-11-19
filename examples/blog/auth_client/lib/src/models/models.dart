@@ -7,3 +7,4 @@ export 'auth_prefs.dart';
 export 'auth_theme.dart';
 export 'auth_user.dart';
 export 'auth_user_id.dart';
+export 'messaging_topic.dart';

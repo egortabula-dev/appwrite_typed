@@ -28,5 +28,6 @@ export 'src/related_id_hook.dart';
 export 'src/row_events.dart' hide EventKind, watchEvents;
 export 'src/row_extension.dart';
 export 'src/row_permissions.dart';
+export 'src/topic_subscriptions.dart';
 export 'src/transactions.dart';
 export 'src/user_photo.dart';

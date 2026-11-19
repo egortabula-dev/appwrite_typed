@@ -525,6 +525,26 @@
           "workspace": {
             "type": "boolean",
             "description": "The same as the top-level `workspace`, for this package only."
+          },
+          "messaging": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "topics"
+            ],
+            "description": "The client of messaging topics: subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. Generates `MessagingClient` and the enum `MessagingTopic`. The topics themselves are made on the server.",
+            "properties": {
+              "topics": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "The ids of the topics on the server, each once.",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
+                }
+              }
+            }
           }
         }
       }
@@ -851,6 +871,26 @@
     "workspace": {
       "type": "boolean",
       "description": "Whether the generated packages are members of a pub workspace: their manifests then say `resolution: workspace`. The package must also be listed under `workspace` of the root pubspec."
+    },
+    "messaging": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "topics"
+      ],
+      "description": "The client of messaging topics: subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. Generates `MessagingClient` and the enum `MessagingTopic`. The topics themselves are made on the server.",
+      "properties": {
+        "topics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "The ids of the topics on the server, each once.",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
+          }
+        }
+      }
     }
   },
   "oneOf": [
@@ -872,6 +912,11 @@
         {
           "required": [
             "auth"
+          ]
+        },
+        {
+          "required": [
+            "messaging"
           ]
         }
       ]

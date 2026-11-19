@@ -106,6 +106,7 @@ database id come from the app's existing environment configuration.
 | table with `watch` in the spec | the same and `realtime` (required) |
 | bucket | `storage`, `transferTimeout`; `realtime` with `watch` |
 | auth | `account`, optional `store` |
+| messaging (`messaging` in the spec) | `messaging`: `Messaging(client)` |
 | `TransactionsClient` (from the core) | `tablesDB` |
 
 Check each generated constructor; the analyzer reports a missing `realtime`.

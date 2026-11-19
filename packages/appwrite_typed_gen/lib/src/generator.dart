@@ -5,6 +5,7 @@ import 'package:appwrite_typed_gen/src/emit/auth.dart';
 import 'package:appwrite_typed_gen/src/emit/buckets.dart';
 import 'package:appwrite_typed_gen/src/emit/client.dart';
 import 'package:appwrite_typed_gen/src/emit/exceptions.dart';
+import 'package:appwrite_typed_gen/src/emit/messaging.dart';
 import 'package:appwrite_typed_gen/src/emit/models.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
@@ -237,6 +238,22 @@ Map<String, String> generate(
       dart[path] = source;
     }
   }
+  if (spec.messaging case final messaging?) {
+    for (final MapEntry(key: path, value: source) in emitMessaging(
+      messaging,
+      package,
+    ).entries) {
+      if (dart.containsKey(path)) {
+        throw GenerationException(
+          '`messaging`: its `${p.basename(path)}` has the name of a file '
+          'generated for a table or a bucket. Rename the model of that table '
+          'or bucket.',
+          span: messaging.span,
+        );
+      }
+      dart[path] = source;
+    }
+  }
   for (final folder in ['models', 'exceptions']) {
     final files =
         dart.keys
@@ -260,6 +277,7 @@ Map<String, String> generate(
       for (final table in clients) 'src/${snake(table.client)}.dart',
       for (final bucket in buckets) 'src/${snake(bucket.client)}.dart',
       if (spec.auth != null) 'src/auth_client.dart',
+      if (spec.messaging != null) 'src/messaging_client.dart',
     ]..sort())
       "export '$path';",
   ].join('\n');
