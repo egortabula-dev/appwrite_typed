@@ -97,9 +97,14 @@ abstract class ClientObserver {
   /// Somebody started listening to the stream [call] returned.
   void onListen(ClientCall call) {}
 
-  /// The stream [call] returned gave [failure] and goes on: an event that
-  /// could not be decoded, a problem of the connection. It is the value the
-  /// stream emitted in a `Left`, or the error it emitted.
+  /// The stream [call] returned gave [failure]: the value it emitted in a
+  /// `Left`, or the error it emitted. For a stream of row events that is a
+  /// `WatchException`: an event that could not be decoded, an event of a
+  /// kind this build does not know, a refused subscription.
+  ///
+  /// Whether the stream goes on after it is told by [onClose]: a refused
+  /// subscription closes the stream, an event that could not be read does
+  /// not.
   void onStreamFailure(ClientCall call, Object failure) {}
 
   /// The stream [call] returned was cancelled or closed, after [lasted].
@@ -150,74 +155,124 @@ final class LineObserver extends ClientObserver {
 void _safely(void Function() tell) =>
     Either.tryCatch(tell, (_, _) => unit).getOrElse((_) => unit);
 
+TaskEither<L, R> _observedTask<L, R>(
+  TaskEither<L, R> task,
+  Option<ClientObserver> observer,
+  ClientCall call, {
+  required void Function(ClientObserver observer, R value) onValue,
+}) => observer.match(
+  () => task,
+  (observer) => TaskEither(() async {
+    final watch = Stopwatch()..start();
+    _safely(() => observer.onCall(call));
+    final result = await task.run();
+    result.match(
+      (failure) => _safely(
+        () => observer.onFailure(call, failure as Object, watch.elapsed),
+      ),
+      (value) {
+        _safely(() => observer.onSuccess(call, watch.elapsed));
+        _safely(() => onValue(observer, value));
+      },
+    );
+    return result;
+  }),
+);
+
 /// Lets a [ClientObserver] watch a task.
 extension ObservedTask<L, R> on TaskEither<L, R> {
   /// The same task, telling [observer] when it is run and how it ends.
   /// Without an observer it is the task itself.
   TaskEither<L, R> observed(Option<ClientObserver> observer, ClientCall call) =>
-      observer.match(
-        () => this,
-        (observer) => TaskEither(() async {
-          final watch = Stopwatch()..start();
-          _safely(() => observer.onCall(call));
-          final result = await run();
-          result.match(
-            (failure) => _safely(
-              () => observer.onFailure(call, failure as Object, watch.elapsed),
-            ),
-            (value) {
-              _safely(() => observer.onSuccess(call, watch.elapsed));
-              if (value case PartialList<Object?>(
-                :final failures,
-              ) when failures.isNotEmpty) {
-                _safely(() => observer.onPartial(call, failures));
-              }
-            },
-          );
-          return result;
-        }),
-      );
+      _observedTask(this, observer, call, onValue: (_, _) {});
 }
+
+/// Lets a [ClientObserver] watch a task that reads a page.
+extension ObservedPage<L, T> on TaskEither<L, PartialList<T>> {
+  /// The same task, telling [observer] when it is run and how it ends, and
+  /// the rows of the page that could not be decoded, when there are any.
+  /// Without an observer it is the task itself.
+  TaskEither<L, PartialList<T>> observed(
+    Option<ClientObserver> observer,
+    ClientCall call,
+  ) => _observedTask(
+    this,
+    observer,
+    call,
+    onValue: (observer, page) {
+      if (page.failures.isNotEmpty) observer.onPartial(call, page.failures);
+    },
+  );
+}
+
+Stream<T> _observedStream<T>(
+  Stream<T> stream,
+  Option<ClientObserver> observer,
+  ClientCall call, {
+  required void Function(ClientObserver observer, T event) onEvent,
+}) => observer.match(
+  () => stream,
+  (observer) => Stream.multi((controller) {
+    final watch = Stopwatch()..start();
+    var isClosed = false;
+    void close() {
+      if (isClosed) return;
+      isClosed = true;
+      _safely(() => observer.onClose(call, watch.elapsed));
+    }
+
+    _safely(() => observer.onListen(call));
+    final listening = stream.listen(
+      (event) {
+        _safely(() => onEvent(observer, event));
+        controller.addSync(event);
+      },
+      onError: (Object error, StackTrace stackTrace) {
+        _safely(() => observer.onStreamFailure(call, error));
+        controller.addErrorSync(error, stackTrace);
+      },
+      onDone: () {
+        close();
+        controller.closeSync();
+      },
+    );
+    controller
+      // A listener that pauses is not handed events, so the observer is not
+      // told of them ahead of it either.
+      ..onPause = listening.pause
+      ..onResume = listening.resume
+      ..onCancel = () {
+        close();
+        return listening.cancel();
+      };
+  }),
+);
 
 /// Lets a [ClientObserver] watch a stream.
 extension ObservedStream<T> on Stream<T> {
   /// The same stream, telling [observer] when somebody starts listening,
-  /// when the stream gives a failure, and when the listening ends. The
-  /// events that are not failures are not reported. Without an observer it
-  /// is the stream itself.
+  /// when the stream emits an error, and when the listening ends. The events
+  /// are not reported. Without an observer it is the stream itself.
   Stream<T> observed(Option<ClientObserver> observer, ClientCall call) =>
-      observer.match(
-        () => this,
-        (observer) => Stream.multi((controller) {
-          final watch = Stopwatch()..start();
-          var isClosed = false;
-          void close() {
-            if (isClosed) return;
-            isClosed = true;
-            _safely(() => observer.onClose(call, watch.elapsed));
-          }
+      _observedStream(this, observer, call, onEvent: (_, _) {});
+}
 
-          _safely(() => observer.onListen(call));
-          final listening = listen(
-            (event) {
-              if (event case Left<Object?, Object?>(:final Object value)) {
-                _safely(() => observer.onStreamFailure(call, value));
-              }
-              controller.addSync(event);
-            },
-            onError: (Object error, StackTrace stackTrace) {
-              _safely(() => observer.onStreamFailure(call, error));
-              controller.addErrorSync(error, stackTrace);
-            },
-            onDone: () {
-              close();
-              controller.closeSync();
-            },
-          );
-          controller.onCancel = () {
-            close();
-            return listening.cancel();
-          };
-        }),
-      );
+/// Lets a [ClientObserver] watch a stream whose failures arrive as values.
+extension ObservedEvents<L extends Object, R> on Stream<Either<L, R>> {
+  /// The same stream, telling [observer] when somebody starts listening,
+  /// every failure the stream gives, and when the listening ends. The events
+  /// that are not failures are not reported. Without an observer it is the
+  /// stream itself.
+  Stream<Either<L, R>> observed(
+    Option<ClientObserver> observer,
+    ClientCall call,
+  ) => _observedStream(
+    this,
+    observer,
+    call,
+    onEvent: (observer, event) => event.match(
+      (failure) => observer.onStreamFailure(call, failure),
+      (_) {},
+    ),
+  );
 }

@@ -159,16 +159,14 @@ String emitClient(
   final delete = Operation.delete.prefix(t);
   final upsert = Operation.upsert.prefix(t);
   final offered = Operation.of(t).toSet();
-  // Named queries that return the row model read through the same request
-  // as the list method. They share a private method that does the work, so
-  // each public method is observed and limited in time once, by itself: a
-  // query that called the public list method would be reported as two
-  // calls.
+  // The list method and the named queries that return the row model read
+  // through one request. A private method does it, and each public method
+  // is observed and limited in time once, by itself: a query that called
+  // the public list method would be reported as two calls.
   final offersList = offered.contains(Operation.list);
-  final queriesList = queries.any((query) => t.viewOf(query.spec) == t.view);
-  final hasList = offersList || queriesList;
-  final listWorker = '_${camel(list)}';
-  final listMethod = queriesList ? listWorker : camel(list);
+  final hasList =
+      offersList || queries.any((query) => t.viewOf(query.spec) == t.view);
+  final listMethod = '_${camel(list)}';
   final reads = offered.contains(Operation.get) || hasList;
   // The mapper of the row model is needed by whatever returns it.
   final decodesRow =
@@ -249,7 +247,7 @@ String emitClient(
         (row) => $toDocument(row).mapLeft(${get}MalformedRow.new),
       );
 ''',
-    if (offersList && queriesList)
+    if (offersList)
       '''
 $listDoc
   TaskEither<${list}Exception, PartialList<${t.document}>> ${camel(list)}({
@@ -262,7 +260,7 @@ $listDoc
     bool countTotal = true,
     Option<Duration> cacheFor = const Option.none(),
   }) =>
-      $listWorker(
+      $listMethod(
         where: where,
         orderBy: orderBy,
         limit: limit,
@@ -275,7 +273,8 @@ $listDoc
 ''',
     if (hasList)
       '''
-${queriesList ? '  /// Reads a page of ${t.nouns}: the request the list method and the named\n  /// queries share.' : listDoc}
+  /// Reads a page of ${t.nouns}: the request the list method and the named
+  /// queries share.
   TaskEither<${list}Exception, PartialList<${t.document}>> $listMethod({
     List<Filter<${t.document}>> where = const [],
     List<Sort<${t.document}>> orderBy = const [],

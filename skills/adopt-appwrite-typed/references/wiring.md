@@ -161,7 +161,14 @@ text lines: `observer: Some(LineObserver(logger.d))` does for plain logging.
   success for `onSuccess`; `onPartial(call, failures)` is where it is
   reported. When the old code logged or reported undecodable rows, override
   `onPartial` in the observer instead of repeating the report in every
-  repository.
+  repository. Report the failure itself or its `itemId`, not
+  `failure.error`: the message of a decoding error quotes the value it
+  could not read, which may be personal data. Written as text, a
+  `MappingFailure` holds the row id and the kind of the error only.
+- **Stream failures.** `onStreamFailure` gets every `WatchException`,
+  including `WatchUnknownEvent` (an event kind this build does not know).
+  Before forwarding it to a crash reporter, leave that one out or count it
+  apart: after a server upgrade there can be one per event.
 - Calls staged in a transaction are reported like any other call of their
   client; `TransactionsClient` reports `open`, `commit` and `rollback` with
   the target kind `transaction`.

@@ -358,6 +358,46 @@ void main() {
     });
   });
 
+  test('a paused listener is not run ahead of by the observer', () async {
+    // Arrange
+    final recorder = _Recorder();
+    final source = StreamController<Either<String, int>>();
+    final received = <Either<String, int>>[];
+    final listening =
+        source.stream.observed(Some(recorder), _call).listen(received.add)
+          ..pause();
+
+    // Act
+    source.add(const Left('lost'));
+    await Future<void>.delayed(Duration.zero);
+    final whilePaused = [...recorder.events];
+    listening.resume();
+    await Future<void>.delayed(Duration.zero);
+    await listening.cancel();
+    await source.close();
+
+    // Assert
+    expect(whilePaused, ['listen PostsClient.getPost']);
+    expect(received, const [Left<String, int>('lost')]);
+    expect(
+      recorder.events,
+      contains('stream failure PostsClient.getPost lost'),
+    );
+  });
+
+  test('a row that was not decoded is written without what it held', () {
+    // Arrange: a decoder says what it could not read by quoting it.
+    const failure = MappingFailure(
+      itemId: 'u1',
+      error: FormatException('passport 4510 123456'),
+      stackTrace: StackTrace.empty,
+    );
+
+    // Assert
+    expect('$failure', 'MappingFailure(itemId: u1, error: FormatException)');
+    expect('$failure', isNot(contains('4510')));
+  });
+
   test('LineObserver writes one line per event', () async {
     // Arrange
     final lines = <String>[];

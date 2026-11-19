@@ -73,10 +73,11 @@ void main() {
     });
   });
 
-  test('a list method no query shares does the work itself', () {
+  test('a list method no query shares reads through the same private '
+      'method', () {
     final client = _client('    operations: [get, list]\n');
 
-    expect(client, isNot(contains('_getBooks')));
-    expect(_method(client, 'getBooks'), contains('_tablesDB.listRows('));
+    expect(_method(client, 'getBooks'), contains('=>_getBooks('));
+    expect(_method(client, '_getBooks'), contains('_tablesDB.listRows('));
   });
 }
