@@ -524,7 +524,7 @@ void main() {
     final again = _left(await client.deleteUser(userId: ownId).run());
 
     expect(created.id, ownId);
-    expect(created.gender, gender);
+    expect(created.gender, const KnownValue(gender));
     expect(created.email, const Option.of('live@example.com'));
     expect(created.phoneNumber, const Option<String>.none());
     expect(created.social, ['https://example.com/live']);

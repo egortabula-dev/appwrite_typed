@@ -145,7 +145,11 @@ void main() {
           isA<RowCreated<PostId, PostEventDocument>>()
               .having((e) => e.row.id, 'id', id)
               .having((e) => e.row.title, 'title', 'Realtime')
-              .having((e) => e.row.type, 'type', PostType.text)
+              .having(
+                (e) => e.row.type,
+                'type',
+                const KnownValue(PostType.text),
+              )
               .having((e) => e.row.body, 'body', const Option<String>.none()),
         );
         expect(

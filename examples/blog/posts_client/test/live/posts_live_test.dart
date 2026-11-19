@@ -204,7 +204,7 @@ void main() {
 
     expect(card.id, firstId);
     expect(card.title, 'First $run');
-    expect(card.type, PostType.text);
+    expect(card.type, const KnownValue(PostType.text));
     expect(card.views, 10);
     expect(card.body, const Option<String>.none());
     expect(

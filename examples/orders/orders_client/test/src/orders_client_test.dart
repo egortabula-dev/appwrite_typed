@@ -80,7 +80,7 @@ void main() {
       expect(order.number, 'A-100');
       expect(order.total, 1500.5);
       expect(order.itemsCount, 3);
-      expect(order.status, OrderStatus.placed);
+      expect(order.status, const KnownValue(OrderStatus.placed));
       expect(order.isPaid, isTrue);
       expect(order.tags, ['gift']);
       expect(order.comment, const Option<String>.none());
@@ -144,9 +144,26 @@ void main() {
       expect(result.getLeft().toNullable(), isA<GetOrderForbidden>());
     });
 
-    test('returns GetOrderMalformedRow when the schema drifted', () async {
+    test('reads a status added to the server after the package was '
+        'generated', () async {
       // Arrange
       stub(Row.fromMap(_orderMap(status: 'refunded')));
+
+      // Act
+      final result = await client
+          .getOrder(orderId: const OrderId('order-1'))
+          .run();
+
+      // Assert
+      expect(
+        result.toNullable()?.status,
+        const UnknownValue<OrderStatus>('refunded'),
+      );
+    });
+
+    test('returns GetOrderMalformedRow when the schema drifted', () async {
+      // Arrange: a status that is not text contradicts the schema.
+      stub(Row.fromMap(_orderMap(status: 5)));
 
       // Act
       final result = await client
@@ -211,7 +228,9 @@ void main() {
       // Arrange
       stubRows([
         _orderMap(),
-        _orderMap(id: 'order-2', status: 'refunded'),
+        // Not text, so not a value of the enum at all: the row is broken. A
+        // status the package does not know would be read as unknown.
+        _orderMap(id: 'order-2', status: 5),
       ], total: 40);
 
       // Act

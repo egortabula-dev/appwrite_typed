@@ -168,7 +168,7 @@ void main() {
     expect(user.hasMfa, isFalse);
     expect(user.isActive, isTrue);
     expect(user.labels, isEmpty);
-    expect(user.prefs.theme, AuthTheme.light);
+    expect(user.prefs.theme, const KnownValue(AuthTheme.light));
     expect(user.prefs.locale, const Option<String>.none());
     expect(user.prefs.onboarded, isFalse);
     expect(
@@ -298,11 +298,11 @@ void main() {
       await auth.updatePrefs(prefs: const AuthPrefs(onboarded: true)).run(),
     );
 
-    expect(set.prefs.theme, AuthTheme.dark);
+    expect(set.prefs.theme, const KnownValue(AuthTheme.dark));
     expect(set.prefs.locale, const Option.of('ru'));
     expect(set.prefs.onboarded, isTrue);
     // What the second call left out is gone: back to the default and None.
-    expect(replaced.prefs.theme, AuthTheme.light);
+    expect(replaced.prefs.theme, const KnownValue(AuthTheme.light));
     expect(replaced.prefs.locale, const Option<String>.none());
     expect(replaced.prefs.onboarded, isTrue);
   });
