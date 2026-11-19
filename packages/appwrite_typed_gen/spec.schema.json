@@ -925,6 +925,81 @@
           }
         }
       }
+    },
+    "shapes": {
+      "type": "object",
+      "description": "The structures of JSON kept in text columns, by name. The name is the name of the generated class, in UpperCamelCase. A column is given a shape under `json` of its table. Shared by every package of the spec; a package gets the classes of the shapes its tables hold.",
+      "propertyNames": {
+        "pattern": "^[A-Z][A-Za-z0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "minProperties": 1,
+        "description": "The keys of the JSON object and what each holds.",
+        "additionalProperties": {
+          "oneOf": [
+            {
+              "type": "string",
+              "description": "A plain type (`string`, `int`, `double`, `bool`) or the name of another shape. The key is optional: it reads as `Option`."
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "description": "`string`, `int`, `double`, `bool`, `enum`, or the name of another shape."
+                },
+                "list": {
+                  "type": "string",
+                  "description": "The key holds a list of this: a plain type or the name of a shape. A key that is not there reads as an empty list."
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  },
+                  "minItems": 1,
+                  "description": "The values of an `enum`. A value the spec does not list is read as an unknown one and written back as it was."
+                },
+                "default": {
+                  "type": [
+                    "string",
+                    "number",
+                    "boolean"
+                  ],
+                  "description": "What the key reads as when it is not there. Not for a list or a shape."
+                },
+                "required": {
+                  "type": "boolean",
+                  "description": "An object without the key does not decode: the row is reported as malformed."
+                },
+                "name": {
+                  "type": "string",
+                  "pattern": "^[a-z][A-Za-z0-9]*$",
+                  "description": "The name of the Dart field, when the key cannot be one: a word of Dart such as `default`, a key that starts with a digit, a name every generated class already has. The key of the JSON stays as it is."
+                }
+              },
+              "oneOf": [
+                {
+                  "required": [
+                    "type"
+                  ]
+                },
+                {
+                  "required": [
+                    "list"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      }
     }
   },
   "oneOf": [
@@ -1264,6 +1339,81 @@
             "type": "string"
           },
           "description": "Text columns that hold the id of a file: column key to the id of a bucket declared under `buckets` of the same package. The column gets the id type of the bucket in the models, the payloads and the filters."
+        },
+        "json": {
+          "type": "object",
+          "description": "Text columns that hold JSON: column key to what the JSON is. The column is read as objects of the generated classes and written back as text; a value that does not decode makes the row malformed. Such a column can only be filtered by `isNull` and `isNotNull`.",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Z][A-Za-z0-9]*$",
+                "description": "The column holds one object of this shape."
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "list"
+                ],
+                "properties": {
+                  "list": {
+                    "type": "string",
+                    "description": "The column holds a list of this: the name of a shape, or `string`, `int`, `double`, `bool`."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "as": {
+          "type": "object",
+          "description": "Columns read as another Dart type than their server type gives, in the models, the payloads and the filters.",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "const": "uri",
+                "description": "A text column read as a `Uri`."
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "uri",
+                      "duration"
+                    ]
+                  },
+                  "unit": {
+                    "enum": [
+                      "milliseconds",
+                      "seconds",
+                      "minutes",
+                      "hours",
+                      "days"
+                    ],
+                    "description": "What one unit of a whole-number column read as a `Duration` stands for."
+                  }
+                },
+                "if": {
+                  "properties": {
+                    "type": {
+                      "const": "duration"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "unit"
+                  ]
+                }
+              }
+            ]
+          }
         }
       }
     }

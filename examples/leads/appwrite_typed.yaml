@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# Спека пакета leads_client: колонки своих типов.
+#
+# Сервер хранит `messengers` и `settings` как текст с JSON внутри, `website`
+# как адрес, `callLength` как число секунд. Какой Dart-тип у каждой из них,
+# сказано здесь: в схеме сервера этого нет.
+
+appwrite: "2.7"
+snapshot: schema.snapshot.json
+
+package:
+  name: leads_client
+  description: Client for the leads table.
+  output: leads_client
+  core:
+    path: ../../packages/appwrite_typed
+
+# Структуры JSON. Имя структуры — имя сгенерированного класса.
+shapes:
+  LeadContact:
+    # Обязательные ключи: объект без них не читается.
+    type: {type: enum, values: [telegram, whatsapp, max], required: true}
+    value: {type: string, required: true}
+    # Необязательный ключ: Option.
+    note: string
+    # Ключ JSON, которым поле в Dart назвать нельзя: полю дано своё имя.
+    default: {type: bool, default: false, name: isDefault}
+  LeadSettings:
+    notify: {type: bool, default: true}
+    channels: {list: string}
+    # Вложенная структура.
+    address: LeadAddress
+  LeadAddress:
+    city: {type: string, required: true}
+    postal_code: string
+
+tables:
+  leads:
+    operations: [get, list, create, update, delete, watch]
+    json:
+      messengers: {list: LeadContact}
+      settings: LeadSettings
+      labels: {list: string}
+    as:
+      website: uri
+      callLength: {type: duration, unit: seconds}
+    queries:
+      getLeadsWithContacts:
+        doc: Reads the leads that left a way to reach them.
+        where:
+          - messengers isNotNull
+          - callLength >= $minCall
+          - website startsWith $prefix
+        orderBy:
+          - callLength desc

@@ -77,15 +77,23 @@ String singular(String value) {
   return '$head$result';
 }
 
-const _reserved = {
+/// The words of Dart nothing can be named with.
+const dartKeywords = {
   'abstract', 'as', 'assert', 'async', 'await', 'break', 'case', 'catch',
   'class', 'const', 'continue', 'default', 'do', 'else', 'enum', 'extends',
   'false', 'final', 'finally', 'for', 'if', 'in', 'is', 'new', 'null',
   'return', 'super', 'switch', 'this', 'throw', 'true', 'try', 'var', 'void',
   'while', 'with', 'rethrow', //
+};
+
+/// What every object has.
+const objectMembers = {'hashCode', 'runtimeType', 'toString', 'noSuchMethod'};
+
+const Set<String> _reserved = {
+  ...dartKeywords,
+  ...objectMembers,
   // What every enum has, and what a generated one adds.
-  'values', 'index', 'name', 'value', 'hashCode', 'runtimeType', 'toString',
-  'noSuchMethod', //
+  'values', 'index', 'name', 'value', //
 };
 
 /// A valid Dart identifier for an enum constant holding [element].

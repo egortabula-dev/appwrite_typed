@@ -27,6 +27,192 @@ enum Kind {
   relation,
 }
 
+/// A shape of the spec resolved to Dart names: the class of a JSON object.
+class ShapeIR {
+  /// Creates a [ShapeIR].
+  ShapeIR(this.spec);
+
+  /// The shape part of the spec.
+  final ShapeSpec spec;
+
+  /// The fields, in the order the spec lists them.
+  late final List<ShapeFieldIR> fields;
+
+  /// The name of the class.
+  String get name => spec.name;
+
+  /// The file name stem of the class.
+  String get file => snake(name);
+
+  /// The shapes the fields of this one hold.
+  Iterable<ShapeIR> get nested => fields.map((field) => field.shape).nonNulls;
+}
+
+/// One field of a shape resolved to Dart names and types.
+class ShapeFieldIR {
+  /// Creates a [ShapeFieldIR].
+  const ShapeFieldIR({required this.owner, required this.spec, this.shape});
+
+  /// The shape the field belongs to.
+  final ShapeIR owner;
+
+  /// The field part of the spec.
+  final ShapeFieldSpec spec;
+
+  /// The shape the field holds, or null when it holds a plain value.
+  final ShapeIR? shape;
+
+  /// The key of the JSON object.
+  String get key => spec.key;
+
+  /// The Dart field name.
+  String get name => spec.name;
+
+  /// Whether the field holds one of a fixed set of values.
+  bool get isEnum => spec.type == 'enum';
+
+  /// The name of the generated enum.
+  String get enumName => '${owner.name}${pascal(name)}';
+
+  /// The Dart type of one value. A value of an enum is an `EnumValue`, read
+  /// and written alike: the JSON is written back whole, so a value this
+  /// package was not generated with has to survive the round trip.
+  String get valueType =>
+      shape?.name ??
+      (isEnum ? 'EnumValue<$enumName>' : shapeScalars[spec.type]!);
+
+  /// Whether an object always gives the field a value.
+  bool get isPresent =>
+      spec.isList || spec.isRequired || spec.defaultValue != null;
+
+  /// The Dart type of the field.
+  String get type => spec.isList
+      ? 'List<$valueType>'
+      : isPresent
+      ? valueType
+      : 'Option<$valueType>';
+
+  /// The constructor parameter of the field.
+  String get parameter => spec.isList
+      ? 'this.$name = const [],'
+      : spec.isRequired
+      ? 'required this.$name,'
+      : switch (spec.defaultValue) {
+          null => 'this.$name = const Option.none(),',
+          final String value when isEnum =>
+            'this.$name = const KnownValue('
+                '$enumName.${enumConstants(spec.values)[value]}),',
+          final String value => 'this.$name = ${literal(value)},',
+          final num value when spec.type == 'double' =>
+            'this.$name = ${value.toDouble()},',
+          final value => 'this.$name = $value,',
+        };
+}
+
+/// What a column is read as in place of the Dart type its server type
+/// gives.
+sealed class ConversionIR {
+  const ConversionIR();
+
+  /// The Dart type of one value.
+  String get type;
+
+  /// The hook the field of the column needs, as a constant expression, or
+  /// null when its mapper is enough.
+  String? get hook => null;
+
+  /// The mapper the class of the field has to list, as a constant
+  /// expression, or null when the field needs none.
+  String? get mapper => null;
+
+  /// How the doc comment of the column names it.
+  String get label;
+}
+
+/// A text column read as a `Uri`.
+final class UriConversion extends ConversionIR {
+  /// Creates a [UriConversion].
+  const UriConversion();
+
+  @override
+  String get type => 'Uri';
+
+  @override
+  String get mapper => 'UriMapper()';
+
+  @override
+  String get label => 'read as a `Uri`';
+}
+
+/// A whole-number column read as a `Duration`.
+final class DurationConversion extends ConversionIR {
+  /// Creates a [DurationConversion] for a column that counts in [unit].
+  const DurationConversion(this.unit);
+
+  /// What one unit of the column stands for: a constant of `DurationUnit`.
+  final String unit;
+
+  @override
+  String get type => 'Duration';
+
+  @override
+  String get hook => 'DurationHook(DurationUnit.$unit)';
+
+  @override
+  String get mapper => 'DurationMapper()';
+
+  @override
+  String get label => 'a `Duration` counted in $unit';
+}
+
+/// A text column that holds JSON.
+final class JsonConversion extends ConversionIR {
+  /// Creates a [JsonConversion].
+  const JsonConversion({
+    required this.element,
+    required this.isList,
+    this.shape,
+  });
+
+  /// The Dart type of the object, or of one element of the list.
+  final String element;
+
+  /// Whether the column holds a list.
+  final bool isList;
+
+  /// The shape of the object, or of the elements of the list, or null for a
+  /// list of plain values.
+  final ShapeIR? shape;
+
+  @override
+  String get type => isList ? 'List<$element>' : element;
+
+  @override
+  String get hook => 'JsonTextHook()';
+
+  @override
+  String get label =>
+      isList ? 'JSON, a list of `$element`' : 'JSON, `$element`';
+}
+
+/// The shapes the columns of [tables] hold, with the shapes those hold, in
+/// the order of their names.
+List<ShapeIR> shapesOf(Iterable<TableIR> tables) {
+  final found = <String, ShapeIR>{};
+  void visit(ShapeIR shape) {
+    if (found.containsKey(shape.name)) return;
+    found[shape.name] = shape;
+    shape.nested.forEach(visit);
+  }
+
+  for (final table in tables) {
+    for (final column in table.columns) {
+      if (column.conversion case JsonConversion(:final shape?)) visit(shape);
+    }
+  }
+  return found.values.toList()..sort((a, b) => a.name.compareTo(b.name));
+}
+
 /// A column resolved to Dart names and types.
 class ColumnIR {
   /// Creates a [ColumnIR].
@@ -43,6 +229,10 @@ class ColumnIR {
   /// The bucket whose file ids the column holds, when the spec says it holds
   /// them.
   BucketSpec? bucket;
+
+  /// What the column is read as, when the spec gives it another type than
+  /// its server type does.
+  ConversionIR? conversion;
 
   /// What the column holds.
   final Kind kind;
@@ -85,15 +275,17 @@ class ColumnIR {
   /// The Dart type of one value when writing or filtering. For a
   /// relationship this is the id of the related row; what a read gives
   /// depends on the view, see [ViewIR.readType].
-  String get writeType => switch (kind) {
-    Kind.string => bucket?.idType ?? 'String',
-    Kind.integer => 'int',
-    Kind.float => 'double',
-    Kind.boolean => 'bool',
-    Kind.datetime => 'DateTime',
-    Kind.enumeration => enumName,
-    Kind.relation => related!.idType,
-  };
+  String get writeType =>
+      conversion?.type ??
+      switch (kind) {
+        Kind.string => bucket?.idType ?? 'String',
+        Kind.integer => 'int',
+        Kind.float => 'double',
+        Kind.boolean => 'bool',
+        Kind.datetime => 'DateTime',
+        Kind.enumeration => enumName,
+        Kind.relation => related!.idType,
+      };
 
   /// The Dart type of one value as a read gives it, for a column that is
   /// not a relationship. A value of an enum is read as an `EnumValue`: the
@@ -110,19 +302,14 @@ class ColumnIR {
   String enumConstantOf(String value) =>
       enumConstants(schema.elements)[value] ?? enumConstant(value);
 
-  /// The expression that turns the Dart [value] into what the server takes.
-  String encode(String value) => switch (kind) {
-    Kind.datetime => '$value.toUtc().toIso8601String()',
-    Kind.enumeration => '$value.value',
-    Kind.relation => '$value.value',
-    _ => value,
-  };
-
   /// The Dart constant for [defaultValue].
   String get defaultLiteral => switch (defaultValue) {
     final String value when kind == Kind.enumeration =>
       '$enumName.${enumConstantOf(value)}',
     final String value => literal(value),
+    0 when conversion is DurationConversion => 'Duration.zero',
+    final int value when conversion is DurationConversion =>
+      'const Duration(${(conversion! as DurationConversion).unit}: $value)',
     final num value when kind == Kind.float => '${value.toDouble()}',
     final Object value => '$value',
     null => throw StateError('`$key` has no default'),
@@ -158,6 +345,7 @@ class ColumnIR {
         'optional',
       if (_bound(schema.min) case final value?) 'min $value',
       if (_bound(schema.max) case final value?) 'max $value',
+      if (conversion case final conversion?) conversion.label,
     ];
     return '`$key` — ${parts.join(', ')}.';
   }
@@ -474,6 +662,58 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
     }
   }
   problems.throwIfAny();
+  final shapes = _shapes(spec.shapes);
+  for (final table in tables.values) {
+    for (final MapEntry(:key, value: json) in table.spec.json.entries) {
+      problems.guard(() {
+        final at = At('Table `${table.id}`, `json`', json.span);
+        final column = _converted(table, key, at);
+        if (column.kind != Kind.string) {
+          throw GenerationException(
+            '$at: `$key` cannot hold JSON: it is not a plain text column.',
+            span: at.span,
+          );
+        }
+        column.conversion = JsonConversion(
+          element: json.shape ?? shapeScalars[json.type]!,
+          isList: json.isList,
+          shape: shapes[json.shape],
+        );
+      });
+    }
+    for (final MapEntry(:key, value: read) in table.spec.conversions.entries) {
+      problems.guard(() {
+        final at = At('Table `${table.id}`, `as`', read.span);
+        if (table.spec.json.containsKey(key)) {
+          throw GenerationException(
+            '$at: `$key` is listed under `json` too. A column is read one '
+            'way.',
+            span: at.span,
+          );
+        }
+        final column = _converted(
+          table,
+          key,
+          at,
+          // A length of time can be spelled as a constant, an address cannot.
+          allowsDefault: read.type == 'duration',
+        );
+        final (needed, what) = read.type == 'uri'
+            ? (Kind.string, 'a plain text column')
+            : (Kind.integer, 'a whole-number column');
+        if (column.kind != needed) {
+          throw GenerationException(
+            '$at: `$key` cannot be read as `${read.type}`: it is not $what.',
+            span: at.span,
+          );
+        }
+        column.conversion = read.type == 'uri'
+            ? const UriConversion()
+            : DurationConversion(read.unit!);
+      });
+    }
+  }
+  problems.throwIfAny();
   for (final table in tables.values) {
     problems.guard(() {
       table.view = _view(
@@ -588,6 +828,60 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
         );
   }
   return tables.values.toList();
+}
+
+/// The shapes of the spec with their fields resolved, by name. The spec
+/// reader has checked that every shape a field names exists and that none
+/// holds itself.
+Map<String, ShapeIR> _shapes(List<ShapeSpec> specs) {
+  final shapes = {for (final spec in specs) spec.name: ShapeIR(spec)};
+  for (final shape in shapes.values) {
+    shape.fields = [
+      for (final field in shape.spec.fields)
+        ShapeFieldIR(owner: shape, spec: field, shape: shapes[field.shape]),
+    ];
+  }
+  return shapes;
+}
+
+/// The column [key] of [table] that the spec, at [at], reads as another
+/// type than its server type gives, checked for what no such column can be.
+ColumnIR _converted(
+  TableIR table,
+  String key,
+  At at, {
+  bool allowsDefault = false,
+}) {
+  final column = table.columns.where((c) => c.key == key).firstOrNull;
+  if (column == null) {
+    throw GenerationException(
+      '$at: the table has no column `$key`.',
+      span: at.span,
+      hint: didYouMean(key, table.columns.map((c) => c.key)),
+    );
+  }
+  if (column.isArray) {
+    throw GenerationException(
+      '$at: `$key` is an array or a relationship to many rows, and only a '
+      'column that holds one value can be read as another type.',
+      span: at.span,
+    );
+  }
+  if (column.bucket != null) {
+    throw GenerationException(
+      '$at: `$key` is listed under `files` too. A column is read one way.',
+      span: at.span,
+    );
+  }
+  if (column.schema.defaultValue != null && !allowsDefault) {
+    throw GenerationException(
+      '$at: `$key` has a default on the server, and a value of this type '
+      'cannot be written as the constant a default needs. Remove the '
+      'default of the column, or read the column as it is.',
+      span: at.span,
+    );
+  }
+  return column;
 }
 
 /// Builds one shape of [table] from the columns and relationships the spec

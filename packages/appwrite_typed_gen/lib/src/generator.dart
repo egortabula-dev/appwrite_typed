@@ -14,6 +14,7 @@ import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
+import 'package:appwrite_typed_gen/src/taken_names.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:path/path.dart' as p;
 
@@ -248,6 +249,47 @@ Map<String, String> generate(
       }
       dart[path] = source;
     }
+  }
+  // Every class of the package is declared at the start of a line of one of
+  // its files: a shape and its enums cannot take the name of one, of the
+  // mapper generated for one, or of what the package sees from outside.
+  final declared = RegExp(
+    '^(?:abstract |final |sealed |base )*'
+    '(?:class|enum|mixin|extension type const|extension type|typedef) '
+    r'(\w+)',
+    multiLine: true,
+  );
+  final taken = {
+    ...libraryNames,
+    ...runtimeNames,
+    for (final source in dart.values)
+      for (final match in declared.allMatches(source)) match[1]!,
+  };
+  for (final shape in shapesOf(tables)) {
+    for (final name in [
+      shape.name,
+      for (final field in shape.fields)
+        if (field.isEnum) field.enumName,
+    ]) {
+      final clash = [name, '${name}Mapper'].where(taken.contains).firstOrNull;
+      if (clash == null) continue;
+      throw GenerationException(
+        name == shape.name
+            ? 'Shape `$name`: the package already has `$clash`. Give the '
+                  'shape another name.'
+            : 'Shape `${shape.name}`: the enum of a field would be named '
+                  '`$name`, and the package already has `$clash`. Rename '
+                  'the shape, or give the field another `name`.',
+        span: shape.spec.span,
+      );
+    }
+    final files = {
+      'lib/src/models/${shape.file}.dart': emitShape(shape, package),
+      for (final field in shape.fields)
+        if (field.isEnum)
+          'lib/src/models/${snake(field.enumName)}.dart': emitShapeEnum(field),
+    };
+    dart.addAll(files);
   }
   for (final folder in ['models', 'exceptions']) {
     final files =

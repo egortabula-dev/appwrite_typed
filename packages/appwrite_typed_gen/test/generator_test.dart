@@ -63,7 +63,7 @@ String _squashed(String source) => source.replaceAll(RegExp(r'\s+'), '');
 
 void main() {
   group('examples', () {
-    for (final example in ['orders', 'catalog', 'blog']) {
+    for (final example in ['orders', 'catalog', 'blog', 'leads']) {
       test('$example is exactly what the generator emits', () {
         // Arrange
         final root = p.join('..', '..', 'examples', example);

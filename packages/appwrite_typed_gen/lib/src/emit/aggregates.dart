@@ -139,6 +139,7 @@ class AggregateIR {
         span: at.span,
       );
     }
+    _refuseConverted(column, at);
     return column;
   }
 
@@ -199,6 +200,7 @@ class AggregateIR {
         span: at.span,
       );
     }
+    if (column != null) _refuseConverted(column, at);
     final numeric = column?.kind == Kind.integer || column?.kind == Kind.float;
     if (function.needsNumber && !numeric) {
       throw GenerationException(
@@ -426,4 +428,16 @@ Either<MappingFailure, $model> _to$model(Row row) => Either.tryCatch(
   ),
 );
 ''';
+}
+
+/// Fails when [column] is read as another type than its server type gives:
+/// the server computes over what it keeps, and what it would answer is not
+/// a value of that type.
+void _refuseConverted(ColumnIR column, At at) {
+  if (column.conversion == null) return;
+  throw GenerationException(
+    '$at: `${column.key}` is read as another type, under `json` or `as` of '
+    'the table, and an aggregate cannot use such a column.',
+    span: at.span,
+  );
 }

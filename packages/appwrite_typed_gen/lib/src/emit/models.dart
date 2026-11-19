@@ -58,21 +58,54 @@ $constants;
 
 /// The arguments of `@MappableClass` for a model a read fills: what teaches
 /// `dart_mappable` its `Option` fields and the enums named in [enums].
+///
+/// [mappers] are the mappers of the columns read as another type than their
+/// server type gives. [hooks] run around the class next to the one of
+/// `Option`.
 String modelAnnotation({
   required bool hasOption,
   Iterable<String> enums = const [],
+  Iterable<String> mappers = const [],
+  List<String> hooks = const [],
 }) {
   final names = enums.toSet().toList()..sort();
-  final mappers = [
+  final all = [
     if (hasOption) 'OptionMapper()',
     if (names.isNotEmpty) 'EnumValueMapper()',
     for (final name in names) 'ServerEnumMapper<$name>($name.values)',
+    ...mappers.toSet().toList()..sort(),
   ];
+  final classHooks = [if (hasOption) 'OptionHook()', ...hooks];
   return [
-    if (hasOption) 'hook: OptionHook()',
-    if (mappers.isNotEmpty) 'includeCustomMappers: [${mappers.join(', ')}]',
+    if (classHooks.length == 1) 'hook: ${classHooks.single}',
+    if (classHooks.length > 1) 'hook: ChainedHook([${classHooks.join(', ')}])',
+    if (all.isNotEmpty) 'includeCustomMappers: [${all.join(', ')}]',
   ].join(', ');
 }
+
+/// The mappers the columns among [columns] that are read as another type
+/// need.
+Iterable<String> convertedMappers(Iterable<ColumnIR> columns) =>
+    columns.map((column) => column.conversion?.mapper).nonNulls;
+
+/// The `@MappableField` of [column]: its key, when it is not the name of
+/// the field, and the hook of its type, when it has one. Empty when the
+/// field needs neither.
+String fieldAnnotation(ColumnIR column, {String? hook}) {
+  final arguments = [
+    if (column.key != column.name) 'key: ${literal(column.key)}',
+    if (hook ?? column.conversion?.hook case final hook?) 'hook: $hook',
+  ];
+  return arguments.isEmpty ? '' : '@MappableField(${arguments.join(', ')})\n';
+}
+
+/// The imports the type of a converted [column] needs.
+Iterable<String> _convertedUris(ColumnIR column, String package) =>
+    switch (column.conversion) {
+      null => const [],
+      JsonConversion(:final shape?) => [_core, _model(package, shape.file)],
+      _ => const [_core],
+    };
 
 Iterable<String> _enumsOf(Iterable<ColumnIR> columns) => [
   for (final column in columns)
@@ -117,15 +150,13 @@ String _readDoc(ViewIR view, ColumnIR column) {
   return '${column.doc()}\n\n$what $empty';
 }
 
-String _readField(ViewIR view, ColumnIR column) {
-  final arguments = [
-    if (column.key != column.name) 'key: ${literal(column.key)}',
-    if (_loadMode(view, column) == RelationLoadMode.id) 'hook: RelatedIdHook()',
-  ];
-  return '${docComment(_readDoc(view, column), indent: 2)}\n'
-      '${arguments.isEmpty ? '' : '@MappableField(${arguments.join(', ')})\n'}'
-      'final ${_readTypeOf(view, column)} ${column.name};';
-}
+String? _relatedIdHook(ViewIR view, ColumnIR column) =>
+    _loadMode(view, column) == RelationLoadMode.id ? 'RelatedIdHook()' : null;
+
+String _readField(ViewIR view, ColumnIR column) =>
+    '${docComment(_readDoc(view, column), indent: 2)}\n'
+    '${fieldAnnotation(column, hook: _relatedIdHook(view, column))}'
+    'final ${_readTypeOf(view, column)} ${column.name};';
 
 /// The import a model needs for the type of [column].
 Iterable<String> _readUris(ViewIR view, ColumnIR column, String package) =>
@@ -146,6 +177,7 @@ Iterable<String> _readUris(ViewIR view, ColumnIR column, String package) =>
       ],
       _ => [
         if (column.bucket case final bucket?) _model(package, bucket.idFile),
+        ..._convertedUris(column, package),
       ],
     };
 
@@ -177,7 +209,7 @@ ${imports(uris)}
 part '${view.file}.mapper.dart';
 
 ${docComment(intro)}
-@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns))})
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns), mappers: convertedMappers(columns))})
 class $name with ${name}Mappable {
   /// Creates ${article(name)} [$name].
   const $name({
@@ -228,7 +260,9 @@ String emitProjection(ViewIR view, ColumnIR relation, String package) {
         _core,
         _model(package, snake(column.enumName)),
       ] else if (column.bucket case final bucket?)
-        _model(package, bucket.idFile),
+        _model(package, bucket.idFile)
+      else
+        ..._convertedUris(column, package),
   };
   String type(ColumnIR column) => column.isArray
       ? 'List<${column.readType}>'
@@ -237,7 +271,7 @@ String emitProjection(ViewIR view, ColumnIR relation, String package) {
       : 'Option<${column.readType}>';
   String field(ColumnIR column) =>
       '${docComment(column.doc(), indent: 2)}\n'
-      '${_keyAnnotation(column)}'
+      '${fieldAnnotation(column)}'
       'final ${type(column)} ${column.name};';
   final name = view.projection(relation);
   final where = '`${relation.owner.id}.${relation.key}`';
@@ -251,7 +285,7 @@ part '${snake(name)}.mapper.dart';
 ///
 /// The spec lists them under `relations`. The other columns of the related
 /// row are not requested from the server.
-@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns))})
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns), mappers: convertedMappers(columns))})
 class $name with ${name}Mappable {
   /// Creates ${article(name)} [$name].
   const $name({
@@ -283,6 +317,15 @@ String _columnRef(ColumnIR column) {
     return 'RelationColumn<$row, ${column.related!.rowType}>($key)';
   }
   if (column.isArray) return 'ListColumn<$row, ${column.writeType}>($key)';
+  switch (column.conversion) {
+    case UriConversion():
+      return 'UriColumn<$row>($key)';
+    case DurationConversion(:final unit):
+      return 'DurationColumn<$row>($key, DurationUnit.$unit)';
+    case JsonConversion():
+      return 'JsonColumn<$row>($key)';
+    case null:
+  }
   return switch (column.kind) {
     Kind.string when column.bucket != null =>
       'Column<$row, ${column.writeType}>($key)',
@@ -349,7 +392,9 @@ Set<String> _payloadUris(TableIR table, String package, {required bool o}) => {
     else if (column.kind == Kind.relation)
       _model(package, '${column.related!.file}_id')
     else if (column.bucket case final bucket?)
-      _model(package, bucket.idFile),
+      _model(package, bucket.idFile)
+    else
+      ..._convertedUris(column, package),
 };
 
 /// The annotation of a write payload of [table]: only what a payload needs
@@ -361,6 +406,7 @@ String _payloadAnnotation(TableIR table) {
     'OptionMapper()',
     for (final name in _enumsOf(table.writeColumns).toSet().toList()..sort())
       'ServerEnumMapper<$name>($name.values)',
+    ...convertedMappers(table.writeColumns).toSet().toList()..sort(),
   ];
   return '''
 @MappableClass(
@@ -373,12 +419,6 @@ String _payloadAnnotation(TableIR table) {
       GenerateMethods.copy,
 )''';
 }
-
-/// The key annotation of a payload field, when the column key is not the
-/// field name.
-String _keyAnnotation(ColumnIR column) => column.key == column.name
-    ? ''
-    : '@MappableField(key: ${literal(column.key)})\n';
 
 String _payloadSummary(ColumnIR column) => column.kind != Kind.relation
     ? column.summary
@@ -408,7 +448,7 @@ String emitCreatePayload(TableIR table, String package) {
       : 'this.${column.name} = const Option.none(),';
   String field(ColumnIR column) =>
       '${docComment(column.doc(_payloadSummary(column)), indent: 2)}\n'
-      '${_keyAnnotation(column)}'
+      '${fieldAnnotation(column)}'
       'final ${type(column)} ${column.name};';
 
   final ordered = [
@@ -452,7 +492,7 @@ String emitUpdatePayload(TableIR table, String package) {
         ? '${_payloadSummary(column)} `Some(None)` clears it.'
         : _payloadSummary(column);
     return '${docComment(column.doc(summary), indent: 2)}\n'
-        '${_keyAnnotation(column)}'
+        '${fieldAnnotation(column)}'
         'final ${type(column)} ${column.name};';
   }
 
@@ -482,3 +522,82 @@ class $name with ${name}Mappable {
 }
 ''';
 }
+
+/// `lead_contact.dart`: the class of the JSON objects of [shape].
+String emitShape(ShapeIR shape, String package) {
+  final name = shape.name;
+  final fields = [
+    ...shape.fields.where((field) => field.parameter.startsWith('required')),
+    ...shape.fields.where((field) => !field.parameter.startsWith('required')),
+  ];
+  final enums = [
+    for (final field in fields)
+      if (field.isEnum) field.enumName,
+  ];
+  final hasOption = fields.any((field) => !field.isPresent);
+  final uris = {
+    if (hasOption || enums.isNotEmpty) _core,
+    _mappable,
+    if (hasOption) _fpdart,
+    for (final nested in shape.nested) _model(package, nested.file),
+    for (final name in enums) _model(package, snake(name)),
+  }..remove(_model(package, shape.file));
+  String field(ShapeFieldIR field) {
+    final what = field.spec.isList
+        ? 'A key that is not there reads as an empty list.'
+        : field.spec.isRequired
+        ? 'An object without it does not decode.'
+        : field.spec.defaultValue != null
+        ? 'Reads as its default when the key is not there.'
+        : '`None` when the key is not there.';
+    final key = field.key == field.name
+        ? ''
+        : '@MappableField(key: ${literal(field.key)})\n';
+    return '/// `${field.key}`. $what\n'
+        '$key'
+        'final ${field.type} ${field.name};';
+  }
+
+  return '''
+${imports(uris)}
+
+part '${shape.file}.mapper.dart';
+
+${docComment('An object of the shape `$name` of the spec: JSON kept in a text column.\n\n'
+  'The server keeps the JSON as text and checks nothing in it, so the '
+  'spec is all that says what is there. A column is written whole: to '
+  'change one object, read the row, change a copy of the object with '
+  '`copyWith` and write the column back.')}
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums, hooks: const ["UnmappedPropertiesHook('$unknownKeysField')"])})
+class $name with ${name}Mappable {
+  /// Creates ${article(name)} [$name].
+  const $name({
+    ${fields.map((field) => field.parameter).join('\n')}
+    this.$unknownKeysField = const {},
+  });
+
+  /// Deserialization factory from [Map].
+  static const $name Function(Map<String, dynamic>) fromMap =
+      ${name}Mapper.fromMap;
+
+  ${fields.map(field).join('\n\n')}
+
+  /// The keys of the object the spec does not list, with their values.
+  ///
+  /// Something else wrote them: another build of the application, a site,
+  /// an admin panel. They are kept so that writing the object back does not
+  /// erase them. `copyWith` carries them over; an object built anew has
+  /// none.
+  final Map<String, dynamic> $unknownKeysField;
+}
+''';
+}
+
+/// The enum of the field [field] of a shape.
+String emitShapeEnum(ShapeFieldIR field) => emitServerEnum(
+  name: field.enumName,
+  doc:
+      'The values of the `${field.key}` key of the shape '
+      '`${field.owner.name}`.',
+  values: field.spec.values,
+);

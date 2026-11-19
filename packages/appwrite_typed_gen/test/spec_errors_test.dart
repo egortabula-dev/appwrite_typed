@@ -326,7 +326,7 @@ tables:
     expect(
       renderProblems(problems),
       '''
-spec.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, client, columns, files, list, model, operations, permissions, plural, queries, relations.
+spec.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, as, client, columns, files, json, list, model, operations, permissions, plural, queries, relations.
   ╷
 6 │     querys: {}
   │     ^^^^^^

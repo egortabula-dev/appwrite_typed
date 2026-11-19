@@ -26,6 +26,12 @@ const _binary = {
 
 const _unary = {'isNull', 'isNotNull'};
 
+/// Operators that read a column as text, whatever Dart type it has.
+const _textual = {
+  'startsWith', 'notStartsWith', 'endsWith', 'notEndsWith', 'contains', //
+  'notContains', 'search', 'notSearch', 'regex',
+};
+
 /// Operators that take two values: the ends of a range.
 const _ranges = {'between', 'notBetween'};
 
@@ -172,9 +178,21 @@ class QueryIR {
       );
       return '${table.fields}.${relation.name}.where($inner)';
     }
-    final target = _target(path, table, at);
+    final found = _target(path, table, at);
     final operator = tokens[1];
-    if (_unary.contains(operator)) return '${target.reference}.$operator()';
+    if (_unary.contains(operator)) return '${found.reference}.$operator()';
+    if (found.column?.conversion is JsonConversion) {
+      throw GenerationException(
+        '$at: `$path` holds JSON, which the server keeps as text and cannot '
+        'compare. Only `isNull` and `isNotNull` work on it.',
+        span: at.span,
+      );
+    }
+    // A column read as a `Uri` is searched as the text it is kept as.
+    final target =
+        found.column?.conversion is UriConversion && _textual.contains(operator)
+        ? _Target(reference: found.reference, type: 'String', kind: Kind.string)
+        : found;
     final method = _binary[operator];
     final isRange = _ranges.contains(operator);
     if ((method == null && !isRange) || tokens.length < 3) {
@@ -246,6 +264,13 @@ class QueryIR {
     final quoted = RegExp(r'''^(['"])(.*)\1$''').firstMatch(raw)?.group(2);
     GenerationException bad(String expected) =>
         GenerationException('$at: `$raw` is not $expected.', span: at.span);
+    if (target.column?.conversion case final conversion?) {
+      throw GenerationException(
+        '$at: a value of `${conversion.type}` cannot be written in the '
+        'spec, use a parameter.',
+        span: at.span,
+      );
+    }
     switch (target.kind) {
       case null:
         if (quoted == null) throw bad('a quoted row id');
@@ -291,6 +316,14 @@ class QueryIR {
         span: at.span,
       );
     }
-    return '${_target(tokens.first, table, at).reference}.$direction';
+    final target = _target(tokens.first, table, at);
+    if (target.column?.conversion is JsonConversion) {
+      throw GenerationException(
+        '$at: `${tokens.first}` holds JSON, and rows cannot be sorted by '
+        'it.',
+        span: at.span,
+      );
+    }
+    return '${target.reference}.$direction';
   }
 }

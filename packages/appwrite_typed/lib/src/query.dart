@@ -1,4 +1,5 @@
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/column_conversions.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// A typed filter over the rows of the table modelled by [R].
@@ -164,11 +165,9 @@ final class DateTimeColumn<R> extends ComparableColumn<R, DateTime> {
   Object encode(DateTime value) => value.toUtc().toIso8601String();
 }
 
-/// A text column.
-final class StringColumn<R> extends Column<R, String> {
-  /// Creates a reference to the column stored under [key].
-  const StringColumn(super.key);
-
+/// The filters that read a column as text: by a part of it, by a pattern,
+/// by a full-text search.
+base mixin TextFilters<R, V extends Object> on Column<R, V> {
   /// Rows where the column starts with [value].
   ColumnFilter<R> startsWith(String value) =>
       ColumnFilter._((p) => Query.startsWith('$p$key', value));
@@ -208,6 +207,56 @@ final class StringColumn<R> extends Column<R, String> {
   /// Requires a full-text index on the column.
   ColumnFilter<R> notSearch(String value) =>
       ColumnFilter._((p) => Query.notSearch('$p$key', value));
+}
+
+/// A text column.
+final class StringColumn<R> extends Column<R, String>
+    with TextFilters<R, String> {
+  /// Creates a reference to the column stored under [key].
+  const StringColumn(super.key);
+}
+
+/// A text column read as a [Uri]. It is compared with an address, and
+/// searched as the text it is kept as.
+final class UriColumn<R> extends Column<R, Uri> with TextFilters<R, Uri> {
+  /// Creates a reference to the column stored under [key].
+  const UriColumn(super.key);
+
+  @override
+  Object encode(Uri value) => value.toString();
+}
+
+/// A whole-number column read as a [Duration].
+final class DurationColumn<R> extends ComparableColumn<R, Duration> {
+  /// Creates a reference to the column stored under [key], which counts in
+  /// [unit].
+  const DurationColumn(super.key, this.unit);
+
+  /// What one unit of the column stands for.
+  final DurationUnit unit;
+
+  /// The whole units of [value]: what is less than one unit is dropped.
+  @override
+  Object encode(Duration value) => unit.count(value);
+}
+
+/// A text column that holds JSON.
+///
+/// The server keeps it as text and cannot look inside, and comparing or
+/// sorting by the text of a JSON value means nothing, so all that can be
+/// asked is whether the column has a value.
+final class JsonColumn<R> {
+  /// Creates a reference to the column stored under [key].
+  const JsonColumn(this.key);
+
+  /// The column key on the server.
+  final String key;
+
+  /// Rows where the column has no value.
+  EventFilter<R> isNull() => EventFilter._((p) => Query.isNull('$p$key'));
+
+  /// Rows where the column has a value.
+  EventFilter<R> isNotNull() => EventFilter._((p) => Query.isNotNull('$p$key'));
 }
 
 /// A boolean column.

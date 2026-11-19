@@ -39,8 +39,10 @@ class OptionMapper extends SimpleMapper1<Option<dynamic>> {
   @override
   Object? encode<A>(Option<A> self) => switch (self) {
     None() => const _Absent(),
-    Some(value: final Option<dynamic> inner) =>
-      inner.map(MapperContainer.globals.toValue<dynamic>).toNullable(),
+    Some(value: None()) => null,
+    // Encoded as what the field is declared to hold. An inner option comes
+    // back to this mapper with its own type, so a class inside it is
+    // written as that class and not as one of an unknown type.
     Some(:final value) => MapperContainer.globals.toValue<A>(value),
   };
 

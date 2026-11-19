@@ -1,8 +1,10 @@
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/shape_spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
 import 'package:source_span/source_span.dart';
 
+export 'package:appwrite_typed_gen/src/shape_spec.dart';
 export 'package:appwrite_typed_gen/src/spec_reader.dart' show SpecText;
 
 /// One entry of a `where` list.
@@ -388,6 +390,8 @@ class TableSpec {
     this.permissions,
     this.aggregates = const [],
     this.files = const {},
+    this.json = const {},
+    this.conversions = const {},
     this.span,
   });
 
@@ -449,6 +453,13 @@ class TableSpec {
   /// The columns that hold the id of a file, column key to bucket id. The
   /// place of the bucket id is the place of the entry.
   final Map<String, SpecText> files;
+
+  /// The text columns that hold JSON, column key to what the JSON is.
+  final Map<String, JsonSpec> json;
+
+  /// The columns read as another Dart type than their server type gives,
+  /// column key to that type: the `as` key.
+  final Map<String, ConversionSpec> conversions;
 
   /// Whether a client is generated, or only the models.
   bool get hasClient =>
@@ -1160,7 +1171,7 @@ class ProjectSpec {
     yaml.keys(
       {
         'appwrite', 'endpoint', 'project', 'database', 'environments',
-        'pullFrom', 'snapshot', 'core', 'workspace', //
+        'pullFrom', 'snapshot', 'core', 'workspace', 'shapes', //
         // `tables`, `buckets`, `auth` and `messaging` describe the one
         // package of the short form; next to `packages` they would belong to
         // no package.
@@ -1250,6 +1261,17 @@ class ProjectSpec {
             return from.value;
           });
     final sharedCore = problems.guard(() => _core(yaml));
+    final shapes = readShapes(yaml['shapes'], problems);
+    // A shape that did not read is reported once, where it is: the columns
+    // that name it are not told it is missing.
+    final declaredShapes = {
+      for (final (name, _)
+          in problems.guard<List<(SpecText, SpecNode)>?>(
+                () => yaml['shapes']?.map().entries(),
+              ) ??
+              const <(SpecText, SpecNode)>[])
+        name.value,
+    };
     final sharedWorkspace = problems.guard(
       () => yaml['workspace']?.boolean(),
     );
@@ -1325,6 +1347,7 @@ class ProjectSpec {
         isWorkspaceMember: isWorkspaceMember ?? sharedWorkspace ?? false,
         tables: tables,
         buckets: buckets,
+        shapes: shapes,
         span: name.span,
       );
     }
@@ -1386,6 +1409,35 @@ class ProjectSpec {
           ),
         );
       }
+    }
+    final jsonColumns = [
+      for (final package in packages)
+        for (final table in package.tables) ...table.json.values,
+    ];
+    for (final column in jsonColumns) {
+      final name = column.shape;
+      if (name == null || declaredShapes.contains(name)) continue;
+      problems.add(
+        Problem(
+          '`json`: there is no shape `$name`. Describe it under `shapes`.',
+          span: column.span,
+          hint: didYouMean(name, declaredShapes),
+        ),
+      );
+    }
+    final used = reachableShapes(
+      jsonColumns.map((column) => column.shape).nonNulls,
+      shapes,
+    );
+    for (final shape in shapes) {
+      if (used.contains(shape.name)) continue;
+      problems.add(
+        Problem(
+          'Shape `${shape.name}` is held by no column: no `json` of a table '
+          'names it, and no shape that one names. Remove it, or name it.',
+          span: shape.span,
+        ),
+      );
     }
     if (packages.any((package) => package.tables.isNotEmpty)) {
       for (final environment in environments) {
@@ -1507,6 +1559,7 @@ class Spec {
     this.coreGit,
     this.isWorkspaceMember = false,
     this.buckets = const [],
+    this.shapes = const [],
     this.auth,
     this.messaging,
     this.appwriteSpan,
@@ -1574,6 +1627,9 @@ class Spec {
   /// The storage buckets to generate clients for.
   final List<BucketSpec> buckets;
 
+  /// The shapes of the spec: every one of them, whichever package uses it.
+  final List<ShapeSpec> shapes;
+
   /// The client of the account of the user, when the package has one.
   final AuthSpec? auth;
 
@@ -1584,7 +1640,8 @@ class Spec {
     final at = 'Table `$id`';
     yaml.keys(const {
       'model', 'plural', 'client', 'operations', 'columns', 'relations',
-      'permissions', 'aggregates', 'files', 'list', 'queries', //
+      'permissions', 'aggregates', 'files', 'json', 'as', 'list', //
+      'queries',
     });
     // Each setting of a table is read on its own: a mistake in one of them
     // does not hide the mistakes in the others, or in the queries.
@@ -1655,6 +1712,26 @@ class Spec {
             },
           ) ??
           const {},
+      json: {
+        for (final (column, node)
+            in problems.guard<List<(SpecText, SpecNode)>?>(
+                  () => yaml['json']?.map().entries(),
+                ) ??
+                const <(SpecText, SpecNode)>[])
+          column.value: ?problems.guard(
+            () => JsonSpec.read(id.value, column, node),
+          ),
+      },
+      conversions: {
+        for (final (column, node)
+            in problems.guard<List<(SpecText, SpecNode)>?>(
+                  () => yaml['as']?.map().entries(),
+                ) ??
+                const <(SpecText, SpecNode)>[])
+          column.value: ?problems.guard(
+            () => ConversionSpec.read(id.value, column, node),
+          ),
+      },
       aggregates: [
         for (final (name, node)
             in problems.guard<List<(SpecText, SpecNode)>?>(
