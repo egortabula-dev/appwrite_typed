@@ -18,6 +18,7 @@ export 'src/enum_value.dart';
 export 'src/failures.dart';
 export 'src/file_exceptions.dart';
 export 'src/file_urls.dart';
+export 'src/function_executions.dart';
 export 'src/identities.dart';
 export 'src/json_text_hook.dart';
 export 'src/jwt.dart';

@@ -7,13 +7,12 @@ import 'package:fpdart/fpdart.dart';
 
 part 'lead_address.mapper.dart';
 
-/// An object of the shape `LeadAddress` of the spec: JSON kept in a text
-/// column.
+/// An object of the shape `LeadAddress` of the spec: JSON kept in a text column
+/// or passed to a function.
 ///
-/// The server keeps the JSON as text and checks nothing in it, so the spec is
-/// all that says what is there. A column is written whole: to change one
-/// object, read the row, change a copy of the object with `copyWith` and write
-/// the column back.
+/// The server checks nothing in it, so the spec is all that says what is there.
+/// A column is written whole: to change one object, read the row, change a copy
+/// of the object with `copyWith` and write the column back.
 @MappableClass(
   hook: ChainedHook([OptionHook(), UnmappedPropertiesHook('unknownKeys')]),
   includeCustomMappers: [OptionMapper()],

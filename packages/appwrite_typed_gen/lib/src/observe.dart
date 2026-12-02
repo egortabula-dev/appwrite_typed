@@ -13,6 +13,7 @@ final class ObservedTarget {
     required String this.id,
     this.untimed = const {},
     this.transfers = const {},
+    this.defaultTimeout = 'defaultCallTimeout',
   }) : expression = null;
 
   /// Each call of the client says what it works on: [expression] is the
@@ -22,10 +23,11 @@ final class ObservedTarget {
     required String this.expression,
     this.untimed = const {},
     this.transfers = const {},
+    this.defaultTimeout = 'defaultCallTimeout',
   }) : id = null;
 
   /// The kind, as `CallTargetKind` names it: `table`, `bucket`, `account`,
-  /// `messaging`.
+  /// `messaging`, `function`.
   final String kind;
 
   /// The id every call works on, when it is one for the whole client.
@@ -42,6 +44,10 @@ final class ObservedTarget {
   /// The methods that move the content of a file: they take a limit of
   /// their own, which is off unless the application sets it.
   final Set<String> transfers;
+
+  /// The constant of the runtime package that the time limit of the client
+  /// is unless the application sets it.
+  final String defaultTimeout;
 }
 
 /// Makes every call of the clients in [source] visible to a
@@ -145,7 +151,7 @@ class _Edits extends RecursiveAstVisitor<void> {
       text: [
         if (close.previous!.lexeme != ',') ',',
         ' this._observer = const Option.none(),',
-        ' this._timeout = const Some(defaultCallTimeout),',
+        ' this._timeout = const Some(${_clients[client]!.defaultTimeout}),',
         if (hasTransfers) ' this._transferTimeout = const Option.none(),',
       ].join(),
     ));

@@ -105,14 +105,14 @@ The top-level keys and their defaults are in [../SKILL.md](../SKILL.md)
 
 | Shape | Keys | Use when |
 |---|---|---|
-| One package | `package: {name, description, output, core}` and `tables` / `buckets` / `auth` / `messaging` at the top level | one small data package |
-| Several packages | `packages.<name>: {description, output, core, tables, buckets, auth, messaging}`; shared `core` at the top level | anything else; the usual choice for a layered app |
+| One package | `package: {name, description, output, core}` and `tables` / `buckets` / `auth` / `messaging` / `functions` at the top level | one small data package |
+| Several packages | `packages.<name>: {description, output, core, tables, buckets, auth, messaging, functions}`; shared `core` at the top level | anything else; the usual choice for a layered app |
 
 Behaviour confirmed by running the generator:
 
 - Both shapes in one file are rejected. A package needs at least one of
-  `tables`, `buckets`, `auth`, `messaging`; a package of one kind is fine.
-- With `packages`, a top-level `tables`, `buckets`, `auth` or `messaging` is
+  `tables`, `buckets`, `auth`, `messaging`, `functions`; a package of one kind is fine.
+- With `packages`, a top-level `tables`, `buckets`, `auth`, `messaging` or `functions` is
   an error:
   put them inside a package.
 - An unknown key is an error at every level (`databse:`, `descriptio:`); the
@@ -189,6 +189,7 @@ Each row names the README section to read before writing that key.
 | Sign-in through the app's own server function, then `Account.createSession(userId, secret)` | `- customToken` (`signInWithCustomToken`); the `Functions` call that gets the token stays a small hand-written client | In «Авторизация», search «Яндекс и другие провайдеры без ID-токена»; `Functions` is not covered. No server change. The tool's `oauthNative: yandex` is another function, with its own contract and account matching, plus `deploy` and a `clientId`: an alternative the user may choose, never a silent swap |
 | Verification, recovery, MFA, identities, JWT, push targets, team memberships | `auth.features` | Same section; one feature per group of calls |
 | `Messaging.createSubscriber/deleteSubscriber` | `messaging.topics`: the ids of the topics the code subscribes to | README «Messaging: подписка на темы». Generates `MessagingClient` and the enum `MessagingTopic`. A target is a `TargetId`: the `PushTargetId` of `registerPushTarget`, or the id of an email or SMS target of the account (`user.emailTargets`, `user.smsTargets`; `user.pushTargets` lists the devices); code that read `user.targets` of the SDK model for this maps onto it. `subscribe` and `unsubscribe` take the topic and the target: the subscriber id is derived from the two, so code that stores the id returned by `createSubscriber` can drop that storage. Subscribers the old code made keep their old ids: remove those with `removeSubscriber(topic:, subscriberId:)`, and say so in the report. The topic ids are literals or constants in the code, or come from `appwrite.config.json` (`topics`); they are not checked against the server. Goes into the package that has `auth` when the code keeps targets and subscriptions together |
+| `Functions.createExecution` | `functions.<id>.routes`: one route per distinct call — its `method` and `path` (the `path` argument, `/` when absent; an id put into the path becomes `$name`), `input` from what the code encodes into `body`, `output` from what it decodes out of `responseBody` on success, and `errors` from the `responseStatusCode` values the code tells apart (each a variant, with `body` when the code reads the answer of the refusal). Bodies become `shapes`. `xasync: true` is `async: true` (no `output`, no `errors`; `scheduledAt` becomes the `at` argument) | README «Функции: вызов с клиента». Generates `<Name>FunctionClient` and a failure family per route. Code that checked `execution.status` for `failed` maps onto `…DidNotFinish`; statuses it did not tell apart arrive as `…UnknownStatus`. Headers the code sends go under `headers` of the route, each becoming a parameter (`{name, required: false}` for one sent only sometimes); `x-appwrite-*` and `content-type` cannot be listed. `listExecutions`/`getExecution` calls map onto `getExecutions`/`getExecution` of the same client. A query string in the path is not supported: keep such a call hand-written and say so in the report |
 | `user.labels.contains('admin')` | `auth.labels: [admin, …]` | Labels are set on the server; the code may not show all of them. Ask |
 | `account.getPrefs/updatePrefs` with known keys | `auth.prefs` | Key in lowerCamelCase; type `string`, `int`, `double`, `bool` or `enum` with `values`; optional `default`. An `enum` preference is read as an `EnumValue`: a stored value outside `values` is kept as `UnknownValue` and sent back as it was, so it does not break the account. The other types decode strictly: a stored value of another type (a non-bool where `bool` is declared) makes the whole account undecodable |
 
@@ -285,7 +286,7 @@ line closing each feature section. The frequent cases:
 
 | The app does this | What to do |
 |---|---|
-| Uses `Functions`, `Teams` (beyond reading memberships), `Messaging` beyond subscribing a target of the account (a device, its email, its phone) to a topic and removing the subscription, `Locale`, `Avatars` (beyond the user's photo, which the auth client has), or the server SDK `dart_appwrite` | Not generated. Keep that client hand-written, in its own package; say so in the report |
+| Uses `Functions` with a query string in the path, `Teams` (beyond reading memberships), `Messaging` beyond subscribing a target of the account (a device, its email, its phone) to a topic and removing the subscription, `Locale`, `Avatars` (beyond the user's photo, which the auth client has), or the server SDK `dart_appwrite` | Not generated. Keep that client hand-written, in its own package; say so in the report |
 | Calls an `Account` method that has no counterpart in «Авторизация» (for example deleting the account) | Keep it hand-written, or it is a server-side job; tell the user which |
 | Subscribes to Realtime channels other than the rows of a table or the files of a bucket (account, teams, functions, presence) | Keep hand-written |
 | Uses realtime filters that README lists as not working, or relies on related rows inside events | Tell the user: the generated stream cannot do it; filter in the repository or keep the hand-written subscription |

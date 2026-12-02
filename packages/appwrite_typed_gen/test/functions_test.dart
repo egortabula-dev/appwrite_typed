@@ -1,0 +1,492 @@
+import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
+import 'package:test/test.dart';
+
+const _empty = Snapshot(appwrite: '2.7', tables: []);
+
+const _shapes = '''
+shapes:
+  Report:
+    id: {type: string, required: true}
+  Quota:
+    used: {type: int, required: true}
+''';
+
+/// The spec of a package with [functions] under `functions`, and the
+/// shapes above.
+String _spec(String functions, {String shapes = ''}) =>
+    'appwrite: "2.7"\npackage: {name: calls_client}\n$shapes'
+    'functions:\n$functions';
+
+Map<String, String> _generate(String functions, {String shapes = ''}) =>
+    generate(Spec.fromYaml(_spec(functions, shapes: shapes)), _empty);
+
+Matcher _fails(String fragment) => throwsA(
+  isA<GenerationException>().having(
+    (error) => error.message,
+    'message',
+    contains(fragment),
+  ),
+);
+
+/// [source] without whitespace, so a check does not depend on how the
+/// formatter breaks lines.
+String _squashed(String source) => source.replaceAll(RegExp(r'\s+'), '');
+
+void main() {
+  group('a function', () {
+    test('gets a client named by its id, with a method per route', () {
+      final files = _generate(r'''
+  report-builder:
+    routes:
+      getReport:
+        method: GET
+        path: /reports/$reportId
+        output: Report
+''', shapes: _shapes.replaceAll(RegExp(r'  Quota:\n.*\n'), ''));
+
+      final client = _squashed(
+        files['lib/src/report_builder_function_client.dart']!,
+      );
+      expect(client, contains('classReportBuilderFunctionClient{'));
+      expect(
+        client,
+        contains(
+          'TaskEither<GetReportException,Report>getReport({'
+          'requiredStringreportId,})',
+        ),
+      );
+      expect(
+        client,
+        contains(r"path:'/reports/${Uri.encodeComponent(reportId)}'"),
+      );
+      expect(client, contains("functionId:'report-builder'"));
+      expect(
+        files['lib/calls_client.dart'],
+        allOf(
+          contains("export 'src/report_builder_function_client.dart';"),
+          contains("export 'src/exceptions/exceptions.dart';"),
+          contains("export 'src/models/models.dart';"),
+        ),
+      );
+    });
+
+    test('takes the name of its client from `name`', () {
+      final files = _generate('''
+  r1:
+    name: Reports
+    routes:
+      ping: {method: GET}
+''');
+
+      expect(files, contains('lib/src/reports_function_client.dart'));
+    });
+
+    test('limits its calls to 40 seconds by default and observes them as '
+        'calls of the function', () {
+      final client = _squashed(
+        _generate('''
+  reports:
+    routes:
+      ping: {method: GET}
+''')['lib/src/reports_function_client.dart']!,
+      );
+
+      expect(
+        client,
+        contains('this._timeout=constSome(defaultExecutionTimeout)'),
+      );
+      expect(client, contains('.timedOut(_timeout,PingTimedOut.new)'));
+      expect(client, contains('targetKind:CallTargetKind.function'));
+      expect(client, contains("target:'reports'"));
+    });
+
+    test('a route with no output answers with unit and reads nothing', () {
+      final files = _generate('''
+  reports:
+    routes:
+      ping: {method: GET}
+''');
+
+      expect(
+        _squashed(files['lib/src/reports_function_client.dart']!),
+        contains('TaskEither<PingException,Unit>ping()'),
+      );
+      final family = files['lib/src/exceptions/ping_exception.dart']!;
+      expect(family, contains('const Right(unit)'));
+      expect(family, isNot(contains('PingMalformed')));
+    });
+
+    test('a refusal of the spec is a variant of the route, with its body', () {
+      final family = _squashed(
+        _generate('''
+  reports:
+    routes:
+      createReport:
+        output: Report
+        errors:
+          429: {name: QuotaExceeded, body: Quota, doc: Out of reports.}
+          404: Missing
+''', shapes: _shapes)['lib/src/exceptions/create_report_exception.dart']!,
+      );
+
+      expect(
+        family,
+        contains(
+          'finalclassCreateReportQuotaExceededextendsCreateReportException{',
+        ),
+      );
+      expect(family, contains('finalQuotabody;'));
+      expect(family, contains('///Outofreports.'));
+      expect(
+        family,
+        contains(
+          'FunctionResponse(statusCode:404)=>constLeft(CreateReportMissing())',
+        ),
+      );
+      expect(family, contains('CreateReportMalformed'));
+    });
+
+    test('an async route returns the id of the execution and the client '
+        'reads executions', () {
+      final files = _generate('''
+  reports:
+    routes:
+      countView:
+        input: {list: string}
+        async: true
+''');
+
+      final client = _squashed(files['lib/src/reports_function_client.dart']!);
+      expect(
+        client,
+        contains(
+          'TaskEither<CountViewException,ExecutionId>countView({'
+          'requiredList<String>input,Option<DateTime>at=constOption.none(),})',
+        ),
+      );
+      expect(client, contains('body:Some(jsonEncode(input))'));
+      expect(client, contains('getExecution('));
+      final family = files['lib/src/exceptions/count_view_exception.dart']!;
+      expect(family, isNot(contains('fromResponse')));
+      expect(family, isNot(contains('CountViewDidNotFinish')));
+    });
+
+    test('every client reads the executions of its function', () {
+      final client = _squashed(
+        _generate('''
+  reports:
+    routes:
+      ping: {method: GET}
+''')['lib/src/reports_function_client.dart']!,
+      );
+
+      expect(
+        client,
+        contains(
+          'TaskEither<GetExecutionException,FunctionExecution>getExecution(',
+        ),
+      );
+      expect(
+        client,
+        contains(
+          'TaskEither<GetExecutionsException,PartialList<FunctionExecution>>'
+          'getExecutions(',
+        ),
+      );
+      expect(client, contains('.timedOut(_timeout,GetExecutionsTimedOut.new)'));
+    });
+
+    test('a header is a parameter of the method; an optional one is sent '
+        'only when given', () {
+      final client = _squashed(
+        _generate('''
+  reports:
+    routes:
+      ping:
+        headers:
+          Idempotency-Key: idempotencyKey
+          Accept-Language: {name: language, required: false}
+''')['lib/src/reports_function_client.dart']!,
+      );
+
+      expect(
+        client,
+        contains(
+          'ping({requiredStringidempotencyKey,'
+          'Option<String>language=constOption.none(),})',
+        ),
+      );
+      expect(
+        client,
+        contains(
+          "headers:{'Idempotency-Key':idempotencyKey,"
+          "if(languagecaseSome(:finalvalue))'Accept-Language':value,}",
+        ),
+      );
+    });
+
+    test('a shape only a function names is generated', () {
+      final files = _generate(
+        '''
+  reports:
+    routes:
+      getReport: {method: GET, output: Report}
+''',
+        shapes: '''
+shapes:
+  Report:
+    id: {type: string, required: true}
+''',
+      );
+
+      expect(files, contains('lib/src/models/report.dart'));
+    });
+  });
+
+  test('a function goes into the package of a table, as a client of its '
+      'own next to the client of the table', () {
+    final project = ProjectSpec.fromYaml('''
+appwrite: "2.7"
+packages:
+  chat_client:
+    tables:
+      messages: {}
+    functions:
+      chat:
+        routes:
+          getChat: {method: GET}
+          deleteChat: {method: DELETE}
+''');
+
+    final files = generate(
+      project.packages.single,
+      Snapshot.fromJson(r'''
+{"appwrite": "2.7", "databaseId": "main", "tables": [{"$id": "messages",
+ "columns": [{"key": "text", "type": "varchar", "size": 64,
+ "required": true}]}]}
+'''),
+    );
+
+    expect(
+      files['lib/chat_client.dart'],
+      allOf(
+        contains("export 'src/messages_client.dart';"),
+        contains("export 'src/chat_function_client.dart';"),
+      ),
+    );
+    expect(files, contains('lib/src/exceptions/get_chat_exception.dart'));
+    expect(files, contains('lib/src/exceptions/get_message_exception.dart'));
+  });
+
+  group('the spec of a function is refused', () {
+    for (final (header, fragment) in [
+      ('X-Appwrite-User-Id', 'headers `x-appwrite-*` belong to Appwrite'),
+      ('Content-Type', 'the client sets `content-type` itself'),
+      ('Bad Header', 'is not the name of a header of HTTP'),
+    ]) {
+      test('when a route sends the header `$header`', () {
+        expect(
+          () => _generate('''
+  reports:
+    routes:
+      ping:
+        headers:
+          $header: value
+'''),
+          _fails(fragment),
+        );
+      });
+    }
+
+    test('when a header is listed twice, in another case', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      ping:
+        headers:
+          X-Locale: locale
+          x-locale: other
+'''),
+        _fails('the header `x-locale` is listed twice'),
+      );
+    });
+
+    test('when a header takes the name of another parameter', () {
+      expect(
+        () => _generate(r'''
+  reports:
+    routes:
+      getReport:
+        method: GET
+        path: /reports/$id
+        headers:
+          X-Id: id
+'''),
+        _fails('would be the parameter `id`, which the method already has'),
+      );
+    });
+
+    test('when a route takes the name of a method every client has', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      getExecutions: {method: GET}
+'''),
+        _fails('every client of a function has `getExecutions` already'),
+      );
+    });
+
+    test('when a route names a shape there is not', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      getReport: {method: GET, output: Raport}
+'''),
+        _fails('There is no shape `Raport`'),
+      );
+    });
+
+    test('when a GET route takes input', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      getReport: {method: GET, input: Report}
+'''),
+        _fails('a `GET` request carries no body'),
+      );
+    });
+
+    test('when an async route has output or errors', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      countView: {async: true, output: Report}
+'''),
+        _fails('an `async` route returns before the function answers'),
+      );
+    });
+
+    test('when a refusal takes the name of a variant every route has', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      createReport:
+        errors:
+          403: Forbidden
+'''),
+        _fails('`Forbidden` is a failure every route has already'),
+      );
+    });
+
+    test('when a refusal is a success status', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      createReport:
+        errors:
+          201: Created
+'''),
+        _fails('`201` is not a status of a refusal'),
+      );
+    });
+
+    test('when two statuses get one name', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      createReport:
+        errors:
+          404: Missing
+          410: Missing
+'''),
+        _fails('two statuses are named `Missing`'),
+      );
+    });
+
+    test('when two routes are one call', () {
+      expect(
+        () => _generate(r'''
+  reports:
+    routes:
+      getReport: {method: GET, path: /reports/$id}
+      readReport: {method: GET, path: /reports/$reportId}
+'''),
+        _fails('are both `GET /reports/{}`'),
+      );
+    });
+
+    test('when a parameter of the path is not a whole segment', () {
+      expect(
+        () => _generate(r'''
+  reports:
+    routes:
+      getReport: {method: GET, path: /reports/r-$id}
+'''),
+        _fails('is not a parameter of the path'),
+      );
+    });
+
+    test('when a parameter of the path takes a name the method has', () {
+      expect(
+        () => _generate(r'''
+  reports:
+    routes:
+      getReport: {method: POST, path: /reports/$input}
+'''),
+        _fails('is a name the method already takes'),
+      );
+    });
+
+    test('when two functions give a failure one name', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      ping: {method: GET}
+  other:
+    routes:
+      ping: {method: GET}
+'''),
+        _fails('a failure of route `ping` would be named `PingException`'),
+      );
+    });
+
+    test('when the failure of a route takes the name of one of a table', () {
+      expect(
+        () => generate(
+          Spec.fromYaml(
+            'appwrite: "2.7"\npackage: {name: calls_client}\n'
+            'tables:\n  posts: {}\n'
+            'functions:\n  posts:\n    routes:\n'
+            '      getPost: {method: GET}\n',
+          ),
+          Snapshot.fromJson(r'''
+{"appwrite": "2.7", "databaseId": "main", "tables": [{"$id": "posts",
+ "columns": [{"key": "title", "type": "varchar", "size": 64,
+ "required": true}]}]}
+'''),
+        ),
+        _fails('would be named `GetPostException`'),
+      );
+    });
+
+    test('when a method is not one of HTTP', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      ping: {method: get}
+'''),
+        _fails('unknown method `get`'),
+      );
+    });
+  });
+}

@@ -35,6 +35,8 @@ const _families =
       'MfaRecoveryCodes': MfaRecoveryCodesException.fromError,
       'UploadFile': UploadFileException.fromError,
       'GetFile': GetFileException.fromError,
+      'GetExecution': GetExecutionException.fromError,
+      'GetExecutions': GetExecutionsException.fromError,
       'GetFiles': GetFilesException.fromError,
       'UpdateFile': UpdateFileException.fromError,
       'DeleteFile': DeleteFileException.fromError,

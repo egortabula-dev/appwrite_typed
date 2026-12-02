@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# Спека пакета reports_client: клиент функции `reports`.
+#
+# У функций нет схемы на сервере: что маршрут принимает, чем отвечает и чем
+# отказывает, сказано здесь. Снимок схемы не нужен.
+
+appwrite: "2.7"
+
+package:
+  name: reports_client
+  description: Client for the reports function.
+  output: reports_client
+  core:
+    path: ../../packages/appwrite_typed
+
+# Тела запросов и ответов. Имя структуры — имя сгенерированного класса.
+shapes:
+  ReportRequest:
+    period: {type: enum, values: [day, week, month], required: true}
+    email: string
+  Report:
+    id: {type: string, required: true}
+    total: {type: double, required: true}
+    lines: {list: ReportLine}
+  ReportLine:
+    title: {type: string, required: true}
+    amount: {type: double, default: 0}
+  Quota:
+    limit: {type: int, required: true}
+    used: {type: int, required: true}
+  ViewEvent:
+    reportId: {type: string, required: true}
+
+functions:
+  reports:                       # id функции на сервере
+    routes:                      # имя маршрута — имя метода клиента
+      createReport:
+        doc: Builds a report for the period and, when asked, sends it by email.
+        path: /reports           # method по умолчанию POST
+        input: ReportRequest
+        output: Report
+        headers:                 # заголовок → параметр метода
+          Idempotency-Key: idempotencyKey
+        errors:                  # статус ответа функции → вариант ошибки
+          429: {name: QuotaExceeded, body: Quota}
+          422: InvalidPeriod
+      getReport:
+        method: GET
+        path: /reports/$reportId # $reportId — параметр метода
+        output: Report
+        headers:                 # необязательный заголовок — Option<String>
+          Accept-Language: {name: language, required: false}
+        errors:
+          404: NotFound
+      deleteReport:
+        method: DELETE
+        path: /reports/$reportId
+        errors:
+          404: NotFound
+      getTags:
+        method: GET
+        path: /tags
+        output: {list: string}
+      countView:                 # запустить и не ждать ответа
+        path: /views
+        input: ViewEvent
+        async: true

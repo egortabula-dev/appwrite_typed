@@ -579,6 +579,9 @@
                 }
               }
             }
+          },
+          "functions": {
+            "$ref": "#/$defs/functions"
           }
         }
       }
@@ -928,7 +931,7 @@
     },
     "shapes": {
       "type": "object",
-      "description": "The structures of JSON kept in text columns, by name. The name is the name of the generated class, in UpperCamelCase. A column is given a shape under `json` of its table. Shared by every package of the spec; a package gets the classes of the shapes its tables hold.",
+      "description": "The structures of JSON kept in text columns or passed to and from functions, by name. The name is the name of the generated class, in UpperCamelCase. A column is given a shape under `json` of its table; a route names it in `input`, `output` or the `body` of a refusal. Shared by every package of the spec; a package gets the classes of the shapes it uses.",
       "propertyNames": {
         "pattern": "^[A-Z][A-Za-z0-9]*$"
       },
@@ -1000,6 +1003,9 @@
           ]
         }
       }
+    },
+    "functions": {
+      "$ref": "#/$defs/functions"
     }
   },
   "oneOf": [
@@ -1026,6 +1032,11 @@
         {
           "required": [
             "messaging"
+          ]
+        },
+        {
+          "required": [
+            "functions"
           ]
         }
       ]
@@ -1413,6 +1424,168 @@
                 }
               }
             ]
+          }
+        }
+      }
+    },
+    "functionValue": {
+      "description": "What the route takes or answers: the name of a shape, or `{list: ...}`.",
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^[A-Z][A-Za-z0-9]*$",
+          "description": "An object of this shape."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "list"
+          ],
+          "properties": {
+            "list": {
+              "type": "string",
+              "description": "A list of `string`, `int`, `double`, `bool`, or of objects of a shape."
+            }
+          }
+        }
+      ]
+    },
+    "functions": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "The functions of the project the application calls, by function id. Each gets a client, `<Name>FunctionClient`, with a method per route and `getExecution` and `getExecutions`, and each route a sealed family of its failures. What a route takes and answers is described here: the server checks none of it, and nothing is pulled into the snapshot.",
+      "propertyNames": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "routes"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "description": "The name of the client: `Reports` gives `ReportsFunctionClient`. Defaults to the id of the function in UpperCamelCase."
+          },
+          "routes": {
+            "type": "object",
+            "minProperties": 1,
+            "description": "The routes of the function, by the name of the method of the client.",
+            "propertyNames": {
+              "pattern": "^[a-z][A-Za-z0-9]*$"
+            },
+            "additionalProperties": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "doc": {
+                  "type": "string",
+                  "description": "The doc comment of the method."
+                },
+                "method": {
+                  "enum": [
+                    "GET",
+                    "POST",
+                    "PUT",
+                    "PATCH",
+                    "DELETE",
+                    "OPTIONS",
+                    "HEAD"
+                  ],
+                  "description": "The method of HTTP. Defaults to POST."
+                },
+                "path": {
+                  "type": "string",
+                  "pattern": "^/[^?#]*$",
+                  "description": "The path the function gets, `/` by default. A whole segment `$name` is a parameter of the method: `/reports/$reportId`."
+                },
+                "input": {
+                  "$ref": "#/$defs/functionValue",
+                  "description": "What the route takes, sent as JSON. Not for GET and HEAD."
+                },
+                "output": {
+                  "$ref": "#/$defs/functionValue",
+                  "description": "What a 2xx answer carries. Without it the method answers with `unit` and reads nothing."
+                },
+                "async": {
+                  "type": "boolean",
+                  "description": "Start the function and return at once, with the id of the execution; the method takes `at` to run it once later. No `output` and no `errors`: nothing the function answers comes back."
+                },
+                "errors": {
+                  "type": "object",
+                  "description": "The refusals of the route by the status the function answers with (not 2xx). Each is a variant of the failure of the route. A status not listed is `UnknownStatus`.",
+                  "propertyNames": {
+                    "pattern": "^[1-5][0-9][0-9]$"
+                  },
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[A-Z][A-Za-z0-9]*$",
+                        "description": "The name of the variant, without the name of the route."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[A-Z][A-Za-z0-9]*$"
+                          },
+                          "body": {
+                            "$ref": "#/$defs/functionValue",
+                            "description": "What the answer carries: the variant holds it in `body`."
+                          },
+                          "doc": {
+                            "type": "string",
+                            "description": "The doc comment of the variant."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "headers": {
+                  "type": "object",
+                  "description": "Headers the route sends, by name, each a parameter of the method. `x-appwrite-*` belong to Appwrite and `content-type` is set by the client, so neither can be listed.",
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^[a-z][A-Za-z0-9]*$",
+                        "description": "The name of the required `String` parameter that gives the value."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "name"
+                        ],
+                        "properties": {
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z][A-Za-z0-9]*$"
+                          },
+                          "required": {
+                            "type": "boolean",
+                            "description": "`false`: the parameter is an `Option<String>` and the header is left out when it is `None`. Defaults to `true`."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
           }
         }
       }

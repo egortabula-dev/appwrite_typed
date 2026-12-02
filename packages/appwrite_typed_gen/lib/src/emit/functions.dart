@@ -1,0 +1,499 @@
+import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/observe.dart';
+import 'package:appwrite_typed_gen/src/spec.dart';
+
+/// The files of the client of the function [function], path to source.
+///
+/// The client has a method per route, and each route a sealed family of its
+/// failures: the refusals the spec names, and what any execution can meet.
+/// The running of the function and the reading of an execution are the
+/// runtime package's.
+Map<String, String> emitFunction(FunctionSpec function, String package) => {
+  for (final route in function.routes)
+    'lib/src/exceptions/${snake(route.name)}_exception.dart': _emitFamily(
+      function,
+      route,
+      package,
+    ),
+  'lib/src/${snake(function.client)}.dart': observe(
+    _emitClient(function, package),
+    clients: {
+      function.client: ObservedTarget(
+        kind: 'function',
+        id: function.id,
+        defaultTimeout: 'defaultExecutionTimeout',
+      ),
+    },
+  ),
+};
+
+/// The names of the classes the family of [route] declares.
+List<String> familyNames(RouteSpec route) {
+  final family = pascal(route.name);
+  return [
+    '${family}Exception',
+    for (final variant in _Variant.of(route)) '$family${variant.name}',
+  ];
+}
+
+/// The Dart type of what a route takes or answers.
+String dartType(JsonSpec value) {
+  final element = shapeScalars[value.type] ?? value.type;
+  return value.isList ? 'List<$element>' : element;
+}
+
+/// The Dart that reads [value] from the decoded JSON `json`.
+String _decode(JsonSpec value) => switch (value) {
+  JsonSpec(isList: false, :final type) =>
+    '$type.fromMap(json! as Map<String, dynamic>)',
+  JsonSpec(isList: true, shape: final shape?) =>
+    '[for (final item in json! as List<Object?>) '
+        '$shape.fromMap(item! as Map<String, dynamic>)]',
+  // Plain values are read the way the values of a shape are: "42" where a
+  // number is expected reads as 42.
+  _ => 'MapperContainer.globals.fromValue<${dartType(value)}>(json)',
+};
+
+/// The Dart that turns [value], held by the variable `input`, into what
+/// `jsonEncode` takes.
+String _encode(JsonSpec value) => switch (value) {
+  JsonSpec(isList: false) => 'input.toMap()',
+  JsonSpec(isList: true, shape: _?) =>
+    '[for (final item in input) item.toMap()]',
+  _ => 'input',
+};
+
+/// The Dart string of the path of [route], with its parameters put in.
+String _path(RouteSpec route) {
+  final segments = [
+    for (final segment in route.path.split('/'))
+      if (segment.startsWith(r'$'))
+        '\${Uri.encodeComponent(${segment.substring(1)})}'
+      else
+        segment
+            .replaceAll(r'\', r'\\')
+            .replaceAll("'", r"\'")
+            .replaceAll(r'$', r'\$'),
+  ];
+  return "'${segments.join('/')}'";
+}
+
+/// What a route is called by in the docs: `POST /reports`.
+String _call(RouteSpec route) => '`${route.method} ${route.path}`';
+
+/// One variant of the family of a route.
+final class _Variant {
+  const _Variant(
+    this.name, {
+    required this.doc,
+    this.fields = const [],
+    this.interface,
+    this.status,
+    this.body,
+  });
+
+  /// The variants of the family of [route]: what the spec names first, then
+  /// what every route has.
+  static List<_Variant> of(RouteSpec route) {
+    final decodes =
+        route.output != null || route.errors.any((e) => e.body != null);
+    return [
+      for (final error in route.errors)
+        _Variant(
+          error.name,
+          doc: error.doc.isNotEmpty
+              ? error.doc
+              : 'The function refused with the status ${error.status}.',
+          status: error.status,
+          body: error.body,
+          fields: [
+            if (error.body case final body?)
+              (
+                type: dartType(body),
+                name: 'body',
+                doc: 'What the function answered with.',
+              ),
+          ],
+        ),
+      const _Variant(
+        'NoConnection',
+        doc:
+            'The server could not be reached: no network, a refused or '
+            'broken connection, or one that was not made in time. Nothing '
+            'says whether the request got through.',
+        interface: 'NoConnectionFailure',
+      ),
+      const _Variant(
+        'TimedOut',
+        doc:
+            'No answer came within the time limit of the client. The '
+            'request has most likely reached the server: the function may '
+            'have run.',
+        interface: 'TimedOutFailure',
+      ),
+      const _Variant(
+        'Unavailable',
+        doc:
+            'The function is not there to run: there is no such function on '
+            'the server, it is turned off, or it has no build ready, as '
+            'while it is being deployed.',
+      ),
+      const _Variant(
+        'Forbidden',
+        doc:
+            'The user may not run the function: the roles that may execute '
+            'it do not include the user, or a guest.',
+        interface: 'ForbiddenFailure',
+      ),
+      const _Variant(
+        'RateLimited',
+        doc: 'Too many requests: the rate limit of the endpoint is exceeded.',
+        interface: 'RateLimitedFailure',
+      ),
+      const _Variant(
+        'Rejected',
+        doc:
+            'The server refused the request as malformed, before the '
+            'function saw it.',
+        fields: [
+          (
+            type: 'Option<String>',
+            name: 'message',
+            doc: 'The reason reported by the server.',
+          ),
+        ],
+      ),
+      const _Variant(
+        'ServerError',
+        doc:
+            'The server answered that it failed: a status code of 500 or '
+            'above, other than 501. The fault is not in the request.',
+        interface: 'ServerErrorFailure',
+        fields: [(type: 'int', name: 'statusCode', doc: null)],
+      ),
+      if (!route.isAsync) ...[
+        const _Variant(
+          'DidNotFinish',
+          doc:
+              'The function did not answer: it threw, or it ran out of its '
+              'time. What went wrong is in the logs of the execution, which '
+              'only the console and a server key see.',
+          fields: [
+            (
+              type: 'ExecutionId',
+              name: 'executionId',
+              doc: 'The execution, to find in the console.',
+            ),
+          ],
+        ),
+        const _Variant(
+          'UnknownStatus',
+          doc:
+              'The function answered with a status the spec does not name: '
+              'neither a success nor one of the refusals of the route.',
+          fields: [
+            (
+              type: 'int',
+              name: 'statusCode',
+              doc: 'The status of the answer.',
+            ),
+            (
+              type: 'String',
+              name: 'body',
+              doc:
+                  'The body of the answer as it came. It may hold personal '
+                  'data: do not write it to a log as it is.',
+            ),
+          ],
+        ),
+        if (decodes)
+          const _Variant(
+            'Malformed',
+            doc:
+                'The answer did not read as the spec describes it: the '
+                'function and this build disagree.',
+            interface: 'MalformedFailure',
+            fields: [(type: 'MappingFailure', name: 'failure', doc: null)],
+          ),
+      ],
+      const _Variant(
+        'Unexpected',
+        doc: 'Anything else.',
+        interface: 'UnexpectedFailure',
+        fields: [
+          (type: 'Object', name: 'error', doc: 'The original error object.'),
+          (
+            type: 'StackTrace',
+            name: 'stackTrace',
+            doc: 'The stack trace of the error.',
+          ),
+        ],
+      ),
+    ];
+  }
+
+  final String name;
+  final String doc;
+  final List<({String type, String name, String? doc})> fields;
+  final String? interface;
+  final int? status;
+  final JsonSpec? body;
+
+  String emit(String family) {
+    final type = '$family$name';
+    final interfaceFields = interface == null
+        ? const <String>{}
+        : {'statusCode', 'failure', 'error', 'stackTrace'};
+    final declared = [
+      for (final field in fields)
+        [
+          if (field.doc case final doc?) docComment(doc, indent: 2),
+          if (interfaceFields.contains(field.name)) '@override',
+          'final ${field.type} ${field.name};',
+        ].join('\n'),
+    ].join('\n\n');
+    // Only what is safe in a log is written: no body, no message of an
+    // error, which can quote a value.
+    final shown = [
+      for (final field in fields)
+        if (field.name == 'statusCode')
+          r'statusCode: $statusCode'
+        else if (field.name == 'executionId')
+          r'executionId: ${executionId.value}'
+        else if (field.name == 'message')
+          r'message: $message'
+        else if (field.name == 'failure')
+          r'failure: $failure'
+        else if (field.name == 'error')
+          r'error: $error',
+    ].join(', ');
+    final parameters = fields.map((field) => 'this.${field.name}').join(', ');
+    return '''
+${docComment(doc)}
+final class $type extends ${family}Exception${interface == null ? '' : ' implements $interface'} {
+  /// Creates ${article(type)} [$type].
+  const $type($parameters);
+${declared.isEmpty ? '' : '\n$declared\n'}
+  @override
+  String toString() => '$type($shown)';
+}
+''';
+  }
+}
+
+String _emitFamily(FunctionSpec function, RouteSpec route, String package) {
+  final family = pascal(route.name);
+  final variants = _Variant.of(route);
+  final decodesPlain = [
+    ?route.output,
+    for (final error in route.errors) ?error.body,
+  ].any((value) => value.shape == null);
+  final usesShapes = [
+    ?route.output,
+    for (final error in route.errors) ?error.body,
+  ].any((value) => value.shape != null);
+  final output = route.output == null ? 'Unit' : dartType(route.output!);
+
+  String decoder(String name, JsonSpec value) =>
+      '  static ${dartType(value)} $name(Object? json) => ${_decode(value)};';
+
+  final success = switch (route.output) {
+    null => 'const Right(unit)',
+    _ => 'response.decode(_output).mapLeft(${family}Malformed.new)',
+  };
+  final refusals = [
+    for (final error in route.errors)
+      switch (error.body) {
+        null =>
+          'FunctionResponse(statusCode: ${error.status}) => '
+              'const Left($family${error.name}()),',
+        _ => [
+          'FunctionResponse(statusCode: ${error.status}) => Left(',
+          'response.decode(_${camel(error.name)})',
+          '.match<${family}Exception>(',
+          '${family}Malformed.new, $family${error.name}.new,),),',
+        ].join(),
+      },
+  ];
+  final fromResponse = route.isAsync
+      ? ''
+      : '''
+
+  /// Reads the answer of the function: what it returned, or the refusal its
+  /// status stands for.
+  static Either<${family}Exception, $output> fromResponse(
+    FunctionResponse response,
+  ) => switch (response) {
+    FunctionResponse(finished: false) => Left(
+      ${family}DidNotFinish(response.executionId),
+    ),
+    FunctionResponse(statusCode: >= 200 && < 300) => $success,
+    ${refusals.join('\n    ')}
+    FunctionResponse(:final statusCode) => Left(
+      ${family}UnknownStatus(statusCode, response.body),
+    ),
+  };
+
+${[if (route.output case final value?) decoder('_output', value), for (final error in route.errors)
+          if (error.body case final body?) decoder('_${camel(error.name)}', body)].join('\n')}''';
+
+  return '''
+${imports([
+    'package:appwrite_typed/appwrite_typed.dart',
+    'package:fpdart/fpdart.dart',
+    if (decodesPlain) 'package:dart_mappable/dart_mappable.dart',
+    if (usesShapes) 'package:$package/src/models/models.dart',
+  ])}
+
+/// The ways `${route.name}`, ${_call(route)} of the function `${function.id}`,
+/// can fail.
+sealed class ${family}Exception implements Exception {
+  const ${family}Exception();
+
+  /// What [failure], which kept the function from being asked, is for this
+  /// route.
+  static ${family}Exception fromFailure(ExecutionFailure failure) =>
+      switch (failure) {
+        ExecutionNoConnection() => const ${family}NoConnection(),
+        ExecutionUnavailable() => const ${family}Unavailable(),
+        ExecutionForbidden() => const ${family}Forbidden(),
+        ExecutionRateLimited() => const ${family}RateLimited(),
+        ExecutionRejected(:final message) => ${family}Rejected(message),
+        ExecutionServerError(:final statusCode) =>
+          ${family}ServerError(statusCode),
+        ExecutionUnexpected(:final error, :final stackTrace) =>
+          ${family}Unexpected(error, stackTrace),
+      };$fromResponse
+}
+
+${[for (final variant in variants) variant.emit(family)].join('\n')}''';
+}
+
+String _emitClient(FunctionSpec function, String package) {
+  final hasInput = function.routes.any((route) => route.input != null);
+  final usesShapes = function.values.any((value) => value.shape != null);
+  final methods = [
+    for (final route in function.routes) _emitMethod(function, route),
+    '''
+  /// Reads the execution [executionId] of the function: whether it has run
+  /// and the status the function answered with. The answer itself is not
+  /// kept by the server.
+  ///
+  /// An execution is seen by the user who started it.
+  TaskEither<GetExecutionException, FunctionExecution> getExecution({
+    required ExecutionId executionId,
+  }) => _executions.get(executionId);''',
+    '''
+  /// Reads a page of the executions of the function the user started,
+  /// matching every filter in [where]: `ExecutionFields` names what they
+  /// can be filtered and sorted by.
+  TaskEither<GetExecutionsException, PartialList<FunctionExecution>>
+  getExecutions({
+    List<Filter<FunctionExecution>> where = const [],
+    List<Sort<FunctionExecution>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<ExecutionId> cursorAfter = const Option.none(),
+    Option<ExecutionId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+  }) => _executions.list(
+    where: where,
+    orderBy: orderBy,
+    limit: limit,
+    offset: offset,
+    cursorAfter: cursorAfter,
+    cursorBefore: cursorBefore,
+    countTotal: countTotal,
+  );''',
+  ];
+  return '''
+${imports([
+    if (hasInput) 'dart:convert',
+    'package:appwrite/appwrite.dart',
+    'package:appwrite_typed/appwrite_typed.dart',
+    'package:fpdart/fpdart.dart',
+    'package:$package/src/exceptions/exceptions.dart',
+    if (usesShapes) 'package:$package/src/models/models.dart',
+  ])}
+
+/// Client for the function `${function.id}` of the project: a method for each
+/// route the spec gives it.
+///
+/// What a route takes and answers is what the spec says. The server checks
+/// none of it: when the function and the spec disagree, it shows in the
+/// answers, as `Malformed` and `UnknownStatus`.
+class ${function.client} {
+  /// Creates ${article(function.client)} [${function.client}].
+  ${function.client}({required Functions functions})
+    : _executions = FunctionExecutions(
+        functions,
+        functionId: ${literal(function.id)},
+      );
+
+  final FunctionExecutions _executions;
+
+${methods.join('\n\n')}
+}
+''';
+}
+
+String _emitMethod(FunctionSpec function, RouteSpec route) {
+  final family = '${pascal(route.name)}Exception';
+  final parameters = [
+    for (final parameter in route.parameters) 'required String $parameter,',
+    if (route.input case final input?) 'required ${dartType(input)} input,',
+    for (final header in route.headers)
+      if (header.isRequired)
+        'required String ${header.parameter},'
+      else
+        'Option<String> ${header.parameter} = const Option.none(),',
+    if (route.isAsync) 'Option<DateTime> at = const Option.none(),',
+  ];
+  final headers = [
+    for (final header in route.headers)
+      if (header.isRequired)
+        '${literal(header.header)}: ${header.parameter},'
+      else
+        [
+          'if (${header.parameter} case Some(:final value))',
+          ' ${literal(header.header)}: value,',
+        ].join(),
+  ];
+  final arguments = [
+    "method: '${route.method}'",
+    'path: ${_path(route)}',
+    if (route.input case final input?)
+      'body: Some(jsonEncode(${_encode(input)}))',
+    if (headers.isNotEmpty) 'headers: {${headers.join(' ')}}',
+    if (route.isAsync) 'at: at',
+  ].join(', ');
+  final doc = route.doc.isNotEmpty
+      ? route.doc
+      : route.isAsync
+      ? 'Starts ${_call(route)} of the function `${function.id}` and returns '
+            'at once, with the id of the execution.'
+      : 'Calls ${_call(route)} of the function `${function.id}` and waits '
+            'for its answer.';
+  const asyncNote =
+      'With [at], the function runs once at that time. Nothing the function '
+      'answers comes back; [getExecution] reads whether it has run.';
+  final sent = [
+    for (final header in route.headers)
+      '`${header.header}` from [${header.parameter}]',
+  ];
+  final headerNote = sent.isEmpty ? null : 'Sends ${sent.join(', ')}.';
+  final notes = [?headerNote, if (route.isAsync) asyncNote];
+  final signature = parameters.isEmpty ? '()' : '({${parameters.join(' ')}})';
+  final body = route.isAsync
+      ? '_executions.start($arguments).mapLeft($family.fromFailure)'
+      : '_executions.call($arguments).mapLeft($family.fromFailure)'
+            '.chainEither($family.fromResponse)';
+  final returns = route.isAsync
+      ? 'ExecutionId'
+      : route.output == null
+      ? 'Unit'
+      : dartType(route.output!);
+  return '''
+${docComment([doc, ...notes].join('\n\n'), indent: 2).split('\n').map((line) => '  $line').join('\n')}
+  TaskEither<$family, $returns> ${route.name}$signature => $body;''';
+}

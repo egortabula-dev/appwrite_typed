@@ -374,7 +374,7 @@ spec.yaml:7:14: Table `customers` must be a mapping, but is a number.
       }
     }
 
-    for (final example in ['orders', 'catalog', 'blog']) {
+    for (final example in ['orders', 'catalog', 'blog', 'reports']) {
       test('of the $example example', () {
         final source = File(
           '../../examples/$example/appwrite_typed.yaml',
