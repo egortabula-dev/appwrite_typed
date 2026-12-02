@@ -72,6 +72,8 @@ class QuerySpec {
     this.columns,
     this.relations = const {},
     this.byId = false,
+    this.limit,
+    this.pageSize,
     this.span,
   });
 
@@ -105,6 +107,18 @@ class QuerySpec {
   /// Whether the query reads one row by its id, in its own shape, instead of
   /// a page of rows.
   final bool byId;
+
+  /// What the `limit` parameter of the method is unless the caller gives
+  /// one, or null for the default of every list method.
+  final int? limit;
+
+  /// How many rows a query that reads every row asks for at a time, or
+  /// null when the query reads a page.
+  final int? pageSize;
+
+  /// Whether the query reads every row, over all the pages, as one list
+  /// that is whole or fails.
+  bool get isAll => pageSize != null;
 }
 
 /// An aggregate query declared in the spec: counts, sums and the like over
@@ -1831,6 +1845,7 @@ class Spec {
     final yaml = node.map(at)
       ..keys(const {
         'doc', 'by', 'where', 'orderBy', 'model', 'columns', 'relations', //
+        'limit', 'all',
       });
     final model = yaml['model']?.text();
     final columns = _columns(yaml);
@@ -1871,10 +1886,43 @@ class Spec {
         'repeat the `get` operation of the client.',
       );
     }
+    int count(SpecNode node, String key) => switch (node) {
+      SpecScalar(:final int value) when value > 0 => value,
+      _ => node.fail('$at: `$key` is a whole number above zero.'),
+    };
+    final limit = switch (yaml['limit']) {
+      null => null,
+      final node => count(node, 'limit'),
+    };
+    final pageSize = switch (yaml['all']) {
+      null || SpecScalar(value: false) => null,
+      SpecScalar(value: true) => 100,
+      final SpecMap all => switch (_pageSize(all)) {
+        null => 100,
+        final node => count(node, 'pageSize'),
+      },
+      final other => other.fail(
+        '$at: `all` is `true`, or `{pageSize: <rows>}` to read by pages of '
+        'another size.',
+      ),
+    };
+    if (byId && (limit != null || pageSize != null)) {
+      byNode!.fail(
+        '$at reads one row by its id, so it cannot have `limit` or `all`.',
+      );
+    }
+    if (limit != null && pageSize != null) {
+      yaml['limit']!.fail(
+        '$at reads every row, so it has no `limit`. To read by pages of '
+        'another size write `all: {pageSize: $limit}`.',
+      );
+    }
     final query = QuerySpec(
       name: name.value,
       span: name.span,
       byId: byId,
+      limit: limit,
+      pageSize: pageSize,
       doc: (yaml['doc']?.text() ?? '').trim(),
       where: where,
       orderBy: orderBy,
@@ -1884,6 +1932,9 @@ class Spec {
     );
     return query;
   }
+
+  static SpecNode? _pageSize(SpecMap all) =>
+      (all..keys(const {'pageSize'}))['pageSize'];
 
   static List<Condition> _where(SpecMap yaml, String at) => [
     for (final item in yaml['where']?.list().items ?? const <SpecNode>[])

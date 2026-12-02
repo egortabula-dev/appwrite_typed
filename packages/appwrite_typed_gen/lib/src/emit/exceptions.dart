@@ -199,6 +199,17 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       match: 'AppwriteException(code: 400, :final message)',
       payload: _Payload.message,
     ),
+    // Only a query that reads every row fails on a row: a page keeps it
+    // next to the decoded ones.
+    if (t.spec.queries.any((query) => query.isAll))
+      const _Variant(
+        'MalformedRow',
+        'A row arrived but did not decode: the model is out of sync with '
+            'the table schema. Only a method that reads every row fails '
+            'with it: the list is whole or there is none.',
+        payload: _Payload.failure,
+        shared: 'MalformedFailure',
+      ),
     _rateLimited,
     _serverError,
     _unexpected,
@@ -353,8 +364,8 @@ String emitException(Operation operation, TableIR table) {
             'fail.'
       : operation == Operation.list
       ? 'The ways the list methods of the ${table.nouns} client can fail.\n\n'
-            'Rows that fail to decode are not an error of these methods: they '
-            'are returned next to the decoded ones.'
+            'Rows that fail to decode are not an error of the methods that '
+            'read a page: they are returned next to the decoded ones.'
       : 'The ways `${operation.method(table)}` can fail.';
 
   String construct(_Variant v) => switch (v.payload) {

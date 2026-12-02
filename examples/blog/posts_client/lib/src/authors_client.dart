@@ -102,6 +102,40 @@ class AuthorsClient {
             ),
           );
 
+  /// Reads every page of authors matching every filter in [where], one
+  /// after another, [pageSize] rows at a time.
+  ///
+  /// The stream ends after the last page, after the first failure, or
+  /// after [maxPages] pages. A page is asked for only when the listener is
+  /// ready for it. Rows that fail to decode do not stop it: they are in
+  /// [PartialList.failures] of their page. The server is not asked to count
+  /// the rows, and the time limit of the client is that of each page.
+  Stream<Either<GetAuthorsException, PartialList<AuthorDocument>>>
+  getAllAuthors({
+    List<Filter<AuthorDocument>> where = const [],
+    List<Sort<AuthorDocument>> orderBy = const [],
+    int pageSize = defaultPageSize,
+    Option<int> maxPages = const Option.none(),
+  }) =>
+      pages(
+        (cursor) => _getAuthors(
+          where: where,
+          orderBy: orderBy,
+          limit: pageSize,
+          cursorAfter: cursor.map(AuthorId.new),
+          countTotal: false,
+        ).timedOut(_timeout, GetAuthorsTimedOut.new),
+        maxPages: maxPages,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthorsClient',
+          method: 'getAllAuthors',
+          targetKind: CallTargetKind.table,
+          target: 'users',
+        ),
+      );
+
   /// Reads a page of authors: the request the list method and the named
   /// queries share.
   TaskEither<GetAuthorsException, PartialList<AuthorDocument>> _getAuthors({
@@ -174,6 +208,31 @@ class AuthorsClient {
               target: 'users',
             ),
           );
+
+  /// Reads every author, by name.
+  ///
+  /// Reads page after page, 100 rows at a time, until there are no more, and
+  /// gives one list: it is whole or the call fails. A row that does not decode
+  /// fails it with [GetAuthorsMalformedRow]. The time limit of the client is
+  /// that of each page.
+  TaskEither<GetAuthorsException, List<AuthorDocument>> getEveryAuthor() =>
+      everyRow(
+        (cursor) => _getAuthors(
+          orderBy: [AuthorFields.name.asc],
+          limit: 100,
+          cursorAfter: cursor.map(AuthorId.new),
+          countTotal: false,
+        ).timedOut(_timeout, GetAuthorsTimedOut.new),
+        onMalformed: GetAuthorsMalformedRow.new,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthorsClient',
+          method: 'getEveryAuthor',
+          targetKind: CallTargetKind.table,
+          target: 'users',
+        ),
+      );
 }
 
 /// The cursors of a page of [AuthorDocument] rows.

@@ -379,8 +379,7 @@ class $model with ${model}Mappable {
         : spec.doc;
     final filters = _where.map((filter) => '$filter,').join();
     final queries = [
-      if (_where.isNotEmpty)
-        '...filterQueries<${table.rowType}>([$filters]),',
+      if (_where.isNotEmpty) '...filterQueries<${table.rowType}>([$filters]),',
       if (isGrouped)
         'Query.groupBy([${_groups.map((c) => literal(c.key)).join(', ')}]),',
       for (final value in _values) '${value.query},',

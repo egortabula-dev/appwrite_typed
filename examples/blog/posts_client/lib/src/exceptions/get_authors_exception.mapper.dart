@@ -20,6 +20,7 @@ class GetAuthorsExceptionMapper extends ClassMapperBase<GetAuthorsException> {
       GetAuthorsForbiddenMapper.ensureInitialized();
       GetAuthorsCursorNotFoundMapper.ensureInitialized();
       GetAuthorsRejectedMapper.ensureInitialized();
+      GetAuthorsMalformedRowMapper.ensureInitialized();
       GetAuthorsRateLimitedMapper.ensureInitialized();
       GetAuthorsServerErrorMapper.ensureInitialized();
       GetAuthorsUnexpectedMapper.ensureInitialized();
@@ -226,6 +227,50 @@ mixin GetAuthorsRejectedMappable {
   String toString() {
     return GetAuthorsRejectedMapper.ensureInitialized().stringifyValue(
       this as GetAuthorsRejected,
+    );
+  }
+}
+
+class GetAuthorsMalformedRowMapper
+    extends ClassMapperBase<GetAuthorsMalformedRow> {
+  GetAuthorsMalformedRowMapper._();
+
+  static GetAuthorsMalformedRowMapper? _instance;
+  static GetAuthorsMalformedRowMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = GetAuthorsMalformedRowMapper._());
+      GetAuthorsExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetAuthorsMalformedRow';
+
+  static MappingFailure _$failure(GetAuthorsMalformedRow v) => v.failure;
+  static const Field<GetAuthorsMalformedRow, MappingFailure> _f$failure = Field(
+    'failure',
+    _$failure,
+  );
+
+  @override
+  final MappableFields<GetAuthorsMalformedRow> fields = const {
+    #failure: _f$failure,
+  };
+
+  static GetAuthorsMalformedRow _instantiate(DecodingData data) {
+    return GetAuthorsMalformedRow(data.dec(_f$failure));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetAuthorsMalformedRowMappable {
+  @override
+  String toString() {
+    return GetAuthorsMalformedRowMapper.ensureInitialized().stringifyValue(
+      this as GetAuthorsMalformedRow,
     );
   }
 }

@@ -134,6 +134,43 @@ class PostImagesClient {
         ),
       );
 
+  /// Reads every page of the post images matching every filter in [where], one
+  /// after another, [pageSize] files at a time.
+  ///
+  /// The stream ends after the last page, after the first failure, or
+  /// after [maxPages] pages. A page is asked for only when the listener is
+  /// ready for it. The server is not asked to count the files, and the time
+  /// limit of the client is that of each page.
+  Stream<Either<GetFilesException, PartialList<PostImageFile>>>
+  getAllPostImages({
+    List<Filter<PostImageFile>> where = const [],
+    List<Sort<PostImageFile>> orderBy = const [],
+    Option<String> search = const Option.none(),
+    int pageSize = defaultPageSize,
+    Option<int> maxPages = const Option.none(),
+  }) =>
+      pages(
+        (cursor) => _files
+            .list(
+              where: where,
+              orderBy: orderBy,
+              search: search,
+              limit: pageSize,
+              cursorAfter: cursor.map(PostImageId.new),
+              countTotal: false,
+            )
+            .timedOut(_timeout, GetFilesTimedOut.new),
+        maxPages: maxPages,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'PostImagesClient',
+          method: 'getAllPostImages',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+        ),
+      );
+
   /// Renames the post image with [postImageId], replaces its permissions, or
   /// both.
   TaskEither<UpdateFileException, PostImageFile> updatePostImage({

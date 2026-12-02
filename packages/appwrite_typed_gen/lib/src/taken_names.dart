@@ -293,6 +293,7 @@ const Set<String> runtimeNames = {
   'ObservedTask',
   'OptionHook',
   'OptionMapper',
+  'PageFetch',
   'PartialList',
   'PartialListCollector',
   'PasswordProblem',

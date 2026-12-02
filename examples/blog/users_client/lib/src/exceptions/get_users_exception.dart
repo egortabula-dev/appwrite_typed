@@ -10,8 +10,8 @@ part 'get_users_exception.mapper.dart';
 
 /// The ways the list methods of the users client can fail.
 ///
-/// Rows that fail to decode are not an error of these methods: they are
-/// returned next to the decoded ones.
+/// Rows that fail to decode are not an error of the methods that read a page:
+/// they are returned next to the decoded ones.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetUsersException
     with GetUsersExceptionMappable

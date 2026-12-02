@@ -1226,6 +1226,24 @@
                   "id"
                 ],
                 "description": "Read one row by its id, in the query's own model, instead of a page of rows. Needs `model`; cannot have `where` or `orderBy`."
+              },
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "What the `limit` parameter of the method is unless the caller gives one. 25 without this key. Not with `all` or `by`."
+              },
+              "all": {
+                "description": "Read every row, page after page, as one list that is whole or fails: a row that does not decode fails the call. `true`, or `{pageSize: <rows>}` (100 by default). For tables known to be small. Not with `limit` or `by`.",
+                "oneOf": [
+                  {"type": "boolean"},
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "pageSize": {"type": "integer", "minimum": 1}
+                    }
+                  }
+                ]
               }
             }
           }

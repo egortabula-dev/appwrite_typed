@@ -166,6 +166,11 @@ Map<String, String> generate(
         table.client: ObservedTarget(
           kind: 'table',
           id: table.id,
+          // A read of every row limits the time of each page itself.
+          untimed: {
+            for (final query in table.spec.queries)
+              if (query.isAll) query.name,
+          },
         ),
         // The staged operations of the client: the same table, the
         // observer and the limit of the client itself.
