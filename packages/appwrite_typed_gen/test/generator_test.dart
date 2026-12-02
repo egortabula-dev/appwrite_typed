@@ -63,16 +63,18 @@ String _squashed(String source) => source.replaceAll(RegExp(r'\s+'), '');
 
 void main() {
   group('examples', () {
-    for (final example in ['orders', 'catalog', 'blog', 'leads']) {
+    for (final example in ['orders', 'catalog', 'blog', 'leads', 'reports']) {
       test('$example is exactly what the generator emits', () {
         // Arrange
         final root = p.join('..', '..', 'examples', example);
         final project = ProjectSpec.fromYaml(
           File(p.join(root, 'appwrite_typed.yaml')).readAsStringSync(),
         );
-        final snapshot = Snapshot.fromJson(
-          File(p.join(root, project.snapshot)).readAsStringSync(),
-        );
+        // A spec with neither tables nor buckets needs no snapshot.
+        final snapshotFile = File(p.join(root, project.snapshot));
+        final snapshot = snapshotFile.existsSync()
+            ? Snapshot.fromJson(snapshotFile.readAsStringSync())
+            : const Snapshot(appwrite: '2.7', tables: []);
 
         for (final spec in project.packages) {
           final output = p.join(root, spec.output);

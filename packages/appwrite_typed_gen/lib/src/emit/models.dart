@@ -563,11 +563,10 @@ ${imports(uris)}
 
 part '${shape.file}.mapper.dart';
 
-${docComment('An object of the shape `$name` of the spec: JSON kept in a text column.\n\n'
-  'The server keeps the JSON as text and checks nothing in it, so the '
-  'spec is all that says what is there. A column is written whole: to '
-  'change one object, read the row, change a copy of the object with '
-  '`copyWith` and write the column back.')}
+${docComment('An object of the shape `$name` of the spec: JSON kept in a text column or passed to a function.\n\n'
+  'The server checks nothing in it, so the spec is all that says what is '
+  'there. A column is written whole: to change one object, read the row, '
+  'change a copy of the object with `copyWith` and write the column back.')}
 @MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums, hooks: const ["UnmappedPropertiesHook('$unknownKeysField')"])})
 class $name with ${name}Mappable {
   /// Creates ${article(name)} [$name].

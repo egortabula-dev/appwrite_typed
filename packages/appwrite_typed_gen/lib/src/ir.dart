@@ -195,9 +195,12 @@ final class JsonConversion extends ConversionIR {
       isList ? 'JSON, a list of `$element`' : 'JSON, `$element`';
 }
 
-/// The shapes the columns of [tables] hold, with the shapes those hold, in
-/// the order of their names.
-List<ShapeIR> shapesOf(Iterable<TableIR> tables) {
+/// The shapes the columns of [tables] hold and [roots], with the shapes
+/// those hold, in the order of their names.
+List<ShapeIR> shapesOf(
+  Iterable<TableIR> tables, {
+  Iterable<ShapeIR> roots = const [],
+}) {
   final found = <String, ShapeIR>{};
   void visit(ShapeIR shape) {
     if (found.containsKey(shape.name)) return;
@@ -210,6 +213,7 @@ List<ShapeIR> shapesOf(Iterable<TableIR> tables) {
       if (column.conversion case JsonConversion(:final shape?)) visit(shape);
     }
   }
+  roots.forEach(visit);
   return found.values.toList()..sort((a, b) => a.name.compareTo(b.name));
 }
 
@@ -662,7 +666,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
     }
   }
   problems.throwIfAny();
-  final shapes = _shapes(spec.shapes);
+  final shapes = resolveShapes(spec.shapes);
   for (final table in tables.values) {
     for (final MapEntry(:key, value: json) in table.spec.json.entries) {
       problems.guard(() {
@@ -833,7 +837,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
 /// The shapes of the spec with their fields resolved, by name. The spec
 /// reader has checked that every shape a field names exists and that none
 /// holds itself.
-Map<String, ShapeIR> _shapes(List<ShapeSpec> specs) {
+Map<String, ShapeIR> resolveShapes(List<ShapeSpec> specs) {
   final shapes = {for (final spec in specs) spec.name: ShapeIR(spec)};
   for (final shape in shapes.values) {
     shape.fields = [

@@ -206,7 +206,7 @@ void main() {
       (
         'that no column holds',
         '$_contact  Orphan:\n    value: string',
-        'Shape `Orphan` is held by no column',
+        'Shape `Orphan` is used by nothing',
       ),
       (
         'named as another generated class',
@@ -322,7 +322,7 @@ shapes:
       (
         'with a shape that is not described',
         '    json:\n      messengers: {list: Contact}',
-        'there is no shape `Contact`',
+        'There is no shape `Contact`',
       ),
       (
         'with one plain value, which is no JSON',

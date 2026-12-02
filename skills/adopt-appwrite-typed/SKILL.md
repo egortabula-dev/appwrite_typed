@@ -138,7 +138,8 @@ server (the tool reads schema; it never creates it).
 ### 2. Write `appwrite_typed.yaml`
 
 Put it in the root of the application repository. The body of the spec
-(packages, tables, operations, queries, relations, buckets, auth, messaging)
+(packages, tables, operations, queries, relations, buckets, auth, messaging,
+functions)
 is derived
 as described in
 [references/spec-from-codebase.md](references/spec-from-codebase.md); read
@@ -210,7 +211,7 @@ Never write or edit a snapshot of tables or buckets by hand, and never derive
 one from the app's model classes: the snapshot is the server's word, `check`
 compares against it, and models generated from a guess decode wrongly at run
 time. Without the snapshot you can still finish phases 1 and 2 and then stop.
-A spec with no tables and no buckets (auth, messaging) needs no snapshot at
+A spec with no tables and no buckets (auth, messaging, functions) needs no snapshot at
 all:
 `generate` works without the file and `pull` says there is nothing to pull.
 For such a spec phases 7 and 8 have nothing to do either, unless a provider
@@ -380,7 +381,7 @@ is reported as such: you do not know its date or source.
 Tool: <AWT path>, commit <short hash>, Appwrite line <x.y>
 
 ### Done
-- Spec: <path>; packages: <name → output directory, tables / buckets / auth / messaging>
+- Spec: <path>; packages: <name → output directory, tables / buckets / auth / messaging / functions>
 - Snapshot: <path>, pulled from <endpoint> / <project> on <date> by <me | the user>
 - Generated: <packages>
 - Wired: <where clients are constructed; observer, timeout, AuthStore: yes/no and why>

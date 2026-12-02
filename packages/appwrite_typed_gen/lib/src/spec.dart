@@ -1,9 +1,11 @@
 import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/function_spec.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/shape_spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
 import 'package:source_span/source_span.dart';
 
+export 'package:appwrite_typed_gen/src/function_spec.dart';
 export 'package:appwrite_typed_gen/src/shape_spec.dart';
 export 'package:appwrite_typed_gen/src/spec_reader.dart' show SpecText;
 
@@ -1172,9 +1174,9 @@ class ProjectSpec {
       {
         'appwrite', 'endpoint', 'project', 'database', 'environments',
         'pullFrom', 'snapshot', 'core', 'workspace', 'shapes', //
-        // `tables`, `buckets`, `auth` and `messaging` describe the one
-        // package of the short form; next to `packages` they would belong to
-        // no package.
+        // `tables`, `buckets`, `auth`, `messaging` and `functions` describe
+        // the one package of the short form; next to `packages` they would
+        // belong to no package.
         if (many)
           'packages'
         else ...{
@@ -1183,11 +1185,12 @@ class ProjectSpec {
           'buckets',
           'auth',
           'messaging',
+          'functions',
         },
       },
       note: many
-          ? ' With `packages`, `tables`, `buckets`, `auth` and `messaging` '
-                'go under a package.'
+          ? ' With `packages`, `tables`, `buckets`, `auth`, `messaging` and '
+                '`functions` go under a package.'
           : '',
     );
     // Every package is generated for this line, so without it none is read.
@@ -1320,19 +1323,34 @@ class ProjectSpec {
       final messaging = messagingNode == null
           ? null
           : problems.guard(() => MessagingSpec.read(messagingNode));
+      final functions = [
+        for (final (id, node)
+            in holder['functions']?.map('`functions`').entries() ??
+                const <(SpecText, SpecNode)>[])
+          ?problems.guard(
+            () => FunctionSpec.read(
+              id,
+              node.mapOrEmpty('Function `$id`'),
+              problems,
+            ),
+          ),
+      ];
       if ((holder['tables']?.map().isEmpty ?? true) &&
           (holder['buckets']?.map().isEmpty ?? true) &&
           authNode == null &&
-          messagingNode == null) {
+          messagingNode == null &&
+          (holder['functions']?.map().isEmpty ?? true)) {
         throw GenerationException(
           '$at needs a `tables` mapping, a `buckets` mapping, an `auth` '
-          'mapping, a `messaging` mapping, or several of them.',
+          'mapping, a `messaging` mapping, a `functions` mapping, or several '
+          'of them.',
           span: name.span,
         );
       }
       return Spec(
         auth: auth,
         messaging: messaging,
+        functions: functions,
         appwrite: appwrite.value,
         appwriteSpan: appwrite.span,
         endpoint: endpoint,
@@ -1385,7 +1403,7 @@ class ProjectSpec {
           final settings = node.mapOrEmpty('Package `$name`')
             ..keys(const {
               'description', 'output', 'core', 'workspace', //
-              'tables', 'buckets', 'auth', 'messaging',
+              'tables', 'buckets', 'auth', 'messaging', 'functions',
             });
           final spec = described(name, settings, settings);
           return spec;
@@ -1411,15 +1429,17 @@ class ProjectSpec {
       }
     }
     final jsonColumns = [
-      for (final package in packages)
+      for (final package in packages) ...[
         for (final table in package.tables) ...table.json.values,
+        for (final function in package.functions) ...function.values,
+      ],
     ];
     for (final column in jsonColumns) {
       final name = column.shape;
       if (name == null || declaredShapes.contains(name)) continue;
       problems.add(
         Problem(
-          '`json`: there is no shape `$name`. Describe it under `shapes`.',
+          'There is no shape `$name`. Describe it under `shapes`.',
           span: column.span,
           hint: didYouMean(name, declaredShapes),
         ),
@@ -1433,8 +1453,9 @@ class ProjectSpec {
       if (used.contains(shape.name)) continue;
       problems.add(
         Problem(
-          'Shape `${shape.name}` is held by no column: no `json` of a table '
-          'names it, and no shape that one names. Remove it, or name it.',
+          'Shape `${shape.name}` is used by nothing: no `json` of a table '
+          'and no route of a function names it, and no shape that one '
+          'names. Remove it, or name it.',
           span: shape.span,
         ),
       );
@@ -1562,6 +1583,7 @@ class Spec {
     this.shapes = const [],
     this.auth,
     this.messaging,
+    this.functions = const [],
     this.appwriteSpan,
     this.span,
   });
@@ -1635,6 +1657,9 @@ class Spec {
 
   /// The client of the messaging topics, when the package has one.
   final MessagingSpec? messaging;
+
+  /// The functions of the project the package calls.
+  final List<FunctionSpec> functions;
 
   static TableSpec _table(SpecText id, SpecMap yaml) {
     final at = 'Table `$id`';

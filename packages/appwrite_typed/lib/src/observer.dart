@@ -18,6 +18,9 @@ enum CallTargetKind {
   /// The topics of messaging: what the targets of the account subscribe to.
   messaging,
 
+  /// A function of the project. The target is its id.
+  function,
+
   /// A transaction. The target is its id, or `new` while it is being
   /// opened.
   transaction,

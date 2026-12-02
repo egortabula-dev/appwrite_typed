@@ -5,6 +5,7 @@ import 'package:appwrite_typed_gen/src/emit/auth.dart';
 import 'package:appwrite_typed_gen/src/emit/buckets.dart';
 import 'package:appwrite_typed_gen/src/emit/client.dart';
 import 'package:appwrite_typed_gen/src/emit/exceptions.dart';
+import 'package:appwrite_typed_gen/src/emit/functions.dart';
 import 'package:appwrite_typed_gen/src/emit/messaging.dart';
 import 'package:appwrite_typed_gen/src/emit/models.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
@@ -265,7 +266,39 @@ Map<String, String> generate(
     for (final source in dart.values)
       for (final match in declared.allMatches(source)) match[1]!,
   };
-  for (final shape in shapesOf(tables)) {
+  // The routes of the functions come after the rest: their failures are
+  // named by the routes, and a route can be renamed in the spec, where a
+  // table or a bucket cannot.
+  for (final function in spec.functions) {
+    final at = 'Function `${function.id}`';
+    for (final (name, what) in [
+      (function.client, 'its client'),
+      for (final route in function.routes)
+        for (final name in familyNames(route))
+          (name, 'a failure of route `${route.name}`'),
+    ]) {
+      if (!taken.add(name)) {
+        final fix = what == 'its client'
+            ? 'Give the function another `name`.'
+            : 'Rename the route.';
+        throw GenerationException(
+          '$at: $what would be named `$name`, and the package already has '
+          'it. $fix',
+          span: function.span,
+        );
+      }
+    }
+    dart.addAll(emitFunction(function, package));
+  }
+  final shapeIndex = resolveShapes(spec.shapes);
+  for (final shape in shapesOf(
+    tables,
+    roots: [
+      for (final function in spec.functions)
+        for (final value in function.values)
+          if (value.shape case final name?) shapeIndex[name]!,
+    ],
+  )) {
     for (final name in [
       shape.name,
       for (final field in shape.fields)
@@ -309,12 +342,16 @@ Map<String, String> generate(
     '',
     "export 'package:appwrite_typed/appwrite_typed.dart';",
     for (final path in [
-      if (clients.isNotEmpty) 'src/exceptions/exceptions.dart',
-      'src/models/models.dart',
+      if (dart.containsKey('lib/src/exceptions/exceptions.dart'))
+        'src/exceptions/exceptions.dart',
+      if (dart.containsKey('lib/src/models/models.dart'))
+        'src/models/models.dart',
       for (final table in clients) 'src/${snake(table.client)}.dart',
       for (final bucket in buckets) 'src/${snake(bucket.client)}.dart',
       if (spec.auth != null) 'src/auth_client.dart',
       if (spec.messaging != null) 'src/messaging_client.dart',
+      for (final function in spec.functions)
+        'src/${snake(function.client)}.dart',
     ]..sort())
       "export '$path';",
   ].join('\n');
