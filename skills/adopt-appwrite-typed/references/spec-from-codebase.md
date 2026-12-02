@@ -147,7 +147,10 @@ Each row names the README section to read before writing that key.
 | A date written in the filter | a `$parameter` | A date literal is rejected |
 | `Query.orderAsc/orderDesc/orderRandom` | `orderBy: [col asc]`, `[col desc]`, `[random]` | |
 | `Query.limit`, `offset`, `cursorAfter`, `cursorBefore`, total count | nothing in the spec | Parameters of every list method and list query at call time. «Списки: общее число и кеш». The cursor of the next page comes from the page itself, `nextCursor`: «Списки: следующая страница». A `limit` key in a query is an error |
-| Filters assembled at run time, optional filters | keep `list` in `operations`; no named query | Query parameters are always required. The repository builds typed filters from the generated `<Model>Fields` |
+| A filter applied only when an argument is given (`if (category != null) Query.equal(...)`) | a named query with `$?parameter` | «Необязательные параметры». The method takes `Option`; a filter left out leaves its `or`/`and` group too. A filter cannot mix `$x` and `$?x` |
+| `Query.notEqual` for each id of a list (exclude seen, exclude the current row) | `col notIn $values` | «Исключить список: `notIn`». About 60 ids of 20 characters at most |
+| `Query.greaterThan` / `between` on a text column | the same operators, `name between $from $to` | «Сравнение текста» |
+| Filters whose shape itself changes at run time (the user builds the filter) | keep `list` in `operations`; no named query | The repository builds typed filters from the generated `<Model>Fields` |
 | `Query.select([...])`, the same columns everywhere for this table | `columns` on the table | «Выбор колонок». Also narrows the write payloads; every required column must stay if `create` is on |
 | `Query.select([...])` in one read only (list vs detail screen) | a slice: the query gets `model`, `columns`, optionally `relations` | «Срезы: своя модель у именованного запроса». `model` and `columns`/`relations` come together |
 | `getRow` with its own `Query.select` | a query with `by: id` and `model` | Same section. No `where`/`orderBy` with it |

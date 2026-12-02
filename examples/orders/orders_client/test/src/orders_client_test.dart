@@ -524,7 +524,7 @@ void main() {
           OrderFields.total.notBetween(10, 20),
           OrderFields.tags.notContains('gift'),
           OrderFields.tags.containsAll(['a', 'b']),
-        ].map((f) => f.toQuery()),
+        ].map((f) => f.toQuery().toNullable()),
         [
           Query.notStartsWith('number', 'A'),
           Query.notEndsWith('number', '0'),

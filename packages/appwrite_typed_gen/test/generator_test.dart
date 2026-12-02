@@ -918,6 +918,107 @@ packages:
           _fails('has no column `pagse`'),
         );
       });
+
+      test(r'a filter with `$?` is sent only when its parameter is given, '
+          'inside a group and by a related row too', () {
+        // Act
+        final source = client([
+          r'- genre == $?genre',
+          '- or:',
+          r'    - title contains $?query',
+          r'    - isbn startsWith $?query',
+          r'- shelf.label == $?label',
+          '- pages > 10',
+        ]);
+
+        // Assert
+        expect(
+          source,
+          contains(
+            squeezed('''
+            where: [
+              if (genre case Some(value: final genre))
+                BookFields.genre.equal(genre),
+              Filter.or<BookDocument>([
+                if (query case Some(value: final query))
+                  BookFields.title.contains(query),
+                if (query case Some(value: final query))
+                  BookFields.isbn.startsWith(query),
+              ]),
+              if (label case Some(value: final label))
+                BookFields.shelf.where(RackFields.label.equal(label)),
+              BookFields.pages.greaterThan(10),
+            ],'''),
+          ),
+        );
+        expect(source, contains('Option<BookGenre>genre=constOption.none(),'));
+        expect(source, contains('Option<String>query=constOption.none(),'));
+      });
+
+      test(r'a range of two `$?` is sent when both are given', () {
+        // Act
+        final source = client([r'- pages between $?from $?to']);
+
+        // Assert
+        expect(
+          source,
+          contains(
+            squeezed('''
+            if ((from, to) case (Some(value: final from), Some(value: final to),))
+              BookFields.pages.between(from, to),'''),
+          ),
+        );
+      });
+
+      test('notIn excludes a list, given or written in the spec', () {
+        // Act
+        final source = client([
+          r'- $id notIn $excludeIds',
+          '- genre notIn [poetry]',
+        ]);
+
+        // Assert
+        expect(source, contains('BookFields.id.isNotIn(excludeIds),'));
+        expect(
+          source,
+          contains('BookFields.genre.isNotIn([BookGenre.poetry]),'),
+        );
+        expect(source, contains('requiredList<BookId>excludeIds,'));
+      });
+
+      test('text is compared like a number', () {
+        // Act
+        final source = client([
+          r'- title between $from $to',
+          "- isbn >= '978'",
+        ]);
+
+        // Assert
+        expect(source, contains('BookFields.title.between(from,to),'));
+        expect(source, contains("BookFields.isbn.greaterThanEqual('978'),"));
+        expect(source, contains('requiredStringfrom,'));
+      });
+
+      test(r'reject a filter that mixes `$` and `$?`', () {
+        expect(
+          () => client([r'- pages between $from $?to']),
+          _fails('takes both a required and an optional parameter'),
+        );
+      });
+
+      test(r'reject a parameter written both as `$` and as `$?`', () {
+        expect(
+          () => client([r'- pages > $min', r'- pages < $?min']),
+          _fails(r'is written both as `$min` and as `$?min`'),
+        );
+      });
+
+      test('reject a parameter that is not lowerCamelCase', () {
+        expect(
+          () => client([r'- pages > $?Min']),
+          _fails('is not a parameter'),
+        );
+      });
     });
 
     test('filters keep every column of the table', () {
@@ -2688,10 +2789,11 @@ $auth
       expect(client, contains('required int minCount,'));
       expect(
         client,
-        contains('BookFields.pages.greaterThanEqual(minPages).toQuery(),'),
+        contains('BookFields.pages.greaterThanEqual(minPages),'),
       );
       expect(client, contains("Query.greaterThan('count', minCount),"));
       expect(client, contains("Query.lessThan('averagePrice', 500),"));
+      expect(client, contains('...filterQueries<BookDocument>(['));
       expect(client, contains("Query.orderDesc('count'),"));
       expect(client, contains("Query.orderAsc('genre'),"));
     });

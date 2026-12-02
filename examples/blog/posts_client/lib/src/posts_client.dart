@@ -365,6 +365,55 @@ class PostsClient {
             ),
           );
 
+  /// Reads the posts of the [type] whose title or body contains [query],
+  /// leaving out [excludeIds], the most viewed first. A filter not given is not
+  /// applied.
+  TaskEither<GetPostsException, PartialList<PostDocument>> searchPosts({
+    Option<PostType> type = const Option.none(),
+    Option<String> query = const Option.none(),
+    Option<List<PostId>> excludeIds = const Option.none(),
+    Option<String> authorName = const Option.none(),
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<PostId> cursorAfter = const Option.none(),
+    Option<PostId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      _getPosts(
+            where: [
+              if (type case Some(value: final type))
+                PostFields.type.equal(type),
+              Filter.or<PostDocument>([
+                if (query case Some(value: final query))
+                  PostFields.title.contains(query),
+                if (query case Some(value: final query))
+                  PostFields.body.contains(query),
+              ]),
+              if (excludeIds case Some(value: final excludeIds))
+                PostFields.id.isNotIn(excludeIds),
+              if (authorName case Some(value: final authorName))
+                PostFields.user.where(AuthorFields.name.equal(authorName)),
+            ],
+            orderBy: [PostFields.views.desc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetPostsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'searchPosts',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
+
   /// Watches the posts: emits an event every time one is created,
   /// changed, upserted or deleted.
   ///
@@ -381,7 +430,7 @@ class PostsClient {
       watchRows(
         realtime: _realtime,
         channels: [Channel.tablesdb(_databaseId).table(_postsTableId).row()],
-        queries: [for (final filter in where) filter.toQuery()],
+        queries: filterQueries(where),
         toId: PostId.new,
         fromMap: PostEventDocument.fromMap,
       ).observed(

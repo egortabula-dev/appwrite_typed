@@ -567,7 +567,7 @@ final class FunctionExecutions {
         () => _functions.listExecutions(
           functionId: functionId,
           queries: [
-            for (final filter in where) filter.toQuery(),
+            ...filterQueries(where),
             for (final sort in orderBy) sort.toQuery(),
             Query.limit(limit),
             if (offset case Some(:final value)) Query.offset(value),

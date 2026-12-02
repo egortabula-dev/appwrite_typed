@@ -98,6 +98,7 @@ class AggregateIR {
     );
     _where = filters.where;
     parameters.addAll(filters.parameters);
+    optional.addAll(filters.optional);
     _having = [
       for (final e in spec.having) _havingExpression(e.value, at.at(e.span)),
     ];
@@ -112,6 +113,9 @@ class AggregateIR {
 
   /// The parameters of the method, name to Dart type, in order of use.
   final Map<String, String> parameters = {};
+
+  /// The parameters the filters take as optional, `$?name`.
+  final Set<String> optional = {};
 
   late final List<ColumnIR> _groups;
   late final List<_Value> _values;
@@ -269,6 +273,13 @@ class AggregateIR {
       operand = raw.substring(1);
       final type = value.type == 'int' ? 'int' : 'num';
       final known = parameters[operand];
+      if (optional.contains(operand)) {
+        throw GenerationException(
+          '$at: parameter `$operand` is optional in `where`, and `having` '
+          'needs a value. Give it another name.',
+          span: at.span,
+        );
+      }
       if (known != null && known != type) {
         throw GenerationException(
           '$at: parameter `$operand` is used as both $known and $type.',
@@ -366,8 +377,10 @@ class $model with ${model}Mappable {
               ? 'Computes `${spec.name}` for each group of ${table.nouns}.'
               : 'Computes `${spec.name}` over the ${table.nouns}.'
         : spec.doc;
+    final filters = _where.map((filter) => '$filter,').join();
     final queries = [
-      for (final filter in _where) '$filter.toQuery(),',
+      if (_where.isNotEmpty)
+        '...filterQueries<${table.rowType}>([$filters]),',
       if (isGrouped)
         'Query.groupBy([${_groups.map((c) => literal(c.key)).join(', ')}]),',
       for (final value in _values) '${value.query},',
@@ -393,7 +406,9 @@ class $model with ${model}Mappable {
             .mapLeft(${failure}MalformedRow.new),''';
     final named = [
       for (final MapEntry(key: name, value: type) in parameters.entries)
-        'required $type $name,',
+        optional.contains(name)
+            ? 'Option<$type> $name = const Option.none(),'
+            : 'required $type $name,',
       if (isGrouped) 'int limit = 25,',
     ];
     // A method without parameters has no braces at all: `{}` is not valid.

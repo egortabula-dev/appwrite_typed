@@ -337,7 +337,7 @@ void main() {
           LeadFields.website.startsWith('https://'),
           LeadFields.messengers.isNull(),
           LeadFields.settings.isNotNull(),
-        ].map((it) => it.toQuery()),
+        ].map((it) => it.toQuery().toNullable()),
         [
           Query.greaterThan('callLength', 60),
           Query.between('callLength', 0, 2),

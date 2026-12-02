@@ -1049,7 +1049,7 @@
   ],
   "$defs": {
     "condition": {
-      "description": "A filter `<column> <operator> <value>`, where a value is a literal or a $parameter; or a group: `or` or `and` with a list of filters.",
+      "description": "A filter `<column> <operator> <value>`, where a value is a literal, a $parameter, or a $?parameter: optional, the filter is sent only when it is given; or a group: `or` or `and` with a list of filters.",
       "oneOf": [
         {
           "type": "string"

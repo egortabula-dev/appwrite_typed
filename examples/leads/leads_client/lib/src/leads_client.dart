@@ -197,7 +197,7 @@ class LeadsClient {
       watchRows(
         realtime: _realtime,
         channels: [Channel.tablesdb(_databaseId).table(_leadsTableId).row()],
-        queries: [for (final filter in where) filter.toQuery()],
+        queries: filterQueries(where),
         toId: LeadId.new,
         fromMap: LeadDocument.fromMap,
       ).observed(
