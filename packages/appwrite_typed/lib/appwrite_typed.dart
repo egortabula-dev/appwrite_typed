@@ -26,6 +26,7 @@ export 'src/mapping_failure.dart';
 export 'src/mfa.dart';
 export 'src/observer.dart';
 export 'src/option_mapper.dart';
+export 'src/pages.dart';
 export 'src/partial_list.dart';
 export 'src/query.dart';
 export 'src/related_id_hook.dart';

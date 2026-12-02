@@ -999,6 +999,154 @@ packages:
         expect(source, contains('requiredStringfrom,'));
       });
 
+      test('`all` reads every row as one list, page by page, and fails on '
+          'a row that does not decode', () {
+        // Act
+        final files = generateWith(
+          [
+            '    queries:',
+            '      getEveryBook:',
+            '        all: true',
+            '        where:',
+            r'          - genre == $?genre',
+            '        orderBy:',
+            '          - title asc',
+          ].join('\n'),
+        );
+        final source = squeezed(files['lib/src/books_client.dart']!);
+
+        // Assert
+        expect(
+          source,
+          contains(
+            squeezed('''
+            TaskEither<GetBooksException, List<BookDocument>> getEveryBook({
+              Option<BookGenre> genre = const Option.none(),
+            }) => everyRow(
+              (cursor) => _getBooks(
+                where: [
+                  if (genre case Some(value: final genre))
+                    BookFields.genre.equal(genre),
+                ],
+                orderBy: [BookFields.title.asc],
+                limit: 100,
+                cursorAfter: cursor.map(BookId.new),
+                countTotal: false,
+              ).timedOut(_timeout, GetBooksTimedOut.new),
+              onMalformed: GetBooksMalformedRow.new,
+            ).observed('''),
+          ),
+        );
+        expect(
+          files['lib/src/exceptions/get_books_exception.dart'],
+          contains('class GetBooksMalformedRow extends GetBooksException'),
+        );
+      });
+
+      test('`all` takes the size of its pages, and a shape of its own', () {
+        // Act
+        final source = squeezed(
+          generateWith(
+            [
+              '    queries:',
+              '      getEveryTitle:',
+              '        all: {pageSize: 500}',
+              '        model: BookTitle',
+              '        columns: [title]',
+            ].join('\n'),
+          )['lib/src/books_client.dart']!,
+        );
+
+        // Assert
+        expect(
+          source,
+          contains(
+            'TaskEither<GetBooksException,List<BookTitleDocument>>'
+            'getEveryTitle()=>everyRow(',
+          ),
+        );
+        expect(source, contains('limit:Option.of(500),'));
+        expect(source, contains('total:false,'));
+        expect(source, contains('.map(_toBookTitleDocument)'));
+      });
+
+      test('without `all` the list family has no MalformedRow', () {
+        expect(
+          generateWith(
+            '    queries:\n      findBooks:\n        where:\n'
+            '          - pages > 1',
+          )['lib/src/exceptions/get_books_exception.dart'],
+          isNot(contains('MalformedRow')),
+        );
+      });
+
+      test('`limit` is what the method asks for unless told otherwise', () {
+        // Act
+        final source = squeezed(
+          generateWith(
+            '    queries:\n      getLongBooks:\n        limit: 10\n'
+            '        orderBy:\n          - pages desc',
+          )['lib/src/books_client.dart']!,
+        );
+
+        // Assert
+        final method = source.substring(source.indexOf('getLongBooks({'));
+        expect(method, startsWith('getLongBooks({intlimit=10,'));
+      });
+
+      test('reject `all` with `limit`, a wrong `all`, a wrong `limit`', () {
+        String query(String body) => '    queries:\n      q:\n$body';
+        expect(
+          () => generateWith(query('        all: true\n        limit: 5')),
+          _fails('reads every row, so it has no `limit`'),
+        );
+        expect(
+          () => generateWith(query('        all: yes please')),
+          _fails('`all` is `true`, or `{pageSize: <rows>}`'),
+        );
+        expect(
+          () => generateWith(query('        all: {pageSize: 0}')),
+          _fails('`pageSize` is a whole number above zero'),
+        );
+        expect(
+          () => generateWith(query('        limit: many')),
+          _fails('`limit` is a whole number above zero'),
+        );
+      });
+
+      test('the list operation reads every page as a stream', () {
+        // Act
+        final source = squeezed(
+          generateWith(
+            '    operations: [list]',
+          )['lib/src/books_client.dart']!,
+        );
+
+        // Assert
+        expect(
+          source,
+          contains(
+            squeezed('''
+            Stream<Either<GetBooksException, PartialList<BookDocument>>>
+            getAllBooks({
+              List<Filter<BookDocument>> where = const [],
+              List<Sort<BookDocument>> orderBy = const [],
+              int pageSize = defaultPageSize,
+              Option<int> maxPages = const Option.none(),
+            }) => pages(
+              (cursor) => _getBooks(
+                where: where,
+                orderBy: orderBy,
+                limit: pageSize,
+                cursorAfter: cursor.map(BookId.new),
+                countTotal: false,
+              ).timedOut(_timeout, GetBooksTimedOut.new),
+              maxPages: maxPages,
+            ).observed('''),
+          ),
+        );
+      });
+
       test(r'reject a filter that mixes `$` and `$?`', () {
         expect(
           () => client([r'- pages between $from $?to']),

@@ -118,6 +118,39 @@ class PostsClient {
             ),
           );
 
+  /// Reads every page of posts matching every filter in [where], one
+  /// after another, [pageSize] rows at a time.
+  ///
+  /// The stream ends after the last page, after the first failure, or
+  /// after [maxPages] pages. A page is asked for only when the listener is
+  /// ready for it. Rows that fail to decode do not stop it: they are in
+  /// [PartialList.failures] of their page. The server is not asked to count
+  /// the rows, and the time limit of the client is that of each page.
+  Stream<Either<GetPostsException, PartialList<PostDocument>>> getAllPosts({
+    List<Filter<PostDocument>> where = const [],
+    List<Sort<PostDocument>> orderBy = const [],
+    int pageSize = defaultPageSize,
+    Option<int> maxPages = const Option.none(),
+  }) =>
+      pages(
+        (cursor) => _getPosts(
+          where: where,
+          orderBy: orderBy,
+          limit: pageSize,
+          cursorAfter: cursor.map(PostId.new),
+          countTotal: false,
+        ).timedOut(_timeout, GetPostsTimedOut.new),
+        maxPages: maxPages,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'PostsClient',
+          method: 'getAllPosts',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+        ),
+      );
+
   /// Reads a page of posts: the request the list method and the named
   /// queries share.
   TaskEither<GetPostsException, PartialList<PostDocument>> _getPosts({
@@ -360,6 +393,35 @@ class PostsClient {
             const ClientCall(
               client: 'PostsClient',
               method: 'getLikedOrViewedPosts',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
+
+  /// Reads the most viewed posts, ten unless asked otherwise.
+  TaskEither<GetPostsException, PartialList<PostDocument>> getTopPosts({
+    int limit = 10,
+    Option<int> offset = const Option.none(),
+    Option<PostId> cursorAfter = const Option.none(),
+    Option<PostId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      _getPosts(
+            orderBy: [PostFields.views.desc],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetPostsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getTopPosts',
               targetKind: CallTargetKind.table,
               target: 'posts',
             ),

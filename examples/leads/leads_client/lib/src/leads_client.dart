@@ -103,6 +103,39 @@ class LeadsClient {
             ),
           );
 
+  /// Reads every page of leads matching every filter in [where], one
+  /// after another, [pageSize] rows at a time.
+  ///
+  /// The stream ends after the last page, after the first failure, or
+  /// after [maxPages] pages. A page is asked for only when the listener is
+  /// ready for it. Rows that fail to decode do not stop it: they are in
+  /// [PartialList.failures] of their page. The server is not asked to count
+  /// the rows, and the time limit of the client is that of each page.
+  Stream<Either<GetLeadsException, PartialList<LeadDocument>>> getAllLeads({
+    List<Filter<LeadDocument>> where = const [],
+    List<Sort<LeadDocument>> orderBy = const [],
+    int pageSize = defaultPageSize,
+    Option<int> maxPages = const Option.none(),
+  }) =>
+      pages(
+        (cursor) => _getLeads(
+          where: where,
+          orderBy: orderBy,
+          limit: pageSize,
+          cursorAfter: cursor.map(LeadId.new),
+          countTotal: false,
+        ).timedOut(_timeout, GetLeadsTimedOut.new),
+        maxPages: maxPages,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'LeadsClient',
+          method: 'getAllLeads',
+          targetKind: CallTargetKind.table,
+          target: 'leads',
+        ),
+      );
+
   /// Reads a page of leads: the request the list method and the named
   /// queries share.
   TaskEither<GetLeadsException, PartialList<LeadDocument>> _getLeads({

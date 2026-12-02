@@ -10,8 +10,8 @@ part 'get_authors_exception.mapper.dart';
 
 /// The ways the list methods of the authors client can fail.
 ///
-/// Rows that fail to decode are not an error of these methods: they are
-/// returned next to the decoded ones.
+/// Rows that fail to decode are not an error of the methods that read a page:
+/// they are returned next to the decoded ones.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetAuthorsException
     with GetAuthorsExceptionMappable
@@ -84,6 +84,20 @@ class GetAuthorsRejected extends GetAuthorsException
 
   /// The reason reported by the server.
   final Option<String> message;
+}
+
+/// A row arrived but did not decode: the model is out of sync with the table
+/// schema. Only a method that reads every row fails with it: the list is whole
+/// or there is none.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetAuthorsMalformedRow extends GetAuthorsException
+    with GetAuthorsMalformedRowMappable
+    implements MalformedFailure {
+  /// Creates a [GetAuthorsMalformedRow].
+  const GetAuthorsMalformedRow(this.failure);
+
+  @override
+  final MappingFailure failure;
 }
 
 /// Too many requests: the rate limit of the endpoint is exceeded.

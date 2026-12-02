@@ -12,46 +12,21 @@ String _stem(ViewIR view) =>
 String _namedQuery(QueryIR query, TableIR t, String list, String tableId) {
   final view = t.viewOf(query.spec);
   if (query.spec.byId) return _rowQuery(query, t, view, tableId);
-  final doc = query.spec.doc.isEmpty
-      ? 'Reads a page of ${t.nouns} selected by `${query.spec.name}`.'
-      : query.spec.doc;
   final where = query.where.isEmpty
       ? ''
       : 'where: [${query.where.map((e) => '$e,').join()}],';
   final orderBy = query.orderBy.isEmpty
       ? ''
       : 'orderBy: [${query.orderBy.map((e) => '$e,').join()}],';
-  final head =
-      '''
-  ${docComment(doc, indent: 2)}
-  TaskEither<Get${t.plural}Exception, PartialList<${view.name}>>
-  ${query.spec.name}({
-    ${query.declarations.join('\n')}
-    int limit = 25,
-    Option<int> offset = const Option.none(),
-    Option<${t.idType}> cursorAfter = const Option.none(),
-    Option<${t.idType}> cursorBefore = const Option.none(),
-    bool countTotal = true,
-    Option<Duration> cacheFor = const Option.none(),
-  }) =>''';
-  if (view == t.view) {
-    return '''
-$head $list(
-    $where
-    $orderBy
-    limit: limit,
-    offset: offset,
-    cursorAfter: cursorAfter,
-    cursorBefore: cursorBefore,
-    countTotal: countTotal,
-    cacheFor: cacheFor,
-  );
-''';
-  }
+  final isOwn = view != t.view;
   // A shape of its own cannot go through the list method, which returns the
   // row model of the table: the query asks the server itself.
-  return '''
-$head
+  String page({
+    required String limit,
+    required String cursorAfter,
+    required bool isPaged,
+  }) => isOwn
+      ? '''
       TaskEither.tryCatch(
         () => _tablesDB.listRows(
           databaseId: _databaseId,
@@ -60,24 +35,72 @@ $head
             select: _${_stem(view)}Select,
             $where
             $orderBy
-            limit: Option.of(limit),
-            offset: offset,
-            cursorAfter: cursorAfter,
-            cursorBefore: cursorBefore,
+            limit: Option.of($limit),
+            ${isPaged ? 'offset: offset,' : ''}
+            cursorAfter: $cursorAfter,
+            ${isPaged ? 'cursorBefore: cursorBefore,' : ''}
           ),
-          total: countTotal,
-          ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+          total: ${isPaged ? 'countTotal' : 'false'},
+          ${isPaged ? 'ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),' : ''}
         ),
         Get${t.plural}Exception.fromError,
       ).map(
         (rowList) => rowList.rows
             .map(_to${view.name})
             .toPartialList(
-              total: countTotal ? Option.of(rowList.total) : const Option.none(),
+              total: ${isPaged ? 'countTotal ? Option.of(rowList.total) : const Option.none()' : 'const Option.none()'},
               ids: [for (final row in rowList.rows) row.\$id],
-              limit: limit,
+              limit: $limit,
             ),
-      );
+      )'''
+      : '''
+      $list(
+        ${[
+          where,
+          orderBy,
+          'limit: $limit,',
+          if (isPaged) 'offset: offset,',
+          'cursorAfter: $cursorAfter,',
+          if (isPaged) ...[
+            'cursorBefore: cursorBefore,',
+            'countTotal: countTotal,',
+            'cacheFor: cacheFor,',
+          ] else 'countTotal: false,',
+        ].where((line) => line.isNotEmpty).join('\n')}
+      )''';
+  if (query.spec.pageSize case final pageSize?) {
+    final doc = query.spec.doc.isEmpty
+        ? 'Reads every one of the ${t.nouns} selected by '
+              '`${query.spec.name}`.'
+        : query.spec.doc;
+    final parameters = query.declarations.isEmpty
+        ? ''
+        : '{${query.declarations.join('\n')}}';
+    return '''
+  ${docComment('$doc\n\nReads page after page, $pageSize rows at a time, until there are no more, and gives one list: it is whole or the call fails. A row that does not decode fails it with [Get${t.plural}MalformedRow]. The time limit of the client is that of each page.', indent: 2)}
+  TaskEither<Get${t.plural}Exception, List<${view.name}>>
+  ${query.spec.name}($parameters) => everyRow(
+    (cursor) => ${page(limit: '$pageSize', cursorAfter: 'cursor.map(${t.idType}.new)', isPaged: false)}
+        .timedOut(_timeout, Get${t.plural}TimedOut.new),
+    onMalformed: Get${t.plural}MalformedRow.new,
+  );
+''';
+  }
+  final doc = query.spec.doc.isEmpty
+      ? 'Reads a page of ${t.nouns} selected by `${query.spec.name}`.'
+      : query.spec.doc;
+  return '''
+  ${docComment(doc, indent: 2)}
+  TaskEither<Get${t.plural}Exception, PartialList<${view.name}>>
+  ${query.spec.name}({
+    ${query.declarations.join('\n')}
+    int limit = ${query.spec.limit ?? 25},
+    Option<int> offset = const Option.none(),
+    Option<${t.idType}> cursorAfter = const Option.none(),
+    Option<${t.idType}> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) => ${page(limit: 'limit', cursorAfter: 'cursorAfter', isPaged: true)};
 ''';
 }
 
@@ -270,6 +293,31 @@ $listDoc
         countTotal: countTotal,
         cacheFor: cacheFor,
       );
+
+  /// Reads every page of ${t.nouns} matching every filter in [where], one
+  /// after another, [pageSize] rows at a time.
+  ///
+  /// The stream ends after the last page, after the first failure, or
+  /// after [maxPages] pages. A page is asked for only when the listener is
+  /// ready for it. Rows that fail to decode do not stop it: they are in
+  /// [PartialList.failures] of their page. The server is not asked to count
+  /// the rows, and the time limit of the client is that of each page.
+  Stream<Either<${list}Exception, PartialList<${t.document}>>>
+  getAll${t.plural}({
+    List<Filter<${t.document}>> where = const [],
+    List<Sort<${t.document}>> orderBy = const [],
+    int pageSize = defaultPageSize,
+    Option<int> maxPages = const Option.none(),
+  }) => pages(
+    (cursor) => $listMethod(
+      where: where,
+      orderBy: orderBy,
+      limit: pageSize,
+      cursorAfter: cursor.map(${t.idType}.new),
+      countTotal: false,
+    ).timedOut(_timeout, ${list}TimedOut.new),
+    maxPages: maxPages,
+  );
 ''',
     if (hasList)
       '''

@@ -103,6 +103,40 @@ class ProductsClient {
             ),
           );
 
+  /// Reads every page of products matching every filter in [where], one
+  /// after another, [pageSize] rows at a time.
+  ///
+  /// The stream ends after the last page, after the first failure, or
+  /// after [maxPages] pages. A page is asked for only when the listener is
+  /// ready for it. Rows that fail to decode do not stop it: they are in
+  /// [PartialList.failures] of their page. The server is not asked to count
+  /// the rows, and the time limit of the client is that of each page.
+  Stream<Either<GetProductsException, PartialList<ProductDocument>>>
+  getAllProducts({
+    List<Filter<ProductDocument>> where = const [],
+    List<Sort<ProductDocument>> orderBy = const [],
+    int pageSize = defaultPageSize,
+    Option<int> maxPages = const Option.none(),
+  }) =>
+      pages(
+        (cursor) => _getProducts(
+          where: where,
+          orderBy: orderBy,
+          limit: pageSize,
+          cursorAfter: cursor.map(ProductId.new),
+          countTotal: false,
+        ).timedOut(_timeout, GetProductsTimedOut.new),
+        maxPages: maxPages,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'ProductsClient',
+          method: 'getAllProducts',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+        ),
+      );
+
   /// Reads a page of products: the request the list method and the named
   /// queries share.
   TaskEither<GetProductsException, PartialList<ProductDocument>> _getProducts({
@@ -196,7 +230,6 @@ class ProductsClient {
               ProductFields.kind.equal(ProductKind.giftCard),
               ProductFields.stock.greaterThan(0),
             ],
-
             limit: limit,
             offset: offset,
             cursorAfter: cursorAfter,

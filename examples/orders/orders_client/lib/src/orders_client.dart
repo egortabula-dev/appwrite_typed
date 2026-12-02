@@ -102,6 +102,39 @@ class OrdersClient {
             ),
           );
 
+  /// Reads every page of orders matching every filter in [where], one
+  /// after another, [pageSize] rows at a time.
+  ///
+  /// The stream ends after the last page, after the first failure, or
+  /// after [maxPages] pages. A page is asked for only when the listener is
+  /// ready for it. Rows that fail to decode do not stop it: they are in
+  /// [PartialList.failures] of their page. The server is not asked to count
+  /// the rows, and the time limit of the client is that of each page.
+  Stream<Either<GetOrdersException, PartialList<OrderDocument>>> getAllOrders({
+    List<Filter<OrderDocument>> where = const [],
+    List<Sort<OrderDocument>> orderBy = const [],
+    int pageSize = defaultPageSize,
+    Option<int> maxPages = const Option.none(),
+  }) =>
+      pages(
+        (cursor) => _getOrders(
+          where: where,
+          orderBy: orderBy,
+          limit: pageSize,
+          cursorAfter: cursor.map(OrderId.new),
+          countTotal: false,
+        ).timedOut(_timeout, GetOrdersTimedOut.new),
+        maxPages: maxPages,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'OrdersClient',
+          method: 'getAllOrders',
+          targetKind: CallTargetKind.table,
+          target: 'orders',
+        ),
+      );
+
   /// Reads a page of orders: the request the list method and the named
   /// queries share.
   TaskEither<GetOrdersException, PartialList<OrderDocument>> _getOrders({

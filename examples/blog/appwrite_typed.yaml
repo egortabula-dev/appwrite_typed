@@ -195,6 +195,13 @@ packages:
             orderBy:
               - views desc
 
+          # `limit` — значение параметра limit по умолчанию вместо 25.
+          getTopPosts:
+            doc: Reads the most viewed posts, ten unless asked otherwise.
+            limit: 10
+            orderBy:
+              - views desc
+
           # `$?name` — необязательный параметр: Option в методе. Без значения
           # фильтр не отправляется; группа, где остался один фильтр,
           # становится им, а где не осталось ни одного — пропадает.
@@ -227,6 +234,16 @@ packages:
             doc: Reads the authors whose name starts with [prefix].
             where:
               - name startsWith $prefix
+            orderBy:
+              - name asc
+
+          # `all: true` — полный список одним вызовом: клиент сам обходит
+          # страницы и отдаёт List. Список либо полный, либо вызов падает,
+          # в том числе на первой неразобранной строке. Для справочников,
+          # а не для больших таблиц: потолка на число строк нет.
+          getEveryAuthor:
+            doc: Reads every author, by name.
+            all: true
             orderBy:
               - name asc
 
