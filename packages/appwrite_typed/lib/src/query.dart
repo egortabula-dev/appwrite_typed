@@ -19,26 +19,63 @@ base class Filter<R> {
 
   /// Matches rows that satisfy at least one of [filters].
   ///
+  /// A group of one filter is that filter, and an empty group matches every
+  /// row: the server takes `or` of two filters or more, so a group whose
+  /// filters were left out (for example, by a parameter not given) still
+  /// reads. A filter that matches every row makes the whole group match
+  /// every row.
+  ///
   /// A filter by a column of a related row cannot be one of them: the server
   /// refuses it inside a group. Put it next to the group instead.
   static ColumnFilter<R> or<R>(List<ColumnFilter<R>> filters) => ColumnFilter._(
-    (prefix) => Query.or([for (final f in filters) f.toQuery(prefix)]),
+    _join(filters, isOr: true),
   );
 
   /// Matches rows that satisfy every one of [filters].
+  ///
+  /// A group of one filter is that filter, and an empty group matches every
+  /// row. A filter that matches every row is left out of the group.
   ///
   /// A filter by a column of a related row cannot be one of them: the server
   /// refuses it inside a group. Put it next to the group instead.
   static ColumnFilter<R> and<R>(List<ColumnFilter<R>> filters) =>
       ColumnFilter._(
-        (prefix) => Query.and([for (final f in filters) f.toQuery(prefix)]),
+        _join(filters, isOr: false),
       );
 
-  final String Function(String prefix) _build;
+  /// Builds the query under a prefix, or is null when the filter matches
+  /// every row and sends nothing.
+  final _Build? _build;
 
-  /// The Appwrite query string, with column keys under [prefix].
-  String toQuery([String prefix = '']) => _build(prefix);
+  /// The Appwrite query string, with column keys under [prefix], or `None`
+  /// when the filter matches every row: nothing is sent for it.
+  Option<String> toQuery([String prefix = '']) =>
+      Option.fromNullable(_build).map((build) => build(prefix));
 }
+
+typedef _Build = String Function(String prefix);
+
+/// The query of [filters] joined by `or` when [isOr], else by `and`: the
+/// only one left as it is,
+/// none as a filter that matches every row.
+_Build? _join<R>(List<Filter<R>> filters, {required bool isOr}) {
+  if (isOr && filters.any((filter) => filter._build == null)) return null;
+  final builds = [for (final filter in filters) ?filter._build];
+  return switch (builds) {
+    [] => null,
+    [final only] => only,
+    _ => (prefix) {
+      final queries = [for (final build in builds) build(prefix)];
+      return isOr ? Query.or(queries) : Query.and(queries);
+    },
+  };
+}
+
+/// The query strings of [filters], without the ones that match every row.
+List<String> filterQueries<R>(Iterable<Filter<R>> filters) => [
+  for (final filter in filters)
+    if (filter._build case final build?) build(''),
+];
 
 /// A filter on the columns of the row itself, not on a related row.
 ///
@@ -59,13 +96,16 @@ final class EventFilter<R> extends ColumnFilter<R> {
   const EventFilter._(super._build) : super._();
 
   /// Matches when at least one of [filters] matches.
-  factory EventFilter.or(List<EventFilter<R>> filters) => EventFilter._(
-    (prefix) => Query.or([for (final f in filters) f.toQuery(prefix)]),
-  );
+  ///
+  /// Groups are reduced as in [Filter.or].
+  factory EventFilter.or(List<EventFilter<R>> filters) =>
+      EventFilter._(_join(filters, isOr: true));
 
   /// Matches when every one of [filters] matches.
+  ///
+  /// Groups are reduced as in [Filter.and].
   factory EventFilter.and(List<EventFilter<R>> filters) => EventFilter._(
-    (prefix) => Query.and([for (final f in filters) f.toQuery(prefix)]),
+    _join(filters, isOr: false),
   );
 }
 
@@ -105,6 +145,22 @@ base class Column<R, V extends Object> {
   EventFilter<R> isIn(List<V> values) =>
       EventFilter._((p) => Query.equal('$p$key', values.map(encode).toList()));
 
+  /// Rows where the column differs from every one of [values].
+  ///
+  /// The server takes one value in `notEqual`, so this is `notEqual` for
+  /// each value joined by `and`, sent as one query. A query is at most 4096
+  /// characters long, which fits some 60 ids of 20 characters; a longer one
+  /// the server refuses. An empty list matches every row.
+  EventFilter<R> isNotIn(List<V> values) => EventFilter._(
+    _join(
+      [
+        for (final value in values)
+          EventFilter<R>._((p) => Query.notEqual('$p$key', encode(value))),
+      ],
+      isOr: false,
+    ),
+  );
+
   /// Rows where the column has no value.
   EventFilter<R> isNull() => EventFilter._((p) => Query.isNull('$p$key'));
 
@@ -118,7 +174,9 @@ base class Column<R, V extends Object> {
   Sort<R> get desc => Sort._(Query.orderDesc(key));
 }
 
-/// A column whose values can be compared: numbers and dates.
+/// A column whose values can be compared: numbers, dates and text.
+///
+/// Text is compared as the database orders it.
 base class ComparableColumn<R, V extends Object> extends Column<R, V> {
   /// Creates a reference to the column stored under [key].
   const ComparableColumn(super.key);
@@ -210,7 +268,7 @@ base mixin TextFilters<R, V extends Object> on Column<R, V> {
 }
 
 /// A text column.
-final class StringColumn<R> extends Column<R, String>
+final class StringColumn<R> extends ComparableColumn<R, String>
     with TextFilters<R, String> {
   /// Creates a reference to the column stored under [key].
   const StringColumn(super.key);
@@ -293,6 +351,13 @@ final class ListColumn<R, V extends Object> {
   /// The column key on the server.
   final String key;
 
+  /// Rows where the array has no value.
+  ColumnFilter<R> isNull() => ColumnFilter._((p) => Query.isNull('$p$key'));
+
+  /// Rows where the array has a value.
+  ColumnFilter<R> isNotNull() =>
+      ColumnFilter._((p) => Query.isNotNull('$p$key'));
+
   /// Rows whose array contains [value].
   ColumnFilter<R> contains(V value) =>
       ColumnFilter._((p) => Query.containsAny('$p$key', [value]));
@@ -319,8 +384,10 @@ final class RelationColumn<R, T> {
   final String key;
 
   /// Rows whose related row satisfies [filter].
-  Filter<R> where(Filter<T> filter) =>
-      Filter._((p) => filter.toQuery('$p$key.'));
+  Filter<R> where(Filter<T> filter) => Filter._(switch (filter._build) {
+    null => null,
+    final build => (p) => build('$p$key.'),
+  });
 
   /// Rows that have no related row.
   ColumnFilter<R> isNull() => ColumnFilter._((p) => Query.isNull('$p$key'));
@@ -347,7 +414,7 @@ List<String> rowQueries<R, I extends Object>({
   Option<I> cursorBefore = const Option.none(),
 }) => [
   Query.select(select),
-  for (final filter in where) filter.toQuery(),
+  ...filterQueries(where),
   for (final sort in orderBy) sort.toQuery(),
   if (limit case Some(:final value)) Query.limit(value),
   if (offset case Some(:final value)) Query.offset(value),

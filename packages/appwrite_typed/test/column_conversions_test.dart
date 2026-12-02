@@ -138,7 +138,7 @@ void main() {
           column.startsWith('https://'),
           column.contains('example'),
           column.isNull(),
-        ].map((it) => it.toQuery()),
+        ].map((it) => it.toQuery().toNullable()),
         [
           Query.equal('site', 'https://example.com/a'),
           Query.notEqual('site', 'https://example.com/a'),
@@ -161,7 +161,7 @@ void main() {
           column.equal(const Duration(minutes: 1)),
           column.lessThan(const Duration(milliseconds: 1999)),
           column.between(Duration.zero, const Duration(hours: 1)),
-        ].map((it) => it.toQuery()),
+        ].map((it) => it.toQuery().toNullable()),
         [
           Query.equal('length', 60),
           Query.lessThan('length', 1),
@@ -175,10 +175,13 @@ void main() {
       const column = JsonColumn<Object>('settings');
 
       // Assert
-      expect(column.isNull().toQuery(), Query.isNull('settings'));
-      expect(column.isNotNull().toQuery(), Query.isNotNull('settings'));
+      expect(column.isNull().toQuery().toNullable(), Query.isNull('settings'));
       expect(
-        column.isNull().toQuery('lead.'),
+        column.isNotNull().toQuery().toNullable(),
+        Query.isNotNull('settings'),
+      );
+      expect(
+        column.isNull().toQuery('lead.').toNullable(),
         Query.isNull('lead.settings'),
       );
     });
@@ -195,7 +198,7 @@ void main() {
           column.notEndsWith('a'),
           column.search('a'),
           column.regex('^a'),
-        ].map((it) => it.toQuery()),
+        ].map((it) => it.toQuery().toNullable()),
         [
           Query.equal('title', 'a'),
           Query.startsWith('title', 'a'),

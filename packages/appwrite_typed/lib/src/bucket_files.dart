@@ -177,7 +177,7 @@ final class BucketFiles<I extends Object> {
         () => _storage.listFiles(
           bucketId: _bucketId,
           queries: [
-            for (final filter in where) filter.toQuery(),
+            ...filterQueries(where),
             for (final sort in orderBy) sort.toQuery(),
             Query.limit(limit),
             if (offset case Some(:final value)) Query.offset(value),
@@ -306,7 +306,7 @@ final class BucketFiles<I extends Object> {
         fileId.map((id) => id as String).toNullable(),
       ),
     ],
-    queries: [for (final filter in where) filter.toQuery()],
+    queries: filterQueries(where),
     toEvent: (kind, payload) => switch (kind) {
       EventKind.delete => FileDeleted(_toId(payload[r'$id'] as String)),
       EventKind.create => FileCreated(_decoded(payload)),

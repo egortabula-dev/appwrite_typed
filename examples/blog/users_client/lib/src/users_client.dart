@@ -340,7 +340,9 @@ class UsersClient {
               databaseId: _databaseId,
               tableId: _usersTableId,
               queries: [
-                UserFields.age.greaterThanEqual(minAge).toQuery(),
+                ...filterQueries<UserDocument>([
+                  UserFields.age.greaterThanEqual(minAge),
+                ]),
                 Query.count('*', 'count'),
                 Query.countDistinct('gender', 'genders'),
                 Query.avg('age', 'averageAge'),

@@ -11,6 +11,7 @@ const _binary = {
   '<': 'lessThan',
   '<=': 'lessThanEqual',
   'in': 'isIn',
+  'notIn': 'isNotIn',
   'startsWith': 'startsWith',
   'notStartsWith': 'notStartsWith',
   'endsWith': 'endsWith',
@@ -35,7 +36,7 @@ const _textual = {
 /// Operators that take two values: the ends of a range.
 const _ranges = {'between', 'notBetween'};
 
-const _listValued = {'in', 'containsAny', 'containsAll'};
+const _listValued = {'in', 'notIn', 'containsAny', 'containsAll'};
 
 /// What a filter path points at.
 class _Target {
@@ -73,7 +74,27 @@ class QueryIR {
   final QuerySpec spec;
 
   /// The parameters of the method, name to Dart type, in order of use.
+  ///
+  /// The type of an optional one is the type of its value: the method takes
+  /// it as an `Option` of that type.
   final Map<String, String> parameters = {};
+
+  /// The parameters written `$?name`: a filter that uses one is sent only
+  /// when it is given.
+  final Set<String> optional = {};
+
+  /// The parameters of the method as Dart declarations inside `{}`.
+  List<String> get declarations => [
+    for (final MapEntry(key: name, value: type) in parameters.entries)
+      optional.contains(name)
+          ? 'Option<$type> $name = const Option.none(),'
+          : 'required $type $name,',
+  ];
+
+  /// The optional parameters the filter being read uses, and whether it
+  /// uses a required one too.
+  final Set<String> _given = {};
+  bool _takesRequired = false;
 
   /// The filter expressions.
   late final List<String> where;
@@ -127,7 +148,7 @@ class QueryIR {
         'server does not accept inside `$group`. Move it out of the group, '
         'next to it.',
       ),
-    Comparison(:final expression, :final span) => _filter(
+    Comparison(:final expression, :final span) => _comparison(
       expression,
       table,
       at.at(span),
@@ -139,6 +160,28 @@ class QueryIR {
       at,
     ),
   };
+
+  /// [expression] as an element of a list of filters: when it uses
+  /// optional parameters, an `if` that leaves it out unless all are given.
+  String _comparison(String expression, TableIR table, At at) {
+    _given.clear();
+    _takesRequired = false;
+    final filter = _filter(expression, table, at);
+    if (_given.isEmpty) return filter;
+    if (_takesRequired) {
+      throw GenerationException(
+        '$at: `$expression` takes both a required and an optional parameter. '
+        r'Make both optional (`$?name`) or both required (`$name`).',
+        span: at.span,
+      );
+    }
+    final names = _given.toList();
+    final condition = names.length == 1
+        ? '${names.single} case Some(value: final ${names.single})'
+        : '(${names.join(', ')}) case '
+              '(${names.map((n) => 'Some(value: final $n)').join(', ')})';
+    return 'if ($condition) $filter';
+  }
 
   String _group(
     String kind,
@@ -232,7 +275,15 @@ class QueryIR {
 
   String _value(String raw, _Target target, At at, {required bool isList}) {
     if (raw.startsWith(r'$')) {
-      final name = raw.substring(1);
+      final isOptional = raw.startsWith(r'$?');
+      final name = raw.substring(isOptional ? 2 : 1);
+      if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name)) {
+        throw GenerationException(
+          '$at: `$raw` is not a parameter. Use lowerCamelCase: '
+          r'`$name` for a required one, `$?name` for an optional one.',
+          span: at.span,
+        );
+      }
       final type = isList ? 'List<${target.type}>' : target.type;
       final known = parameters[name];
       if (known != null && known != type) {
@@ -241,7 +292,20 @@ class QueryIR {
           span: at.span,
         );
       }
+      if (known != null && optional.contains(name) != isOptional) {
+        throw GenerationException(
+          '$at: parameter `$name` is written both as `\$$name` and as '
+          '`\$?$name`: it is either required or optional.',
+          span: at.span,
+        );
+      }
       parameters[name] = type;
+      if (isOptional) {
+        optional.add(name);
+        _given.add(name);
+      } else {
+        _takesRequired = true;
+      }
       return name;
     }
     if (isList) {

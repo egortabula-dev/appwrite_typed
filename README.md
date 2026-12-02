@@ -1860,10 +1860,13 @@ posts.watchPost(postId: postId);   // события одной строки
 
 | Работает | Не работает |
 |---|---|
-| `equal`, `notEqual`, `isIn` | `startsWith`, `endsWith`, `contains`, `search` — сервер отклоняет подписку |
+| `equal`, `notEqual`, `isIn`, `isNotIn` | `startsWith`, `endsWith`, `contains`, `search` — сервер отклоняет подписку |
 | `greaterThan`, `greaterThanEqual`, `lessThan`, `lessThanEqual` | `between` — сервер отклоняет подписку |
 | `isNull`, `isNotNull` | фильтр по колонке связанной строки — сервер принимает, но событий не шлёт |
 | `EventFilter.or`, `EventFilter.and` | фильтры по массивам — не проверялись, не разрешены |
+
+Сравнение текста (`greaterThan` и другие у текстовой колонки) в подписке
+не проверялось.
 
 Отказ сервера в подписке SDK `appwrite 28.4.0` не показывает: он молча
 переподключается, и поток просто молчит. Поэтому запрет сделан на уровне
@@ -2504,8 +2507,8 @@ Fill the column in, or make it optional on the server.
 | Часть | Что можно |
 |---|---|
 | Колонка | ключ колонки, `$id`, `$createdAt`, `$updatedAt`, колонка связанной строки через точку: `customer.name` |
-| Оператор | `==`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `between`, `notBetween` (два значения: `views between $from $to`), `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `contains`, `notContains`, `containsAny`, `containsAll`, `search`, `notSearch`, `regex`, без значения: `isNull`, `isNotNull` |
-| Значение | `$имя` — параметр метода, его тип выводится из колонки; либо литерал: `true`, `42`, `'text'`, значение enum без кавычек, список `[a, b]` для `in` |
+| Оператор | `==`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `notIn`, `between`, `notBetween` (два значения: `views between $from $to`), `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `contains`, `notContains`, `containsAny`, `containsAll`, `search`, `notSearch`, `regex`, без значения: `isNull`, `isNotNull` |
+| Значение | `$имя` — параметр метода, его тип выводится из колонки; `$?имя` — необязательный параметр; либо литерал: `true`, `42`, `'text'`, значение enum без кавычек, список `[a, b]` для `in` и `notIn` |
 | Сортировка | `<колонка> asc`, `<колонка> desc`, `random` |
 
 Генератор останавливается с понятной ошибкой, если колонки нет в схеме,
@@ -2547,6 +2550,65 @@ getLikedOrViewedPosts:
 
 Каждый следующий — подтип предыдущего. `Filter.or([PostFields.user.where(...)])`
 не скомпилируется.
+
+#### Необязательные параметры
+
+`$?имя` — параметр, который можно не передать. В методе он `Option`, и
+фильтр с ним отправляется, только когда значение есть. Так один запрос
+описывает экран, где фильтры выбирают по желанию: каталог, поиск, ленту.
+
+```yaml
+searchPosts:
+  where:
+    - type == $?type
+    - or:
+        - title contains $?query
+        - body contains $?query
+    - $id notIn $?excludeIds
+    - user.name == $?authorName
+  orderBy:
+    - views desc
+```
+
+```dart
+// Все фильтры, кроме поиска по тексту.
+posts.searchPosts(
+  type: const Some(PostType.video),
+  excludeIds: Some(seenIds),
+);
+```
+
+| Правило | |
+|---|---|
+| Параметр не передан | фильтр не отправляется |
+| В группе `or` / `and` остался один фильтр | группа становится этим фильтром: сервер не принимает группу из одного |
+| В группе не осталось фильтров | группы нет |
+| Фильтр с двумя значениями | `between $?from $?to` отправляется, когда даны оба. Один обязательный и один необязательный (`between $from $?to`) генератор отклоняет |
+| Один параметр в нескольких фильтрах | тип везде один; записать его в одном месте `$x`, в другом `$?x` нельзя |
+| Тип в методе | `Option<T>` со значением `None` по умолчанию; у `in`, `notIn` — `Option<List<T>>` |
+
+В спеке группа по-прежнему пишется из двух фильтров или больше. Сводит её к
+одному фильтру или убирает клиент, когда собирает запрос: так же он
+поступает с группами, которые собраны в Dart через `Filter.or` и `Filter.and`.
+
+#### Исключить список: `notIn`
+
+`$id notIn $excludeIds` выбирает строки, чьё значение не совпадает ни с одним
+из списка: «похожие, кроме этой», «кроме уже показанных». Работает с любой
+колонкой: `status notIn [draft, archived]`. В Dart — `PostFields.id.isNotIn(ids)`.
+
+Сервер принимает в `notEqual` одно значение, поэтому `notIn` отправляется как
+`and` из `notEqual` на каждое значение, одним условием. Пустой список ничего
+не отправляет: он не исключает ничего. Одно условие у Appwrite — не длиннее
+4096 символов; это примерно 60 id по 20 символов. Более длинный список сервер
+отклоняет, и чтение вернёт `Rejected`.
+
+#### Сравнение текста
+
+Текстовые колонки сравниваются так же, как числа и даты: `>`, `>=`, `<`, `<=`,
+`between`, `notBetween`. Годится для кодов, артикулов, имён по алфавиту:
+`name between $from $to`. Сравнивает сама база, по своим правилам сортировки:
+регистр и буквы разных алфавитов она может упорядочить не так, как Dart.
 
 ### Новое значение enum на сервере
 
@@ -2929,8 +2991,8 @@ TablesDB. Остальные сервисы не начаты.
 
 | Что | Методы |
 |---|---|
-| Сравнение | `equal`, `notEqual`, `lessThan`, `lessThanEqual`, `greaterThan`, `greaterThanEqual`, `between`, `notBetween` |
-| Пустые значения | `isNull`, `isNotNull` |
+| Сравнение | `equal`, `notEqual`, `lessThan`, `lessThanEqual`, `greaterThan`, `greaterThanEqual`, `between`, `notBetween` — у чисел, дат и текста. `equal` со списком — `isIn`, ряд `notEqual` — `isNotIn` |
+| Пустые значения | `isNull`, `isNotNull` — у всех колонок, включая массивы |
 | Строки | `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `contains`, `notContains`, `regex`, `search`, `notSearch` |
 | Массивы | `containsAny`, `containsAll`, `notContains` |
 | Логика | `or`, `and` |
@@ -3539,6 +3601,11 @@ Realtime проверен живым тестом на таблице `posts`, 5
 2. Вложенность глубже одного уровня: связанные строки своих связей не несут.
 3. `orderRandom` и `offset` на сервере не вызывались.
 4. Ошибки `Conflict`, `Restricted`, `RateLimited`, `Forbidden`.
+5. `notIn` (ряд `notEqual` в одном `and`), сравнение текста, `isNull` у
+   массива: правила сверены с исходниками сервера (`utopia-php/database`,
+   `Validator/Query/Filter.php`, ветка `main`, 02.12.2026), на сервере не
+   вызывались. Чем `isNull` у массива отличается от пустого массива, не
+   проверено.
 
 Живой тест не удаляет строки, которые создал не он. Одну строку он меняет и
 тут же возвращает к прежним значениям; `$updatedAt` у неё при этом меняется.

@@ -128,12 +128,12 @@ void main() {
       final parts = [views.greaterThan(1), title.isNull()];
 
       // Act
-      final or = EventFilter.or(parts).toQuery();
-      final and = EventFilter.and(parts).toQuery();
+      final or = EventFilter.or(parts).toQuery().toNullable();
+      final and = EventFilter.and(parts).toQuery().toNullable();
 
       // Assert
-      expect(or, Filter.or(parts).toQuery());
-      expect(and, Filter.and(parts).toQuery());
+      expect(or, Filter.or(parts).toQuery().toNullable());
+      expect(and, Filter.and(parts).toQuery().toNullable());
     });
   });
 

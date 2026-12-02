@@ -195,6 +195,25 @@ packages:
             orderBy:
               - views desc
 
+          # `$?name` — необязательный параметр: Option в методе. Без значения
+          # фильтр не отправляется; группа, где остался один фильтр,
+          # становится им, а где не осталось ни одного — пропадает.
+          # `notIn` исключает список значений.
+          searchPosts:
+            doc: >-
+              Reads the posts of the [type] whose title or body contains
+              [query], leaving out [excludeIds], the most viewed first. A
+              filter not given is not applied.
+            where:
+              - type == $?type
+              - or:
+                  - title contains $?query
+                  - body contains $?query
+              - $id notIn $?excludeIds
+              - user.name == $?authorName
+            orderBy:
+              - views desc
+
       # Та же таблица users, что и в users_client, но для блога это «автор»:
       # три колонки и только чтение. Полный клиент пользователей живёт в
       # users_client.

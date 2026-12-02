@@ -26,7 +26,7 @@ String _namedQuery(QueryIR query, TableIR t, String list, String tableId) {
   ${docComment(doc, indent: 2)}
   TaskEither<Get${t.plural}Exception, PartialList<${view.name}>>
   ${query.spec.name}({
-    ${query.parameters.entries.map((p) => 'required ${p.value} ${p.key},').join('\n')}
+    ${query.declarations.join('\n')}
     int limit = 25,
     Option<int> offset = const Option.none(),
     Option<${t.idType}> cursorAfter = const Option.none(),
@@ -331,7 +331,7 @@ $listDoc
   }) => watchRows(
     realtime: _realtime,
     channels: [Channel.tablesdb(_databaseId).table($tableId).row()],
-    queries: [for (final filter in where) filter.toQuery()],
+    queries: filterQueries(where),
     toId: ${t.idType}.new,
     fromMap: ${events.name}.fromMap,
   );
