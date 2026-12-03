@@ -218,6 +218,66 @@ void main() {
       );
     });
 
+    test(
+      'where compares a date by the moment, also when it is the same',
+      () async {
+        // Arrange
+        final id = newId();
+        final post = _right(
+          await posts
+              .createPost(payload: payload(), postId: Option.of(id))
+              .run(),
+        );
+        const date = PostFields.createdAt;
+        final at = post.createdAt;
+        final filters = {
+          'equal': (date.equal(at), true),
+          'isIn': (date.isIn([at]), true),
+          'greaterThanEqual': (date.greaterThanEqual(at), true),
+          'lessThanEqual': (date.lessThanEqual(at), true),
+          'notEqual': (date.notEqual(at), false),
+          'isNotIn': (date.isNotIn([at]), false),
+          'greaterThan': (date.greaterThan(at), false),
+          'lessThan': (date.lessThan(at), false),
+        };
+        final listeners = {
+          for (final MapEntry(key: name, value: (filter, _)) in filters.entries)
+            name: _Listener(
+              posts.watchPosts(where: [PostFields.id.equal(id), filter]),
+            ),
+        };
+        await _settle();
+
+        // Act
+        _right(
+          await posts
+              .updatePost(
+                postId: id,
+                payload: const PostUpdatePayload(views: Option.of(2)),
+              )
+              .run(),
+        );
+        await _settle();
+        for (final listener in listeners.values) {
+          await listener.cancel();
+        }
+
+        // Assert
+        expect(
+          {
+            for (final MapEntry(key: name, value: listener)
+                in listeners.entries)
+              name: listener.events.isNotEmpty,
+          },
+          {
+            for (final MapEntry(key: name, value: (_, matches))
+                in filters.entries)
+              name: matches,
+          },
+        );
+      },
+    );
+
     test('reports what a committed transaction did', () async {
       // Arrange
       final id = newId();

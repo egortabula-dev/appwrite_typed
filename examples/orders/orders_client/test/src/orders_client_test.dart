@@ -275,7 +275,7 @@ void main() {
         Query.select(['*', 'customer.*']),
         Query.equal('status', ['placed', 'draft']),
         Query.greaterThan('total', 1000.0),
-        Query.lessThan('deliverAt', '2026-12-01T00:00:00.000Z'),
+        Query.lessThan('deliverAt', '2026-12-01T00:00:00.000+00:00'),
         Query.containsAny('tags', ['gift']),
         Query.startsWith('customer.name', 'A'),
         Query.or([Query.isNull('comment'), Query.equal('number', 'A-100')]),

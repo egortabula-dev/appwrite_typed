@@ -146,6 +146,40 @@ void main() {
     }
   });
 
+  test('a date is sent as the server writes it: realtime compares the two as '
+      'text', () {
+    const at = DateTimeColumn<_Post>('at');
+    // In the time zone of the machine, with microseconds the server drops.
+    final date = DateTime.utc(2026, 12, 3, 10, 5, 7, 250, 999).toLocal();
+    const sent = '2026-12-03T10:05:07.250+00:00';
+
+    expect(
+      filterQueries([
+        at.equal(date),
+        at.notEqual(date),
+        at.isIn([date]),
+        at.isNotIn([date]),
+        at.greaterThan(date),
+        at.greaterThanEqual(date),
+        at.lessThan(date),
+        at.lessThanEqual(date),
+        at.between(date, date),
+      ]),
+      [
+        Query.equal('at', sent),
+        Query.notEqual('at', sent),
+        Query.equal('at', [sent]),
+        Query.notEqual('at', sent),
+        Query.greaterThan('at', sent),
+        Query.greaterThanEqual('at', sent),
+        Query.lessThan('at', sent),
+        Query.lessThanEqual('at', sent),
+        Query.between('at', sent, sent),
+      ],
+    );
+    expect(at.equal(date).matches({'at': sent}), isTrue);
+  });
+
   group('isNotIn', () {
     test('is notEqual for each value joined by and: the server takes one '
         'value in notEqual', () {
@@ -236,7 +270,7 @@ void main() {
 
     test('a date in UTC', () {
       final date = DateTime.utc(2026, 12, 3, 10).toLocal();
-      const sent = '2026-12-03T10:00:00.000Z';
+      const sent = '2026-12-03T10:00:00.000+00:00';
 
       expect(
         filterQueries([
