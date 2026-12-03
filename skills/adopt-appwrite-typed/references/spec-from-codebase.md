@@ -37,10 +37,14 @@ correct spec. `<AWT>` is the appwrite_typed checkout, as in
 ## 2. Order of work
 
 1. Take the inventory (section 3) and show it to the user.
-2. Write a skeleton spec: top-level keys, packages and the **ids** of every
-   table and bucket. `pull` reads exactly the tables and buckets the spec
-   lists, so they must be there first.
-3. Get `schema.snapshot.json` ([server-commands.md](server-commands.md)).
+2. Get a skeleton spec with the **ids** of every table and bucket of the
+   inventory. With the key and the user's go-ahead, `awgen init --tables …
+   --buckets …` writes it together with the snapshot
+   ([server-commands.md](server-commands.md), "init"). Otherwise write it by
+   hand: `pull` reads exactly the tables and buckets the spec lists, so they
+   must be there first.
+3. Without `init`, get `schema.snapshot.json` with `pull`
+   ([server-commands.md](server-commands.md)).
    Column keys, types, required flags and relationships come from it; do not
    guess them from the app's Dart models.
 4. Compare inventory and snapshot. Every disagreement goes to the user

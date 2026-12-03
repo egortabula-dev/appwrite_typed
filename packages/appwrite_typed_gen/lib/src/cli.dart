@@ -4,6 +4,7 @@ import 'package:appwrite_typed_gen/src/deploy.dart';
 import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/generator.dart';
+import 'package:appwrite_typed_gen/src/init.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -24,19 +25,26 @@ const exitUsage = 64;
 /// The exit code of a mistake in the generator itself.
 const exitBug = 70;
 
+/// Asks the person at the terminal a question and returns the answer, or
+/// null when there will be none. What is typed is not shown when it is a
+/// secret.
+typedef Ask = Future<String?> Function(String question, {bool isSecret});
+
 /// Runs the command line of the generator and returns its exit code.
 ///
 /// [out] and [err] take what the commands print, [environment] is where the
 /// API key and the server come from, and [color] says whether the place of a
-/// problem in the spec may be highlighted.
+/// problem in the spec may be highlighted. [ask] is null when there is
+/// nobody to ask: no command waits for an answer then.
 Future<int> runAwgen(
   List<String> arguments, {
   required StringSink out,
   required StringSink err,
   Map<String, String> environment = const {},
   bool color = false,
+  Ask? ask,
 }) async {
-  final runner = _Runner(_Io(out, err, environment));
+  final runner = _Runner(_Io(out, err, environment, ask));
   try {
     return await runner.run(arguments) ?? 0;
   } on UsageException catch (error) {
@@ -66,11 +74,12 @@ Future<int> runAwgen(
 
 /// What a command prints to and reads its settings from.
 final class _Io {
-  const _Io(this.out, this.err, this.environment);
+  const _Io(this.out, this.err, this.environment, this.ask);
 
   final StringSink out;
   final StringSink err;
   final Map<String, String> environment;
+  final Ask? ask;
 }
 
 final class _Runner extends CommandRunner<int> {
@@ -85,6 +94,7 @@ final class _Runner extends CommandRunner<int> {
       negatable: false,
       help: 'Print the version of awgen.',
     );
+    addCommand(_Init(_io));
     addCommand(_Pull(_io));
     addCommand(_Check(_io));
     addCommand(_Generate(_io));
@@ -97,7 +107,8 @@ final class _Runner extends CommandRunner<int> {
   @override
   String get usageFooter =>
       '\n'
-      'pull, check, sync and deploy read the API key from APPWRITE_API_KEY.\n'
+      'init, pull, check, sync and deploy read the API key from\n'
+      'APPWRITE_API_KEY; init asks for it when it is not set.\n'
       'endpoint, project and database come from the spec, or from\n'
       'APPWRITE_ENDPOINT, APPWRITE_PROJECT and APPWRITE_DATABASE when the '
       'spec\n'
@@ -275,6 +286,443 @@ abstract class _SpecCommand extends Command<int> {
   }
 }
 
+final class _Init extends _SpecCommand {
+  _Init(super.io) {
+    argParser
+      ..addOption(
+        'endpoint',
+        valueHelp: 'url',
+        help:
+            'The address of the API, such as https://example.com/v1. '
+            'APPWRITE_ENDPOINT when left out.',
+      )
+      ..addOption(
+        'project',
+        valueHelp: 'id',
+        help: 'The id of the project. APPWRITE_PROJECT when left out.',
+      )
+      ..addOption(
+        'database',
+        valueHelp: 'id',
+        help:
+            'The id of the database. APPWRITE_DATABASE when left out, or the '
+            'only database of the project.',
+      )
+      ..addMultiOption(
+        'tables',
+        valueHelp: 'a,b',
+        help: 'The tables to generate clients for. All when left out.',
+      )
+      ..addMultiOption(
+        'buckets',
+        valueHelp: 'a,b',
+        help: 'The buckets to generate clients for. All when left out.',
+      )
+      ..addOption(
+        'split',
+        allowed: [for (final split in PackageSplit.values) split.option],
+        defaultsTo: PackageSplit.single.option,
+        help: 'One package for everything, or one for each table and bucket.',
+      )
+      ..addOption(
+        'package',
+        valueHelp: 'name',
+        defaultsTo: 'appwrite_client',
+        help: 'The name of the package of `--split single`.',
+      )
+      ..addOption(
+        'directory',
+        valueHelp: 'path',
+        help:
+            'The directory the packages go to, relative to the spec. '
+            '`packages` when it is there, or the one of the spec.',
+      )
+      ..addOption(
+        'core',
+        valueHelp: 'path or git address',
+        help:
+            'Where the packages take the appwrite_typed runtime from. The '
+            'checkout awgen runs from when left out.',
+      );
+  }
+
+  @override
+  String get name => 'init';
+
+  @override
+  String get description =>
+      'Write the first spec and snapshot from what the server has.';
+
+  @override
+  String get usageFooter =>
+      '\n'
+      'Asks for the endpoint, the project, the API key and the database when\n'
+      'neither an option nor a variable gives them. The key is read from\n'
+      'APPWRITE_API_KEY, is not shown when typed, and is written nowhere.\n'
+      '\n'
+      'The key needs the tables.read and columns.read scopes; databases.read\n'
+      'to list the databases, and buckets.read for clients of the buckets.\n'
+      '\n'
+      'Never replaces a spec or a snapshot. Writes nothing to the server.';
+
+  /// The option or the variable that gives [option], if any.
+  String? _given(String? option, String variable) {
+    for (final value in [
+      if (option != null) argResults!.option(option),
+      io.environment[variable],
+    ]) {
+      if (value != null && value.trim().isNotEmpty) return value.trim();
+    }
+    return null;
+  }
+
+  /// What [check] makes of [given], or of the answer to [question] when
+  /// nothing is given. An answer the server does not take is asked for
+  /// again; a given one fails the command.
+  Future<T> _settle<T>(
+    String? given,
+    String question,
+    Future<T> Function(String value) check, {
+    bool isSecret = false,
+  }) async {
+    if (given != null) return check(given);
+    while (true) {
+      final answer = (await io.ask!(question, isSecret: isSecret))?.trim();
+      if (answer == null) {
+        throw const GenerationException('No answer. Nothing was written.');
+      }
+      if (answer.isEmpty) continue;
+      try {
+        return await check(answer);
+      } on GenerationException catch (error) {
+        // Another answer does not give the key a scope it lacks.
+        if (error is ServerRefusal && error.isMissingScope) rethrow;
+        io.err.writeln([error.message, ?error.hint].join('\n'));
+      }
+    }
+  }
+
+  @override
+  Future<int> run() async {
+    final root = p.dirname(p.absolute(specPath));
+    final snapshot = File(p.join(root, 'schema.snapshot.json'));
+    for (final file in [File(specPath), snapshot]) {
+      if (!file.existsSync()) continue;
+      throw GenerationException(
+        '${file.path} is already there, and `init` does not replace it. '
+        'Add tables to the spec by hand and run `awgen sync`, or remove the '
+        'file.',
+      );
+    }
+    final options = argResults!;
+    final packageName = options.option('package')!;
+    if (!RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(packageName)) {
+      usageException(
+        '`--package`: the name of a package is lower case letters, digits '
+        'and underscores, and starts with a letter.',
+      );
+    }
+
+    final given = (
+      endpoint: _given('endpoint', 'APPWRITE_ENDPOINT'),
+      project: _given('project', 'APPWRITE_PROJECT'),
+      key: _given(null, ServerEnvironment.keyVariableOf(null)),
+      database: _given('database', 'APPWRITE_DATABASE'),
+    );
+    final lacking = [
+      if (given.endpoint == null) '--endpoint (or APPWRITE_ENDPOINT)',
+      if (given.project == null) '--project (or APPWRITE_PROJECT)',
+      if (given.key == null) 'the APPWRITE_API_KEY environment variable',
+    ];
+    if (io.ask == null && lacking.isNotEmpty) {
+      throw GenerationException(
+        'There is no terminal to ask in, so `init` needs: '
+        '${lacking.join(', ')}.',
+      );
+    }
+
+    final endpoint = await _settle(
+      given.endpoint,
+      'Endpoint of the API, such as https://example.com/v1: ',
+      (value) async {
+        final endpoint = _endpoint(value);
+        lineOf(await AppwriteApi(endpoint: endpoint).version());
+        return endpoint;
+      },
+    );
+    final project = await _settle(
+      given.project,
+      'Project id: ',
+      (value) async {
+        // The version is told to anyone, but not for a project that is not
+        // there.
+        await AppwriteApi(endpoint: endpoint, project: value).version();
+        return value;
+      },
+    );
+    final (:apiKey, :databases) = await _settle(
+      given.key,
+      'API key with the scopes databases.read, tables.read, columns.read and '
+      'buckets.read (not shown): ',
+      isSecret: true,
+      (value) async => (
+        apiKey: value,
+        databases: await _databases(
+          AppwriteApi(endpoint: endpoint, project: project, apiKey: value),
+        ),
+      ),
+    );
+    final (:source, :tables) = await _database(
+      given.database,
+      databases,
+      (id) => HttpSchemaSource(
+        endpoint: endpoint,
+        project: project,
+        database: id,
+        apiKey: apiKey,
+      ),
+    );
+    final buckets = await _buckets(source);
+
+    final chosenTables = _chosen('tables', tables);
+    final chosenBuckets = _chosen('buckets', buckets);
+    if (chosenTables.isEmpty && chosenBuckets.isEmpty) {
+      throw GenerationException(
+        'The database `${source.database}` has no tables and the project has '
+        'no buckets, so there is nothing to generate yet.',
+      );
+    }
+
+    final checkout = await findCheckout();
+    final content = FirstSpec(
+      endpoint: endpoint,
+      project: project,
+      database: source.database,
+      tables: tables,
+      buckets: chosenBuckets,
+      chosen: {for (final table in chosenTables) table.id},
+      split: PackageSplit.values.firstWhere(
+        (split) => split.option == options.option('split'),
+      ),
+      packageName: packageName,
+      directory: p.posix.joinAll(
+        p.split(
+          options.option('directory') ??
+              (Directory(p.join(root, 'packages')).existsSync()
+                  ? 'packages'
+                  : ''),
+        ),
+      ),
+      core: _core(options.option('core'), checkout, root),
+      schemaPath: checkout == null ? null : _relative(checkout.schema, root),
+    ).toYaml();
+    final spec = ProjectSpec.fromYaml(content, sourceUrl: p.toUri(specPath));
+    final pulled = await pull(spec, source);
+    for (final warning in pulled.warnings) {
+      io.err.writeln('Warning: $warning');
+    }
+    File(specPath)
+      ..createSync(recursive: true)
+      ..writeAsStringSync(content);
+    snapshot.writeAsStringSync(pulled.snapshot.toJson());
+    io.out
+      ..writeln('Wrote $specPath: ${_counted(spec)}')
+      ..writeln('Wrote ${snapshot.path}');
+
+    for (final package in spec.packages) {
+      if (!Directory(p.join(root, package.directory)).existsSync()) continue;
+      io.err.writeln(
+        'Warning: ${package.directory} is already there, and `awgen '
+        'generate` replaces its `lib`. If that is not a generated package, '
+        'give this one another `directory`.',
+      );
+    }
+    if (spec.packages.first.coreGit == null &&
+        spec.packages.first.corePath == null) {
+      io.err.writeln(
+        'Warning: the spec does not say where the packages take the '
+        'appwrite_typed runtime from. Fill in `core` before you generate.',
+      );
+    }
+    final problems = problemsOf(spec, pulled.snapshot);
+    if (problems.isNotEmpty) {
+      io.err.writeln(
+        'Warning: no package can be generated until this is settled in the '
+        'spec:\n${renderProblems(problems)}',
+      );
+    }
+    io.out.writeln(
+      'Next: look through the spec, then run `awgen generate`. `pull`, '
+      '`check` and `sync` read the key from APPWRITE_API_KEY.',
+    );
+    return 0;
+  }
+
+  /// [value] as the address of an API: a person may leave out the scheme
+  /// and the `/v1`.
+  static String _endpoint(String value) {
+    final uri = Uri.tryParse(
+      value.contains('://') ? value : 'https://$value',
+    );
+    if (uri == null ||
+        // What no host is named with, such as a space, is there as `%20`.
+        uri.host.isEmpty ||
+        uri.host.contains('%') ||
+        !(uri.isScheme('https') || uri.isScheme('http'))) {
+      throw GenerationException(
+        '`$value` is not the address of an API, such as '
+        'https://example.com/v1.',
+      );
+    }
+    final path = uri.path.replaceAll(RegExp(r'/+$'), '');
+    return '${uri.origin}${path.isEmpty ? '/v1' : path}';
+  }
+
+  /// The databases of the project, or null when the key may not list them.
+  static Future<List<({String id, String name})>?> _databases(
+    AppwriteApi api,
+  ) async {
+    try {
+      return await api.databases();
+    } on ServerRefusal catch (refusal) {
+      if (refusal.isMissingScope) return null;
+      rethrow;
+    }
+  }
+
+  /// The source of the database to read, with its tables.
+  Future<({HttpSchemaSource source, List<ServerItem> tables})> _database(
+    String? given,
+    List<({String id, String name})>? known,
+    HttpSchemaSource Function(String id) sourceOf,
+  ) async {
+    Future<({HttpSchemaSource source, List<ServerItem> tables})> read(
+      String id,
+    ) async {
+      final source = sourceOf(id);
+      return (
+        source: source,
+        tables: [
+          for (final table in await source.tables()) ServerItem.fromJson(table),
+        ],
+      );
+    }
+
+    if (given != null) return read(given);
+    if (known != null && known.isEmpty) {
+      throw const GenerationException('The project has no databases yet.');
+    }
+    if (known != null && known.length == 1) {
+      io.out.writeln('Database: ${known.single.id}, the only one');
+      return read(known.single.id);
+    }
+    final listed = [
+      for (final (index, database) in (known ?? const []).indexed)
+        '  ${index + 1}. ${database.id} (${database.name})',
+    ];
+    if (io.ask == null) {
+      throw GenerationException(
+        [
+          'There is no terminal to ask in, so `init` needs: --database.',
+          if (listed.isNotEmpty) 'The project has:',
+          ...listed,
+        ].join('\n'),
+      );
+    }
+    listed.forEach(io.out.writeln);
+    return _settle(
+      null,
+      listed.isEmpty ? 'Database id: ' : 'Database, its number or id: ',
+      (value) {
+        final number = int.tryParse(value);
+        return read(
+          known != null &&
+                  number != null &&
+                  number >= 1 &&
+                  number <= known.length &&
+                  known.every((database) => database.id != value)
+              ? known[number - 1].id
+              : value,
+        );
+      },
+    );
+  }
+
+  /// The buckets of the project: none, with a warning, when the key may not
+  /// list them and none is asked for by name.
+  Future<List<ServerItem>> _buckets(SchemaSource source) async {
+    try {
+      return [
+        for (final bucket in await source.buckets())
+          ServerItem.fromJson(bucket),
+      ];
+    } on ServerRefusal catch (refusal) {
+      if (!refusal.isMissingScope ||
+          argResults!.multiOption('buckets').isNotEmpty) {
+        rethrow;
+      }
+      io.err.writeln(
+        'Warning: the key has no buckets.read scope, so the spec has no '
+        'buckets.',
+      );
+      return const [];
+    }
+  }
+
+  /// The ones of [items] the option [name] lists, or all of them.
+  List<ServerItem> _chosen(String name, List<ServerItem> items) {
+    final listed = {
+      for (final id in argResults!.multiOption(name)) id.trim(),
+    };
+    if (listed.isEmpty) return items;
+    final known = [for (final item in items) item.id];
+    for (final id in listed) {
+      if (known.contains(id)) continue;
+      throw GenerationException(
+        '`--$name`: the server has no `$id`. It has: ${known.join(', ')}.',
+        hint: didYouMean(id, known),
+      );
+    }
+    return [
+      for (final item in items)
+        if (listed.contains(item.id)) item,
+    ];
+  }
+
+  static CoreSource _core(String? given, Checkout? checkout, String root) =>
+      switch ((given, checkout)) {
+        (final given?, _) when Directory(given).existsSync() => (
+          path: _relative(p.absolute(given), root),
+          git: null,
+        ),
+        (final given?, _) => (path: null, git: given),
+        (null, (:final core, schema: _)) => (
+          path: _relative(core, root),
+          git: null,
+        ),
+        _ => (path: null, git: null),
+      };
+
+  /// [path] as the spec in [root] writes it: relative to it, unless the two
+  /// have nothing in common but the root of the disk.
+  static String _relative(String path, String root) {
+    final relative = p.split(p.relative(path, from: root));
+    final ups = relative.takeWhile((part) => part == '..').length;
+    return p.posix.joinAll(
+      ups > 0 && ups == p.split(root).length - 1 ? p.split(path) : relative,
+    );
+  }
+
+  static String _counted(ProjectSpec spec) => [
+    for (final (count, what) in [
+      (spec.packages.length, 'package'),
+      (spec.tableIds.length, 'table'),
+      (spec.bucketIds.length, 'bucket'),
+    ])
+      if (count > 0) '$count $what${count == 1 ? '' : 's'}',
+  ].join(', ');
+}
+
 final class _Pull extends _SpecCommand {
   _Pull(super.io) {
     addDataFlag();
@@ -321,6 +769,10 @@ final class _Check extends _SpecCommand {
 
   @override
   String get usageFooter =>
+      '\n'
+      'Tables and buckets of the server that the spec does not name are '
+      'listed,\n'
+      'and never fail the command.\n'
       '\n'
       'Needs the functions.read scope when the spec has a provider that signs '
       'in\n'
@@ -390,6 +842,22 @@ final class _Check extends _SpecCommand {
           ].join('\n'),
         );
         continue;
+      }
+      if (hasSchema(spec)) {
+        final outside = await outsideOf(spec, sourceFor(environment));
+        for (final (what, ids) in [
+          ('tables', outside.tables),
+          ('buckets', outside.buckets),
+        ]) {
+          if (ids.isEmpty) continue;
+          io.out.writeln(
+            _sentence(
+              environment,
+              '$what of the server that are not in the spec: '
+              '${ids.join(', ')}',
+            ),
+          );
+        }
       }
       if (schema.isEmpty && function.isEmpty) {
         io.out.writeln(

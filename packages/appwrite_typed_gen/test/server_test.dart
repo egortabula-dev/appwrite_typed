@@ -3,12 +3,20 @@ import 'package:test/test.dart';
 
 class _FakeSource implements SchemaSource {
   _FakeSource(
-    this.tables, {
+    this.schema, {
     this.serverVersion = '2.7.1',
     this.emptyIn = const {},
   });
 
-  final Map<String, List<Map<String, dynamic>>> tables;
+  final Map<String, List<Map<String, dynamic>>> schema;
+
+  @override
+  Future<List<Map<String, dynamic>>> tables() async => [
+    for (final id in schema.keys) {r'$id': id},
+  ];
+
+  @override
+  Future<List<Map<String, dynamic>>> buckets() async => storage.values.toList();
   final String serverVersion;
 
   /// Whether row security is enabled on the tables.
@@ -18,11 +26,11 @@ class _FakeSource implements SchemaSource {
   Future<bool?> hasRowSecurity(String tableId) async => rowSecurity;
 
   /// The buckets of the server, by id.
-  Map<String, Map<String, dynamic>> buckets = {};
+  Map<String, Map<String, dynamic>> storage = {};
 
   @override
   Future<Map<String, dynamic>?> bucket(String bucketId) async =>
-      buckets[bucketId];
+      storage[bucketId];
 
   /// Column key to the answer about missing values.
   final Map<String, bool?> emptyIn;
@@ -41,7 +49,7 @@ class _FakeSource implements SchemaSource {
 
   @override
   Future<List<Map<String, dynamic>>?> columns(String tableId) async =>
-      tables[tableId];
+      schema[tableId];
 }
 
 final _spec = ProjectSpec.fromYaml('''
@@ -181,7 +189,7 @@ buckets:
 
     _FakeSource source(Map<String, dynamic> covers) => _FakeSource({
       'notes': [_column('title')],
-    })..buckets = {'covers': covers};
+    })..storage = {'covers': covers};
 
     test('are pulled with the settings the code depends on and nothing '
         'that changes on its own', () async {

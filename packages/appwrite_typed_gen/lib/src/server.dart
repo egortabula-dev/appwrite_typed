@@ -21,6 +21,13 @@ abstract interface class SchemaSource {
   /// could not tell.
   Future<bool?> hasRowSecurity(String tableId);
 
+  /// Every table of the database, as the server describes them: with the
+  /// id, the name and the columns.
+  Future<List<Map<String, dynamic>>> tables();
+
+  /// Every storage bucket of the project, as the server describes them.
+  Future<List<Map<String, dynamic>>> buckets();
+
   /// The settings of the storage bucket [bucketId], as the server sends
   /// them, or null when the server has no such bucket.
   Future<Map<String, dynamic>?> bucket(String bucketId);
@@ -40,6 +47,147 @@ final class ServerRefusal extends GenerationException {
   /// What the server calls the reason, such as `table_not_found`; empty
   /// when it did not say.
   final String type;
+
+  /// Whether the key is a right one that lacks the scope of the request.
+  bool get isMissingScope => type == 'general_unauthorized_scope';
+}
+
+/// The requests to a server that need no database.
+final class AppwriteApi {
+  /// Creates an [AppwriteApi].
+  const AppwriteApi({required this.endpoint, this.project, this.apiKey});
+
+  /// The API endpoint, such as `https://example.com/v1`.
+  final String endpoint;
+
+  /// The project id, when it is known.
+  final String? project;
+
+  /// The API key, when it is known.
+  final String? apiKey;
+
+  /// The answer of the server to a `GET` of [path].
+  Future<Map<String, dynamic>> get(
+    String path, {
+    List<String> queries = const [],
+    bool withKey = true,
+  }) async {
+    final base = Uri.parse(
+      '${endpoint.replaceAll(RegExp(r'/+$'), '')}$path',
+    );
+    final uri = base.replace(
+      queryParameters: queries.isEmpty ? null : {'queries[]': queries},
+    );
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(uri);
+      request.headers.set(
+        'X-Appwrite-Response-Format',
+        '$appwriteServerVersion.0',
+      );
+      if (project case final project?) {
+        request.headers.set('X-Appwrite-Project', project);
+      }
+      if (apiKey case final apiKey? when withKey) {
+        request.headers.set('X-Appwrite-Key', apiKey);
+      }
+      final response = await request.close();
+      final body = await utf8.decodeStream(response);
+      final answer = _tryDecode(body);
+      if (response.statusCode != 200) {
+        throw ServerRefusal(
+          'The server answered ${response.statusCode} for $path: '
+          '${switch (answer) {
+            {'message': final String message} => message,
+            _ => body,
+          }}',
+          type: switch (answer) {
+            {'type': final String type} => type,
+            _ => '',
+          },
+        );
+      }
+      return switch (answer) {
+        final Map<String, dynamic> json => json,
+        _ => throw _notAppwrite(path),
+      };
+    } on SocketException catch (error) {
+      throw GenerationException('Cannot reach $endpoint: ${error.message}');
+    } on HandshakeException catch (error) {
+      throw GenerationException('Cannot reach $endpoint: ${error.message}');
+    } on HttpException catch (error) {
+      throw GenerationException('Cannot reach $endpoint: ${error.message}');
+    } finally {
+      client.close();
+    }
+  }
+
+  /// Every item of the list at [path], which the answer holds under [key].
+  Future<List<Map<String, dynamic>>> all(String path, String key) async {
+    final items = <Map<String, dynamic>>[];
+    while (true) {
+      final page = await get(
+        path,
+        queries: [
+          jsonEncode({
+            'method': 'limit',
+            'values': [_pageSize],
+          }),
+          jsonEncode({
+            'method': 'offset',
+            'values': [items.length],
+          }),
+        ],
+      );
+      final next = (page[key] as List<dynamic>).cast<Map<String, dynamic>>();
+      items.addAll(next);
+      if (next.length < _pageSize) return items;
+    }
+  }
+
+  /// The full version of the server, such as `2.7.1`.
+  ///
+  /// Asked without the key: the endpoint is public, and a key without the
+  /// `health.read` scope would be refused.
+  Future<String> version() async =>
+      switch (await get('/health/version', withKey: false)) {
+        {'version': final String version} => version,
+        _ => throw _notAppwrite('/health/version'),
+      };
+
+  /// The databases of the project. The key needs the `databases.read`
+  /// scope.
+  Future<List<({String id, String name})>> databases() async => [
+    for (final database in await all('/tablesdb', 'databases'))
+      (id: database[r'$id'] as String, name: database['name'] as String),
+  ];
+
+  GenerationException _notAppwrite(String path) => GenerationException(
+    '$endpoint answered $path with something that is not what '
+    'Appwrite sends. Is `endpoint` the address of its API?',
+  );
+
+  static const _pageSize = 100;
+
+  static Object? _tryDecode(String body) {
+    try {
+      return jsonDecode(body);
+    } on FormatException {
+      return null;
+    }
+  }
+}
+
+/// The release line of a server of [version], as `major.minor`. Fails when
+/// it is not the one this generator emits code for.
+String lineOf(String version) {
+  final line = version.split('.').take(2).join('.');
+  if (line == appwriteServerVersion) return line;
+  throw GenerationException(
+    'The server runs Appwrite $version, but this generator emits code for '
+    'Appwrite $appwriteServerVersion.x. Use the generator of the $line '
+    'line.',
+  );
 }
 
 /// Reads the schema from an Appwrite server with an API key.
@@ -69,59 +217,11 @@ class HttpSchemaSource implements SchemaSource {
   /// How long to wait for the answer about missing values in one column.
   static const dataCheckTimeout = Duration(seconds: 15);
 
-  static const _pageSize = 100;
-
-  Future<Map<String, dynamic>> _get(
-    String path, {
-    List<String> queries = const [],
-    bool withKey = true,
-  }) async {
-    final base = Uri.parse(
-      '${endpoint.replaceAll(RegExp(r'/+$'), '')}$path',
-    );
-    final uri = base.replace(
-      queryParameters: queries.isEmpty ? null : {'queries[]': queries},
-    );
-    final client = HttpClient();
-    try {
-      final request = await client.getUrl(uri);
-      request.headers
-        ..set('X-Appwrite-Project', project)
-        ..set('X-Appwrite-Response-Format', '$appwriteServerVersion.0');
-      if (withKey) request.headers.set('X-Appwrite-Key', apiKey);
-      final response = await request.close();
-      final body = await utf8.decodeStream(response);
-      final answer = _tryDecode(body);
-      if (response.statusCode != 200) {
-        throw ServerRefusal(
-          'The server answered ${response.statusCode} for $path: '
-          '${switch (answer) {
-            {'message': final String message} => message,
-            _ => body,
-          }}',
-          type: switch (answer) {
-            {'type': final String type} => type,
-            _ => '',
-          },
-        );
-      }
-      return switch (answer) {
-        final Map<String, dynamic> json => json,
-        _ => throw GenerationException(
-          '$endpoint answered $path with something that is not what '
-          'Appwrite sends. Is `endpoint` the address of its API?',
-        ),
-      };
-    } on SocketException catch (error) {
-      throw GenerationException('Cannot reach $endpoint: ${error.message}');
-    } on HandshakeException catch (error) {
-      throw GenerationException('Cannot reach $endpoint: ${error.message}');
-    } on HttpException catch (error) {
-      throw GenerationException('Cannot reach $endpoint: ${error.message}');
-    } finally {
-      client.close();
-    }
-  }
+  late final _api = AppwriteApi(
+    endpoint: endpoint,
+    project: project,
+    apiKey: apiKey,
+  );
 
   /// [request], or null when the server answers that it has nothing of the
   /// kind [notFound] names.
@@ -139,14 +239,14 @@ class HttpSchemaSource implements SchemaSource {
 
   @override
   Future<Map<String, dynamic>?> bucket(String bucketId) => _unlessAbsent(
-    () => _get('/storage/buckets/$bucketId'),
+    () => _api.get('/storage/buckets/$bucketId'),
     'storage_bucket_not_found',
   );
 
   @override
   Future<bool?> hasRowSecurity(String tableId) async {
     try {
-      final table = await _get('/tablesdb/$database/tables/$tableId');
+      final table = await _api.get('/tablesdb/$database/tables/$tableId');
       return table['rowSecurity'] as bool?;
     } on GenerationException {
       return null;
@@ -156,20 +256,22 @@ class HttpSchemaSource implements SchemaSource {
   @override
   Future<bool?> hasRowsWithout(String tableId, String column) async {
     try {
-      final page = await _get(
-        '/tablesdb/$database/tables/$tableId/rows',
-        queries: [
-          jsonEncode({'method': 'isNull', 'attribute': column}),
-          jsonEncode({
-            'method': 'select',
-            'values': [r'$id'],
-          }),
-          jsonEncode({
-            'method': 'limit',
-            'values': [1],
-          }),
-        ],
-      ).timeout(dataCheckTimeout);
+      final page = await _api
+          .get(
+            '/tablesdb/$database/tables/$tableId/rows',
+            queries: [
+              jsonEncode({'method': 'isNull', 'attribute': column}),
+              jsonEncode({
+                'method': 'select',
+                'values': [r'$id'],
+              }),
+              jsonEncode({
+                'method': 'limit',
+                'values': [1],
+              }),
+            ],
+          )
+          .timeout(dataCheckTimeout);
       return (page['rows'] as List<dynamic>).isNotEmpty;
     } on GenerationException {
       return null;
@@ -178,46 +280,22 @@ class HttpSchemaSource implements SchemaSource {
     }
   }
 
-  static Object? _tryDecode(String body) {
-    try {
-      return jsonDecode(body);
-    } on FormatException {
-      return null;
-    }
-  }
-
-  /// Asked without the key: the endpoint is public, and a key without the
-  /// `health.read` scope would be refused.
   @override
-  Future<String> version() async =>
-      (await _get('/health/version', withKey: false))['version'] as String;
+  Future<String> version() => _api.version();
 
   @override
-  Future<List<Map<String, dynamic>>?> columns(String tableId) =>
-      _unlessAbsent(() => _allColumns(tableId), 'table_not_found');
+  Future<List<Map<String, dynamic>>> tables() =>
+      _api.all('/tablesdb/$database/tables', 'tables');
 
-  Future<List<Map<String, dynamic>>> _allColumns(String tableId) async {
-    final all = <Map<String, dynamic>>[];
-    while (true) {
-      final page = await _get(
-        '/tablesdb/$database/tables/$tableId/columns',
-        queries: [
-          jsonEncode({
-            'method': 'limit',
-            'values': [_pageSize],
-          }),
-          jsonEncode({
-            'method': 'offset',
-            'values': [all.length],
-          }),
-        ],
-      );
-      final columns = (page['columns'] as List<dynamic>)
-          .cast<Map<String, dynamic>>();
-      all.addAll(columns);
-      if (columns.length < _pageSize) return all;
-    }
-  }
+  @override
+  Future<List<Map<String, dynamic>>> buckets() =>
+      _api.all('/storage/buckets', 'buckets');
+
+  @override
+  Future<List<Map<String, dynamic>>?> columns(String tableId) => _unlessAbsent(
+    () => _api.all('/tablesdb/$database/tables/$tableId/columns', 'columns'),
+    'table_not_found',
+  );
 }
 
 /// Which required columns to look for missing values in.
@@ -259,15 +337,7 @@ Future<PullResult> pull(
   Snapshot? previous,
   DataCheck dataCheck = DataCheck.changed,
 }) async {
-  final version = await source.version();
-  final line = version.split('.').take(2).join('.');
-  if (line != appwriteServerVersion) {
-    throw GenerationException(
-      'The server runs Appwrite $version, but this generator emits code for '
-      'Appwrite $appwriteServerVersion.x. Use the generator of the $line '
-      'line.',
-    );
-  }
+  final line = lineOf(await source.version());
   final warnings = <String>[];
   final tables = <TableSchema>[];
   final missingTables = <String>[];
@@ -384,6 +454,37 @@ Future<PullResult> pull(
     warnings: warnings,
     missingTables: missingTables,
     missingBuckets: missingBuckets,
+  );
+}
+
+/// The ids of the tables and the buckets [source] has and [spec] does not
+/// name.
+///
+/// Only what the spec has some of is asked for. A list the server does not
+/// give is an empty one: this is told in passing, and is no reason for a
+/// command to fail.
+Future<({List<String> tables, List<String> buckets})> outsideOf(
+  ProjectSpec spec,
+  SchemaSource source,
+) async {
+  Future<List<String>> others(
+    Iterable<String> known,
+    Future<List<Map<String, dynamic>>> Function() list,
+  ) async {
+    if (known.isEmpty) return const [];
+    try {
+      return [
+        for (final item in await list())
+          if (item[r'$id'] case final String id when !known.contains(id)) id,
+      ];
+    } on GenerationException {
+      return const [];
+    }
+  }
+
+  return (
+    tables: await others(spec.tableIds, source.tables),
+    buckets: await others(spec.bucketIds, source.buckets),
   );
 }
 
