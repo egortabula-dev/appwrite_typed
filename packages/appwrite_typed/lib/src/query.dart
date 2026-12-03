@@ -93,22 +93,45 @@ base class ColumnFilter<R> extends Filter<R> {
 /// filters by a related row are not among them: the server refuses the first
 /// kinds and never matches the last, so a stream of row events does not
 /// accept them.
+///
+/// The client can check such a filter on a row by itself: see [matches].
 final class EventFilter<R> extends ColumnFilter<R> {
-  const EventFilter._(super._build) : super._();
+  const EventFilter._(super._build, this._test) : super._();
 
   /// Matches when at least one of [filters] matches.
   ///
   /// Groups are reduced as in [Filter.or].
-  factory EventFilter.or(List<EventFilter<R>> filters) =>
-      EventFilter._(_join(filters, isOr: true));
+  factory EventFilter.or(List<EventFilter<R>> filters) => EventFilter._(
+    _join(filters, isOr: true),
+    (row) => filters.isEmpty || filters.any((filter) => filter._test(row)),
+  );
 
   /// Matches when every one of [filters] matches.
   ///
   /// Groups are reduced as in [Filter.and].
   factory EventFilter.and(List<EventFilter<R>> filters) => EventFilter._(
     _join(filters, isOr: false),
+    (row) => filters.every((filter) => filter._test(row)),
   );
+
+  final _Test _test;
+
+  /// Whether [row], a row as the server sends it, matches the filter.
+  ///
+  /// A column without a value matches only `isNull`, and a column that is not
+  /// in [row] counts as one without a value. Text is compared character by
+  /// character, whatever rules the database has.
+  bool matches(Map<String, dynamic> row) => _test(row);
 }
+
+typedef _Test = bool Function(Map<String, dynamic> row);
+
+/// Checks with [test] the value a row has under [key], when it has one.
+_Test _hasValue(String key, bool Function(Object value) test) =>
+    (row) => switch (row[key]) {
+      final Object value => test(value),
+      null => false,
+    };
 
 /// A typed sort order over the rows of the table modelled by [R].
 final class Sort<R> {
@@ -134,17 +157,26 @@ base class Column<R, V extends Object> {
   /// Converts a Dart value to the form Appwrite expects in a query.
   Object encode(V value) => value;
 
+  /// Whether [raw], as the server sends it, is [value].
+  bool _isSame(Object raw, V value) => raw == encode(value);
+
   /// Rows where the column equals [value].
-  EventFilter<R> equal(V value) =>
-      EventFilter._((p) => Query.equal('$p$key', encode(value)));
+  EventFilter<R> equal(V value) => EventFilter._(
+    (p) => Query.equal('$p$key', encode(value)),
+    _hasValue(key, (raw) => _isSame(raw, value)),
+  );
 
   /// Rows where the column differs from [value].
-  EventFilter<R> notEqual(V value) =>
-      EventFilter._((p) => Query.notEqual('$p$key', encode(value)));
+  EventFilter<R> notEqual(V value) => EventFilter._(
+    (p) => Query.notEqual('$p$key', encode(value)),
+    _hasValue(key, (raw) => !_isSame(raw, value)),
+  );
 
   /// Rows where the column equals any of [values].
-  EventFilter<R> isIn(List<V> values) =>
-      EventFilter._((p) => Query.equal('$p$key', values.map(encode).toList()));
+  EventFilter<R> isIn(List<V> values) => EventFilter._(
+    (p) => Query.equal('$p$key', values.map(encode).toList()),
+    _hasValue(key, (raw) => values.any((value) => _isSame(raw, value))),
+  );
 
   /// Rows where the column differs from every one of [values].
   ///
@@ -152,21 +184,21 @@ base class Column<R, V extends Object> {
   /// each value joined by `and`, sent as one query. A query is at most 4096
   /// characters long, which fits some 60 ids of 20 characters; a longer one
   /// the server refuses. An empty list matches every row.
-  EventFilter<R> isNotIn(List<V> values) => EventFilter._(
-    _join(
-      [
-        for (final value in values)
-          EventFilter<R>._((p) => Query.notEqual('$p$key', encode(value))),
-      ],
-      isOr: false,
-    ),
-  );
+  EventFilter<R> isNotIn(List<V> values) => EventFilter.and([
+    for (final value in values) notEqual(value),
+  ]);
 
   /// Rows where the column has no value.
-  EventFilter<R> isNull() => EventFilter._((p) => Query.isNull('$p$key'));
+  EventFilter<R> isNull() => EventFilter._(
+    (p) => Query.isNull('$p$key'),
+    (row) => row[key] == null,
+  );
 
   /// Rows where the column has a value.
-  EventFilter<R> isNotNull() => EventFilter._((p) => Query.isNotNull('$p$key'));
+  EventFilter<R> isNotNull() => EventFilter._(
+    (p) => Query.isNotNull('$p$key'),
+    (row) => row[key] != null,
+  );
 
   /// Ascending order by this column.
   Sort<R> get asc => Sort._(Query.orderAsc(key));
@@ -182,21 +214,43 @@ base class ComparableColumn<R, V extends Object> extends Column<R, V> {
   /// Creates a reference to the column stored under [key].
   const ComparableColumn(super.key);
 
+  /// How [raw], as the server sends it, stands to [value]: below zero when it
+  /// is less, above when it is greater, null when they cannot be compared.
+  int? _order(Object raw, V value) => switch ((raw, encode(value))) {
+    (final num raw, final num value) => raw.compareTo(value),
+    (final String raw, final String value) => raw.compareTo(value),
+    _ => null,
+  };
+
+  _Test _ordered(V value, bool Function(int order) test) =>
+      _hasValue(key, (raw) {
+        final order = _order(raw, value);
+        return order != null && test(order);
+      });
+
   /// Rows where the column is greater than [value].
-  EventFilter<R> greaterThan(V value) =>
-      EventFilter._((p) => Query.greaterThan('$p$key', encode(value)));
+  EventFilter<R> greaterThan(V value) => EventFilter._(
+    (p) => Query.greaterThan('$p$key', encode(value)),
+    _ordered(value, (order) => order > 0),
+  );
 
   /// Rows where the column is greater than or equal to [value].
-  EventFilter<R> greaterThanEqual(V value) =>
-      EventFilter._((p) => Query.greaterThanEqual('$p$key', encode(value)));
+  EventFilter<R> greaterThanEqual(V value) => EventFilter._(
+    (p) => Query.greaterThanEqual('$p$key', encode(value)),
+    _ordered(value, (order) => order >= 0),
+  );
 
   /// Rows where the column is less than [value].
-  EventFilter<R> lessThan(V value) =>
-      EventFilter._((p) => Query.lessThan('$p$key', encode(value)));
+  EventFilter<R> lessThan(V value) => EventFilter._(
+    (p) => Query.lessThan('$p$key', encode(value)),
+    _ordered(value, (order) => order < 0),
+  );
 
   /// Rows where the column is less than or equal to [value].
-  EventFilter<R> lessThanEqual(V value) =>
-      EventFilter._((p) => Query.lessThanEqual('$p$key', encode(value)));
+  EventFilter<R> lessThanEqual(V value) => EventFilter._(
+    (p) => Query.lessThanEqual('$p$key', encode(value)),
+    _ordered(value, (order) => order <= 0),
+  );
 
   /// Rows where the column lies between [start] and [end], inclusive.
   ColumnFilter<R> between(V start, V end) => ColumnFilter._(
@@ -222,6 +276,14 @@ final class DateTimeColumn<R> extends ComparableColumn<R, DateTime> {
 
   @override
   Object encode(DateTime value) => _encodeDate(value);
+
+  // The server writes the same moment in another way than a query does.
+  @override
+  bool _isSame(Object raw, DateTime value) => _order(raw, value) == 0;
+
+  @override
+  int? _order(Object raw, DateTime value) =>
+      raw is String ? DateTime.tryParse(raw)?.compareTo(value) : null;
 }
 
 /// The form in which Appwrite takes a date in a query.
@@ -315,10 +377,16 @@ final class JsonColumn<R> {
   final String key;
 
   /// Rows where the column has no value.
-  EventFilter<R> isNull() => EventFilter._((p) => Query.isNull('$p$key'));
+  EventFilter<R> isNull() => EventFilter._(
+    (p) => Query.isNull('$p$key'),
+    (row) => row[key] == null,
+  );
 
   /// Rows where the column has a value.
-  EventFilter<R> isNotNull() => EventFilter._((p) => Query.isNotNull('$p$key'));
+  EventFilter<R> isNotNull() => EventFilter._(
+    (p) => Query.isNotNull('$p$key'),
+    (row) => row[key] != null,
+  );
 }
 
 /// A boolean column.

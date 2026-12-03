@@ -49,7 +49,8 @@ final class RowUpserted<I, D> extends RowEvent<I, D> {
   String toString() => 'RowUpserted($row)';
 }
 
-/// A row was deleted.
+/// A row was deleted, or the client no longer shows it: after a change it does
+/// not match the `where` its table has in the spec.
 ///
 /// Carries only the id: the row is gone, and its last content is not needed
 /// to drop it from a list.
@@ -150,23 +151,35 @@ typedef RowEventResult<I, D> = Either<WatchException, RowEvent<I, D>>;
 ///
 /// [queries] narrow the events on the server. [toId] wraps the id of a row,
 /// [fromMap] decodes a row into its model.
+///
+/// [matches] says whether the client shows a row. One it does not show is
+/// never decoded: its creation gives no event, and a change or an upsert of it
+/// gives [RowDeleted], because the row may have been shown before.
 Stream<RowEventResult<I, D>> watchRows<I, D>({
   required Realtime realtime,
   required List<Object> channels,
   required I Function(String id) toId,
   required D Function(Map<String, dynamic> map) fromMap,
   List<String> queries = const [],
+  bool Function(Map<String, dynamic> row) matches = _everyRow,
 }) => watchEvents(
   realtime: realtime,
   channels: channels,
   queries: queries,
+  isSkipped: (kind, payload) => kind == EventKind.create && !matches(payload),
   toEvent: (kind, payload) => switch (kind) {
     EventKind.create => RowCreated(fromMap(payload)),
-    EventKind.update => RowUpdated(fromMap(payload)),
-    EventKind.upsert => RowUpserted(fromMap(payload)),
+    EventKind.update when matches(payload) => RowUpdated(fromMap(payload)),
+    EventKind.upsert when matches(payload) => RowUpserted(fromMap(payload)),
+    EventKind.update ||
+    EventKind.upsert ||
     EventKind.delete => RowDeleted(toId(payload[r'$id'] as String)),
   },
 );
+
+bool _everyRow(Map<String, dynamic> row) => true;
+
+bool _nothing(EventKind kind, Map<String, dynamic> payload) => false;
 
 /// What a realtime message says happened to what it carries.
 ///
@@ -187,6 +200,7 @@ enum EventKind {
 
 /// Subscribes to [channels] and turns every message into an event with
 /// [toEvent], which may throw: what it throws becomes a [WatchMalformed].
+/// The messages [isSkipped] picks give nothing.
 ///
 /// Part of the machinery of the streams; not exported from the package.
 Stream<Either<WatchException, E>> watchEvents<E>({
@@ -194,6 +208,8 @@ Stream<Either<WatchException, E>> watchEvents<E>({
   required List<Object> channels,
   required E Function(EventKind kind, Map<String, dynamic> payload) toEvent,
   List<String> queries = const [],
+  bool Function(EventKind kind, Map<String, dynamic> payload) isSkipped =
+      _nothing,
 }) => Stream.multi(
   (controller) =>
       Either<WatchException, RealtimeSubscription>.tryCatch(
@@ -207,6 +223,10 @@ Stream<Either<WatchException, E>> watchEvents<E>({
           subscription,
           controller,
           (message) => _decode(message, toEvent),
+          isSkipped: (message) => _kindOf(message.events).match(
+            () => false,
+            (kind) => isSkipped(kind, message.payload),
+          ),
         ),
       ),
 );
@@ -214,10 +234,13 @@ Stream<Either<WatchException, E>> watchEvents<E>({
 void _forward<E>(
   RealtimeSubscription subscription,
   MultiStreamController<Either<WatchException, E>> controller,
-  Either<WatchException, E> Function(RealtimeMessage message) decode,
-) {
+  Either<WatchException, E> Function(RealtimeMessage message) decode, {
+  required bool Function(RealtimeMessage message) isSkipped,
+}) {
   final messages = subscription.stream.listen(
-    (message) => controller.add(decode(message)),
+    (message) {
+      if (!isSkipped(message)) controller.add(decode(message));
+    },
     onError: (Object error, StackTrace stackTrace) =>
         controller.add(Left(WatchException.fromError(error, stackTrace))),
     onDone: controller.close,

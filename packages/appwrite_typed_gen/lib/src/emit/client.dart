@@ -9,12 +9,45 @@ import 'package:appwrite_typed_gen/src/names.dart';
 String _stem(ViewIR view) =>
     camel(view.name.substring(0, view.name.length - 'Document'.length));
 
-String _namedQuery(QueryIR query, TableIR t, String list, String tableId) {
+/// The `select` argument of a read of one row as [view], whose constant is
+/// [select]: with the columns the client checks the `where` of the table on.
+String _rowSelect(ViewIR view, String select, QueryIR? filter) {
+  final missing = [
+    if (view.hasChosenColumns)
+      for (final key in filter?.columns ?? const <String>{})
+        if (!key.startsWith(r'$') && !view.select.contains(key)) literal(key),
+  ];
+  return missing.isEmpty ? select : 'const [...$select, ${missing.join(', ')}]';
+}
+
+/// The step of a read of one row that refuses the one the client does not
+/// show.
+String _rowCheck(String failure, QueryIR? filter) => filter == null
+    ? ''
+    : '''
+      .filterOrElse(
+        (row) => _matchesWhere(row.toModelMap()),
+        (_) => const ${failure}NotFound(),
+      )''';
+
+String _namedQuery(
+  QueryIR query,
+  TableIR t,
+  String list,
+  String tableId,
+  QueryIR? filter,
+) {
   final view = t.viewOf(query.spec);
-  if (query.spec.byId) return _rowQuery(query, t, view, tableId);
+  if (query.spec.byId) return _rowQuery(query, t, view, tableId, filter);
   final where = query.where.isEmpty
       ? ''
       : 'where: [${query.where.map((e) => '$e,').join()}],';
+  // The list method adds the `where` of the table by itself.
+  final ownWhere = filter == null
+      ? where
+      : query.where.isEmpty
+      ? 'where: _where,'
+      : 'where: [..._where, ${query.where.map((e) => '$e,').join()}],';
   final orderBy = query.orderBy.isEmpty
       ? ''
       : 'orderBy: [${query.orderBy.map((e) => '$e,').join()}],';
@@ -33,7 +66,7 @@ String _namedQuery(QueryIR query, TableIR t, String list, String tableId) {
           tableId: $tableId,
           queries: rowQueries<${t.rowType}, ${t.idType}>(
             select: _${_stem(view)}Select,
-            $where
+            $ownWhere
             $orderBy
             limit: Option.of($limit),
             ${isPaged ? 'offset: offset,' : ''}
@@ -105,7 +138,13 @@ String _namedQuery(QueryIR query, TableIR t, String list, String tableId) {
 }
 
 /// A named query that reads one row by its id in a shape of its own.
-String _rowQuery(QueryIR query, TableIR t, ViewIR view, String tableId) {
+String _rowQuery(
+  QueryIR query,
+  TableIR t,
+  ViewIR view,
+  String tableId,
+  QueryIR? filter,
+) {
   final id = '${camel(t.model)}Id';
   final get = Operation.get.prefix(t);
   final doc = query.spec.doc.isEmpty
@@ -123,11 +162,11 @@ String _rowQuery(QueryIR query, TableIR t, ViewIR view, String tableId) {
           tableId: $tableId,
           rowId: $id.value,
           queries: rowQueries<${t.rowType}, ${t.idType}>(
-            select: _${_stem(view)}Select,
+            select: ${_rowSelect(view, '_${_stem(view)}Select', filter)},
           ),
         ),
         ${get}Exception.fromError,
-      ).chainEither(
+      )${_rowCheck(get, filter)}.chainEither(
         (row) => _to${view.name}(row).mapLeft(${get}MalformedRow.new),
       );
 ''';
@@ -170,6 +209,7 @@ String emitClient(
   String package, {
   required List<QueryIR> queries,
   required List<AggregateIR> aggregates,
+  QueryIR? filter,
 }) {
   final id = '${camel(t.model)}Id';
   final tableId = '_${camel(t.plural)}TableId';
@@ -251,6 +291,22 @@ String emitClient(
   /// row: [PartialList.total] is then `None`. Pass [cacheFor] to let the
   /// server answer repeated identical requests from its cache for that long.''';
 
+  final hiddenDoc = filter == null
+      ? ''
+      : '''
+
+  /// A row that does not match the `where` of the table in the spec gives
+  /// [RowDeleted] when it is changed or upserted, shown before or not, and
+  /// nothing when it is created. One that comes to match after a change gives
+  /// [RowUpdated], though it was not shown before.
+  ///''';
+  // Lists and aggregates are filtered by the server.
+  final checksRows =
+      filter != null &&
+      (t.watches ||
+          offered.contains(Operation.get) ||
+          queries.any((query) => query.spec.byId));
+
   final methods = [
     if (offered.contains(Operation.get))
       '''
@@ -263,10 +319,10 @@ String emitClient(
           databaseId: _databaseId,
           tableId: $tableId,
           rowId: $id.value,
-          queries: rowQueries<${t.document}, ${t.idType}>(select: _select),
+          queries: rowQueries<${t.document}, ${t.idType}>(select: ${_rowSelect(t.view, '_select', filter)}),
         ),
         ${get}Exception.fromError,
-      ).chainEither(
+      )${_rowCheck(get, filter)}.chainEither(
         (row) => $toDocument(row).mapLeft(${get}MalformedRow.new),
       );
 ''',
@@ -339,7 +395,7 @@ $listDoc
           tableId: $tableId,
           queries: rowQueries(
             select: _select,
-            where: where,
+            where: ${filter == null ? 'where' : '[..._where, ...where]'},
             orderBy: orderBy,
             limit: Option.of(limit),
             offset: offset,
@@ -360,7 +416,8 @@ $listDoc
             ),
       );
 ''',
-    for (final query in queries) _namedQuery(query, t, listMethod, tableId),
+    for (final query in queries)
+      _namedQuery(query, t, listMethod, tableId, filter),
     for (final aggregate in aggregates) aggregate.emitMethod(tableId),
     if (t.eventView case final events?) ...[
       '''
@@ -370,7 +427,7 @@ $listDoc
   /// [where] narrows the events on the server to the rows matching every
   /// filter. A row that stops matching after a change sends no event. Only
   /// the filters realtime understands are accepted: see [EventFilter].
-  ///
+  ///$hiddenDoc
   /// The subscription opens when the stream is listened to and closes when
   /// the listener cancels. Failures arrive as values: the stream itself
   /// never emits an error.
@@ -382,12 +439,13 @@ $listDoc
     queries: filterQueries(where),
     toId: ${t.idType}.new,
     fromMap: ${events.name}.fromMap,
+    ${filter == null ? '' : 'matches: _matchesWhere,'}
   );
 ''',
       '''
   /// Watches the ${t.noun} with [$id]: emits an event every time it is
   /// changed, upserted or deleted.
-  ///
+  ///$hiddenDoc
   /// The subscription opens when the stream is listened to and closes when
   /// the listener cancels. Failures arrive as values: the stream itself
   /// never emits an error.
@@ -400,6 +458,7 @@ $listDoc
     ],
     toId: ${t.idType}.new,
     fromMap: ${events.name}.fromMap,
+    ${filter == null ? '' : 'matches: _matchesWhere,'}
   );
 ''',
     ],
@@ -739,7 +798,7 @@ ${stagedMethods.join('\n')}
   return '''
 ${imports(uris)}
 
-/// Client for the `${t.id}` table.
+/// Client for the `${t.id}` table.${filter == null ? '' : '\n///\n${docComment('Reads only the rows that match the `where` of the table in the spec: ${t.spec.where.map((c) => c.label).join(' and ')}. Writes are not limited by it. It is a convenience, not a protection: what a user may read is decided by the permissions on the server.')}'}
 class ${t.client} {
   /// Creates ${article(t.client)} [${t.client}].
   const ${t.client}({
@@ -751,6 +810,8 @@ class ${t.client} {
   static const $tableId = '${t.id}';
 
   ${reads ? '/// ${t.view.hasChosenColumns ? 'The columns chosen in the spec' : 'Every column of the row'}, and what the spec loads through\n/// its relationships.\nstatic const _select = [$select];\n' : ''}
+  ${filter == null ? '' : '/// The `where` of the table in the spec: every read keeps to it.\nstatic final _where = <EventFilter<${t.rowType}>>[${filter.where.map((e) => '$e,').join()}];\n'}
+  ${checksRows ? '/// Whether the client shows [row]. The server takes no filters in a read by\n/// id, and sends no event for a row that stops matching, so the client\n/// checks those rows itself.\nstatic bool _matchesWhere(Map<String, dynamic> row) =>\n_where.every((filter) => filter.matches(row));\n' : ''}
   ${t.slices.values.map((view) => '/// What the queries returning [${view.name}] ask the server for.\nstatic const _${_stem(view)}Select = [${view.select.map(literal).join(', ')}];\n').join('\n')}
   final TablesDB _tablesDB;
   final String _databaseId;

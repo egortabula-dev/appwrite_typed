@@ -15,11 +15,27 @@ package:
 tables:
   products:
     # Каталог только читается: методов записи в клиенте не будет.
-    operations: [get, list]
+    operations: [get, list, watch]
+    # Витрина не видит снятые с продажи и ещё не вышедшие товары ни в одном
+    # чтении: ни в списках, ни по id, ни в событиях, ни в подсчётах.
+    where:
+      - is_active == true
+      - released_at isNotNull
+    aggregates:
+      getCatalogStats:
+        model: CatalogStats
+        select: {count: count(*)}
     queries:
-      getActiveProductsOfKinds:
+      getProductCard:
+        doc: Reads what the card of a product shows.
+        by: id
+        model: ProductCard
+        columns: [title, price]
+      getProductCards:
+        model: ProductCard
+        columns: [title, price]
+      getProductsOfKinds:
         where:
-          - is_active == true
           - kind in $kinds
           - price <= $maxPrice
           - title startsWith 'A'

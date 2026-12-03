@@ -50,7 +50,8 @@ class GetProductTimedOut extends GetProductException
   const GetProductTimedOut();
 }
 
-/// No product with the requested id exists, or it is not readable.
+/// No product with the requested id exists, or it is not readable, or it does
+/// not match the `where` of the table in the spec.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductNotFound extends GetProductException
     with GetProductNotFoundMappable {
