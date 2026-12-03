@@ -17,6 +17,7 @@ worded differently when you see it.
 - [Invocation](#invocation)
 - [What the spec must contain](#what-the-spec-must-contain)
 - [The API key](#the-api-key)
+- [init](#init)
 - [pull and sync](#pull-and-sync)
 - [check](#check)
 - [check in CI](#check-in-ci)
@@ -29,13 +30,15 @@ worded differently when you see it.
 | Command | Server | Needs the key | Writes locally | Agent may run it |
 |---|---|---|---|---|
 | `generate` | not contacted | no | the `directory` of every package | yes, after checking what `directory` points at (SKILL.md, phase 4) |
+| `init` | read only | yes | a new spec and a new snapshot; never replaces either | same as `pull` |
 | `pull` | read only | yes | the snapshot file | only with the key already in the environment and the user's go-ahead for this server |
 | `check` | read only | yes | nothing | same as `pull` |
 | `sync` | read only | yes | snapshot, then everything `generate` writes | same as `pull` |
 | `deploy` | **writes** | yes | nothing | only after an explicit yes to this exact deploy, every time |
 
 "Read only" means GET requests: the version, the columns of each table of the
-spec, the settings of each bucket, the settings of the table when it has a
+spec, the settings of each bucket, the lists of tables and buckets (`init`, `check`), the
+list of databases (`init`), the settings of the table when it has a
 permission policy, one row id per required column being checked, and for
 `check` the sign-in function and its variables when the spec has a provider
 that needs it.
@@ -131,8 +134,9 @@ and from nowhere else; for an environment named in the spec it is
 | `pull`, `check`, `sync` | `tables.read`, `columns.read` |
 | the empty-required-column warning | also `rows.read`; without it the check is skipped with a warning, nothing fails |
 | `check` when the spec has a provider that signs in through the function | also `functions.read` |
+| `init` | `tables.read`, `columns.read`; `databases.read` unless `--database` is passed; `buckets.read` for the buckets |
 | `deploy` | `functions.read`, `functions.write` |
-| a spec with `buckets` | the commands read the settings of each bucket. The README names no scope for this; expect the server to want a bucket-read scope and, if it answers 401 for `/storage/buckets/...`, tell the user which request failed |
+| a spec with `buckets` | also `buckets.read` |
 
 For CI, ask for a separate key with the read scopes only.
 
@@ -195,6 +199,28 @@ For CI, ask for a separate key with the read scopes only.
 read-only command, naming the endpoint and project, unless the user has
 already asked for exactly that command. A key in the environment tells you it
 exists, not that the user wants this server read now.
+
+## init
+
+`init` writes the first `appwrite_typed.yaml` from the lists of tables and
+buckets of the server, and the snapshot with it. README section «Первая
+спека» has its options and what it decides by itself.
+
+- Run it with everything given: `init --endpoint <url> --project <id>
+  --database <id>`, the key in `APPWRITE_API_KEY`. Without a terminal it asks
+  nothing: it names what is missing and exits 2. The user can run plain
+  `init` in their own terminal and answer its questions.
+- Narrow it to the inventory: `--tables a,b --buckets c`. A table the chosen
+  ones point at comes along with `client: false`.
+- It refuses to run over a spec or a snapshot that is there.
+- `core` points at the checkout the generator runs from. Where the packages
+  take the runtime from is still the user's choice (SKILL.md, phase 2): pass
+  it with `--core <path or git address>`.
+- Relay its warnings: a package directory that is already there (`generate`
+  would replace its `lib`), no `buckets.read`, something in the spec to settle
+  before anything generates.
+- It checks no required column for empty values. Run `pull --data` after it,
+  for the reason given below for the first `pull`.
 
 ## pull and sync
 
@@ -265,6 +291,10 @@ signs in through the function, the function is compared as well: missing,
 disabled, without a deployment, with other code or another `clientId`.
 
 Warnings (see `pull`) are printed by `check` too and do not make it fail.
+
+`Tables of the server that are not in the spec: …` (and the same of buckets)
+on stdout is for information and does not change the exit code: the app may
+not need them.
 
 Without a snapshot `check` stops before any request:
 `No schema snapshot at <path>.` *(seen)*.

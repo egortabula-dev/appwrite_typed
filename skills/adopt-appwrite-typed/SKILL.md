@@ -94,8 +94,8 @@ command (works: `generate`, `check` and the function check were run with
 it). It changes the user's machine and pins nothing for other developers, so
 do not global-activate anything unasked.
 
-Commands: `generate` (offline), `pull`, `check`, `sync`, `deploy` (all four
-contact the server). Options, output and exit codes:
+Commands: `generate` (offline), `init`, `pull`, `check`, `sync`, `deploy` (all
+five contact the server). Options, output and exit codes:
 [references/server-commands.md](references/server-commands.md).
 
 ## Phases
@@ -137,7 +137,12 @@ server (the tool reads schema; it never creates it).
 
 ### 2. Write `appwrite_typed.yaml`
 
-Put it in the root of the application repository. The body of the spec
+Put it in the root of the application repository. When the key is in the
+environment and the user agreed to this server being read, start from
+`awgen init`: it writes the spec of the tables and buckets you name and the
+snapshot of phase 3 in one go
+([references/server-commands.md](references/server-commands.md), "init").
+Then fill in what the inventory asks for. The body of the spec
 (packages, tables, operations, queries, relations, buckets, auth, messaging,
 functions)
 is derived

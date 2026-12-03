@@ -46,7 +46,14 @@ void main() {
 
   test('--help lists the commands and the exit codes', () async {
     expect(await awgen(['--help']), 0);
-    for (final command in ['pull', 'check', 'generate', 'sync', 'deploy']) {
+    for (final command in [
+      'init',
+      'pull',
+      'check',
+      'generate',
+      'sync',
+      'deploy',
+    ]) {
       expect('$out', contains('  $command '));
     }
     expect('$out', contains('Exit codes: 0 done'));

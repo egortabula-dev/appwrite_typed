@@ -641,7 +641,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
         for (final column in table.schema.columns)
           // A column of a type the generator does not know stops the table
           // only when the table uses it.
-          if (_isSupported(column) || (chosen?.contains(column.key) ?? true))
+          if (isSupported(column) || (chosen?.contains(column.key) ?? true))
             _column(column, table, tables)
           else if (column.isRequired &&
               column.defaultValue == null &&
@@ -1005,7 +1005,7 @@ const _supportedTypes = {
 };
 
 /// Whether the generator has a Dart type for [column].
-bool _isSupported(ColumnSchema column) => _supportedTypes.contains(column.type);
+bool isSupported(ColumnSchema column) => _supportedTypes.contains(column.type);
 
 ColumnIR _column(
   ColumnSchema column,
