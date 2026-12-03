@@ -1179,9 +1179,17 @@
               },
               "orderBy": {
                 "type": "array",
-                "description": "`<column> asc`, `<column> desc` or `random`.",
+                "description": "A column to sort ascending, `<column>: desc` (or `asc`), or `random`.",
                 "items": {
-                  "type": "string"
+                  "oneOf": [
+                    {"type": "string", "pattern": "^\\S+$"},
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 1,
+                      "additionalProperties": {"enum": ["asc", "desc"]}
+                    }
+                  ]
                 }
               },
               "model": {
@@ -1355,9 +1363,17 @@
               "orderBy": {
                 "type": "array",
                 "items": {
-                  "type": "string"
+                  "oneOf": [
+                    {"type": "string", "pattern": "^\\S+$"},
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 1,
+                      "additionalProperties": {"enum": ["asc", "desc"]}
+                    }
+                  ]
                 },
-                "description": "`<result or grouped column> asc` or `desc`."
+                "description": "A result or a grouped column to sort ascending, or `<name>: desc` (or `asc`)."
               }
             }
           }

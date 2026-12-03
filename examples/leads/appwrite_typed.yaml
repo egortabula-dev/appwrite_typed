@@ -52,4 +52,4 @@ tables:
           - callLength >= $minCall
           - website startsWith $prefix
         orderBy:
-          - callLength desc
+          - callLength: desc

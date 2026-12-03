@@ -307,13 +307,13 @@ tables:
       late:
         where:
           - isPaid == true
-        orderBy: [deliverAt up]
+        orderBy: [deliverAtt]
   customers:
     client: false
 ''');
       expect(problems.map((problem) => problem.span!.text), [
         'isPayd == false',
-        'deliverAt up',
+        'deliverAtt',
       ]);
       expect(problems.first.hint, 'Did you mean `isPaid`?');
     });

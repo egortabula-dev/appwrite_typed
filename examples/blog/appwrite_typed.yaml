@@ -53,7 +53,7 @@ packages:
             having:
               - count >= $minCount
             orderBy:
-              - count desc
+              - count: desc
 
         # Именованные запросы. Параметры ($name) объявлять не нужно: их типы
         # выводятся из колонок.
@@ -63,14 +63,14 @@ packages:
             where:
               - age >= 18
             orderBy:
-              - age asc
+              - age
 
           findUsersByName:
             doc: Reads the users whose name contains [name].
             where:
               - name contains $name
             orderBy:
-              - name asc
+              - name
 
           getMen:
             doc: Reads the male users.
@@ -93,7 +93,7 @@ packages:
               - age >= $minAge
               - name startsWith $prefix
             orderBy:
-              - name asc
+              - name
 
   posts_client:
     description: Client for the posts table.
@@ -149,7 +149,7 @@ packages:
             relations:
               user: [name]
             orderBy:
-              - views desc
+              - views: desc
 
           getPostPreviewsByType:
             doc: Reads the previews of the posts of the given [type].
@@ -175,7 +175,7 @@ packages:
             where:
               - user.$id == $userId
             orderBy:
-              - views desc
+              - views: desc
 
           # Условия в where объединяются через «и». Группа под or или and
           # задаёт другое объединение; группы вкладываются друг в друга.
@@ -193,14 +193,14 @@ packages:
                       - views >= $minViews
                       - type == $type
             orderBy:
-              - views desc
+              - views: desc
 
           # `limit` — значение параметра limit по умолчанию вместо 25.
           getTopPosts:
             doc: Reads the most viewed posts, ten unless asked otherwise.
             limit: 10
             orderBy:
-              - views desc
+              - views: desc
 
           # `$?name` — необязательный параметр: Option в методе. Без значения
           # фильтр не отправляется; группа, где остался один фильтр,
@@ -219,7 +219,7 @@ packages:
               - $id notIn $?excludeIds
               - user.name == $?authorName
             orderBy:
-              - views desc
+              - views: desc
 
       # Та же таблица users, что и в users_client, но для блога это «автор»:
       # три колонки и только чтение. Полный клиент пользователей живёт в
@@ -235,7 +235,7 @@ packages:
             where:
               - name startsWith $prefix
             orderBy:
-              - name asc
+              - name
 
           # `all: true` — полный список одним вызовом: клиент сам обходит
           # страницы и отдаёт List. Список либо полный, либо вызов падает,
@@ -245,7 +245,7 @@ packages:
             doc: Reads every author, by name.
             all: true
             orderBy:
-              - name asc
+              - name
 
   # Авторизация: клиент аккаунта пользователя. У аккаунта нет схемы на
   # сервере, поэтому в снимок отсюда ничего не забирается. В спеке — способы

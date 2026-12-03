@@ -33,7 +33,7 @@ tables:
           - isPaid == false
           - customer.$id == $customerId
         orderBy:
-          - deliverAt asc
+          - deliverAt
 
   customers:
     client: false

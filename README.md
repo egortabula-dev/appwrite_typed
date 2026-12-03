@@ -179,7 +179,7 @@ tables:
           - isPaid == false
           - customer.$id == $customerId
         orderBy:
-          - deliverAt asc
+          - deliverAt
 
   customers:
     client: false               # только модели: на таблицу ссылается связь
@@ -452,7 +452,7 @@ await for (final page in posts.getAllPosts(pageSize: 200)) {
 getEveryAuthor:
   all: true                # или all: {pageSize: 500}
   orderBy:
-    - name asc
+    - name
 ```
 
 ```dart
@@ -1969,7 +1969,7 @@ users:
       having:
         - count >= $minCount
       orderBy:
-        - count desc
+        - count: desc
 ```
 
 ```dart
@@ -2292,7 +2292,7 @@ posts:
       relations:
         user: [name]
       orderBy:
-        - views desc
+        - views: desc
 ```
 
 Метод `getPostPreviews` возвращает `PostPreviewDocument` с тремя колонками и
@@ -2571,7 +2571,7 @@ Fill the column in, or make it optional on the server.
 | Колонка | ключ колонки, `$id`, `$createdAt`, `$updatedAt`, колонка связанной строки через точку: `customer.name` |
 | Оператор | `==`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `notIn`, `between`, `notBetween` (два значения: `views between $from $to`), `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `contains`, `notContains`, `containsAny`, `containsAll`, `search`, `notSearch`, `regex`, без значения: `isNull`, `isNotNull` |
 | Значение | `$имя` — параметр метода, его тип выводится из колонки; `$?имя` — необязательный параметр; либо литерал: `true`, `42`, `'text'`, значение enum без кавычек, список `[a, b]` для `in` и `notIn` |
-| Сортировка | `<колонка> asc`, `<колонка> desc`, `random` |
+| Сортировка | элемент списка `orderBy`: `- <колонка>` — по возрастанию, `- <колонка>: desc` — по убыванию (`asc` тоже можно написать явно), `- random` — в случайном порядке. В одну строку: `orderBy: [name]`, `orderBy: [{views: desc}, name]` |
 | `limit: 10` | значение параметра `limit` метода по умолчанию вместо 25: «десять самых читаемых». При вызове его по-прежнему можно задать |
 | `all: true` | метод читает все строки и возвращает `List`: см. «Списки: все страницы» |
 
@@ -2631,7 +2631,7 @@ searchPosts:
     - $id notIn $?excludeIds
     - user.name == $?authorName
   orderBy:
-    - views desc
+    - views: desc
 ```
 
 ```dart

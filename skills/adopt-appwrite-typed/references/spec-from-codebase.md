@@ -145,7 +145,7 @@ Each row names the README section to read before writing that key.
 | `Query.equal('customer', id)` (filter by a relationship) | `customer.$id == $customerId` | Comparing the relationship itself is rejected; `customer isNull` is allowed |
 | `Query.createdAfter(...)` and the like | `$createdAt > $since` | `$id`, `$createdAt`, `$updatedAt` are filterable |
 | A date written in the filter | a `$parameter` | A date literal is rejected |
-| `Query.orderAsc/orderDesc/orderRandom` | `orderBy: [col asc]`, `[col desc]`, `[random]` | |
+| `Query.orderAsc/orderDesc/orderRandom` | `orderBy: [col]` (ascending), `[{col: desc}]`, `[random]`; on lines of their own `- col` and `- col: desc` | The old form `col asc` is rejected |
 | `Query.limit`, `offset`, `cursorAfter`, `cursorBefore`, total count | nothing in the spec | Parameters of every list method and list query at call time. «Списки: общее число и кеш». The cursor of the next page comes from the page itself, `nextCursor`: «Списки: следующая страница». A fixed page size of one query (`Query.limit(10)` always) is `limit: 10` on the named query: the default of its parameter |
 | A whole small table read at once: `Query.limit(100)` or more with no paging, or a hand-written loop over cursors that collects a list (categories, countries, plans) | a named query with `all: true` | «Списки: все страницы». Returns `List`, fails on the first row that does not decode. Say in the report that the old code cut the list at its limit and the new one reads all of it |
 | A loop over pages that processes each page (sync, export) | nothing in the spec: `getAll<Plural>` of the client with `list` | Same section. A stream of pages; rows that do not decode stay in `failures` |
@@ -243,7 +243,7 @@ tables:
           - isPaid == false
           - customer.$id == $customerId
         orderBy:
-          - deliverAt asc
+          - deliverAt
   customers:
     client: false                          # only the target of orders.customer
 ```

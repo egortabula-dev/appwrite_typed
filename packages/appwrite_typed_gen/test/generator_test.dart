@@ -768,13 +768,18 @@ packages:
 
     group('or and and in where', () {
       String squeezed(String source) => source.replaceAll(RegExp(r'\s+'), '');
-      String client(List<String> where) => squeezed(
+      String client(
+        List<String> where, {
+        List<String> orderBy = const [],
+      }) => squeezed(
         generateWith(
           [
             '    queries:',
             '      findBooks:',
             '        where:',
             for (final line in where) '          $line',
+            if (orderBy.isNotEmpty) '        orderBy:',
+            for (final line in orderBy) '          $line',
           ].join('\n'),
         )['lib/src/books_client.dart']!,
       );
@@ -1010,7 +1015,7 @@ packages:
             '        where:',
             r'          - genre == $?genre',
             '        orderBy:',
-            '          - title asc',
+            '          - title',
           ].join('\n'),
         );
         final source = squeezed(files['lib/src/books_client.dart']!);
@@ -1085,13 +1090,53 @@ packages:
         final source = squeezed(
           generateWith(
             '    queries:\n      getLongBooks:\n        limit: 10\n'
-            '        orderBy:\n          - pages desc',
+            '        orderBy:\n          - pages: desc',
           )['lib/src/books_client.dart']!,
         );
 
         // Assert
         final method = source.substring(source.indexOf('getLongBooks({'));
         expect(method, startsWith('getLongBooks({intlimit=10,'));
+      });
+
+      test('a sort is a column, ascending, or a column and its direction', () {
+        // Act
+        final source = client(
+          [
+            '- pages > 1',
+          ],
+          orderBy: ['- title', '- pages: desc', '- isbn: asc'],
+        );
+
+        // Assert
+        expect(
+          source,
+          contains(
+            'orderBy:[BookFields.title.asc,BookFields.pages.desc,'
+            'BookFields.isbn.asc,],',
+          ),
+        );
+        expect(
+          client(['- pages > 1'], orderBy: ['- random']),
+          contains('orderBy:[Sort.random()],'),
+        );
+      });
+
+      test('reject a sort written the old way, a wrong direction, two '
+          'columns in one item', () {
+        expect(
+          () => client(['- pages > 1'], orderBy: ['- title asc']),
+          _fails('cannot read the sort `title asc`'),
+        );
+        expect(
+          () => client(['- pages > 1'], orderBy: ['- title: down']),
+          _fails('`down` is not a direction of a sort'),
+        );
+        expect(
+          () =>
+              client(['- pages > 1'], orderBy: ['- {title: asc, pages: desc}']),
+          _fails('a sort is one column and its direction'),
+        );
       });
 
       test('reject `all` with `limit`, a wrong `all`, a wrong `limit`', () {
@@ -2928,8 +2973,8 @@ $auth
         '\n'
         '          - averagePrice < 500\n'
         '        orderBy:\n'
-        '          - count desc\n'
-        '          - genre asc\n',
+        '          - count: desc\n'
+        '          - genre\n',
       )['lib/src/books_client.dart']!;
 
       // Assert
@@ -3008,8 +3053,8 @@ $auth
           'cannot read the `having` condition',
         );
         expectFails(
-          grouped('n: count(*)', ['orderBy:', '  - pages desc']),
-          'cannot read the sort',
+          grouped('n: count(*)', ['orderBy:', '  - pages: desc']),
+          'cannot sort by `pages`',
         );
       });
 
@@ -3019,7 +3064,7 @@ $auth
           'but no `groupBy`',
         );
         expectFails(
-          one(['select:', '  n: count(*)', 'orderBy:', '  - n desc']),
+          one(['select:', '  n: count(*)', 'orderBy:', '  - n: desc']),
           'but no `groupBy`',
         );
       });

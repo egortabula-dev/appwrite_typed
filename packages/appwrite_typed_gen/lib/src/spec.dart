@@ -1816,7 +1816,7 @@ class Spec {
     }
     final groupBy = _names(yaml, 'groupBy');
     final having = _names(yaml, 'having');
-    final orderBy = _names(yaml, 'orderBy');
+    final orderBy = _orderBy(yaml, at);
     if (groupBy.isEmpty && (having.isNotEmpty || orderBy.isNotEmpty)) {
       yaml.fail(
         '$at has `having` or `orderBy` but no `groupBy`. Without groups '
@@ -1873,7 +1873,7 @@ class Spec {
       ),
     };
     final where = _where(yaml, at);
-    final orderBy = _names(yaml, 'orderBy');
+    final orderBy = _orderBy(yaml, at);
     if (byId && (where.isNotEmpty || orderBy.isNotEmpty)) {
       byNode!.fail(
         '$at reads one row by its id, so it cannot have `where` or '
@@ -1976,6 +1976,46 @@ class Spec {
         ),
       },
   };
+
+  /// The sorts under `orderBy`, each as `<name> asc` or `<name> desc`, or
+  /// `random`.
+  ///
+  /// A sort is written as a name, which sorts ascending, or as
+  /// `<name>: asc` or `<name>: desc`.
+  static List<SpecText> _orderBy(SpecMap yaml, String at) => [
+    for (final item in yaml['orderBy']?.list().items ?? const <SpecNode>[])
+      switch (item) {
+        SpecMap() => switch (item.entries().toList()) {
+          [(final name, final direction)] => switch (direction.name()) {
+            final word && ('asc' || 'desc') => SpecText(
+              '${name.value} $word',
+              item.span,
+            ),
+            final other => direction.fail(
+              '$at: `$other` is not a direction of a sort. Write `asc` or '
+              '`desc`.',
+              hint: didYouMean(other, const ['asc', 'desc']),
+            ),
+          },
+          _ => item.fail(
+            '$at: a sort is one column and its direction, `- <column>: '
+            'desc`. Put each column on a line of its own.',
+          ),
+        },
+        _ => switch (item.name()) {
+          'random' => SpecText('random', item.span),
+          final name when !name.trim().contains(' ') => SpecText(
+            '$name asc',
+            item.span,
+          ),
+          final other => item.fail(
+            '$at: cannot read the sort `$other`. Write `- <column>` to sort '
+            'ascending, `- <column>: desc` to sort descending, or '
+            '`- random`.',
+          ),
+        },
+      },
+  ];
 
   static List<SpecText> _names(SpecMap yaml, String key) =>
       yaml[key]?.list().names() ?? const [];
