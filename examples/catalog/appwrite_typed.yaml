@@ -28,9 +28,17 @@ tables:
     queries:
       getProductCard:
         doc: Reads what the card of a product shows.
-        by: id
+        by: $id
         model: ProductCard
         columns: [title, price]
+      getProductCardBySku:
+        doc: Reads the card of the product with [sku].
+        by: sku
+        model: ProductCard
+        columns: [title, price]
+      # Уникальный индекс на двух колонках: название в одной валюте одно.
+      getProductByTitle:
+        by: [title, currency]
       getProductCards:
         model: ProductCard
         columns: [title, price]

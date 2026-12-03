@@ -213,6 +213,147 @@ class OrdersClient {
             ),
           );
 
+  /// Reads the order with [number].
+  ///
+  /// A unique index lets in one such row at most. `None` is no row, or one that
+  /// is not readable. A row that does not decode fails the call with
+  /// [GetOrdersMalformedRow].
+  TaskEither<GetOrdersException, Option<OrderDocument>> getOrderByNumber({
+    required String number,
+  }) =>
+      onlyRow(
+            _getOrders(
+              where: [OrderFields.number.equal(number)],
+              limit: 1,
+              countTotal: false,
+            ),
+            onMalformed: GetOrdersMalformedRow.new,
+          )
+          .timedOut(_timeout, GetOrdersTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'OrdersClient',
+              method: 'getOrderByNumber',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+            ),
+          );
+
+  /// Reads the order that has the `number` of [payload], or creates it from
+  /// [payload] when there is none.
+  ///
+  /// An order that is there is returned as it is: the other columns of
+  /// [payload] are not written to it. Two calls at once give the same order,
+  /// because a unique index on `number` lets in one. The call can be repeated
+  /// after any failure.
+  ///
+  /// The row gets the `usersRead` permissions the spec sets for this table,
+  /// built from [ownerId].
+  TaskEither<GetOrCreateOrderException, OrderDocument> getOrPlaceOrder({
+    required OrderCreatePayload payload,
+    required String ownerId,
+    Option<OrderId> orderId = const Option.none(),
+  }) =>
+      readOrCreate(
+            read: TaskEither.tryCatch(
+              () => _tablesDB.listRows(
+                databaseId: _databaseId,
+                tableId: _ordersTableId,
+                queries: rowQueries<OrderDocument, OrderId>(
+                  select: _select,
+                  where: [OrderFields.number.equal(payload.number)],
+                  limit: const Some(1),
+                ),
+                total: false,
+              ),
+              GetOrCreateOrderException.fromError,
+            ).map((rowList) => rowList.rows.firstOption),
+            create: TaskEither.tryCatch(
+              () => _tablesDB.createRow(
+                databaseId: _databaseId,
+                tableId: _ordersTableId,
+                rowId: orderId.map((id) => id.value).getOrElse(ID.unique),
+                data: payload.toData(),
+                permissions: RowPermissions.usersRead(ownerId: ownerId),
+              ),
+              GetOrCreateOrderException.fromError,
+            ),
+            isTaken: (failure) =>
+                failure is GetOrCreateOrderUniqueViolation ||
+                failure is GetOrCreateOrderAlreadyExists,
+          )
+          .chainEither(
+            (row) =>
+                _toOrderDocument(row).mapLeft(GetOrCreateOrderMalformedRow.new),
+          )
+          .timedOut(_timeout, GetOrCreateOrderTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'OrdersClient',
+              method: 'getOrPlaceOrder',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+            ),
+          );
+
+  /// Reads the order with [orderId], or creates it with this id from [payload]
+  /// when there is none.
+  ///
+  /// An order that is there is returned as it is: the other columns of
+  /// [payload] are not written to it. Two calls at once give the same order,
+  /// because the id is taken once. The call can be repeated after any failure.
+  ///
+  /// The row gets the `usersRead` permissions the spec sets for this table,
+  /// built from [ownerId].
+  TaskEither<GetOrCreateOrderException, OrderDocument> getOrSendOrder({
+    required OrderId orderId,
+    required OrderCreatePayload payload,
+    required String ownerId,
+  }) =>
+      readOrCreate(
+            read: TaskEither.tryCatch(
+              () => rowOrNone(
+                () => _tablesDB.getRow(
+                  databaseId: _databaseId,
+                  tableId: _ordersTableId,
+                  rowId: orderId.value,
+                  queries: rowQueries<OrderDocument, OrderId>(select: _select),
+                ),
+              ),
+              GetOrCreateOrderException.fromError,
+            ),
+            create: TaskEither.tryCatch(
+              () => _tablesDB.createRow(
+                databaseId: _databaseId,
+                tableId: _ordersTableId,
+                rowId: orderId.value,
+                data: payload.toData(),
+                permissions: RowPermissions.usersRead(ownerId: ownerId),
+              ),
+              GetOrCreateOrderException.fromError,
+            ),
+            isTaken: (failure) =>
+                failure is GetOrCreateOrderUniqueViolation ||
+                failure is GetOrCreateOrderAlreadyExists,
+          )
+          .chainEither(
+            (row) =>
+                _toOrderDocument(row).mapLeft(GetOrCreateOrderMalformedRow.new),
+          )
+          .timedOut(_timeout, GetOrCreateOrderTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'OrdersClient',
+              method: 'getOrSendOrder',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+              itemId: Some(orderId.value),
+            ),
+          );
+
   /// Reads the orders with at least one of [services].
   TaskEither<GetOrdersException, PartialList<OrderDocument>>
   getOrdersWithServices({

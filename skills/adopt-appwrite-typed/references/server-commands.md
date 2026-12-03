@@ -237,6 +237,7 @@ What a run produces:
 | Warning about | What it means for adoption |
 |---|---|
 | a column skipped because its status is not `available` | the server is still creating or deleting it; it is not in the snapshot. Pull again later |
+| a unique index skipped because its status is not `available` | the server did not build it, often because some rows repeat a value. It is not in the snapshot, so a query cannot use `by` with its columns. Report it |
 | a required column with empty values in some rows | those rows will not decode into the model. Read README, section «Обязательная колонка, добавленная в непустую таблицу». The fix is on the server, so report it to the user; do not work around it in the spec |
 | a required column that could not be checked | the key lacks `rows.read`, or the server took too long. Report it; nothing else to do |
 | a permission policy in the spec while row security (table) or file security (bucket) is off | the server ignores the permissions the client sets. The user either enables the setting in the console or removes the policy from the spec. Ask which |

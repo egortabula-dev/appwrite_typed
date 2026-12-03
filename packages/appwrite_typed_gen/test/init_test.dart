@@ -111,6 +111,12 @@ final class _Server {
         for (final MapEntry(key: id, value: columns) in tables.entries)
           {r'$id': id, 'name': names[id] ?? id, 'columns': columns},
       ]),
+      _ when inDatabase[3] == null && missing.contains('tables.read') =>
+        refused(401, 'general_unauthorized_scope'),
+      _ when inDatabase[3] == null => (
+        200,
+        {r'$id': inDatabase[2], 'rowSecurity': true, 'indexes': <Object>[]},
+      ),
       _ => page('columns', 'columns.read', tables[inDatabase[2]]!),
     };
   }
@@ -519,12 +525,19 @@ void main() {
     });
 
     test('says nothing of a list the key may not read', () async {
+      server.buckets = ['covers'];
       await init(['--tables', 'notes']);
-      server.missing = {'tables.read', 'buckets.read'};
+      server
+        ..buckets.add('avatars')
+        ..missing = {'buckets.read'};
 
       expect(await awgen(['check']), 0);
 
-      expect('$out', 'The server schema matches the snapshot\n');
+      expect(
+        '$out',
+        'Tables of the server that are not in the spec: authors, posts\n'
+            'The server schema matches the snapshot\n',
+      );
     });
   });
 }

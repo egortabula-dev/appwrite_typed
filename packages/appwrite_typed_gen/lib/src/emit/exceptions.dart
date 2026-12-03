@@ -134,7 +134,12 @@ enum Operation {
 
   /// Compute over rows: the aggregate queries of the spec. Not listed under
   /// `operations`; a client has it when the spec declares aggregates.
-  aggregate;
+  aggregate,
+
+  /// Read one row by the columns of a unique index, or create it. Not listed
+  /// under `operations`; a client has it when a query of the spec says
+  /// `orCreate`.
+  getOrCreate;
 
   /// `GetOrder`, `GetOrders`, `CreateOrder` and so on.
   String prefix(TableIR table) => switch (this) {
@@ -163,8 +168,12 @@ enum Operation {
   static List<Operation> withFailureTypes(TableIR table) => [
     for (final operation in values)
       if (table.spec.operations.contains(operation.name) ||
-          (operation == list && table.spec.queries.any((q) => !q.byId)) ||
-          (operation == get && table.spec.queries.any((q) => q.byId)) ||
+          (operation == list &&
+              table.spec.queries.any((q) => !q.byId && !q.orCreate)) ||
+          (operation == getOrCreate &&
+              table.spec.queries.any((q) => q.orCreate)) ||
+          (operation == get &&
+              table.spec.queries.any((q) => q.byId && !q.orCreate)) ||
           (operation == aggregate && table.spec.aggregates.isNotEmpty))
         operation,
   ];
@@ -203,14 +212,19 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       match: 'AppwriteException(code: 400, :final message)',
       payload: _Payload.message,
     ),
-    // Only a query that reads every row fails on a row: a page keeps it
-    // next to the decoded ones.
-    if (t.spec.queries.any((query) => query.isAll))
-      const _Variant(
+    // Only a query that reads every row, or one, fails on a row: a page
+    // keeps it next to the decoded ones.
+    if (t.spec.queries.any((q) => q.isAll || q.isUnique))
+      _Variant(
         'MalformedRow',
         'A row arrived but did not decode: the model is out of sync with '
-            'the table schema. Only a method that reads every row fails '
-            'with it: the list is whole or there is none.',
+            'the table schema. Only a method that reads '
+            '${!t.spec.queries.any((q) => q.isUnique)
+                ? 'every row fails with it: the list is whole or there is '
+                      'none'
+                : t.spec.queries.any((q) => q.isAll)
+                ? 'every row, or one, fails with it'
+                : 'one row fails with it'}.',
         payload: _Payload.failure,
         shared: 'MalformedFailure',
       ),
@@ -326,6 +340,38 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
     _serverError,
     _unexpected,
   ],
+  Operation.getOrCreate => [
+    _Variant(
+      'UniqueViolation',
+      'The row could not be created, because a value repeats one that a '
+          'unique index requires to be unique, and there is no row to read '
+          'instead: the value is of another unique index, or the row with it '
+          'is not readable'
+          '${t.spec.where.isEmpty ? '' : ' or does not match the `where` of '
+                    'the table in the spec'}.',
+      match: _uniqueViolation.match,
+    ),
+    _Variant(
+      'AlreadyExists',
+      'A row with the requested id already exists, and it is not one to '
+          'return: it has other values in the columns the row is looked for '
+          'by, or is not readable'
+          '${t.spec.where.isEmpty ? '' : ', or does not match the `where` of '
+                    'the table in the spec'}.',
+      match: 'AppwriteException(code: 409)',
+    ),
+    _Variant(
+      'Forbidden',
+      'The current user is not allowed to read ${t.nouns}, or to create one.',
+      match: _forbidden,
+      shared: 'ForbiddenFailure',
+    ),
+    _rejectedData,
+    _malformed('The row'),
+    _rateLimited,
+    _serverError,
+    _unexpected,
+  ],
   Operation.delete => [
     _notFound(t),
     _Variant(
@@ -363,7 +409,10 @@ String emitException(Operation operation, TableIR table) {
     'package:appwrite_typed/appwrite_typed.dart',
     if (payloads.contains(_Payload.message)) 'package:fpdart/fpdart.dart',
   };
-  final intro = operation == Operation.aggregate
+  final intro = operation == Operation.getOrCreate
+      ? 'The ways a method that reads ${article(table.noun)} ${table.noun}, '
+            'or creates it when there is none, can fail.'
+      : operation == Operation.aggregate
       ? 'The ways the aggregate methods of the ${table.nouns} client can '
             'fail.'
       : operation == Operation.list

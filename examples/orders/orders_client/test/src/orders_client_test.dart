@@ -49,6 +49,225 @@ void main() {
     client = OrdersClient(tablesDB: tablesDB, databaseId: 'db');
   });
 
+  group('one order by its number', () {
+    /// The filters of each read, in order.
+    late List<String> asked;
+
+    /// Answers the reads with [reads] in turn.
+    void serve(List<List<Row>> reads) {
+      asked = [];
+      when(
+        () => tablesDB.listRows(
+          databaseId: 'db',
+          tableId: 'orders',
+          queries: any(named: 'queries'),
+          total: false,
+          ttl: any(named: 'ttl'),
+        ),
+      ).thenAnswer((invocation) async {
+        final queries = invocation.namedArguments[#queries] as List<String>;
+        expect(queries, contains(Query.limit(1)));
+        asked.add(queries.firstWhere((query) => query.contains('"equal"')));
+        return RowList(total: 0, rows: reads.removeAt(0));
+      });
+    }
+
+    /// Answers a create with [result]: a row, or an error to throw.
+    void onCreate(Object result) {
+      when(
+        () => tablesDB.createRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: any(named: 'rowId'),
+          data: any(named: 'data'),
+          permissions: any(named: 'permissions'),
+        ),
+      ).thenAnswer(
+        (_) async => result is Row ? result : throw result as Exception,
+      );
+    }
+
+    final order = Row.fromMap(_orderMap());
+    final broken = Row.fromMap({..._orderMap(), 'total': null});
+    final taken = AppwriteException(
+      'Unique.',
+      409,
+      'row_unique_constraint_violation',
+    );
+    const payload = OrderCreatePayload(
+      number: 'A-100',
+      total: 1,
+      itemsCount: 1,
+      status: OrderStatus.draft,
+    );
+
+    Future<Either<GetOrCreateOrderException, OrderDocument>> getOrPlace() =>
+        client.getOrPlaceOrder(payload: payload, ownerId: 'user-1').run();
+
+    test('is read as Some, or None when there is none', () async {
+      serve([
+        [order],
+        [],
+      ]);
+
+      final found = await client.getOrderByNumber(number: 'A-100').run();
+      final none = await client.getOrderByNumber(number: 'A-100').run();
+
+      expect(
+        found.map((order) => order.map((value) => value.id)),
+        const Right<GetOrdersException, Option<OrderId>>(
+          Some(OrderId('order-1')),
+        ),
+      );
+      expect(
+        none,
+        const Right<GetOrdersException, Option<OrderDocument>>(None()),
+      );
+      expect(asked.first, Query.equal('number', 'A-100'));
+    });
+
+    test('that does not decode is a failure and not None', () async {
+      serve([
+        [broken],
+      ]);
+
+      final result = await client.getOrderByNumber(number: 'A-100').run();
+
+      expect(result.getLeft().toNullable(), isA<GetOrdersMalformedRow>());
+    });
+
+    test('is not created when it is there', () async {
+      serve([
+        [order],
+      ]);
+
+      final result = await getOrPlace();
+
+      // The order of the server, not the one of the payload.
+      expect(result.map((order) => order.total).toNullable(), 1500.5);
+      verifyNever(
+        () => tablesDB.createRow(
+          databaseId: any(named: 'databaseId'),
+          tableId: any(named: 'tableId'),
+          rowId: any(named: 'rowId'),
+          data: any(named: 'data'),
+          permissions: any(named: 'permissions'),
+        ),
+      );
+    });
+
+    test('is created with the permissions of the spec when there is '
+        'none', () async {
+      serve([[]]);
+      onCreate(order);
+
+      final result = await getOrPlace();
+
+      expect(result.isRight(), isTrue);
+      final permissions = verify(
+        () => tablesDB.createRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: any(named: 'rowId'),
+          data: payload.toData(),
+          permissions: captureAny(named: 'permissions'),
+        ),
+      ).captured.single;
+      expect(permissions, RowPermissions.usersRead(ownerId: 'user-1'));
+    });
+
+    test('is read when another device created it in between', () async {
+      serve([
+        [],
+        [order],
+      ]);
+      onCreate(taken);
+
+      final result = await getOrPlace();
+
+      expect(
+        result.map((order) => order.id).toNullable(),
+        const OrderId('order-1'),
+      );
+      expect(asked, hasLength(2));
+    });
+
+    group('with an id made on the device', () {
+      const id = OrderId('order-1');
+
+      /// Answers the reads with [answers] in turn: rows, or errors to throw.
+      void onGet(List<Object> answers) {
+        when(
+          () => tablesDB.getRow(
+            databaseId: 'db',
+            tableId: 'orders',
+            rowId: 'order-1',
+            queries: any(named: 'queries'),
+          ),
+        ).thenAnswer((_) async {
+          final answer = answers.removeAt(0);
+          return answer is Row ? answer : throw answer as Exception;
+        });
+      }
+
+      final absent = AppwriteException('No row.', 404, 'row_not_found');
+
+      Future<Either<GetOrCreateOrderException, OrderDocument>> send() => client
+          .getOrSendOrder(orderId: id, payload: payload, ownerId: 'user-1')
+          .run();
+
+      test('is read when it is there', () async {
+        onGet([order]);
+
+        expect((await send()).toNullable()?.total, 1500.5);
+      });
+
+      test('is created with this id when there is none', () async {
+        onGet([absent]);
+        onCreate(order);
+
+        expect((await send()).isRight(), isTrue);
+        verify(
+          () => tablesDB.createRow(
+            databaseId: 'db',
+            tableId: 'orders',
+            rowId: 'order-1',
+            data: payload.toData(),
+            permissions: any(named: 'permissions'),
+          ),
+        ).called(1);
+      });
+
+      test('is read when the id was taken in between', () async {
+        onGet([absent, order]);
+        onCreate(AppwriteException('Taken.', 409, 'row_already_exists'));
+
+        expect((await send()).toNullable()?.id, id);
+      });
+
+      test('is not created when the table is not there', () async {
+        onGet([AppwriteException('No table.', 404, 'table_not_found')]);
+
+        expect(
+          (await send()).getLeft().toNullable(),
+          isA<GetOrCreateOrderUnexpected>(),
+        );
+      });
+    });
+
+    test('keeps the violation when the order cannot be read', () async {
+      serve([[], []]);
+      onCreate(taken);
+
+      final result = await getOrPlace();
+
+      expect(
+        result.getLeft().toNullable(),
+        isA<GetOrCreateOrderUniqueViolation>(),
+      );
+    });
+  });
+
   group('getOrder', () {
     void stub(Object result) {
       final call = when(

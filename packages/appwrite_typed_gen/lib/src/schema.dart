@@ -71,13 +71,32 @@ class ColumnSchema {
 /// One table of the snapshot.
 class TableSchema {
   /// Creates a [TableSchema].
-  const TableSchema({required this.id, required this.columns});
+  const TableSchema({
+    required this.id,
+    required this.columns,
+    this.uniqueIndexes = const [],
+  });
 
   /// The table id.
   final String id;
 
   /// The columns, in server order.
   final List<ColumnSchema> columns;
+
+  /// The keys of the columns of each unique index.
+  ///
+  /// The other indexes change how fast the server answers and not what it
+  /// answers, so the snapshot does not hold them.
+  final List<List<String>> uniqueIndexes;
+
+  /// Whether a unique index is on exactly the columns with [keys], in any
+  /// order: at most one row has the same values in all of them.
+  bool hasUniqueIndexOn(Iterable<String> keys) {
+    final wanted = keys.toSet();
+    return uniqueIndexes.any(
+      (index) => index.length == wanted.length && wanted.containsAll(index),
+    );
+  }
 }
 
 /// The settings of one storage bucket of the snapshot.
@@ -160,10 +179,11 @@ class Snapshot {
         tables: [
           for (final table in tables)
             switch (table) {
-              {
-                r'$id': final String id,
-                'columns': final List<dynamic> columns,
-              } =>
+              final Map<String, dynamic> table &&
+                  {
+                    r'$id': final String id,
+                    'columns': final List<dynamic> columns,
+                  } =>
                 TableSchema(
                   id: id,
                   columns: [
@@ -175,6 +195,22 @@ class Snapshot {
                         _ => throw invalid,
                       },
                   ],
+                  uniqueIndexes: switch (table['indexes']) {
+                    null => const [],
+                    final List<dynamic> indexes => [
+                      for (final index in indexes)
+                        switch (index) {
+                          {
+                            'type': 'unique',
+                            'columns': final List<dynamic> keys,
+                          }
+                              when keys.every((key) => key is String) =>
+                            keys.cast<String>(),
+                          _ => throw invalid,
+                        },
+                    ],
+                    _ => throw invalid,
+                  },
                 ),
               _ => throw invalid,
             },
@@ -220,6 +256,12 @@ class Snapshot {
                     key: column.raw[key],
                 },
             ],
+            // Left out when there are none, as the buckets are.
+            if (table.uniqueIndexes.isNotEmpty)
+              'indexes': [
+                for (final keys in table.uniqueIndexes)
+                  {'columns': keys, 'type': 'unique'},
+              ],
           },
       ],
       // Left out when there are none, so that a spec without buckets keeps

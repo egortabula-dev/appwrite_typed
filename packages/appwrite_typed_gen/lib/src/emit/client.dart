@@ -30,6 +30,13 @@ String _rowCheck(String failure, QueryIR? filter) => filter == null
         (_) => const ${failure}NotFound(),
       )''';
 
+/// `[a]`, or `[a], [b] and [c]`.
+String _names(Iterable<String> names) => switch (names.toList()) {
+  [...final most, final last] when most.isNotEmpty =>
+    '${most.map((name) => '[$name]').join(', ')} and [$last]',
+  final one => '[${one.single}]',
+};
+
 String _namedQuery(
   QueryIR query,
   TableIR t,
@@ -56,8 +63,8 @@ String _namedQuery(
   // row model of the table: the query asks the server itself.
   String page({
     required String limit,
-    required String cursorAfter,
-    required bool isPaged,
+    String? cursorAfter,
+    bool isPaged = false,
   }) => isOwn
       ? '''
       TaskEither.tryCatch(
@@ -68,9 +75,9 @@ String _namedQuery(
             select: _${_stem(view)}Select,
             $ownWhere
             $orderBy
-            limit: Option.of($limit),
+            limit: ${int.tryParse(limit) == null ? '' : 'const '}Option.of($limit),
             ${isPaged ? 'offset: offset,' : ''}
-            cursorAfter: $cursorAfter,
+            ${cursorAfter == null ? '' : 'cursorAfter: $cursorAfter,'}
             ${isPaged ? 'cursorBefore: cursorBefore,' : ''}
           ),
           total: ${isPaged ? 'countTotal' : 'false'},
@@ -93,7 +100,7 @@ String _namedQuery(
           orderBy,
           'limit: $limit,',
           if (isPaged) 'offset: offset,',
-          'cursorAfter: $cursorAfter,',
+          if (cursorAfter != null) 'cursorAfter: $cursorAfter,',
           if (isPaged) ...[
             'cursorBefore: cursorBefore,',
             'countTotal: countTotal,',
@@ -101,6 +108,19 @@ String _namedQuery(
           ] else 'countTotal: false,',
         ].where((line) => line.isNotEmpty).join('\n')}
       )''';
+  if (query.spec.isUnique) {
+    final doc = query.spec.doc.isEmpty
+        ? 'Reads the ${t.noun} with ${_names(query.parameters.keys)}.'
+        : query.spec.doc;
+    return '''
+  ${docComment('$doc\n\nA unique index lets in one such row at most. `None` is no row, or one that is not readable${filter == null ? '' : ' or does not match the `where` of the table in the spec'}. A row that does not decode fails the call with [Get${t.plural}MalformedRow].', indent: 2)}
+  TaskEither<Get${t.plural}Exception, Option<${view.name}>>
+  ${query.spec.name}({${query.declarations.join('\n')}}) => onlyRow(
+    ${page(limit: '1')},
+    onMalformed: Get${t.plural}MalformedRow.new,
+  );
+''';
+  }
   if (query.spec.pageSize case final pageSize?) {
     final doc = query.spec.doc.isEmpty
         ? 'Reads every one of the ${t.nouns} selected by '
@@ -113,7 +133,7 @@ String _namedQuery(
   ${docComment('$doc\n\nReads page after page, $pageSize rows at a time, until there are no more, and gives one list: it is whole or the call fails. A row that does not decode fails it with [Get${t.plural}MalformedRow]. The time limit of the client is that of each page.', indent: 2)}
   TaskEither<Get${t.plural}Exception, List<${view.name}>>
   ${query.spec.name}($parameters) => everyRow(
-    (cursor) => ${page(limit: '$pageSize', cursorAfter: 'cursor.map(${t.idType}.new)', isPaged: false)}
+    (cursor) => ${page(limit: '$pageSize', cursorAfter: 'cursor.map(${t.idType}.new)')}
         .timedOut(_timeout, Get${t.plural}TimedOut.new),
     onMalformed: Get${t.plural}MalformedRow.new,
   );
@@ -228,9 +248,15 @@ String emitClient(
   // the public list method would be reported as two calls.
   final offersList = offered.contains(Operation.list);
   final hasList =
-      offersList || queries.any((query) => t.viewOf(query.spec) == t.view);
+      offersList ||
+      queries.any(
+        (query) => !query.spec.orCreate && t.viewOf(query.spec) == t.view,
+      );
   final listMethod = '_${camel(list)}';
-  final reads = offered.contains(Operation.get) || hasList;
+  final reads =
+      offered.contains(Operation.get) ||
+      hasList ||
+      queries.any((query) => query.spec.orCreate);
   // The mapper of the row model is needed by whatever returns it.
   final decodesRow =
       reads ||
@@ -306,6 +332,84 @@ String emitClient(
       (t.watches ||
           offered.contains(Operation.get) ||
           queries.any((query) => query.spec.byId));
+
+  // Looks for the row first: mostly it is there, and reading it takes no
+  // right to create one.
+  String readOrCreate(QueryIR query) {
+    final failure = Operation.getOrCreate.prefix(t);
+    final byId = query.spec.byId;
+    final columns = [for (final key in query.spec.by) '`$key`'].join(' and ');
+    final doc = query.spec.doc.isNotEmpty
+        ? query.spec.doc
+        : byId
+        ? 'Reads the ${t.noun} with [$id], or creates it with this id from '
+              '[payload] when there is none.'
+        : 'Reads the ${t.noun} that has the $columns of [payload], or creates '
+              'it from [payload] when there is none.';
+    final one = byId
+        ? 'the id is taken once'
+        : 'a unique index on $columns lets in one';
+    final read = byId
+        ? '''
+        TaskEither.tryCatch(
+          () => rowOrNone(
+            () => _tablesDB.getRow(
+              databaseId: _databaseId,
+              tableId: $tableId,
+              rowId: $id.value,
+              queries: rowQueries<${t.rowType}, ${t.idType}>(
+                select: ${_rowSelect(t.view, '_select', filter)},
+              ),
+            ),
+          ),
+          ${failure}Exception.fromError,
+        )${filter == null ? '' : '''
+.map(
+          (found) => found.filter((row) => _matchesWhere(row.toModelMap())),
+        )'''}'''
+        : '''
+        TaskEither.tryCatch(
+          () => _tablesDB.listRows(
+            databaseId: _databaseId,
+            tableId: $tableId,
+            queries: rowQueries<${t.rowType}, ${t.idType}>(
+              select: _select,
+              where: [${filter == null ? '' : '..._where, '}${query.where.map((e) => '$e,').join()}],
+              limit: const Some(1),
+            ),
+            total: false,
+          ),
+          ${failure}Exception.fromError,
+        ).map((rowList) => rowList.rows.firstOption)''';
+    return '''
+  ${docComment('$doc\n\n${pascal(article(t.noun))} ${t.noun} that is there is returned as it is: the other columns of [payload] are not written to it. Two calls at once give the same ${t.noun}, because $one. The call can be repeated after any failure.', indent: 2)}${writeDoc.isEmpty ? '' : '\n  $writeDoc'}
+  TaskEither<${failure}Exception, ${t.document}> ${query.spec.name}({
+    ${byId ? 'required ${t.idType} $id,' : ''}
+    required ${t.createPayload} payload,
+    $requiredWriteParameters
+    ${byId ? '' : 'Option<${t.idType}> $id = const Option.none(),'}
+    $optionalWriteParameters
+  }) =>
+      readOrCreate(
+        read: $read,
+        create: TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: $tableId,
+            rowId: ${byId ? '$id.value' : '$id.map((id) => id.value).getOrElse(ID.unique)'},
+            data: payload.toData(),
+            $writeArgument
+          ),
+          ${failure}Exception.fromError,
+        ),
+        isTaken: (failure) =>
+            failure is ${failure}UniqueViolation ||
+            failure is ${failure}AlreadyExists,
+      ).chainEither(
+        (row) => $toDocument(row).mapLeft(${failure}MalformedRow.new),
+      );
+''';
+  }
 
   final methods = [
     if (offered.contains(Operation.get))
@@ -417,7 +521,9 @@ $listDoc
       );
 ''',
     for (final query in queries)
-      _namedQuery(query, t, listMethod, tableId, filter),
+      query.spec.orCreate
+          ? readOrCreate(query)
+          : _namedQuery(query, t, listMethod, tableId, filter),
     for (final aggregate in aggregates) aggregate.emitMethod(tableId),
     if (t.eventView case final events?) ...[
       '''

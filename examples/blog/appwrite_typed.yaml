@@ -160,11 +160,11 @@ packages:
             where:
               - type == $type
 
-          # Срез для чтения одной строки: `by: id`. Карточка поста читает
+          # Срез для чтения одной строки: `by: $id`. Карточка поста читает
           # текст и об авторе больше, чем лента.
           getPostCard:
             doc: Reads the post with [postId] for its own page.
-            by: id
+            by: $id
             model: PostCard
             columns: [title, body, views, likes, type, user]
             relations:
