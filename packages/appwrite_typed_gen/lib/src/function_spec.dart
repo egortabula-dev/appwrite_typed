@@ -1,7 +1,7 @@
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
-import 'package:appwrite_typed_gen/src/shape_spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
+import 'package:appwrite_typed_gen/src/struct_spec.dart';
 import 'package:source_span/source_span.dart';
 
 /// A function of the project the application calls: its id on the server
@@ -32,7 +32,7 @@ class FunctionSpec {
     yaml.keys(const {'name', 'routes'});
     final nameNode = yaml['name'];
     final name = nameNode?.name() ?? pascal(id.value);
-    if (!isShapeName(name)) {
+    if (!isStructName(name)) {
       throw GenerationException(
         nameNode == null
             ? '$at: the id gives no name for the client. Give the function '
@@ -99,7 +99,7 @@ class FunctionSpec {
   /// The name of the generated client.
   String get client => '${name}FunctionClient';
 
-  /// What the routes take and answer, for the shapes they name.
+  /// What the routes take and answer, for the structs they name.
   Iterable<JsonSpec> get values => [
     for (final route in routes) ...route.values,
   ];
@@ -261,29 +261,29 @@ class RouteSpec {
     );
   }
 
-  /// Reads what a route takes or answers at [at]: the name of a shape, or
-  /// `{list: ...}` of shapes or plain values.
+  /// Reads what a route takes or answers at [at]: the name of a struct, or
+  /// `{list: ...}` of structs or plain values.
   static JsonSpec value(String at, SpecNode node) {
     final listNode = switch (node) {
       SpecScalar(value: String()) => null,
       SpecMap() => (node.map(at)..keys(const {'list'})).need(
         'list',
-        '$at must be the name of a shape, or `{list: ...}` for a list.',
+        '$at must be the name of a struct, or `{list: ...}` for a list.',
       ),
       _ => node.fail(
-        '$at must be the name of a shape, or `{list: ...}` for a list.',
+        '$at must be the name of a struct, or `{list: ...}` for a list.',
       ),
     };
     final named = listNode ?? node;
     final type = named.name();
     final isList = listNode != null;
-    if (!isShapeName(type) && !(isList && shapeScalars.containsKey(type))) {
+    if (!isStructName(type) && !(isList && structScalars.containsKey(type))) {
       named.fail(
         isList
-            ? '$at: a list holds ${shapeScalars.keys.join(', ')} or objects '
-                  'of a shape, named in UpperCamelCase. `$type` is neither.'
-            : '$at: `$type` is not the name of a shape. A route takes and '
-                  'answers an object of a shape, or a list: '
+            ? '$at: a list holds ${structScalars.keys.join(', ')} or objects '
+                  'of a struct, named in UpperCamelCase. `$type` is neither.'
+            : '$at: `$type` is not the name of a struct. A route takes and '
+                  'answers an object of a struct, or a list: '
                   '`{list: $type}`.',
       );
     }
@@ -367,7 +367,8 @@ class HeaderSpec {
 
   /// Reads the header [header] of the route at [at].
   ///
-  /// Written as the name of the parameter, or as `{name, required}`.
+  /// Written as the parameter: `$name`, or `$?name` for one that may be left
+  /// out, as in the filters of a query.
   factory HeaderSpec.read(String at, SpecText header, SpecNode node) {
     final where = '$at, header `$header`';
     if (!RegExp(r"^[A-Za-z0-9!#$%&'*+.^_`|~-]+$").hasMatch(header.value)) {
@@ -388,29 +389,34 @@ class HeaderSpec {
         span: header.span,
       );
     }
-    final settings = switch (node) {
-      SpecScalar(value: String()) => null,
-      SpecMap() => node.map(where)..keys(const {'name', 'required'}),
-      _ => node.fail(
-        '$where must be the name of the parameter of the method, or '
-        '`{name: ..., required: false}`.',
-      ),
+    final written = switch (node) {
+      SpecScalar(:final String value) => value,
+      _ => '',
     };
-    final nameNode = settings == null
-        ? node
-        : settings.need('name', '$where needs `name`.');
-    final parameter = nameNode.name();
-    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(parameter) ||
-        dartKeywords.contains(parameter)) {
-      nameNode.fail(
-        '$where: `$parameter` is not a name a parameter can have. It is '
-        'written in lowerCamelCase, as `idempotencyKey`.',
+    final match = RegExp(
+      r'^\$(\??)([a-z][A-Za-z0-9]*)$',
+    ).firstMatch(written);
+    if (match == null) {
+      node.fail(
+        '$where must be the parameter of the method that gives its value, in '
+        r'lowerCamelCase: `$language`, or `$?language` for one that may be '
+        'left out.',
+        hint: RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(written)
+            ? 'Write `\$$written`.'
+            : null,
+      );
+    }
+    final parameter = match[2]!;
+    if (dartKeywords.contains(parameter)) {
+      node.fail(
+        '$where: `$parameter` is a word of Dart, so no parameter can have '
+        'the name.',
       );
     }
     return HeaderSpec(
       header: header.value,
       parameter: parameter,
-      isRequired: settings?['required']?.boolean() ?? true,
+      isRequired: match[1]!.isEmpty,
       span: header.span,
     );
   }
@@ -464,7 +470,7 @@ class RouteErrorSpec {
         ? node
         : settings.need('name', '$where needs `name`.');
     final name = nameNode.name();
-    if (!isShapeName(name)) {
+    if (!isStructName(name)) {
       nameNode.fail(
         '$where: `$name` is not a name of a failure. It is written in '
         'UpperCamelCase, as `LimitReached`.',

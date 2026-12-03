@@ -244,13 +244,18 @@ final class SpecMap extends SpecNode {
   bool contains(String key) => _node.containsKey(key);
 
   /// Says which keys the spec knows at this place, and reports every other
-  /// key that is written. [note] is added to each report.
+  /// key that is written. [note] is added to each report. [hints] says what
+  /// to write in place of a key that people are likely to try.
   ///
   /// A mapping read by its keys is opened with this, before anything is read
   /// from it: what is known does not depend on what was read by the time a
   /// problem stopped the reading, and reading a key that is not listed here
   /// is a mistake of the generator, which its tests then catch.
-  void keys(Set<String> known, {String note = ''}) {
+  void keys(
+    Set<String> known, {
+    String note = '',
+    Map<String, String> hints = const {},
+  }) {
     _known = known;
     final sorted = known.toList()..sort();
     for (final key in _node.nodes.keys.cast<YamlNode>()) {
@@ -261,7 +266,7 @@ final class SpecMap extends SpecNode {
           '$subject: unknown key `${_short(name)}`. Known keys: '
           '${sorted.join(', ')}.$note',
           span: _onOneLine(key.span),
-          hint: didYouMean(name, sorted),
+          hint: hints[name] ?? didYouMean(name, sorted),
         ),
       );
     }

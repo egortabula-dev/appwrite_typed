@@ -78,7 +78,7 @@
         "description": {
           "type": "string"
         },
-        "output": {
+        "directory": {
           "type": "string",
           "description": "The directory of the generated package, relative to the spec."
         },
@@ -187,7 +187,7 @@
           "description": {
             "type": "string"
           },
-          "output": {
+          "directory": {
             "type": "string",
             "description": "The directory of the package, relative to the spec. Defaults to the package name."
           },
@@ -929,9 +929,9 @@
         }
       }
     },
-    "shapes": {
+    "structs": {
       "type": "object",
-      "description": "The structures of JSON kept in text columns or passed to and from functions, by name. The name is the name of the generated class, in UpperCamelCase. A column is given a shape under `json` of its table; a route names it in `input`, `output` or the `body` of a refusal. Shared by every package of the spec; a package gets the classes of the shapes it uses.",
+      "description": "The structures of JSON kept in text columns or passed to and from functions, by name. The name is the name of the generated class, in UpperCamelCase. A column is given a struct under `json` of its table; a route names it in `input`, `output` or the `body` of a refusal. Shared by every package of the spec; a package gets the classes of the structs it uses.",
       "propertyNames": {
         "pattern": "^[A-Z][A-Za-z0-9]*$"
       },
@@ -943,7 +943,7 @@
           "oneOf": [
             {
               "type": "string",
-              "description": "A plain type (`string`, `int`, `double`, `bool`) or the name of another shape. The key is optional: it reads as `Option`."
+              "description": "A plain type (`string`, `int`, `double`, `bool`) or the name of another struct. The key is optional and reads as `Option`; with `!` after the type, as in `string!`, an object without the key does not decode."
             },
             {
               "type": "object",
@@ -951,11 +951,11 @@
               "properties": {
                 "type": {
                   "type": "string",
-                  "description": "`string`, `int`, `double`, `bool`, `enum`, or the name of another shape."
+                  "description": "`string`, `int`, `double`, `bool`, `enum`, or the name of another struct."
                 },
                 "list": {
                   "type": "string",
-                  "description": "The key holds a list of this: a plain type or the name of a shape. A key that is not there reads as an empty list."
+                  "description": "The key holds a list of this: a plain type or the name of a struct. A key that is not there reads as an empty list."
                 },
                 "values": {
                   "type": "array",
@@ -975,11 +975,11 @@
                     "number",
                     "boolean"
                   ],
-                  "description": "What the key reads as when it is not there. Not for a list or a shape."
+                  "description": "What the key reads as when it is not there. Not for a list or a struct."
                 },
                 "required": {
                   "type": "boolean",
-                  "description": "An object without the key does not decode: the row is reported as malformed."
+                  "description": "An object without the key does not decode: the row is reported as malformed. `string!` is short for `{type: string, required: true}`."
                 },
                 "name": {
                   "type": "string",
@@ -1152,13 +1152,6 @@
             ]
           }
         },
-        "list": {
-          "enum": [
-            "partial"
-          ],
-          "default": "partial",
-          "description": "How list methods treat rows that fail to decode."
-        },
         "queries": {
           "type": "object",
           "description": "Named queries, by method name.",
@@ -1238,9 +1231,9 @@
               "limit": {
                 "type": "integer",
                 "minimum": 1,
-                "description": "What the `limit` parameter of the method is unless the caller gives one. 25 without this key. Not with `all` or `by`."
+                "description": "What the `limit` parameter of the method is unless the caller gives one. 25 without this key. Not with `allRows` or `by`."
               },
-              "all": {
+              "allRows": {
                 "description": "Read every row, page after page, as one list that is whole or fails: a row that does not decode fails the call. `true`, or `{pageSize: <rows>}` (100 by default). For tables known to be small. Not with `limit` or `by`.",
                 "oneOf": [
                   {"type": "boolean"},
@@ -1393,7 +1386,7 @@
               {
                 "type": "string",
                 "pattern": "^[A-Z][A-Za-z0-9]*$",
-                "description": "The column holds one object of this shape."
+                "description": "The column holds one object of this struct."
               },
               {
                 "type": "object",
@@ -1404,16 +1397,16 @@
                 "properties": {
                   "list": {
                     "type": "string",
-                    "description": "The column holds a list of this: the name of a shape, or `string`, `int`, `double`, `bool`."
+                    "description": "The column holds a list of this: the name of a struct, or `string`, `int`, `double`, `bool`."
                   }
                 }
               }
             ]
           }
         },
-        "as": {
+        "convert": {
           "type": "object",
-          "description": "Columns read as another Dart type than their server type gives, in the models, the payloads and the filters.",
+          "description": "Columns read as another type than their server type gives, in the models, the payloads and the filters.",
           "additionalProperties": {
             "oneOf": [
               {
@@ -1463,12 +1456,12 @@
       }
     },
     "functionValue": {
-      "description": "What the route takes or answers: the name of a shape, or `{list: ...}`.",
+      "description": "What the route takes or answers: the name of a struct, or `{list: ...}`.",
       "oneOf": [
         {
           "type": "string",
           "pattern": "^[A-Z][A-Za-z0-9]*$",
-          "description": "An object of this shape."
+          "description": "An object of this struct."
         },
         {
           "type": "object",
@@ -1479,7 +1472,7 @@
           "properties": {
             "list": {
               "type": "string",
-              "description": "A list of `string`, `int`, `double`, `bool`, or of objects of a shape."
+              "description": "A list of `string`, `int`, `double`, `bool`, or of objects of a struct."
             }
           }
         }
@@ -1592,30 +1585,9 @@
                   "type": "object",
                   "description": "Headers the route sends, by name, each a parameter of the method. `x-appwrite-*` belong to Appwrite and `content-type` is set by the client, so neither can be listed.",
                   "additionalProperties": {
-                    "oneOf": [
-                      {
-                        "type": "string",
-                        "pattern": "^[a-z][A-Za-z0-9]*$",
-                        "description": "The name of the required `String` parameter that gives the value."
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "name"
-                        ],
-                        "properties": {
-                          "name": {
-                            "type": "string",
-                            "pattern": "^[a-z][A-Za-z0-9]*$"
-                          },
-                          "required": {
-                            "type": "boolean",
-                            "description": "`false`: the parameter is an `Option<String>` and the header is left out when it is `None`. Defaults to `true`."
-                          }
-                        }
-                      }
-                    ]
+                    "type": "string",
+                    "pattern": "^\\$\\??[a-z][A-Za-z0-9]*$",
+                    "description": "The parameter that gives the value: `$name`, a required `String`, or `$?name`, an `Option<String>`: the header is left out when it is `None`."
                   }
                 }
               }

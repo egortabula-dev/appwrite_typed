@@ -20,19 +20,19 @@ const _snapshot = r'''
  ]}''';
 
 const _contact = '''
-shapes:
+structs:
   LeadContact:
     type: {type: enum, values: [telegram, max], required: true}
     value: string
 ''';
 
-Map<String, String> _generate(String table, {String shapes = _contact}) =>
+Map<String, String> _generate(String table, {String structs = _contact}) =>
     generate(
       Spec.fromYaml('''
 appwrite: "2.7"
 package:
   name: leads_client
-$shapes
+$structs
 tables:
   leads:
 $table
@@ -51,7 +51,7 @@ Matcher _fails(String fragment) => throwsA(
 const _held = '    json:\n      messengers: {list: LeadContact}';
 
 void main() {
-  group('a shape', () {
+  group('a struct', () {
     test('becomes a class and an enum of the package that holds it', () {
       // Act
       final files = _generate(_held);
@@ -99,119 +99,134 @@ void main() {
       );
     });
 
-    for (final (what, shapes, message) in [
+    for (final (what, structs, message) in [
       (
         'named in another case',
-        'shapes:\n  leadContact:\n    value: string',
-        'a shape is named in UpperCamelCase',
+        'structs:\n  leadContact:\n    value: string',
+        'a struct is named in UpperCamelCase',
       ),
-      ('with no fields', 'shapes:\n  LeadContact: {}', 'lists no fields'),
+      ('with no fields', 'structs:\n  LeadContact: {}', 'lists no fields'),
       (
         'with a field of an unknown type',
-        'shapes:\n  LeadContact:\n    value: text',
+        'structs:\n  LeadContact:\n    value: text',
         'unknown type `text`',
       ),
       (
-        'that names a shape that is not there',
-        'shapes:\n  LeadContact:\n    address: Address',
-        'there is no shape `Address`',
+        'that names a struct that is not there',
+        'structs:\n  LeadContact:\n    address: Address',
+        'there is no struct `Address`',
       ),
       (
         'that holds itself',
-        'shapes:\n  LeadContact:\n    next: {list: LeadContact}',
+        'structs:\n  LeadContact:\n    next: {list: LeadContact}',
         'holds itself',
       ),
       (
         'with values on a field that is not an enum',
-        'shapes:\n  LeadContact:\n    value: {type: string, values: [a]}',
+        'structs:\n  LeadContact:\n    value: {type: string, values: [a]}',
         '`values` lists the values of an `enum`',
       ),
       (
         'with an enum without values',
-        'shapes:\n  LeadContact:\n    value: {type: enum}',
+        'structs:\n  LeadContact:\n    value: {type: enum}',
         '`values` lists the values of an `enum`',
       ),
       (
         'with a default that is not of the type',
-        'shapes:\n  LeadContact:\n    value: {type: int, default: many}',
+        'structs:\n  LeadContact:\n    value: {type: int, default: many}',
         'the default `many` is not a value of the type `int`',
       ),
       (
         'with a default and `required` together',
-        'shapes:\n  LeadContact:\n'
+        'structs:\n  LeadContact:\n'
             '    value: {type: int, default: 1, required: true}',
         '`required` and `default` exclude each other',
       ),
       (
         'with a required list',
-        'shapes:\n  LeadContact:\n'
+        'structs:\n  LeadContact:\n'
             '    value: {list: string, required: true}',
         'a list takes neither `required` nor `default`',
       ),
       (
+        'with `!` in a mapping',
+        'structs:\n  LeadContact:\n    value: {type: string!}',
+        'In a mapping the key is marked by `required: true`',
+      ),
+      (
+        'with `!` in a list',
+        'structs:\n  LeadContact:\n    value: {list: string!}',
+        'a list takes no `!`',
+      ),
+      (
+        'with `!` after a type there is not',
+        'structs:\n  LeadContact:\n    value: text!',
+        'unknown type `text`',
+      ),
+      (
         'with both `type` and `list`',
-        'shapes:\n  LeadContact:\n    value: {type: string, list: string}',
+        'structs:\n  LeadContact:\n    value: {type: string, list: string}',
         'needs either `type`, for one value, or `list`',
       ),
       (
-        'with the key every shape keeps for itself',
-        'shapes:\n  LeadContact:\n    unknown_keys: string',
+        'with the key every struct keeps for itself',
+        'structs:\n  LeadContact:\n    unknown_keys: string',
         'would be named `unknownKeys`, which is what every generated class',
       ),
       (
         'with a key that is a word of Dart',
-        'shapes:\n  LeadContact:\n    default: bool',
+        'structs:\n  LeadContact:\n    default: bool',
         'would be named `default`, which is a word of Dart',
       ),
       (
         'with a key that is what every class has',
-        'shapes:\n  LeadContact:\n    copy_with: string',
+        'structs:\n  LeadContact:\n    copy_with: string',
         'would be named `copyWith`, which is what every generated class',
       ),
       (
         'with a key that starts with a digit',
-        'shapes:\n  LeadContact:\n    2fa: bool',
+        'structs:\n  LeadContact:\n    2fa: bool',
         'is not a name a Dart field can have',
       ),
       (
         'with a name of a field that is no better than the key',
-        'shapes:\n  LeadContact:\n    default: {type: bool, name: class}',
+        'structs:\n  LeadContact:\n    default: {type: bool, name: class}',
         '`name: class` is a word of Dart',
       ),
       (
         'named as a class the package sees from outside',
-        'shapes:\n  Option:\n    value: string',
-        'Shape `Option`: the package already has `Option`',
+        'structs:\n  Option:\n    value: string',
+        'Struct `Option`: the package already has `Option`',
       ),
       (
         'named as a class of the runtime',
-        'shapes:\n  Filter:\n    value: string',
+        'structs:\n  Filter:\n    value: string',
         'the package already has `Filter`',
       ),
       (
         'whose mapper would take the name of another',
-        'shapes:\n  Duration:\n    value: string',
+        'structs:\n  Duration:\n    value: string',
         'the package already has',
       ),
       (
         'named as a failure of the client',
-        'shapes:\n  GetLeadException:\n    value: string',
+        'structs:\n  GetLeadException:\n    value: string',
         'the package already has `GetLeadException`',
       ),
       (
         'with two keys that become one field',
-        'shapes:\n  LeadContact:\n    full_name: string\n    fullName: string',
+        'structs:\n  LeadContact:\n    full_name: string\n    fullName: string',
         'two keys become the field `fullName`',
       ),
       (
         'that no column holds',
         '$_contact  Orphan:\n    value: string',
-        'Shape `Orphan` is used by nothing',
+        'Struct `Orphan` is used by nothing',
       ),
       (
         'named as another generated class',
-        'shapes:\n  LeadDocument:\n    value: string',
-        'Shape `LeadDocument`: the package already has `LeadDocument`',
+        'structs:\n  LeadDocument:\n    value: string',
+        'Struct `LeadDocument`: the package already has `LeadDocument`',
       ),
     ]) {
       test('$what is refused', () {
@@ -220,11 +235,11 @@ void main() {
             switch (RegExp(
               '^  (LeadDocument|Option|Filter|Duration|GetLeadException):',
               multiLine: true,
-            ).firstMatch(shapes)) {
+            ).firstMatch(structs)) {
               final match? => '    json:\n      messengers: ${match[1]}',
               null => _held,
             },
-            shapes: shapes,
+            structs: structs,
           ),
           _fails(message),
         );
@@ -232,13 +247,13 @@ void main() {
     }
   });
 
-  group('a field of a shape', () {
+  group('a field of a struct', () {
     test('takes the name the spec gives it, and keeps its key', () {
       // Act
       final source = _generate(
         _held,
-        shapes: '''
-shapes:
+        structs: '''
+structs:
   LeadContact:
     default: {type: bool, name: isDefault}
     2fa: {type: enum, values: [1, 2], default: 1, name: secondFactor}
@@ -265,11 +280,31 @@ shapes:
       );
     });
 
+    test('with `!` is the same as with `required: true`', () {
+      Map<String, String> of(String text, String point) => _generate(
+        '    json:\n      messengers: LeadContact',
+        structs:
+            'structs:\n  LeadContact:\n    value: $text\n    at: $point\n'
+            '  Point:\n    x: int',
+      );
+
+      final short = of('string!', 'Point!');
+
+      expect(
+        short,
+        of('{type: string, required: true}', '{type: Point, required: true}'),
+      );
+      expect(
+        short['lib/src/models/lead_contact.dart'],
+        allOf(contains('final String value;'), contains('final Point at;')),
+      );
+    });
+
     test('of plain required values needs nothing of the runtime', () {
       // Act
       final source = _generate(
         '    json:\n      messengers: Point',
-        shapes: 'shapes:\n  Point:\n    x: {type: int, required: true}',
+        structs: 'structs:\n  Point:\n    x: {type: int, required: true}',
       )['lib/src/models/point.dart']!;
 
       // Assert
@@ -278,7 +313,8 @@ shapes:
 
     test('that did not read is reported once, where it is', () {
       expect(
-        () => _generate(_held, shapes: 'shapes:\n  LeadContact:\n    a: text'),
+        () =>
+            _generate(_held, structs: 'structs:\n  LeadContact:\n    a: text'),
         throwsA(
           isA<GenerationException>().having(
             (e) => e.problems.map((problem) => problem.message),
@@ -290,7 +326,7 @@ shapes:
     });
   });
 
-  test('the names of the runtime a shape cannot take are all of them', () {
+  test('the names of the runtime a struct cannot take are all of them', () {
     // Arrange
     final declared = RegExp(
       '^(?:abstract |final |sealed |base |interface )*'
@@ -320,14 +356,14 @@ shapes:
         'the table has no column `messenger`',
       ),
       (
-        'with a shape that is not described',
+        'with a struct that is not described',
         '    json:\n      messengers: {list: Contact}',
-        'There is no shape `Contact`',
+        'There is no struct `Contact`',
       ),
       (
         'with one plain value, which is no JSON',
         '$_held\n      avatar: string',
-        '`string` is not the name of a shape',
+        '`string` is not the name of a struct',
       ),
       (
         'on a column that is not text',
@@ -374,13 +410,13 @@ shapes:
     }
   });
 
-  group('`as`', () {
+  group('`convert`', () {
     test('gives the column its type in the model, the payloads, the fields '
         'and the parameters of a named query', () {
       // Act
       final files = _generate('''
 $_held
-    as:
+    convert:
       website: uri
       callLength: {type: duration, unit: minutes}
     queries:
@@ -424,48 +460,48 @@ $_held
     for (final (what, table, message) in [
       (
         'refuses a type it does not know',
-        '    as:\n      website: url',
+        '    convert:\n      website: url',
         'unknown type `url`',
       ),
       (
         'refuses a duration without a unit',
-        '    as:\n      callLength: duration',
+        '    convert:\n      callLength: duration',
         'a duration needs `unit`',
       ),
       (
         'refuses a unit it does not know',
-        '    as:\n      callLength: {type: duration, unit: weeks}',
+        '    convert:\n      callLength: {type: duration, unit: weeks}',
         'a duration needs `unit`',
       ),
       (
         'refuses a unit for a type that has none',
-        '    as:\n      website: {type: uri, unit: seconds}',
+        '    convert:\n      website: {type: uri, unit: seconds}',
         '`unit` goes with `duration`',
       ),
       (
         'refuses a duration on a column that is not a whole number',
-        '    as:\n      website: {type: duration, unit: seconds}',
+        '    convert:\n      website: {type: duration, unit: seconds}',
         'it is not a whole-number column',
       ),
       (
         'refuses a uri on a column that is not text',
-        '    as:\n      callLength: uri',
+        '    convert:\n      callLength: uri',
         'it is not a plain text column',
       ),
       (
         'refuses a column that `json` reads too',
-        '$_held\n    as:\n      messengers: uri',
+        '$_held\n    convert:\n      messengers: uri',
         'is listed under `json` too',
       ),
       (
         'refuses a value written in the spec',
-        '    as:\n      website: uri\n    queries:\n      getSome:\n'
+        '    convert:\n      website: uri\n    queries:\n      getSome:\n'
             "        where: [\"website == 'https://a.b'\"]",
         'cannot be written in the spec, use a parameter',
       ),
       (
         'refuses an aggregate over the column',
-        '    as:\n      callLength: {type: duration, unit: seconds}\n'
+        '    convert:\n      callLength: {type: duration, unit: seconds}\n'
             '    aggregates:\n      totalCalls:\n'
             '        model: CallTotal\n'
             '        select: {total: sum(callLength)}',
@@ -474,7 +510,7 @@ $_held
     ]) {
       test(what, () {
         expect(
-          // Every shape has to be held by a column.
+          // Every struct has to be held by a column.
           () => _generate(table.contains('json:') ? table : '$_held\n$table'),
           _fails(message),
         );

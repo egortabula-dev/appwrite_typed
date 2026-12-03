@@ -105,8 +105,8 @@ The top-level keys and their defaults are in [../SKILL.md](../SKILL.md)
 
 | Shape | Keys | Use when |
 |---|---|---|
-| One package | `package: {name, description, output, core}` and `tables` / `buckets` / `auth` / `messaging` / `functions` at the top level | one small data package |
-| Several packages | `packages.<name>: {description, output, core, tables, buckets, auth, messaging, functions}`; shared `core` at the top level | anything else; the usual choice for a layered app |
+| One package | `package: {name, description, directory, core}` and `tables` / `buckets` / `auth` / `messaging` / `functions` at the top level | one small data package |
+| Several packages | `packages.<name>: {description, directory, core, tables, buckets, auth, messaging, functions}`; shared `core` at the top level | anything else; the usual choice for a layered app |
 
 Behaviour confirmed by running the generator:
 
@@ -119,7 +119,7 @@ Behaviour confirmed by running the generator:
   message lists the known keys. A package name is lower case letters, digits
   and underscores.
 - A table entry may be empty (`users:` or `users: {}`): all defaults.
-- Write `appwrite` quoted and always give `output`.
+- Write `appwrite` quoted and always give `directory`.
 - `endpoint`, `project` and `database` are read only by the server commands:
   `generate` works without them *(seen)*. When the code holds only
   placeholders (`String.fromEnvironment` / `--dart-define` defaults such as
@@ -147,7 +147,7 @@ Each row names the README section to read before writing that key.
 | A date written in the filter | a `$parameter` | A date literal is rejected |
 | `Query.orderAsc/orderDesc/orderRandom` | `orderBy: [col]` (ascending), `[{col: desc}]`, `[random]`; on lines of their own `- col` and `- col: desc` | The old form `col asc` is rejected |
 | `Query.limit`, `offset`, `cursorAfter`, `cursorBefore`, total count | nothing in the spec | Parameters of every list method and list query at call time. «Списки: общее число и кеш». The cursor of the next page comes from the page itself, `nextCursor`: «Списки: следующая страница». A fixed page size of one query (`Query.limit(10)` always) is `limit: 10` on the named query: the default of its parameter |
-| A whole small table read at once: `Query.limit(100)` or more with no paging, or a hand-written loop over cursors that collects a list (categories, countries, plans) | a named query with `all: true` | «Списки: все страницы». Returns `List`, fails on the first row that does not decode. Say in the report that the old code cut the list at its limit and the new one reads all of it |
+| A whole small table read at once: `Query.limit(100)` or more with no paging, or a hand-written loop over cursors that collects a list (categories, countries, plans) | a named query with `allRows: true` | «Списки: все страницы». Returns `List`, fails on the first row that does not decode. Say in the report that the old code cut the list at its limit and the new one reads all of it |
 | A loop over pages that processes each page (sync, export) | nothing in the spec: `getAll<Plural>` of the client with `list` | Same section. A stream of pages; rows that do not decode stay in `failures` |
 | A filter applied only when an argument is given (`if (category != null) Query.equal(...)`) | a named query with `$?parameter` | «Необязательные параметры». The method takes `Option`; a filter left out leaves its `or`/`and` group too. A filter cannot mix `$x` and `$?x` |
 | `Query.notEqual` for each id of a list (exclude seen, exclude the current row) | `col notIn $values` | «Исключить список: `notIn`». About 60 ids of 20 characters at most |
@@ -167,8 +167,8 @@ Each row names the README section to read before writing that key.
 | Permissions that differ per call, or are changed by `updateRow` | no `permissions` key; the caller passes them | «Права». With a policy, update never changes permissions |
 | `realtime.subscribe` on the rows of a table | `watch` in `operations` | «Realtime: события строк». Check the app's filters against the table of working filters there |
 | `createTransaction` + staged writes | nothing | «Транзакции». Every writing client has `staged(...)`; the repository runs it |
-| A text column whose value the app runs through `jsonDecode`/`jsonEncode`, or reads with a hand-written hook, into a model or a list | `shapes:` at the top of the spec describing the JSON, and `json: {<column>: <Shape>}` or `{list: <Shape>}` on the table | «Свои типы колонок». Describe every key the app reads; mark `required: true` only what the app cannot work without. An enum inside the JSON lists the values the app knows. Read real rows first: an empty string or another format in old rows makes them malformed. The generated class replaces the hand-written model: map it to the domain type in the repository |
-| A text column the app wraps in `Uri.parse`, an integer column it turns into a `Duration` | `as: {<column>: uri}`, `as: {<column>: {type: duration, unit: seconds}}` | «Другой Dart-тип: `as`». Take the unit from the app's code, never guess it |
+| A text column whose value the app runs through `jsonDecode`/`jsonEncode`, or reads with a hand-written hook, into a model or a list | `structs:` at the top of the spec describing the JSON, and `json: {<column>: <Struct>}` or `{list: <Struct>}` on the table | «Свои типы колонок». Describe every key the app reads; mark with `!` (`string!`) only what the app cannot work without. An enum inside the JSON lists the values the app knows. Read real rows first: an empty string or another format in old rows makes them malformed. The generated class replaces the hand-written model: map it to the domain type in the repository |
+| A text column the app wraps in `Uri.parse`, an integer column it turns into a `Duration` | `convert: {<column>: uri}`, `convert: {<column>: {type: duration, unit: seconds}}` | «Другой Dart-тип: `convert`». Take the unit from the app's code, never guess it |
 | A text column that stores a file id | `files: {<column>: <bucket id>}` | «Storage: бакеты и файлы». The bucket must be under `buckets` of the same package |
 | Table id with no singular of its own (`news`, `series`, `data`, an auto-generated id) | set `model` and `plural` | The singular is derived by simple rules (`orders` → `Order`, `companies` → `Company`, `addresses` → `Address`, `people` → `Person`). When singular and plural coincide the generator stops with "two methods of the client would be named …"; `model` + `plural` fixes it. Check the derived name of an unusual id before building on it |
 
@@ -194,7 +194,7 @@ Each row names the README section to read before writing that key.
 | Sign-in through the app's own server function, then `Account.createSession(userId, secret)` | `- customToken` (`signInWithCustomToken`); the `Functions` call that gets the token stays a small hand-written client | In «Авторизация», search «Яндекс и другие провайдеры без ID-токена»; `Functions` is not covered. No server change. The tool's `oauthNative: yandex` is another function, with its own contract and account matching, plus `deploy` and a `clientId`: an alternative the user may choose, never a silent swap |
 | Verification, recovery, MFA, identities, JWT, push targets, team memberships | `auth.features` | Same section; one feature per group of calls |
 | `Messaging.createSubscriber/deleteSubscriber` | `messaging.topics`: the ids of the topics the code subscribes to | README «Messaging: подписка на темы». Generates `MessagingClient` and the enum `MessagingTopic`. A target is a `TargetId`: the `PushTargetId` of `registerPushTarget`, or the id of an email or SMS target of the account (`user.emailTargets`, `user.smsTargets`; `user.pushTargets` lists the devices); code that read `user.targets` of the SDK model for this maps onto it. `subscribe` and `unsubscribe` take the topic and the target: the subscriber id is derived from the two, so code that stores the id returned by `createSubscriber` can drop that storage. Subscribers the old code made keep their old ids: remove those with `removeSubscriber(topic:, subscriberId:)`, and say so in the report. The topic ids are literals or constants in the code, or come from `appwrite.config.json` (`topics`); they are not checked against the server. Goes into the package that has `auth` when the code keeps targets and subscriptions together |
-| `Functions.createExecution` | `functions.<id>.routes`: one route per distinct call — its `method` and `path` (the `path` argument, `/` when absent; an id put into the path becomes `$name`), `input` from what the code encodes into `body`, `output` from what it decodes out of `responseBody` on success, and `errors` from the `responseStatusCode` values the code tells apart (each a variant, with `body` when the code reads the answer of the refusal). Bodies become `shapes`. `xasync: true` is `async: true` (no `output`, no `errors`; `scheduledAt` becomes the `at` argument) | README «Функции: вызов с клиента». Generates `<Name>FunctionClient` and a failure family per route. Code that checked `execution.status` for `failed` maps onto `…DidNotFinish`; statuses it did not tell apart arrive as `…UnknownStatus`. Headers the code sends go under `headers` of the route, each becoming a parameter (`{name, required: false}` for one sent only sometimes); `x-appwrite-*` and `content-type` cannot be listed. `listExecutions`/`getExecution` calls map onto `getExecutions`/`getExecution` of the same client. A query string in the path is not supported: keep such a call hand-written and say so in the report |
+| `Functions.createExecution` | `functions.<id>.routes`: one route per distinct call — its `method` and `path` (the `path` argument, `/` when absent; an id put into the path becomes `$name`), `input` from what the code encodes into `body`, `output` from what it decodes out of `responseBody` on success, and `errors` from the `responseStatusCode` values the code tells apart (each a variant, with `body` when the code reads the answer of the refusal). Bodies become `structs`. `xasync: true` is `async: true` (no `output`, no `errors`; `scheduledAt` becomes the `at` argument) | README «Функции: вызов с клиента». Generates `<Name>FunctionClient` and a failure family per route. Code that checked `execution.status` for `failed` maps onto `…DidNotFinish`; statuses it did not tell apart arrive as `…UnknownStatus`. Headers the code sends go under `headers` of the route, each a parameter written `$name` (`$?name` for one sent only sometimes); `x-appwrite-*` and `content-type` cannot be listed. `listExecutions`/`getExecution` calls map onto `getExecutions`/`getExecution` of the same client. A query string in the path is not supported: keep such a call hand-written and say so in the report |
 | `user.labels.contains('admin')` | `auth.labels: [admin, …]` | Labels are set on the server; the code may not show all of them. Ask |
 | `account.getPrefs/updatePrefs` with known keys | `auth.prefs` | Key in lowerCamelCase; type `string`, `int`, `double`, `bool` or `enum` with `values`; optional `default`. An `enum` preference is read as an `EnumValue`: a stored value outside `values` is kept as `UnknownValue` and sent back as it was, so it does not break the account. The other types decode strictly: a stored value of another type (a non-bool where `bool` is declared) makes the whole account undecodable |
 
@@ -272,11 +272,11 @@ Read README «Один проект — одна спека» and «Одна т�
   package held the tables and the session, still prefer two: the session and
   the data then regenerate, and are depended on, separately. Say so in the
   report; it is not worth a question.
-- Package names are `snake_case`; `output` directories must differ.
+- Package names are `snake_case`; their `directory` values must differ.
 
-`generate` deletes and rewrites the whole `lib/` of the `output` directory
+`generate` deletes and rewrites the whole `lib/` of the package `directory`
 and rewrites `pubspec.yaml`, keeping only its `version` line; `test/` is left
-alone. Never point `output` at a hand-written package whose code is still
+alone. Never point `directory` at a hand-written package whose code is still
 needed: generate next to it and remove the old one when the repositories
 have moved ([wiring.md](wiring.md)).
 
@@ -343,7 +343,7 @@ and the evidence from the inventory.
 
    | Message | Meaning |
    |---|---|
-   | ``Query `orders.getX`: unknown key `limit`. Known keys: by, columns, doc, model, orderBy, relations, where.`` | Not a query key; paging is passed at call time |
+   | ``Query `orders.getX`: unknown key `offset`. Known keys: allRows, by, columns, doc, limit, model, orderBy, relations, where.`` | Not a query key; paging is passed at call time |
    | ``Table `orders`: `client` must be `true` or `false`, but is text.`` | A value of the wrong shape; here `client: no`, which YAML reads as text |
    | ``Query `customers.q`: table `customers` has no column `nam`.`` | Typo, or the snapshot is stale |
    | ``Table `orders`: a row cannot be created without the required columns itemsCount, status. Add them to `columns`, or leave `create` out of `operations`.`` | `columns` is too narrow for `create` |
@@ -373,10 +373,10 @@ Do this before touching the repositories, while changing the spec is cheap.
 
 1. List the generated methods (the name is on the matched line or the next
    one; the second half of a table client is its `staged(...)` variant for
-   transactions). Models are in `<output>/lib/src/models/`.
+   transactions). Models are in `<directory>/lib/src/models/`.
 
    ```bash
-   grep -n -A1 '^  TaskEither<\|^  Stream<' <output>/lib/src/*_client.dart
+   grep -n -A1 '^  TaskEither<\|^  Stream<' <directory>/lib/src/*_client.dart
    ```
 
 2. Next to every inventory entry write its generated counterpart: method,

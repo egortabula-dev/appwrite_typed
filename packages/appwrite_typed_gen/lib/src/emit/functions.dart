@@ -38,7 +38,7 @@ List<String> familyNames(RouteSpec route) {
 
 /// The Dart type of what a route takes or answers.
 String dartType(JsonSpec value) {
-  final element = shapeScalars[value.type] ?? value.type;
+  final element = structScalars[value.type] ?? value.type;
   return value.isList ? 'List<$element>' : element;
 }
 
@@ -46,10 +46,10 @@ String dartType(JsonSpec value) {
 String _decode(JsonSpec value) => switch (value) {
   JsonSpec(isList: false, :final type) =>
     '$type.fromMap(json! as Map<String, dynamic>)',
-  JsonSpec(isList: true, shape: final shape?) =>
+  JsonSpec(isList: true, struct: final struct?) =>
     '[for (final item in json! as List<Object?>) '
-        '$shape.fromMap(item! as Map<String, dynamic>)]',
-  // Plain values are read the way the values of a shape are: "42" where a
+        '$struct.fromMap(item! as Map<String, dynamic>)]',
+  // Plain values are read the way the values of a struct are: "42" where a
   // number is expected reads as 42.
   _ => 'MapperContainer.globals.fromValue<${dartType(value)}>(json)',
 };
@@ -58,7 +58,7 @@ String _decode(JsonSpec value) => switch (value) {
 /// `jsonEncode` takes.
 String _encode(JsonSpec value) => switch (value) {
   JsonSpec(isList: false) => 'input.toMap()',
-  JsonSpec(isList: true, shape: _?) =>
+  JsonSpec(isList: true, struct: _?) =>
     '[for (final item in input) item.toMap()]',
   _ => 'input',
 };
@@ -287,11 +287,11 @@ String _emitFamily(FunctionSpec function, RouteSpec route, String package) {
   final decodesPlain = [
     ?route.output,
     for (final error in route.errors) ?error.body,
-  ].any((value) => value.shape == null);
-  final usesShapes = [
+  ].any((value) => value.struct == null);
+  final usesStructs = [
     ?route.output,
     for (final error in route.errors) ?error.body,
-  ].any((value) => value.shape != null);
+  ].any((value) => value.struct != null);
   final output = route.output == null ? 'Unit' : dartType(route.output!);
 
   String decoder(String name, JsonSpec value) =>
@@ -342,7 +342,7 @@ ${imports([
     'package:appwrite_typed/appwrite_typed.dart',
     'package:fpdart/fpdart.dart',
     if (decodesPlain) 'package:dart_mappable/dart_mappable.dart',
-    if (usesShapes) 'package:$package/src/models/models.dart',
+    if (usesStructs) 'package:$package/src/models/models.dart',
   ])}
 
 /// The ways `${route.name}`, ${_call(route)} of the function `${function.id}`,
@@ -371,7 +371,7 @@ ${[for (final variant in variants) variant.emit(family)].join('\n')}''';
 
 String _emitClient(FunctionSpec function, String package) {
   final hasInput = function.routes.any((route) => route.input != null);
-  final usesShapes = function.values.any((value) => value.shape != null);
+  final usesStructs = function.values.any((value) => value.struct != null);
   final methods = [
     for (final route in function.routes) _emitMethod(function, route),
     '''
@@ -413,7 +413,7 @@ ${imports([
     'package:appwrite_typed/appwrite_typed.dart',
     'package:fpdart/fpdart.dart',
     'package:$package/src/exceptions/exceptions.dart',
-    if (usesShapes) 'package:$package/src/models/models.dart',
+    if (usesStructs) 'package:$package/src/models/models.dart',
   ])}
 
 /// Client for the function `${function.id}` of the project: a method for each

@@ -7,8 +7,8 @@ import 'package:fpdart/fpdart.dart';
 
 part 'lead_address.mapper.dart';
 
-/// An object of the shape `LeadAddress` of the spec: JSON kept in a text column
-/// or passed to a function.
+/// An object of the struct `LeadAddress` of the spec: JSON kept in a text
+/// column or passed to a function.
 ///
 /// The server checks nothing in it, so the spec is all that says what is there.
 /// A column is written whole: to change one object, read the row, change a copy

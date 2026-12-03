@@ -228,6 +228,27 @@ tables:
   });
 
   group('a misspelled name', () {
+    test('of a key is answered with the key people mean by it', () {
+      final problems = _problemsOf('''
+appwrite: "2.7"
+package: {name: a, output: a}
+shapes: {}
+tables:
+  orders:
+    as: {site: uri}
+    list: partial
+    queries:
+      everyOrder: {all: true}
+''');
+      expect(problems.map((problem) => problem.hint), [
+        'It is called `directory`.',
+        'It is called `structs`.',
+        'It is called `convert`.',
+        startsWith('Leave it out'),
+        'It is called `allRows`.',
+      ]);
+    });
+
     test('of a key is answered with the key that was meant', () {
       final problem = _problemsOf(
         '${_head}tables:\n  orders:\n    querys: {}\n',
@@ -326,7 +347,7 @@ tables:
     expect(
       renderProblems(problems),
       '''
-spec.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, as, client, columns, files, json, list, model, operations, permissions, plural, queries, relations.
+spec.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, client, columns, convert, files, json, model, operations, permissions, plural, queries, relations.
   ╷
 6 │     querys: {}
   │     ^^^^^^

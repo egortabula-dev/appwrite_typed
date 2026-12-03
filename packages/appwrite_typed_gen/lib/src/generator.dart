@@ -257,7 +257,7 @@ Map<String, String> generate(
     }
   }
   // Every class of the package is declared at the start of a line of one of
-  // its files: a shape and its enums cannot take the name of one, of the
+  // its files: a struct and its enums cannot take the name of one, of the
   // mapper generated for one, or of what the package sees from outside.
   final declared = RegExp(
     '^(?:abstract |final |sealed |base )*'
@@ -295,37 +295,37 @@ Map<String, String> generate(
     }
     dart.addAll(emitFunction(function, package));
   }
-  final shapeIndex = resolveShapes(spec.shapes);
-  for (final shape in shapesOf(
+  final structIndex = resolveStructs(spec.structs);
+  for (final struct in structsOf(
     tables,
     roots: [
       for (final function in spec.functions)
         for (final value in function.values)
-          if (value.shape case final name?) shapeIndex[name]!,
+          if (value.struct case final name?) structIndex[name]!,
     ],
   )) {
     for (final name in [
-      shape.name,
-      for (final field in shape.fields)
+      struct.name,
+      for (final field in struct.fields)
         if (field.isEnum) field.enumName,
     ]) {
       final clash = [name, '${name}Mapper'].where(taken.contains).firstOrNull;
       if (clash == null) continue;
       throw GenerationException(
-        name == shape.name
-            ? 'Shape `$name`: the package already has `$clash`. Give the '
-                  'shape another name.'
-            : 'Shape `${shape.name}`: the enum of a field would be named '
+        name == struct.name
+            ? 'Struct `$name`: the package already has `$clash`. Give the '
+                  'struct another name.'
+            : 'Struct `${struct.name}`: the enum of a field would be named '
                   '`$name`, and the package already has `$clash`. Rename '
-                  'the shape, or give the field another `name`.',
-        span: shape.spec.span,
+                  'the struct, or give the field another `name`.',
+        span: struct.spec.span,
       );
     }
     final files = {
-      'lib/src/models/${shape.file}.dart': emitShape(shape, package),
-      for (final field in shape.fields)
+      'lib/src/models/${struct.file}.dart': emitStruct(struct, package),
+      for (final field in struct.fields)
         if (field.isEnum)
-          'lib/src/models/${snake(field.enumName)}.dart': emitShapeEnum(field),
+          'lib/src/models/${snake(field.enumName)}.dart': emitStructEnum(field),
     };
     dart.addAll(files);
   }
@@ -474,7 +474,7 @@ List<String> generateToDisk(String specPath) {
   final generated =
       {
         for (final spec in project.packages)
-          p.normalize(p.join(root, spec.output)): spec,
+          p.normalize(p.join(root, spec.directory)): spec,
       }.map((output, spec) {
         final manifest = File(p.join(output, 'pubspec.yaml'));
         return MapEntry(

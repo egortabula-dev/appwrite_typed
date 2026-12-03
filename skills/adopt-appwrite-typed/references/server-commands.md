@@ -28,7 +28,7 @@ worded differently when you see it.
 
 | Command | Server | Needs the key | Writes locally | Agent may run it |
 |---|---|---|---|---|
-| `generate` | not contacted | no | the output directory of every package | yes, after checking what `output` points at (SKILL.md, phase 4) |
+| `generate` | not contacted | no | the `directory` of every package | yes, after checking what `directory` points at (SKILL.md, phase 4) |
 | `pull` | read only | yes | the snapshot file | only with the key already in the environment and the user's go-ahead for this server |
 | `check` | read only | yes | nothing | same as `pull` |
 | `sync` | read only | yes | snapshot, then everything `generate` writes | same as `pull` |
@@ -66,7 +66,7 @@ Options go after the command, and each command takes only its own: `awgen
 deploy --no-build` is wrong usage. `awgen --help` lists the commands, `awgen
 <command> --help` the options of one, `awgen --version` prints the version.
 
-Paths inside the spec (`snapshot`, `output`, `core.path`) resolve against the
+Paths inside the spec (`snapshot`, `directory`, `core.path`) resolve against the
 directory of the spec file, not against the working directory *(seen)*.
 
 The README also describes a global `awgen` command. Its own text says that

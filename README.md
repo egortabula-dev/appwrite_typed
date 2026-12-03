@@ -160,7 +160,7 @@ snapshot: schema.snapshot.json  # снимок схемы, путь от спе�
 package:
   name: orders_client
   description: Client for the orders table.
-  output: orders_client         # куда писать пакет, путь от спеки
+  directory: orders_client      # куда писать пакет, путь от спеки
   core:
     path: ../../packages/appwrite_typed   # локальное ядро; без этого — версия с pub
 
@@ -423,7 +423,7 @@ final secondPage = posts
 Цикл по страницам писать не нужно. Есть два способа прочитать всё, и они
 отвечают на разные вопросы.
 
-| | `getAllPosts(...)` | запрос с `all: true` |
+| | `getAllPosts(...)` | запрос с `allRows: true` |
 |---|---|---|
 | Для чего | синхронизация, выгрузка, прогрев кеша | справочник: категории, страны, тарифы |
 | Что возвращает | `Stream<Either<GetPostsException, PartialList<PostDocument>>>` — страницы по одной | `TaskEither<GetPostsException, List<PostDocument>>` — один список |
@@ -450,7 +450,7 @@ await for (final page in posts.getAllPosts(pageSize: 200)) {
 
 ```yaml
 getEveryAuthor:
-  all: true                # или all: {pageSize: 500}
+  allRows: true            # или allRows: {pageSize: 500}
   orderBy:
     - name
 ```
@@ -469,7 +469,7 @@ final authors = await client.getEveryAuthor().run();   // Either<…, List<Autho
 - **Общее число не запрашивается.** Сервер считает `total` не дальше 5000,
   поэтому конец определяется по короткой странице, а не по числу.
 - **Таймаут клиента действует на каждую страницу,** а не на весь обход.
-- **Потолка на число строк нет** (у потока есть `maxPages`). `all: true` на
+- **Потолка на число строк нет** (у потока есть `maxPages`). `allRows: true` на
   таблице в сто тысяч строк честно сделает тысячу запросов. Он для таблиц,
   про которые известно, что они малы; большую читают страницами.
 - **Это не снимок.** Строка, созданная или удалённая, пока идёт обход, может
@@ -1479,17 +1479,17 @@ await messaging
 отказы. В снимок ничего не забирается.
 
 ```yaml
-shapes:                          # тела запросов и ответов — обычные структуры
+structs:                         # тела запросов и ответов — обычные структуры
   ReportRequest:
     period: {type: enum, values: [day, week, month], required: true}
   Report:
-    id: {type: string, required: true}
-    total: {type: double, required: true}
+    id: string!
+    total: double!
   Quota:
-    limit: {type: int, required: true}
-    used: {type: int, required: true}
+    limit: int!
+    used: int!
   ViewEvent:
-    reportId: {type: string, required: true}
+    reportId: string!
 
 functions:
   reports:                       # id функции на сервере
@@ -1501,8 +1501,8 @@ functions:
         path: /reports           # по умолчанию /
         input: ReportRequest
         output: Report
-        headers:                 # заголовок → параметр метода
-          Idempotency-Key: idempotencyKey
+        headers:                 # $idempotencyKey — параметр метода
+          Idempotency-Key: $idempotencyKey
         errors:                  # статус ответа функции → вариант ошибки
           429: {name: QuotaExceeded, body: Quota}
           422: InvalidPeriod
@@ -1511,7 +1511,7 @@ functions:
         path: /reports/$reportId # параметр пути — параметр метода
         output: Report
         headers:
-          Accept-Language: {name: language, required: false}
+          Accept-Language: $?language
         errors:
           404: NotFound
       getTags:
@@ -1568,7 +1568,7 @@ final started = await reports
 | `async` | запустить и вернуться сразу, см. ниже | `false` |
 | `doc` | doc-комментарий метода | «Calls `POST /reports` …» |
 
-- **Вход и выход — структуры из `shapes`** или списки, как у
+- **Вход и выход — структуры из `structs`** или списки, как у
   JSON-колонок: `{list: Report}`, `{list: string}`. Читаются они так же:
   незнакомые ключи сохраняются, `"42"` там, где ждут число, читается как 42.
 - **Сервер ничего из этого не проверяет.** Если функция и спека разошлись,
@@ -1581,17 +1581,18 @@ final started = await reports
 - **`GET` и `HEAD` без `input`:** у такого запроса нет тела. Параметров
   строки запроса (`?a=1`) пока нет.
 
-**Заголовки.** Ключ — имя заголовка, значение — имя параметра метода:
+**Заголовки.** Ключ — имя заголовка, значение — параметр метода, как в
+фильтрах и в пути:
 
 ```yaml
 headers:
-  Idempotency-Key: idempotencyKey                     # required String idempotencyKey
-  Accept-Language: {name: language, required: false}  # Option<String> language
+  Idempotency-Key: $idempotencyKey   # required String idempotencyKey
+  Accept-Language: $?language        # Option<String> language
 ```
 
 - **Значение — строка.** Обязательный заголовок — обязательный параметр
-  `String`. С `required: false` параметр — `Option<String>`, и при `None`
-  заголовок не отправляется вовсе.
+  `String`. С `$?` параметр — `Option<String>`, и при `None` заголовок не
+  отправляется вовсе.
 - **Нельзя `x-appwrite-*` и `content-type`.** Первые принадлежат Appwrite: он
   сам передаёт функции, например, `x-appwrite-user-id`. `content-type: application/json`
   клиент ставит сам, когда у маршрута есть `input`.
@@ -1945,8 +1946,8 @@ posts.watchPost(postId: postId);   // события одной строки
 
 ### Агрегации
 
-Подсчёты по строкам таблицы одним запросом. У каждого агрегата своя модель
-результата.
+Подсчёты по строкам таблицы одним запросом. Имя агрегата — имя метода клиента,
+модель результата у каждого своя.
 
 ```yaml
 users:
@@ -2097,7 +2098,7 @@ packages:
       users: {}
 
   blog_client:
-    output: packages/blog_client     # по умолчанию каталог с именем пакета
+    directory: packages/blog_client  # по умолчанию каталог с именем пакета
     tables:
       posts:
         relations:
@@ -2373,17 +2374,17 @@ payload записи и в фильтры. Руками не пишется ни
 преобразования генерируются.
 
 ```yaml
-shapes:                          # структуры JSON; имя — имя класса
+structs:                         # структуры JSON; имя — имя класса
   LeadContact:
     type:  {type: enum, values: [telegram, whatsapp, max], required: true}
-    value: {type: string, required: true}
+    value: string!
     note:  string
   LeadSettings:
     notify:   {type: bool, default: true}
     channels: {list: string}
     address:  LeadAddress        # вложенная структура
   LeadAddress:
-    city: {type: string, required: true}
+    city: string!
 
 tables:
   leads:
@@ -2391,7 +2392,7 @@ tables:
       messengers: {list: LeadContact}
       settings: LeadSettings
       labels: {list: string}
-    as:                          # другой Dart-тип для обычной колонки
+    convert:                     # другой Dart-тип для обычной колонки
       website: uri
       callLength: {type: duration, unit: seconds}
 ```
@@ -2418,9 +2419,9 @@ LeadFields.website.startsWith('https://');
 LeadFields.messengers.isNotNull();
 ```
 
-#### Структуры: `shapes`
+#### Структуры: `structs`
 
-`shapes` лежит на верхнем уровне спеки и общий для всех её пакетов; пакет
+`structs` лежит на верхнем уровне спеки и общий для всех её пакетов; пакет
 получает классы только тех структур, которые держат его таблицы и
 используют маршруты его функций.
 
@@ -2428,11 +2429,15 @@ LeadFields.messengers.isNotNull();
 |---|---|---|
 | `string`, `int`, `double`, `bool` | `Option<T>` | `None` |
 | `{type: …, default: x}` | `T` | значение по умолчанию |
-| `{type: …, required: true}` | `T` | объект не читается |
+| `string!`, `Struct!` | `T` | объект не читается |
 | `{type: enum, values: […]}` | `EnumValue<…>` по тем же правилам | — |
-| `{list: string}`, `{list: Shape}` | `List<T>` | пустой список |
-| `Shape` | `Option<Shape>` | `None` |
+| `{list: string}`, `{list: Struct}` | `List<T>` | пустой список |
+| `Struct` | `Option<Struct>` | `None` |
 
+- **`!` после типа — ключ обязателен.** Это короткая запись
+  `{type: string, required: true}`; полная нужна enum и полю со своим `name`.
+  Ставить `!` стоит только там, где ключ есть во всех уже записанных объектах:
+  без него не прочитается вся строка. Списку `!` не нужен.
 - **Ключ в спеке — ключ в JSON как есть**; поле в Dart называется им же в
   lowerCamelCase (`postal_code` → `postalCode`).
 - **Ключ, которым поле назвать нельзя**, — слово Dart (`default`, `class`),
@@ -2485,7 +2490,7 @@ LeadFields.messengers.isNotNull();
 - **Длина.** JSON должен помещаться в колонку; у списка предела нет, поэтому
   отказ сервера придёт при записи, как `…Rejected`.
 
-#### Другой Dart-тип: `as`
+#### Другой Dart-тип: `convert`
 
 | Запись | Колонка | Тип | Фильтры |
 |---|---|---|---|
@@ -2564,6 +2569,9 @@ Fill the column in, or make it optional on the server.
 
 ### Именованные запросы
 
+Имя запроса под `queries` — имя метода клиента таблицы: `searchPosts` даёт
+`posts.searchPosts(...)`.
+
 Фильтр — строка `<колонка> <оператор> <значение>`.
 
 | Часть | Что можно |
@@ -2573,7 +2581,7 @@ Fill the column in, or make it optional on the server.
 | Значение | `$имя` — параметр метода, его тип выводится из колонки; `$?имя` — необязательный параметр; либо литерал: `true`, `42`, `'text'`, значение enum без кавычек, список `[a, b]` для `in` и `notIn` |
 | Сортировка | элемент списка `orderBy`: `- <колонка>` — по возрастанию, `- <колонка>: desc` — по убыванию (`asc` тоже можно написать явно), `- random` — в случайном порядке. В одну строку: `orderBy: [name]`, `orderBy: [{views: desc}, name]` |
 | `limit: 10` | значение параметра `limit` метода по умолчанию вместо 25: «десять самых читаемых». При вызове его по-прежнему можно задать |
-| `all: true` | метод читает все строки и возвращает `List`: см. «Списки: все страницы» |
+| `allRows: true` | метод читает все строки и возвращает `List`: см. «Списки: все страницы» |
 
 Генератор останавливается с понятной ошибкой, если колонки нет в схеме,
 оператор неизвестен или литерал не подходит колонке по типу. Применимость
@@ -2794,12 +2802,12 @@ class CachedPost with CachedPostMappable { ... }
 | `environments` без `pullFrom`, с `endpoint`/`project`/`database` наверху, окружение без `database` при таблицах в спеке | Исправить по сообщению |
 | Связь указывает на таблицу, которой нет в спеке | Добавить её в `tables`, при необходимости с `client: false` |
 | Колонка геометрии, массив enum | Не поддержано |
-| `json` или `as` на колонке не того типа, на массиве, на колонке из `files`, на колонке со значением по умолчанию (кроме `duration`) | Убрать ключ или изменить колонку; см. «Свои типы колонок» |
-| Структура, которой не владеет ни одна колонка; структура, вложенная в себя; ссылка на неописанную структуру | Исправить `shapes` |
-| JSON-колонка в сравнении, сортировке или агрегате; колонка из `as` в агрегате; значение `Uri` или `Duration`, записанное в спеке | Только `isNull`/`isNotNull` для JSON; значение передать параметром |
+| `json` или `convert` на колонке не того типа, на массиве, на колонке из `files`, на колонке со значением по умолчанию (кроме `duration`) | Убрать ключ или изменить колонку; см. «Свои типы колонок» |
+| Структура, которой не владеет ни одна колонка; структура, вложенная в себя; ссылка на неописанную структуру | Исправить `structs` |
+| JSON-колонка в сравнении, сортировке или агрегате; колонка из `convert` в агрегате; значение `Uri` или `Duration`, записанное в спеке | Только `isNull`/`isNotNull` для JSON; значение передать параметром |
 | В спеке есть и `package`, и `packages` | Оставить один вид |
 | В `messaging` нет тем, тема указана дважды, её id не подходит или записан числом, две темы дают одно имя в Dart | Исправить список `topics`; id, похожий на число, взять в кавычки |
-| Два пакета пишутся в один каталог | Развести `output` |
+| Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
 | Неизвестный ключ на любом уровне спеки | Опечатка в спеке; генератор называет ключ, который, скорее всего, имелся в виду |
 | Значение не той формы: список вместо описания таблицы, число вместо текста | Исправить по сообщению |
@@ -2810,7 +2818,7 @@ class CachedPost with CachedPostMappable { ... }
 или имя похожи на известные, подсказывает нужное:
 
 ```text
-appwrite_typed.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, as, client, columns, files, json, list, model, operations, permissions, plural, queries, relations.
+appwrite_typed.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, client, columns, convert, files, json, model, operations, permissions, plural, queries, relations.
   ╷
 6 │     querys: {}
   │     ^^^^^^
@@ -3255,7 +3263,7 @@ final posts = PostsClient(
 | Методы клиента функции | `timeout`, по умолчанию 40 секунд: сервер даёт синхронному запуску 30 |
 | `signInWithOAuth` | без предела: пользователь в браузере провайдера столько, сколько ему нужно |
 | Потоки событий | без предела: это подписка |
-| `getAll…` и запросы с `all: true` | `timeout` на каждую страницу; на весь обход предела нет |
+| `getAll…` и запросы с `allRows: true` | `timeout` на каждую страницу; на весь обход предела нет |
 
 Проверено на настоящих клиентах против сервера, который принимает соединение
 и не отвечает (поднимается внутри теста): чтение, удаление, вход и `restore`
@@ -3671,7 +3679,7 @@ Realtime проверен живым тестом на таблице `posts`, 5
    `Validator/Query/Filter.php`, ветка `main`, 02.12.2026), на сервере не
    вызывались. Чем `isNull` у массива отличается от пустого массива, не
    проверено.
-6. Обход всех страниц (`getAll…`, `all: true`) на сервере не вызывался:
+6. Обход всех страниц (`getAll…`, `allRows: true`) на сервере не вызывался:
    проверен на подставном. Что у `limit` нет верхней границы, а `total`
    считается не дальше 5000, взято из исходников сервера (`Limit.php`,
    `APP_LIMIT_COUNT`, ветка `main`, 02.12.2026).

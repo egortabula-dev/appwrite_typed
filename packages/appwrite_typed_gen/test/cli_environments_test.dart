@@ -114,7 +114,7 @@ environments:
   dev: {endpoint: ${dev.endpoint}, project: demo-dev, database: main}
   prod: {endpoint: ${prod.endpoint}, project: demo, database: main}
 pullFrom: dev
-package: {name: notes_client, output: notes_client}
+package: {name: notes_client, directory: notes_client}
 $tables
 ''');
 
@@ -432,7 +432,7 @@ $tables
 appwrite: "2.7"
 endpoint: ${dev.endpoint}
 project: demo-dev
-package: {name: notes_client, output: notes_client}
+package: {name: notes_client, directory: notes_client}
 tables: {notes: {}}
 ''');
     const variables = {

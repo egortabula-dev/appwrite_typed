@@ -1,13 +1,13 @@
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/function_spec.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
-import 'package:appwrite_typed_gen/src/shape_spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
+import 'package:appwrite_typed_gen/src/struct_spec.dart';
 import 'package:source_span/source_span.dart';
 
 export 'package:appwrite_typed_gen/src/function_spec.dart';
-export 'package:appwrite_typed_gen/src/shape_spec.dart';
 export 'package:appwrite_typed_gen/src/spec_reader.dart' show SpecText;
+export 'package:appwrite_typed_gen/src/struct_spec.dart';
 
 /// One entry of a `where` list.
 sealed class Condition {
@@ -474,7 +474,7 @@ class TableSpec {
   final Map<String, JsonSpec> json;
 
   /// The columns read as another Dart type than their server type gives,
-  /// column key to that type: the `as` key.
+  /// column key to that type: the `convert` key.
   final Map<String, ConversionSpec> conversions;
 
   /// Whether a client is generated, or only the models.
@@ -1187,7 +1187,7 @@ class ProjectSpec {
     yaml.keys(
       {
         'appwrite', 'endpoint', 'project', 'database', 'environments',
-        'pullFrom', 'snapshot', 'core', 'workspace', 'shapes', //
+        'pullFrom', 'snapshot', 'core', 'workspace', 'structs', //
         // `tables`, `buckets`, `auth`, `messaging` and `functions` describe
         // the one package of the short form; next to `packages` they would
         // belong to no package.
@@ -1206,6 +1206,7 @@ class ProjectSpec {
           ? ' With `packages`, `tables`, `buckets`, `auth`, `messaging` and '
                 '`functions` go under a package.'
           : '',
+      hints: const {'shapes': 'It is called `structs`.'},
     );
     // Every package is generated for this line, so without it none is read.
     final appwrite = yaml
@@ -1278,13 +1279,13 @@ class ProjectSpec {
             return from.value;
           });
     final sharedCore = problems.guard(() => _core(yaml));
-    final shapes = readShapes(yaml['shapes'], problems);
-    // A shape that did not read is reported once, where it is: the columns
+    final structs = readStructs(yaml['structs'], problems);
+    // A struct that did not read is reported once, where it is: the columns
     // that name it are not told it is missing.
-    final declaredShapes = {
+    final declaredStructs = {
       for (final (name, _)
           in problems.guard<List<(SpecText, SpecNode)>?>(
-                () => yaml['shapes']?.map().entries(),
+                () => yaml['structs']?.map().entries(),
               ) ??
               const <(SpecText, SpecNode)>[])
         name.value,
@@ -1308,7 +1309,7 @@ class ProjectSpec {
       final description = problems.guard(
         () => settings['description']?.text(),
       );
-      final output = problems.guard(() => settings['output']?.text());
+      final directory = problems.guard(() => settings['directory']?.text());
       final core = problems.guard(() => _core(settings));
       final isWorkspaceMember = problems.guard(
         () => settings['workspace']?.boolean(),
@@ -1373,13 +1374,13 @@ class ProjectSpec {
         snapshot: snapshot,
         packageName: name.value,
         packageDescription: description ?? 'Generated Appwrite data client.',
-        output: output ?? name.value,
+        directory: directory ?? name.value,
         corePath: (core?.isSet ?? false) ? core?.path : sharedCore?.path,
         coreGit: (core?.isSet ?? false) ? core?.git : sharedCore?.git,
         isWorkspaceMember: isWorkspaceMember ?? sharedWorkspace ?? false,
         tables: tables,
         buckets: buckets,
-        shapes: shapes,
+        structs: structs,
         span: name.span,
       );
     }
@@ -1391,13 +1392,16 @@ class ProjectSpec {
             yaml
                 .need('package', 'The spec needs a `package` mapping.')
                 .map('`package`')
-              ..keys(const {
-                'name',
-                'description',
-                'output',
-                'core',
-                'workspace',
-              });
+              ..keys(
+                const {
+                  'name',
+                  'description',
+                  'directory',
+                  'core',
+                  'workspace',
+                },
+                hints: const {'output': 'It is called `directory`.'},
+              );
         final name = settings
             .need('name', 'The spec needs a `name` value.')
             .located();
@@ -1415,10 +1419,13 @@ class ProjectSpec {
       for (final (name, node) in listed ?? const <(SpecText, SpecNode)>[]) {
         final package = problems.guard(() {
           final settings = node.mapOrEmpty('Package `$name`')
-            ..keys(const {
-              'description', 'output', 'core', 'workspace', //
-              'tables', 'buckets', 'auth', 'messaging', 'functions',
-            });
+            ..keys(
+              const {
+                'description', 'directory', 'core', 'workspace', //
+                'tables', 'buckets', 'auth', 'messaging', 'functions',
+              },
+              hints: const {'output': 'It is called `directory`.'},
+            );
           final spec = described(name, settings, settings);
           return spec;
         });
@@ -1430,13 +1437,13 @@ class ProjectSpec {
         );
       }
     }
-    final outputs = <String>{};
+    final directories = <String>{};
     for (final package in packages) {
-      if (!outputs.add(package.output)) {
+      if (!directories.add(package.directory)) {
         problems.add(
           Problem(
             'Two packages are written to the same directory '
-            '`${package.output}`.',
+            '`${package.directory}`.',
             span: package.span,
           ),
         );
@@ -1449,28 +1456,28 @@ class ProjectSpec {
       ],
     ];
     for (final column in jsonColumns) {
-      final name = column.shape;
-      if (name == null || declaredShapes.contains(name)) continue;
+      final name = column.struct;
+      if (name == null || declaredStructs.contains(name)) continue;
       problems.add(
         Problem(
-          'There is no shape `$name`. Describe it under `shapes`.',
+          'There is no struct `$name`. Describe it under `structs`.',
           span: column.span,
-          hint: didYouMean(name, declaredShapes),
+          hint: didYouMean(name, declaredStructs),
         ),
       );
     }
-    final used = reachableShapes(
-      jsonColumns.map((column) => column.shape).nonNulls,
-      shapes,
+    final used = reachableStructs(
+      jsonColumns.map((column) => column.struct).nonNulls,
+      structs,
     );
-    for (final shape in shapes) {
-      if (used.contains(shape.name)) continue;
+    for (final struct in structs) {
+      if (used.contains(struct.name)) continue;
       problems.add(
         Problem(
-          'Shape `${shape.name}` is used by nothing: no `json` of a table '
-          'and no route of a function names it, and no shape that one '
+          'Struct `${struct.name}` is used by nothing: no `json` of a table '
+          'and no route of a function names it, and no struct that one '
           'names. Remove it, or name it.',
-          span: shape.span,
+          span: struct.span,
         ),
       );
     }
@@ -1588,13 +1595,13 @@ class Spec {
     required this.snapshot,
     required this.packageName,
     required this.packageDescription,
-    required this.output,
+    required this.directory,
     required this.corePath,
     required this.tables,
     this.coreGit,
     this.isWorkspaceMember = false,
     this.buckets = const [],
-    this.shapes = const [],
+    this.structs = const [],
     this.auth,
     this.messaging,
     this.functions = const [],
@@ -1644,7 +1651,7 @@ class Spec {
   final String packageDescription;
 
   /// The directory of the generated package, relative to the spec.
-  final String output;
+  final String directory;
 
   /// The path of the runtime package, relative to the spec, when it is used
   /// from a local checkout.
@@ -1663,8 +1670,8 @@ class Spec {
   /// The storage buckets to generate clients for.
   final List<BucketSpec> buckets;
 
-  /// The shapes of the spec: every one of them, whichever package uses it.
-  final List<ShapeSpec> shapes;
+  /// The structs of the spec: every one of them, whichever package uses it.
+  final List<StructSpec> structs;
 
   /// The client of the account of the user, when the package has one.
   final AuthSpec? auth;
@@ -1677,23 +1684,22 @@ class Spec {
 
   static TableSpec _table(SpecText id, SpecMap yaml) {
     final at = 'Table `$id`';
-    yaml.keys(const {
-      'model', 'plural', 'client', 'operations', 'columns', 'relations',
-      'permissions', 'aggregates', 'files', 'json', 'as', 'list', //
-      'queries',
-    });
+    yaml.keys(
+      const {
+        'model', 'plural', 'client', 'operations', 'columns', 'relations',
+        'permissions', 'aggregates', 'files', 'json', 'convert', //
+        'queries',
+      },
+      hints: const {
+        'as': 'It is called `convert`.',
+        'list':
+            'Leave it out: the rows that decode are always returned, and '
+            'the others are listed in `failures`.',
+      },
+    );
     // Each setting of a table is read on its own: a mistake in one of them
     // does not hide the mistakes in the others, or in the queries.
-    final problems = yaml.problems
-      ..guard(() {
-        final node = yaml['list'];
-        final list = node?.name() ?? 'partial';
-        if (list != 'partial') {
-          node!.fail(
-            '$at: `list: $list` is not supported yet, only `partial`.',
-          );
-        }
-      });
+    final problems = yaml.problems;
     final queries = problems.guard(() => yaml['queries']?.map());
     final aggregates = problems.guard(() => yaml['aggregates']?.map());
     final hasClient = problems.guard(() => yaml['client']?.boolean()) ?? true;
@@ -1764,7 +1770,7 @@ class Spec {
       conversions: {
         for (final (column, node)
             in problems.guard<List<(SpecText, SpecNode)>?>(
-                  () => yaml['as']?.map().entries(),
+                  () => yaml['convert']?.map().entries(),
                 ) ??
                 const <(SpecText, SpecNode)>[])
           column.value: ?problems.guard(
@@ -1843,10 +1849,13 @@ class Spec {
   static QuerySpec _query(String table, SpecText name, SpecNode node) {
     final at = 'Query `$table.$name`';
     final yaml = node.map(at)
-      ..keys(const {
-        'doc', 'by', 'where', 'orderBy', 'model', 'columns', 'relations', //
-        'limit', 'all',
-      });
+      ..keys(
+        const {
+          'doc', 'by', 'where', 'orderBy', 'model', 'columns', 'relations', //
+          'limit', 'allRows',
+        },
+        hints: const {'all': 'It is called `allRows`.'},
+      );
     final model = yaml['model']?.text();
     final columns = _columns(yaml);
     final relations = _relations(table, yaml);
@@ -1894,7 +1903,7 @@ class Spec {
       null => null,
       final node => count(node, 'limit'),
     };
-    final pageSize = switch (yaml['all']) {
+    final pageSize = switch (yaml['allRows']) {
       null || SpecScalar(value: false) => null,
       SpecScalar(value: true) => 100,
       final SpecMap all => switch (_pageSize(all)) {
@@ -1902,19 +1911,19 @@ class Spec {
         final node => count(node, 'pageSize'),
       },
       final other => other.fail(
-        '$at: `all` is `true`, or `{pageSize: <rows>}` to read by pages of '
+        '$at: `allRows` is `true`, or `{pageSize: <rows>}` to read by pages of '
         'another size.',
       ),
     };
     if (byId && (limit != null || pageSize != null)) {
       byNode!.fail(
-        '$at reads one row by its id, so it cannot have `limit` or `all`.',
+        '$at reads one row by its id, so it cannot have `limit` or `allRows`.',
       );
     }
     if (limit != null && pageSize != null) {
       yaml['limit']!.fail(
         '$at reads every row, so it has no `limit`. To read by pages of '
-        'another size write `all: {pageSize: $limit}`.',
+        'another size write `allRows: {pageSize: $limit}`.',
       );
     }
     final query = QuerySpec(

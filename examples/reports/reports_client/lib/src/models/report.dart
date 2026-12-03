@@ -6,7 +6,7 @@ import 'package:reports_client/src/models/report_line.dart';
 
 part 'report.mapper.dart';
 
-/// An object of the shape `Report` of the spec: JSON kept in a text column or
+/// An object of the struct `Report` of the spec: JSON kept in a text column or
 /// passed to a function.
 ///
 /// The server checks nothing in it, so the spec is all that says what is there.

@@ -8,7 +8,7 @@ import 'package:reports_client/src/models/report_request_period.dart';
 
 part 'report_request.mapper.dart';
 
-/// An object of the shape `ReportRequest` of the spec: JSON kept in a text
+/// An object of the struct `ReportRequest` of the spec: JSON kept in a text
 /// column or passed to a function.
 ///
 /// The server checks nothing in it, so the spec is all that says what is there.

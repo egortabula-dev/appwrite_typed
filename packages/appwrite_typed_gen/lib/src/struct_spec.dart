@@ -4,33 +4,33 @@ import 'package:appwrite_typed_gen/src/spec_reader.dart';
 import 'package:source_span/source_span.dart';
 
 /// The plain types a value inside JSON can have, spec name to Dart type.
-const shapeScalars = {
+const structScalars = {
   'string': 'String',
   'int': 'int',
   'double': 'double',
   'bool': 'bool',
 };
 
-final _shapeName = RegExp(r'^[A-Z][A-Za-z0-9]*$');
+final _structName = RegExp(r'^[A-Z][A-Za-z0-9]*$');
 
-/// Whether [name] is written as the name of a shape: in UpperCamelCase.
-bool isShapeName(String name) => _shapeName.hasMatch(name);
+/// Whether [name] is written as the name of a struct: in UpperCamelCase.
+bool isStructName(String name) => _structName.hasMatch(name);
 
-/// The name of the field every class of a shape has for the keys of the
+/// The name of the field every class of a struct has for the keys of the
 /// object the spec does not list.
 const unknownKeysField = 'unknownKeys';
 
-/// What a class of a shape has besides the fields of the spec.
+/// What a class of a struct has besides the fields of the spec.
 const Set<String> _classMembers = {
   ...objectMembers,
   unknownKeysField,
   'copyWith', 'fromMap', 'fromJson', 'toMap', 'toJson', //
 };
 
-/// One field of a shape: a key of the JSON object and what it holds.
-class ShapeFieldSpec {
-  /// Creates a [ShapeFieldSpec].
-  const ShapeFieldSpec({
+/// One field of a struct: a key of the JSON object and what it holds.
+class StructFieldSpec {
+  /// Creates a [StructFieldSpec].
+  const StructFieldSpec({
     required this.key,
     required this.name,
     required this.type,
@@ -41,9 +41,9 @@ class ShapeFieldSpec {
     this.span,
   });
 
-  /// Reads the field [key] of the shape [shape].
-  factory ShapeFieldSpec.read(String shape, SpecText key, SpecNode node) {
-    final at = 'Shape `$shape`, field `$key`';
+  /// Reads the field [key] of the struct [struct].
+  factory StructFieldSpec.read(String struct, SpecText key, SpecNode node) {
+    final at = 'Struct `$struct`, field `$key`';
     final settings = switch (node) {
       SpecScalar(value: String()) => null,
       SpecMap() =>
@@ -51,7 +51,7 @@ class ShapeFieldSpec {
           'type', 'list', 'values', 'default', 'required', 'name', //
         }),
       _ => node.fail(
-        '$at must be a type, the name of a shape, or a mapping with `type` '
+        '$at must be a type, the name of a struct, or a mapping with `type` '
         'or `list`.',
       ),
     };
@@ -86,12 +86,24 @@ class ShapeFieldSpec {
     }
     final isList = listNode != null;
     final named = (listNode ?? typeNode)!;
-    final type = named.name();
-    final known = [...shapeScalars.keys, if (!isList) 'enum'];
-    if (!known.contains(type) && !isShapeName(type)) {
+    final written = named.name();
+    // `string!` is short for `{type: string, required: true}`.
+    final isMarked = written.endsWith('!');
+    if (isMarked && settings != null) {
+      named.fail(
+        isList
+            ? '$at: a list takes no `!`: a key that is not there reads as an '
+                  'empty list.'
+            : '$at: `!` goes with a type written alone. In a mapping the key '
+                  'is marked by `required: true`.',
+      );
+    }
+    final type = isMarked ? written.substring(0, written.length - 1) : written;
+    final known = [...structScalars.keys, if (!isList) 'enum'];
+    if (!known.contains(type) && !isStructName(type)) {
       named.fail(
         '$at: unknown type `$type`. Known types: ${known.join(', ')}, or '
-        'the name of a shape, in UpperCamelCase.',
+        'the name of a struct, in UpperCamelCase.',
         hint: didYouMean(type, known),
       );
     }
@@ -108,7 +120,7 @@ class ShapeFieldSpec {
     if (values.toSet().length != values.length) {
       settings!['values']!.fail('$at: a value of the enum is listed twice.');
     }
-    final isRequired = settings?['required']?.boolean() ?? false;
+    final isRequired = isMarked || (settings?['required']?.boolean() ?? false);
     final defaultNode = settings?['default'];
     final defaultValue = switch (defaultNode) {
       null => null,
@@ -145,7 +157,7 @@ class ShapeFieldSpec {
         '`$type`.',
       );
     }
-    return ShapeFieldSpec(
+    return StructFieldSpec(
       key: key.value,
       name: name,
       type: type,
@@ -164,7 +176,7 @@ class ShapeFieldSpec {
   /// names the field itself.
   final String name;
 
-  /// A key of [shapeScalars], `enum`, or the name of a shape.
+  /// A key of [structScalars], `enum`, or the name of a struct.
   final String type;
 
   /// Whether the key holds a list of [type].
@@ -183,22 +195,22 @@ class ShapeFieldSpec {
   /// Where the field is declared in the spec file.
   final SourceSpan? span;
 
-  /// The shape the field holds, or null when it holds a plain value.
-  String? get shape => isShapeName(type) ? type : null;
+  /// The struct the field holds, or null when it holds a plain value.
+  String? get struct => isStructName(type) ? type : null;
 }
 
 /// A named structure of JSON kept in a text column: an object with the keys
 /// the spec lists.
-class ShapeSpec {
-  /// Creates a [ShapeSpec].
-  const ShapeSpec({required this.name, required this.fields, this.span});
+class StructSpec {
+  /// Creates a [StructSpec].
+  const StructSpec({required this.name, required this.fields, this.span});
 
-  /// Reads the shape [name] of the `shapes` section.
-  factory ShapeSpec.read(SpecText name, SpecNode node) {
-    final at = 'Shape `$name`';
-    if (!isShapeName(name.value)) {
+  /// Reads the struct [name] of the `structs` section.
+  factory StructSpec.read(SpecText name, SpecNode node) {
+    final at = 'Struct `$name`';
+    if (!isStructName(name.value)) {
       throw GenerationException(
-        '$at: a shape is named in UpperCamelCase, for example '
+        '$at: a struct is named in UpperCamelCase, for example '
         '`LeadContact`: it is the name of the generated class.',
         span: name.span,
       );
@@ -207,7 +219,7 @@ class ShapeSpec {
     if (yaml.isEmpty) yaml.fail('$at lists no fields.');
     final fields = [
       for (final (key, field) in yaml.entries())
-        ShapeFieldSpec.read(name.value, key, field),
+        StructFieldSpec.read(name.value, key, field),
     ];
     final names = <String>{};
     for (final field in fields) {
@@ -218,20 +230,20 @@ class ShapeSpec {
         );
       }
     }
-    return ShapeSpec(name: name.value, fields: fields, span: name.span);
+    return StructSpec(name: name.value, fields: fields, span: name.span);
   }
 
-  /// The name of the shape, which is the name of the generated class.
+  /// The name of the struct, which is the name of the generated class.
   final String name;
 
   /// The fields, in the order the spec lists them.
-  final List<ShapeFieldSpec> fields;
+  final List<StructFieldSpec> fields;
 
-  /// Where the shape is declared in the spec file.
+  /// Where the struct is declared in the spec file.
   final SourceSpan? span;
 }
 
-/// What a text column that holds JSON holds: an object of a shape, or a
+/// What a text column that holds JSON holds: an object of a struct, or a
 /// list.
 class JsonSpec {
   /// Creates a [JsonSpec].
@@ -244,28 +256,28 @@ class JsonSpec {
       SpecScalar(value: String()) => null,
       SpecMap() => (node.map(at)..keys(const {'list'})).need(
         'list',
-        '$at must be the name of a shape, or `{list: ...}` for a list.',
+        '$at must be the name of a struct, or `{list: ...}` for a list.',
       ),
       _ => node.fail(
-        '$at must be the name of a shape, or `{list: ...}` for a list.',
+        '$at must be the name of a struct, or `{list: ...}` for a list.',
       ),
     };
     final named = listNode ?? node;
     final type = named.name();
     final isList = listNode != null;
-    if (!isShapeName(type) && !(isList && shapeScalars.containsKey(type))) {
+    if (!isStructName(type) && !(isList && structScalars.containsKey(type))) {
       named.fail(
         isList
-            ? '$at: a list holds ${shapeScalars.keys.join(', ')} or objects '
-                  'of a shape, named in UpperCamelCase. `$type` is neither.'
-            : '$at: `$type` is not the name of a shape. A column holds an '
-                  'object of a shape, or a list: `{list: $type}`.',
+            ? '$at: a list holds ${structScalars.keys.join(', ')} or objects '
+                  'of a struct, named in UpperCamelCase. `$type` is neither.'
+            : '$at: `$type` is not the name of a struct. A column holds an '
+                  'object of a struct, or a list: `{list: $type}`.',
       );
     }
     return JsonSpec(type: type, isList: isList, span: column.span);
   }
 
-  /// A key of [shapeScalars] or the name of a shape.
+  /// A key of [structScalars] or the name of a struct.
   final String type;
 
   /// Whether the column holds a list of [type].
@@ -274,19 +286,19 @@ class JsonSpec {
   /// Where the column is listed in the spec file.
   final SourceSpan? span;
 
-  /// The shape the column holds, or null for a list of plain values.
-  String? get shape => isShapeName(type) ? type : null;
+  /// The struct the column holds, or null for a list of plain values.
+  String? get struct => isStructName(type) ? type : null;
 }
 
 /// A Dart type a column is read as in place of the one its server type
-/// gives: the `as` key of a table.
+/// gives: the `convert` key of a table.
 class ConversionSpec {
   /// Creates a [ConversionSpec].
   const ConversionSpec({required this.type, this.unit, this.span});
 
   /// Reads what the column [column] of the table [table] is read as.
   factory ConversionSpec.read(String table, SpecText column, SpecNode node) {
-    final at = 'Table `$table`, `as`, column `$column`';
+    final at = 'Table `$table`, `convert`, column `$column`';
     final settings = switch (node) {
       SpecScalar(value: String()) => null,
       SpecMap() => node.map(at)..keys(const {'type', 'unit'}),
@@ -333,24 +345,24 @@ class ConversionSpec {
   final SourceSpan? span;
 }
 
-/// Reads the `shapes` section and checks that the shapes fit each other:
-/// every name a field refers to exists, and no shape holds itself.
-List<ShapeSpec> readShapes(SpecNode? node, Problems problems) {
+/// Reads the `structs` section and checks that the structs fit each other:
+/// every name a field refers to exists, and no struct holds itself.
+List<StructSpec> readStructs(SpecNode? node, Problems problems) {
   if (node == null) return const [];
-  final shapes = <ShapeSpec>[
-    for (final (name, shape)
-        in problems.guard(() => node.map('`shapes`').entries()) ??
+  final structs = <StructSpec>[
+    for (final (name, struct)
+        in problems.guard(() => node.map('`structs`').entries()) ??
             const <(SpecText, SpecNode)>[])
-      ?problems.guard(() => ShapeSpec.read(name, shape)),
+      ?problems.guard(() => StructSpec.read(name, struct)),
   ];
-  final byName = {for (final shape in shapes) shape.name: shape};
-  for (final shape in shapes) {
-    for (final field in shape.fields) {
-      final name = field.shape;
+  final byName = {for (final struct in structs) struct.name: struct};
+  for (final struct in structs) {
+    for (final field in struct.fields) {
+      final name = field.struct;
       if (name == null || byName.containsKey(name)) continue;
       problems.add(
         Problem(
-          'Shape `${shape.name}`, field `${field.key}`: there is no shape '
+          'Struct `${struct.name}`, field `${field.key}`: there is no struct '
           '`$name`.',
           span: field.span,
           hint: didYouMean(name, byName.keys),
@@ -358,9 +370,9 @@ List<ShapeSpec> readShapes(SpecNode? node, Problems problems) {
       );
     }
   }
-  bool reaches(ShapeSpec from, String target, Set<String> seen) =>
+  bool reaches(StructSpec from, String target, Set<String> seen) =>
       from.fields.any(
-        (field) => switch (field.shape) {
+        (field) => switch (field.struct) {
           null => false,
           final name when name == target => true,
           final name =>
@@ -369,28 +381,28 @@ List<ShapeSpec> readShapes(SpecNode? node, Problems problems) {
                 reaches(byName[name]!, target, seen),
         },
       );
-  for (final shape in shapes) {
-    if (!reaches(shape, shape.name, {})) continue;
+  for (final struct in structs) {
+    if (!reaches(struct, struct.name, {})) continue;
     problems.add(
       Problem(
-        'Shape `${shape.name}` holds itself, directly or through another '
-        'shape. A shape cannot be nested in itself.',
-        span: shape.span,
+        'Struct `${struct.name}` holds itself, directly or through another '
+        'struct. A struct cannot be nested in itself.',
+        span: struct.span,
       ),
     );
   }
-  return shapes;
+  return structs;
 }
 
-/// The names of the shapes reachable from [roots] through the fields of
-/// [shapes].
-Set<String> reachableShapes(Iterable<String> roots, List<ShapeSpec> shapes) {
-  final byName = {for (final shape in shapes) shape.name: shape};
+/// The names of the structs reachable from [roots] through the fields of
+/// [structs].
+Set<String> reachableStructs(Iterable<String> roots, List<StructSpec> structs) {
+  final byName = {for (final struct in structs) struct.name: struct};
   final reached = <String>{};
   void visit(String name) {
     if (!reached.add(name)) return;
-    for (final field in byName[name]?.fields ?? const <ShapeFieldSpec>[]) {
-      if (field.shape case final nested?) visit(nested);
+    for (final field in byName[name]?.fields ?? const <StructFieldSpec>[]) {
+      if (field.struct case final nested?) visit(nested);
     }
   }
 

@@ -103,7 +103,7 @@ String fieldAnnotation(ColumnIR column, {String? hook}) {
 Iterable<String> _convertedUris(ColumnIR column, String package) =>
     switch (column.conversion) {
       null => const [],
-      JsonConversion(:final shape?) => [_core, _model(package, shape.file)],
+      JsonConversion(:final struct?) => [_core, _model(package, struct.file)],
       _ => const [_core],
     };
 
@@ -523,12 +523,12 @@ class $name with ${name}Mappable {
 ''';
 }
 
-/// `lead_contact.dart`: the class of the JSON objects of [shape].
-String emitShape(ShapeIR shape, String package) {
-  final name = shape.name;
+/// `lead_contact.dart`: the class of the JSON objects of [struct].
+String emitStruct(StructIR struct, String package) {
+  final name = struct.name;
   final fields = [
-    ...shape.fields.where((field) => field.parameter.startsWith('required')),
-    ...shape.fields.where((field) => !field.parameter.startsWith('required')),
+    ...struct.fields.where((field) => field.parameter.startsWith('required')),
+    ...struct.fields.where((field) => !field.parameter.startsWith('required')),
   ];
   final enums = [
     for (final field in fields)
@@ -539,10 +539,10 @@ String emitShape(ShapeIR shape, String package) {
     if (hasOption || enums.isNotEmpty) _core,
     _mappable,
     if (hasOption) _fpdart,
-    for (final nested in shape.nested) _model(package, nested.file),
+    for (final nested in struct.nested) _model(package, nested.file),
     for (final name in enums) _model(package, snake(name)),
-  }..remove(_model(package, shape.file));
-  String field(ShapeFieldIR field) {
+  }..remove(_model(package, struct.file));
+  String field(StructFieldIR field) {
     final what = field.spec.isList
         ? 'A key that is not there reads as an empty list.'
         : field.spec.isRequired
@@ -561,9 +561,9 @@ String emitShape(ShapeIR shape, String package) {
   return '''
 ${imports(uris)}
 
-part '${shape.file}.mapper.dart';
+part '${struct.file}.mapper.dart';
 
-${docComment('An object of the shape `$name` of the spec: JSON kept in a text column or passed to a function.\n\n'
+${docComment('An object of the struct `$name` of the spec: JSON kept in a text column or passed to a function.\n\n'
   'The server checks nothing in it, so the spec is all that says what is '
   'there. A column is written whole: to change one object, read the row, '
   'change a copy of the object with `copyWith` and write the column back.')}
@@ -592,11 +592,11 @@ class $name with ${name}Mappable {
 ''';
 }
 
-/// The enum of the field [field] of a shape.
-String emitShapeEnum(ShapeFieldIR field) => emitServerEnum(
+/// The enum of the field [field] of a struct.
+String emitStructEnum(StructFieldIR field) => emitServerEnum(
   name: field.enumName,
   doc:
-      'The values of the `${field.key}` key of the shape '
+      'The values of the `${field.key}` key of the struct '
       '`${field.owner.name}`.',
   values: field.spec.values,
 );

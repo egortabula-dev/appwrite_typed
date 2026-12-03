@@ -8,7 +8,7 @@ import 'package:leads_client/src/models/lead_address.dart';
 
 part 'lead_settings.mapper.dart';
 
-/// An object of the shape `LeadSettings` of the spec: JSON kept in a text
+/// An object of the struct `LeadSettings` of the spec: JSON kept in a text
 /// column or passed to a function.
 ///
 /// The server checks nothing in it, so the spec is all that says what is there.
