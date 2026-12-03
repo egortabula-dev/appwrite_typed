@@ -24,8 +24,8 @@ tables:
           - price <= $maxPrice
           - title startsWith 'A'
         orderBy:
-          - price asc
-          - $createdAt desc
+          - price
+          - $createdAt: desc
       getGiftCards:
         doc: Reads the gift cards that are still in stock.
         where:

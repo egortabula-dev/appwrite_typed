@@ -358,7 +358,7 @@ shapes:
       (
         'in a sort order',
         '$_held\n    queries:\n      getSome:\n'
-            '        orderBy: [messengers asc]',
+            '        orderBy: [messengers]',
         'rows cannot be sorted by it',
       ),
       (

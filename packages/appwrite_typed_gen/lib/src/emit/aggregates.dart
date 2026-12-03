@@ -309,8 +309,8 @@ class AggregateIR {
     if (!names.contains(tokens.first) ||
         (direction != 'asc' && direction != 'desc')) {
       throw GenerationException(
-        '$at: cannot read the sort `$expression`. Write `<name> asc` or '
-        '`<name> desc`, where the name is one of ${names.join(', ')}.',
+        '$at: cannot sort by `${tokens.first}`. Sort by one of '
+        '${names.join(', ')}.',
         span: at.span,
       );
     }
