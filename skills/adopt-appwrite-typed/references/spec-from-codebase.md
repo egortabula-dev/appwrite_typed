@@ -345,6 +345,7 @@ and the evidence from the inventory.
    |---|---|
    | ``Query `orders.getX`: unknown key `offset`. Known keys: allRows, by, columns, doc, limit, model, orderBy, relations, where.`` | Not a query key; paging is passed at call time |
    | ``Table `orders`: `client` must be `true` or `false`, but is text.`` | A value of the wrong shape; here `client: no`, which YAML reads as text |
+   | ``Query `orders.getX`: `==` does not work on `tags`, which is an array. Use one of contains, notContains, containsAny, containsAll, isNull, isNotNull.`` | The operator does not fit the type of the column; take one from the list |
    | ``Query `customers.q`: table `customers` has no column `nam`.`` | Typo, or the snapshot is stale |
    | ``Table `orders`: a row cannot be created without the required columns itemsCount, status. Add them to `columns`, or leave `create` out of `operations`.`` | `columns` is too narrow for `create` |
    | ``Column `orders.customer` points at table `customers`, which is not in the spec. Add it under `tables`, with `client: false` if it needs no client of its own.`` | Add the target table to this package |

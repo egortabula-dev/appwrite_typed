@@ -36,6 +36,15 @@ const _textual = {
 /// Operators that take two values: the ends of a range.
 const _ranges = {'between', 'notBetween'};
 
+/// Operators that compare a column with a value, or look it up in a list.
+const _equality = {'==', '!=', 'in', 'notIn'};
+
+/// Operators that need values with an order.
+const Set<String> _ordering = {'>', '>=', '<', '<=', ..._ranges};
+
+/// Operators on the elements of an array.
+const _elements = {'contains', 'notContains', 'containsAny', 'containsAll'};
+
 const _listValued = {'in', 'notIn', 'containsAny', 'containsAll'};
 
 /// What a filter path points at.
@@ -57,6 +66,34 @@ class _Target {
   final Kind? kind;
 
   final ColumnIR? column;
+
+  /// What the column holds, as a message calls it, and the operators that
+  /// work on it besides [_unary].
+  ///
+  /// The operators are the methods the class of the column has in the runtime
+  /// package: a filter with any other would not compile.
+  (String, Set<String>) get operators => switch (column) {
+    ColumnIR(isArray: true) => ('an array', _elements),
+    ColumnIR(conversion: UriConversion()) => (
+      'a uri',
+      {..._equality, ..._textual},
+    ),
+    ColumnIR(conversion: DurationConversion()) => (
+      'a duration',
+      {..._equality, ..._ordering},
+    ),
+    ColumnIR(bucket: _?) => ('the id of a file', _equality),
+    _ => switch (kind) {
+      null => ('the id of a row', _equality),
+      Kind.string => ('text', {..._equality, ..._ordering, ..._textual}),
+      Kind.integer => ('an integer', {..._equality, ..._ordering}),
+      Kind.float => ('a double', {..._equality, ..._ordering}),
+      Kind.datetime => ('a datetime', {..._equality, ..._ordering}),
+      Kind.boolean => ('a boolean', _equality),
+      Kind.enumeration => ('an enum', _equality),
+      Kind.relation => ('a relationship', const {}),
+    },
+  };
 }
 
 /// A named query translated to Dart.
@@ -245,6 +282,14 @@ class QueryIR {
         span: at.span,
       );
     }
+    final (what, operators) = found.operators;
+    if (found.kind != Kind.relation && !operators.contains(operator)) {
+      throw GenerationException(
+        '$at: `$operator` does not work on `$path`, which is $what. Use one '
+        'of ${[...operators, ..._unary].join(', ')}.',
+        span: at.span,
+      );
+    }
     if (isRange && tokens.length != 4) {
       throw GenerationException(
         '$at: `$operator` takes two values, the ends of the range: '
@@ -385,6 +430,13 @@ class QueryIR {
       throw GenerationException(
         '$at: `${tokens.first}` holds JSON, and rows cannot be sorted by '
         'it.',
+        span: at.span,
+      );
+    }
+    if (target.kind == Kind.relation || (target.column?.isArray ?? false)) {
+      throw GenerationException(
+        '$at: rows cannot be sorted by `${tokens.first}`, which is '
+        '${target.operators.$1}.',
         span: at.span,
       );
     }
