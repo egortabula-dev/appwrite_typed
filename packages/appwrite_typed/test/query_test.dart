@@ -11,6 +11,7 @@ const _id = IdColumn<_Post, String>();
 const _title = StringColumn<_Post>('title');
 const _views = NumColumn<_Post, int>('views');
 const _tags = ListColumn<_Post, String>('tags');
+const _dates = ListColumn<_Post, DateTime>('dates');
 const _author = RelationColumn<_Post, _Author>('author');
 const _name = StringColumn<_Author>('name');
 
@@ -144,5 +145,40 @@ void main() {
       Query.isNull('tags'),
       Query.isNotNull('tags'),
     ]);
+  });
+
+  group('the elements of an array are sent as the server keeps them:', () {
+    test('a date in UTC', () {
+      final date = DateTime.utc(2026, 12, 3, 10).toLocal();
+      const sent = '2026-12-03T10:00:00.000Z';
+
+      expect(
+        filterQueries([
+          _dates.contains(date),
+          _dates.notContains(date),
+          _dates.containsAny([date]),
+          _dates.containsAll([date]),
+        ]),
+        [
+          Query.containsAny('dates', [sent]),
+          Query.notContains('dates', sent),
+          Query.containsAny('dates', [sent]),
+          Query.containsAll('dates', [sent]),
+        ],
+      );
+    });
+
+    test('text and numbers as they are', () {
+      expect(
+        filterQueries([
+          _tags.contains('a'),
+          const ListColumn<_Post, int>('sizes').containsAny([1, 2]),
+        ]),
+        [
+          Query.containsAny('tags', ['a']),
+          Query.containsAny('sizes', [1, 2]),
+        ],
+      );
+    });
   });
 }
