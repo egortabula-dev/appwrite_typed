@@ -20,6 +20,7 @@ class GetProductsExceptionMapper extends ClassMapperBase<GetProductsException> {
       GetProductsForbiddenMapper.ensureInitialized();
       GetProductsCursorNotFoundMapper.ensureInitialized();
       GetProductsRejectedMapper.ensureInitialized();
+      GetProductsMalformedRowMapper.ensureInitialized();
       GetProductsRateLimitedMapper.ensureInitialized();
       GetProductsServerErrorMapper.ensureInitialized();
       GetProductsUnexpectedMapper.ensureInitialized();
@@ -228,6 +229,50 @@ mixin GetProductsRejectedMappable {
   String toString() {
     return GetProductsRejectedMapper.ensureInitialized().stringifyValue(
       this as GetProductsRejected,
+    );
+  }
+}
+
+class GetProductsMalformedRowMapper
+    extends ClassMapperBase<GetProductsMalformedRow> {
+  GetProductsMalformedRowMapper._();
+
+  static GetProductsMalformedRowMapper? _instance;
+  static GetProductsMalformedRowMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = GetProductsMalformedRowMapper._(),
+      );
+      GetProductsExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'GetProductsMalformedRow';
+
+  static MappingFailure _$failure(GetProductsMalformedRow v) => v.failure;
+  static const Field<GetProductsMalformedRow, MappingFailure> _f$failure =
+      Field('failure', _$failure);
+
+  @override
+  final MappableFields<GetProductsMalformedRow> fields = const {
+    #failure: _f$failure,
+  };
+
+  static GetProductsMalformedRow _instantiate(DecodingData data) {
+    return GetProductsMalformedRow(data.dec(_f$failure));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin GetProductsMalformedRowMappable {
+  @override
+  String toString() {
+    return GetProductsMalformedRowMapper.ensureInitialized().stringifyValue(
+      this as GetProductsMalformedRow,
     );
   }
 }

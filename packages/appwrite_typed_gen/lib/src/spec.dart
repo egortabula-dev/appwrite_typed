@@ -79,6 +79,8 @@ class QuerySpec {
     this.columns,
     this.relations = const {},
     this.byId = false,
+    this.by = const [],
+    this.orCreate = false,
     this.limit,
     this.pageSize,
     this.span,
@@ -114,6 +116,18 @@ class QuerySpec {
   /// Whether the query reads one row by its id, in its own shape, instead of
   /// a page of rows.
   final bool byId;
+
+  /// The keys of the columns the query finds one row by, or empty when it
+  /// reads otherwise. A unique index is on exactly these columns.
+  final List<SpecText> by;
+
+  /// Whether the query creates the row when there is none with the values of
+  /// [by], or with the id when it reads by that.
+  final bool orCreate;
+
+  /// Whether the query reads the one row with the values of [by], and nothing
+  /// more.
+  bool get isUnique => by.isNotEmpty && !orCreate;
 
   /// What the `limit` parameter of the method is unless the caller gives
   /// one, or null for the default of every list method.
@@ -1885,7 +1899,7 @@ class Spec {
       ..keys(
         const {
           'doc', 'by', 'where', 'orderBy', 'model', 'columns', 'relations', //
-          'limit', 'allRows',
+          'limit', 'allRows', 'orCreate',
         },
         hints: const {'all': 'It is called `allRows`.'},
       );
@@ -1906,24 +1920,44 @@ class Spec {
       );
     }
     final byNode = yaml['by'];
-    final byId = switch (byNode?.name()) {
-      null => false,
-      'id' => true,
-      final other => byNode!.fail(
-        '$at: `by: $other` is not known. The only value is `id`: read one '
-        'row by its id.',
+    final byId = byNode is SpecScalar && byNode.name() == r'$id';
+    final by = switch (byNode) {
+      null => const <SpecText>[],
+      _ when byId => const <SpecText>[],
+      final SpecScalar scalar => [scalar.located()],
+      final SpecList list when !list.isEmpty => list.names(),
+      _ => byNode.fail(
+        '$at: `by` is `\$id`, the key of a column with a unique index, or a '
+        'list of the columns of one.',
       ),
+    };
+    if ({for (final key in by) key.value}.length < by.length) {
+      byNode!.fail('$at: `by` names a column twice.');
+    }
+    final orCreate = switch (yaml['orCreate']) {
+      null || SpecScalar(value: false) => false,
+      SpecScalar(value: true) && final node when byNode == null => node.fail(
+        '$at: `orCreate` needs `by`, `\$id` or the columns of a unique index: '
+        'it says which row to look for before creating one.',
+      ),
+      SpecScalar(value: true) && final node when model != null => node.fail(
+        '$at: a created row comes back as the row model of the table, so a '
+        'query with `orCreate` cannot have a `model` of its own.',
+      ),
+      SpecScalar(value: true) => true,
+      final other => other.fail('$at: `orCreate` is `true` or `false`.'),
     };
     final where = _where(yaml, at);
     final orderBy = _orderBy(yaml, at);
-    if (byId && (where.isNotEmpty || orderBy.isNotEmpty)) {
-      byNode!.fail(
-        '$at reads one row by its id, so it cannot have `where` or '
-        '`orderBy`.',
-      );
+    final isOne = byId || by.isNotEmpty;
+    final one =
+        '$at reads one row by '
+        '${byId ? 'its id' : by.map((key) => '`$key`').join(' and ')}';
+    if (isOne && (where.isNotEmpty || orderBy.isNotEmpty)) {
+      byNode!.fail('$one, so it cannot have `where` or `orderBy`.');
     }
-    if (byId && model == null) {
-      byNode!.fail(
+    if (byId && model == null && !orCreate) {
+      byNode.fail(
         '$at reads one row by its id. Without a `model` of its own it would '
         'repeat the `get` operation of the client.',
       );
@@ -1948,10 +1982,8 @@ class Spec {
         'another size.',
       ),
     };
-    if (byId && (limit != null || pageSize != null)) {
-      byNode!.fail(
-        '$at reads one row by its id, so it cannot have `limit` or `allRows`.',
-      );
+    if (isOne && (limit != null || pageSize != null)) {
+      byNode!.fail('$one, so it cannot have `limit` or `allRows`.');
     }
     if (limit != null && pageSize != null) {
       yaml['limit']!.fail(
@@ -1963,6 +1995,8 @@ class Spec {
       name: name.value,
       span: name.span,
       byId: byId,
+      by: by,
+      orCreate: orCreate,
       limit: limit,
       pageSize: pageSize,
       doc: (yaml['doc']?.text() ?? '').trim(),

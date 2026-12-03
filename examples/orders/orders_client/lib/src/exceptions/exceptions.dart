@@ -3,6 +3,7 @@
 
 export 'create_order_exception.dart';
 export 'delete_order_exception.dart';
+export 'get_or_create_order_exception.dart';
 export 'get_order_exception.dart';
 export 'get_orders_exception.dart';
 export 'update_order_exception.dart';

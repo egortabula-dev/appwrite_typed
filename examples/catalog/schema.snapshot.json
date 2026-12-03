@@ -13,6 +13,10 @@
         {"key": "currency", "type": "varchar", "size": 3, "required": false, "array": false, "default": "RUB"},
         {"key": "released_at", "type": "datetime", "required": false, "array": false, "default": null},
         {"key": "site_url", "type": "string", "format": "url", "required": false, "array": false, "default": null}
+      ],
+      "indexes": [
+        {"columns": ["sku"], "type": "unique"},
+        {"columns": ["title", "currency"], "type": "unique"}
       ]
     }
   ]

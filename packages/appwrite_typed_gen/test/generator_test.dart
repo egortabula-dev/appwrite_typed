@@ -1070,7 +1070,7 @@ packages:
             'getEveryTitle()=>everyRow(',
           ),
         );
-        expect(source, contains('limit:Option.of(500),'));
+        expect(source, contains('limit:constOption.of(500),'));
         expect(source, contains('total:false,'));
         expect(source, contains('.map(_toBookTitleDocument)'));
       });
@@ -1440,7 +1440,8 @@ packages:
     group('by id', () {
       const card =
           '      getCard:\n'
-          '        by: id\n'
+          r'        by: $id'
+          '\n'
           '        model: BookCard\n'
           '        columns: [title, body]\n';
 
@@ -1502,15 +1503,15 @@ packages:
 
       test('needs a model of its own', () {
         expect(
-          () => generateWith('      getCard:\n        by: id\n'),
+          () => generateWith('      getCard:\n        by: \$id\n'),
           _fails('would repeat the `get` operation'),
         );
       });
 
-      test('knows no other key than id', () {
+      test('knows no other key than id and those of a unique index', () {
         expect(
-          () => generateWith(card.replaceFirst('by: id', 'by: title')),
-          _fails('The only value is `id`'),
+          () => generateWith(card.replaceFirst(r'by: $id', 'by: title')),
+          _fails('no unique index of `books` is on exactly `title`'),
         );
       });
     });

@@ -22,8 +22,14 @@ class _FakeSource implements SchemaSource {
   /// Whether row security is enabled on the tables.
   bool? rowSecurity = true;
 
+  /// The indexes of every table.
+  List<Map<String, dynamic>> indexes = [];
+
   @override
-  Future<bool?> hasRowSecurity(String tableId) async => rowSecurity;
+  Future<Map<String, dynamic>?> table(String tableId) async =>
+      schema.containsKey(tableId)
+      ? {r'$id': tableId, 'rowSecurity': rowSecurity, 'indexes': indexes}
+      : null;
 
   /// The buckets of the server, by id.
   Map<String, Map<String, dynamic>> storage = {};
@@ -148,6 +154,107 @@ void main() {
       // Assert
       expect(a, b);
       expect(Snapshot.fromJson(a).toJson(), a);
+    });
+  });
+
+  group('unique indexes', () {
+    Map<String, dynamic> index(
+      List<String> columns, {
+      String type = 'unique',
+      String status = 'available',
+    }) => {
+      r'$id': '1_1_${columns.join('_')}',
+      r'$createdAt': '2026-11-01T10:00:00.000+00:00',
+      'key': 'by_${columns.join('_')}',
+      'type': type,
+      'status': status,
+      'error': '',
+      'columns': columns,
+      'lengths': [for (final _ in columns) 0],
+      'orders': [for (final _ in columns) 'asc'],
+    };
+
+    Future<PullResult> pulled(List<Map<String, dynamic>> indexes) => pull(
+      _spec,
+      _FakeSource({
+        'notes': [_column('title')],
+      })..indexes = indexes,
+    );
+
+    test('are in the snapshot by their columns, the others are not', () async {
+      final result = await pulled([
+        index(['title', 'slug']),
+        index(['body'], type: 'fulltext'),
+        index(['slug']),
+        index(['title'], type: 'key'),
+      ]);
+      final table = result.snapshot.table('notes');
+
+      expect(result.warnings, isEmpty);
+      expect(table.uniqueIndexes, [
+        ['slug'],
+        ['title', 'slug'],
+      ]);
+      expect(table.hasUniqueIndexOn(['slug', 'title']), isTrue);
+      expect(table.hasUniqueIndexOn(['title']), isFalse);
+      final written = result.snapshot.toJson();
+      expect(Snapshot.fromJson(written).toJson(), written);
+    });
+
+    test('do not change the snapshot of a table without them', () async {
+      final result = await pulled([]);
+
+      expect(result.snapshot.toJson(), isNot(contains('indexes')));
+    });
+
+    test('give one snapshot whatever order they were made in', () async {
+      final indexes = [
+        index(['title']),
+        index(['slug']),
+      ];
+
+      expect(
+        (await pulled(indexes)).snapshot.toJson(),
+        (await pulled(indexes.reversed.toList())).snapshot.toJson(),
+      );
+    });
+
+    test('that the server has not built are skipped with a warning', () async {
+      final result = await pulled([
+        index(['title'], status: 'failed'),
+      ]);
+
+      expect(result.snapshot.table('notes').uniqueIndexes, isEmpty);
+      expect(
+        result.warnings.single,
+        'Unique index `notes.by_title` is skipped: its status is `failed`.',
+      );
+    });
+
+    test('are compared: one that is gone breaks a client', () async {
+      final indexed = await pulled([
+        index(['title', 'slug']),
+      ]);
+      final reordered = await pulled([
+        index(['slug', 'title']),
+      ]);
+      final without = await pulled([]);
+
+      expect(diffSnapshots(indexed.snapshot, reordered), isEmpty);
+      final gone = diffSnapshots(indexed.snapshot, without).single;
+      expect(
+        '$gone',
+        'notes: unique index on title, slug: in the snapshot, not on the '
+            'server',
+      );
+      expect(gone.breaksClient, isTrue);
+      final added = diffSnapshots(without.snapshot, indexed).single;
+      expect(
+        '$added',
+        'notes: unique index on title, slug: on the server, not in the '
+            'snapshot',
+      );
+      expect(added.breaksClient, isFalse);
     });
   });
 

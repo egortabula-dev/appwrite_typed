@@ -1230,10 +1230,20 @@
                 }
               },
               "by": {
-                "enum": [
-                  "id"
-                ],
-                "description": "Read one row by its id, in the query's own model, instead of a page of rows. Needs `model`; cannot have `where` or `orderBy`."
+                "description": "Read one row instead of a page of rows. `$id`: by its id, in the query's own model, so it needs `model` unless `orCreate` is set. A column key or a list of them: by the columns of a unique index, as an Option that is None when there is no such row. Cannot have `where`, `orderBy`, `limit` or `allRows`.",
+                "oneOf": [
+                  {"type": "string"},
+                  {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {"type": "string"}
+                  }
+                ]
+              },
+              "orCreate": {
+                "type": "boolean",
+                "description": "Create the row when there is none with the id or the values of `by`. The method then takes the payload of a new row, with `by: $id` also its id, and returns the row that is there, untouched, or the created one. Columns of `by` need a value in every row. Needs `create` in `operations`. Cannot have `model`."
               },
               "limit": {
                 "type": "integer",

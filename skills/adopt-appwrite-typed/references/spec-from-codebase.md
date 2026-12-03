@@ -159,7 +159,9 @@ Each row names the README section to read before writing that key.
 | Filters whose shape itself changes at run time (the user builds the filter) | keep `list` in `operations`; no named query | The repository builds typed filters from the generated `<Model>Fields` |
 | `Query.select([...])`, the same columns everywhere for this table | `columns` on the table | «Выбор колонок». Also narrows the write payloads; every required column must stay if `create` is on |
 | `Query.select([...])` in one read only (list vs detail screen) | a slice: the query gets `model`, `columns`, optionally `relations` | «Срезы: своя модель у именованного запроса». `model` and `columns`/`relations` come together |
-| `getRow` with its own `Query.select` | a query with `by: id` and `model` | Same section. No `where`/`orderBy` with it |
+| `listRows` that looks for one row by a column (`Query.equal('userId', id)` with `Query.limit(1)`, then the first element or null) | a named query with `by: <column>`, or `by: [a, b]` | «Одна строка по уникальной колонке». Returns `Option`. Needs a unique index on exactly these columns in the snapshot. Without one keep a list query with `limit: 1` and say in the report that the index is missing: creating it is the user's call |
+| The same read followed by `createRow` when nothing was found, or a `createRow` whose 409 is caught and followed by a read | `by` with `orCreate: true`; `by: $id` when the row is looked for with `getRow`, such as a profile whose id is the id of the account | «Прочитать или создать». `create` must be in `operations`, and the columns of `by` need a value in every row |
+| `getRow` with its own `Query.select` | a query with `by: $id` and `model` | Same section. No `where`/`orderBy` with it |
 | A relationship column, only the id is used | nothing (to-one default is `id`) | «Что читать у связанной строки» |
 | `select` of `customer.name`, or the related row's fields are read | `relations: {customer: [name]}` | The related table must be in the same package |
 | The whole related row is read (`customer.*`) | `relations: {customer: all}` | |
@@ -347,7 +349,7 @@ and the evidence from the inventory.
 
    | Message | Meaning |
    |---|---|
-   | ``Query `orders.getX`: unknown key `offset`. Known keys: allRows, by, columns, doc, limit, model, orderBy, relations, where.`` | Not a query key; paging is passed at call time |
+   | ``Query `orders.getX`: unknown key `offset`. Known keys: allRows, by, columns, doc, limit, model, orCreate, orderBy, relations, where.`` | Not a query key; paging is passed at call time |
    | ``Table `orders`: `client` must be `true` or `false`, but is text.`` | A value of the wrong shape; here `client: no`, which YAML reads as text |
    | ``Query `orders.getX`: `==` does not work on `tags`, which is an array. Use one of contains, notContains, containsAny, containsAll, isNull, isNotNull.`` | The operator does not fit the type of the column; take one from the list |
    | ``Query `customers.q`: table `customers` has no column `nam`.`` | Typo, or the snapshot is stale |

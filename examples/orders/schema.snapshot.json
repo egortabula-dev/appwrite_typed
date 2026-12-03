@@ -21,6 +21,9 @@
         {"key": "comment", "type": "text", "required": false, "array": false, "default": null},
         {"key": "deliverAt", "type": "datetime", "required": false, "array": false, "default": null},
         {"key": "customer", "type": "relationship", "required": false, "array": false, "relatedTable": "customers", "relationType": "manyToOne", "twoWay": false, "twoWayKey": "orders", "onDelete": "setNull", "side": "parent"}
+      ],
+      "indexes": [
+        {"columns": ["number"], "type": "unique"}
       ]
     }
   ]

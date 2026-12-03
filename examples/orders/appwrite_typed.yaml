@@ -35,6 +35,21 @@ tables:
         orderBy:
           - deliverAt
 
+      # На number стоит уникальный индекс: заказ с таким номером один, и метод
+      # возвращает его или None.
+      getOrderByNumber:
+        by: number
+      # То же, но если заказа нет, он создаётся. Второй вызов с тем же номером
+      # вернёт первый заказ, а не ошибку и не дубль.
+      getOrPlaceOrder:
+        by: number
+        orCreate: true
+      # Id заказа придуман на устройстве: повторная отправка вернёт тот же
+      # заказ.
+      getOrSendOrder:
+        by: $id
+        orCreate: true
+
       # services — массив enum: фильтры спрашивают, что в нём есть.
       getOrdersWithServices:
         doc: Reads the orders with at least one of [services].

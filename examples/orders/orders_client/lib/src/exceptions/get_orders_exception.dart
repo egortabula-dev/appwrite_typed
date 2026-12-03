@@ -87,6 +87,19 @@ class GetOrdersRejected extends GetOrdersException
   final Option<String> message;
 }
 
+/// A row arrived but did not decode: the model is out of sync with the table
+/// schema. Only a method that reads one row fails with it.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetOrdersMalformedRow extends GetOrdersException
+    with GetOrdersMalformedRowMappable
+    implements MalformedFailure {
+  /// Creates a [GetOrdersMalformedRow].
+  const GetOrdersMalformedRow(this.failure);
+
+  @override
+  final MappingFailure failure;
+}
+
 /// Too many requests: the rate limit of the endpoint is exceeded.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrdersRateLimited extends GetOrdersException

@@ -242,6 +242,80 @@ class ProductsClient {
             ),
           );
 
+  /// Reads the card of the product with [sku].
+  ///
+  /// A unique index lets in one such row at most. `None` is no row, or one that
+  /// is not readable or does not match the `where` of the table in the spec. A
+  /// row that does not decode fails the call with [GetProductsMalformedRow].
+  TaskEither<GetProductsException, Option<ProductCardDocument>>
+  getProductCardBySku({required String sku}) =>
+      onlyRow(
+            TaskEither.tryCatch(
+              () => _tablesDB.listRows(
+                databaseId: _databaseId,
+                tableId: _productsTableId,
+                queries: rowQueries<ProductDocument, ProductId>(
+                  select: _productCardSelect,
+                  where: [..._where, ProductFields.sku.equal(sku)],
+
+                  limit: const Option.of(1),
+                ),
+                total: false,
+              ),
+              GetProductsException.fromError,
+            ).map(
+              (rowList) => rowList.rows
+                  .map(_toProductCardDocument)
+                  .toPartialList(
+                    total: const Option.none(),
+                    ids: [for (final row in rowList.rows) row.$id],
+                    limit: 1,
+                  ),
+            ),
+            onMalformed: GetProductsMalformedRow.new,
+          )
+          .timedOut(_timeout, GetProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductCardBySku',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
+
+  /// Reads the product with [title] and [currency].
+  ///
+  /// A unique index lets in one such row at most. `None` is no row, or one that
+  /// is not readable or does not match the `where` of the table in the spec. A
+  /// row that does not decode fails the call with [GetProductsMalformedRow].
+  TaskEither<GetProductsException, Option<ProductDocument>> getProductByTitle({
+    required String title,
+    required String currency,
+  }) =>
+      onlyRow(
+            _getProducts(
+              where: [
+                ProductFields.title.equal(title),
+                ProductFields.currency.equal(currency),
+              ],
+              limit: 1,
+              countTotal: false,
+            ),
+            onMalformed: GetProductsMalformedRow.new,
+          )
+          .timedOut(_timeout, GetProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductByTitle',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
+
   /// Reads a page of products selected by `getProductCards`.
   TaskEither<GetProductsException, PartialList<ProductCardDocument>>
   getProductCards({

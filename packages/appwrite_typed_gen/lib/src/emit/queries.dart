@@ -101,7 +101,16 @@ class QueryIR {
   /// Translates [spec] for [table].
   QueryIR(this.spec, TableIR table) : _isOfTable = false {
     final at = At('Query `${table.id}.${spec.name}`', spec.span);
-    where = [for (final e in spec.where) _condition(e, table, at)];
+    where = spec.by.isEmpty
+        ? [for (final e in spec.where) _condition(e, table, at)]
+        : _byUnique(table, at);
+    if (spec.orCreate && !table.spec.operations.contains('create')) {
+      throw GenerationException(
+        '$at: `orCreate` creates rows, and `create` is not in `operations` of '
+        'the table.',
+        span: at.span,
+      );
+    }
     orderBy = [
       for (final e in spec.orderBy) _sort(e.value, table, at.at(e.span)),
     ];
@@ -163,6 +172,77 @@ class QueryIR {
 
   /// The sort expressions.
   late final List<String> orderBy;
+
+  /// The filters that find the one row with the values of the columns of
+  /// `by`: parameters of the method, or what the payload holds when the query
+  /// creates the row.
+  List<String> _byUnique(TableIR table, At at) {
+    final filters = <String>[];
+    for (final key in spec.by) {
+      final here = at.at(key.span);
+      if (key.value == 'id' && table.columns.every((c) => c.key != 'id')) {
+        throw GenerationException(
+          '$at: table `${table.id}` has no column `id`.',
+          span: here.span,
+          hint: r'The id of the row is written `by: $id`.',
+        );
+      }
+      final target = _target(key.value, table, here);
+      final column = target.column;
+      // The server takes no relationship and no JSON into an index, and an
+      // array or a system field does not tell one row from the others.
+      if (column == null || !target.operators.$2.contains('==')) {
+        throw GenerationException(
+          '$at: `by` takes columns that hold one value, and `$key` is '
+          '${column == null ? 'a field of the server' : target.operators.$1}.',
+          span: here.span,
+          hint: key.value == r'$id'
+              ? r'The id alone tells one row from the others: `by: $id`.'
+              : null,
+        );
+      }
+      if (column.conversion is JsonConversion) {
+        throw GenerationException(
+          '$at: `$key` holds JSON, which the server keeps as text and cannot '
+          'compare.',
+          span: here.span,
+        );
+      }
+      if (spec.orCreate &&
+          (column.isNullableOnServer || !table.view.isChosen(column))) {
+        throw GenerationException(
+          column.isNullableOnServer
+              ? '$at: with `orCreate` every column of `by` needs a value in a '
+                    'new row, and `$key` is optional: a unique index lets in '
+                    'any number of rows without one. Make the column required '
+                    'on the server.'
+              : '$at: with `orCreate` the client has to write `$key`, which '
+                    'is not listed under `columns` of the table.',
+          span: here.span,
+        );
+      }
+      if (!spec.orCreate) parameters[column.name] = target.type;
+      final value = spec.orCreate ? 'payload.${column.name}' : column.name;
+      filters.add('${target.reference}.equal($value)');
+    }
+    if (!table.schema.hasUniqueIndexOn(spec.by.map((key) => key.value))) {
+      final known = [
+        for (final index in table.schema.uniqueIndexes)
+          index.length == 1 ? '`${index.single}`' : '`[${index.join(', ')}]`',
+      ];
+      final others = known.isEmpty
+          ? 'The snapshot has no unique index of the table.'
+          : 'Unique indexes of the table: ${known.join(', ')}.';
+      throw GenerationException(
+        '$at: no unique index of `${table.id}` is on exactly '
+        '${spec.by.map((key) => '`$key`').join(' and ')}, so more than one '
+        'row may match. $others Create the index on the server and pull the '
+        'schema again, or read a list with `where`.',
+        span: spec.by.first.span ?? at.span,
+      );
+    }
+    return filters;
+  }
 
   _Target _target(String path, TableIR table, At at) {
     switch (path) {

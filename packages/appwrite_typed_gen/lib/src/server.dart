@@ -17,9 +17,9 @@ abstract interface class SchemaSource {
   /// or null when the server has no such table.
   Future<List<Map<String, dynamic>>?> columns(String tableId);
 
-  /// Whether row security is enabled on the table, or null when the server
-  /// could not tell.
-  Future<bool?> hasRowSecurity(String tableId);
+  /// The table with [tableId], as the server describes it: with its settings
+  /// and its indexes. Null when the server has no such table.
+  Future<Map<String, dynamic>?> table(String tableId);
 
   /// Every table of the database, as the server describes them: with the
   /// id, the name and the columns.
@@ -244,14 +244,10 @@ class HttpSchemaSource implements SchemaSource {
   );
 
   @override
-  Future<bool?> hasRowSecurity(String tableId) async {
-    try {
-      final table = await _api.get('/tablesdb/$database/tables/$tableId');
-      return table['rowSecurity'] as bool?;
-    } on GenerationException {
-      return null;
-    }
-  }
+  Future<Map<String, dynamic>?> table(String tableId) => _unlessAbsent(
+    () => _api.get('/tablesdb/$database/tables/$tableId'),
+    'table_not_found',
+  );
 
   @override
   Future<bool?> hasRowsWithout(String tableId, String column) async {
@@ -341,9 +337,11 @@ Future<PullResult> pull(
   final warnings = <String>[];
   final tables = <TableSchema>[];
   final missingTables = <String>[];
+  final withoutRowSecurity = <String>{};
   for (final tableId in spec.tableIds) {
-    final described = await source.columns(tableId);
-    if (described == null) {
+    final table = await source.table(tableId);
+    final described = table == null ? null : await source.columns(tableId);
+    if (table == null || described == null) {
       missingTables.add(tableId);
       continue;
     }
@@ -364,7 +362,14 @@ Future<PullResult> pull(
         }),
       );
     }
-    tables.add(TableSchema(id: tableId, columns: columns));
+    if (table['rowSecurity'] == false) withoutRowSecurity.add(tableId);
+    tables.add(
+      TableSchema(
+        id: tableId,
+        columns: columns,
+        uniqueIndexes: _uniqueIndexes(tableId, table, warnings),
+      ),
+    );
     final known = {
       for (final column
           in previous?.tables
@@ -405,8 +410,7 @@ Future<PullResult> pull(
         if (table.permissions != null) table.id: table.permissions!.label,
   };
   for (final MapEntry(key: tableId, value: policy) in withPolicy.entries) {
-    if (missingTables.contains(tableId)) continue;
-    if (await source.hasRowSecurity(tableId) == false) {
+    if (withoutRowSecurity.contains(tableId)) {
       warnings.add(
         'Table `$tableId` has a permission policy in the spec ($policy), '
         'but row security is disabled on the table. The server ignores the '
@@ -455,6 +459,38 @@ Future<PullResult> pull(
     missingTables: missingTables,
     missingBuckets: missingBuckets,
   );
+}
+
+/// The keys of the columns of each unique index of [table], in an order that
+/// does not depend on when an index was made: two servers with the same
+/// indexes give the same snapshot.
+///
+/// An index the server has not built does not keep the values apart, so it is
+/// left out and told in [warnings].
+List<List<String>> _uniqueIndexes(
+  String tableId,
+  Map<String, dynamic> table,
+  List<String> warnings,
+) {
+  final found = <String, List<String>>{};
+  for (final index in table['indexes'] as List<dynamic>? ?? const []) {
+    if (index case {
+      'type': 'unique',
+      'columns': final List<dynamic> columns,
+    }) {
+      if (index case {
+        'status': final String status,
+        'key': final key,
+      } when status != 'available') {
+        warnings.add(
+          'Unique index `$tableId.$key` is skipped: its status is `$status`.',
+        );
+        continue;
+      }
+      found[columns.join(',')] = columns.cast<String>();
+    }
+  }
+  return [for (final key in found.keys.toList()..sort()) found[key]!];
 }
 
 /// The ids of the tables and the buckets [source] has and [spec] does not
@@ -574,6 +610,29 @@ List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
           ),
         );
       }
+    }
+  }
+  for (final table in server.tables) {
+    final known = local.tables.where((t) => t.id == table.id).firstOrNull;
+    if (known == null) continue;
+    // Another row with the same values is now refused, which every write has
+    // a failure for.
+    for (final keys in table.uniqueIndexes) {
+      if (known.hasUniqueIndexOn(keys)) continue;
+      add(
+        '${table.id}: unique index on ${keys.join(', ')}: on the server, not '
+        'in the snapshot',
+        breaksClient: false,
+      );
+    }
+    // A read by these columns may now find one row of several.
+    for (final keys in known.uniqueIndexes) {
+      if (table.hasUniqueIndexOn(keys)) continue;
+      add(
+        '${table.id}: unique index on ${keys.join(', ')}: in the snapshot, '
+        'not on the server',
+        breaksClient: true,
+      );
     }
   }
   for (final id in localTables.keys) {
