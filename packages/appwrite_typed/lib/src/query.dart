@@ -220,8 +220,11 @@ final class DateTimeColumn<R> extends ComparableColumn<R, DateTime> {
   const DateTimeColumn(super.key);
 
   @override
-  Object encode(DateTime value) => value.toUtc().toIso8601String();
+  Object encode(DateTime value) => _encodeDate(value);
 }
+
+/// The form in which Appwrite takes a date in a query.
+String _encodeDate(DateTime value) => value.toUtc().toIso8601String();
 
 /// The filters that read a column as text: by a part of it, by a pattern,
 /// by a full-text search.
@@ -351,6 +354,9 @@ final class ListColumn<R, V extends Object> {
   /// The column key on the server.
   final String key;
 
+  /// Converts an element to the form Appwrite expects in a query.
+  Object encode(V value) => value is DateTime ? _encodeDate(value) : value;
+
   /// Rows where the array has no value.
   ColumnFilter<R> isNull() => ColumnFilter._((p) => Query.isNull('$p$key'));
 
@@ -360,19 +366,21 @@ final class ListColumn<R, V extends Object> {
 
   /// Rows whose array contains [value].
   ColumnFilter<R> contains(V value) =>
-      ColumnFilter._((p) => Query.containsAny('$p$key', [value]));
+      ColumnFilter._((p) => Query.containsAny('$p$key', [encode(value)]));
 
   /// Rows whose array does not contain [value].
   ColumnFilter<R> notContains(V value) =>
-      ColumnFilter._((p) => Query.notContains('$p$key', value));
+      ColumnFilter._((p) => Query.notContains('$p$key', encode(value)));
 
   /// Rows whose array contains at least one of [values].
-  ColumnFilter<R> containsAny(List<V> values) =>
-      ColumnFilter._((p) => Query.containsAny('$p$key', values));
+  ColumnFilter<R> containsAny(List<V> values) => ColumnFilter._(
+    (p) => Query.containsAny('$p$key', values.map(encode).toList()),
+  );
 
   /// Rows whose array contains every one of [values].
-  ColumnFilter<R> containsAll(List<V> values) =>
-      ColumnFilter._((p) => Query.containsAll('$p$key', values));
+  ColumnFilter<R> containsAll(List<V> values) => ColumnFilter._(
+    (p) => Query.containsAll('$p$key', values.map(encode).toList()),
+  );
 }
 
 /// A relationship column pointing at the table modelled by [T].

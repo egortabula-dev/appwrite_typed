@@ -18,6 +18,7 @@ const _snapshot = r'''
     {"key": "publishedAt", "type": "datetime", "required": true},
     {"key": "type", "type": "string", "format": "enum", "elements": ["a", "b"], "required": true},
     {"key": "tags", "type": "varchar", "size": 32, "required": false, "array": true},
+    {"key": "dates", "type": "datetime", "required": false, "array": true},
     {"key": "site", "type": "string", "format": "url", "required": false},
     {"key": "length", "type": "integer", "required": false},
     {"key": "settings", "type": "text", "required": false},
@@ -125,7 +126,7 @@ void main() {
       (r'$createdAt', 'createdAt'),
       for (final name in [
         'title', 'views', 'rating', 'isPinned', 'publishedAt', 'type', //
-        'tags', 'site', 'length', 'settings', 'imageId', 'user',
+        'tags', 'dates', 'site', 'length', 'settings', 'imageId', 'user',
       ])
         (name, name),
     ]) {
