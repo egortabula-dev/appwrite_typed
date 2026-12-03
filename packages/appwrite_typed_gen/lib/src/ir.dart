@@ -274,9 +274,25 @@ class ColumnIR {
       schema.isRequired && defaultValue == null && !isArray;
 
   /// The name of the generated enum.
-  String get enumName => '${owner.model}${pascal(key)}';
+  ///
+  /// A constant is one element, so the enum of an array is named in the
+  /// singular: `OrderService` for `services`. It keeps the name of the column
+  /// when the singular is the name of another class of the table.
+  String get enumName {
+    final own = pascal(key);
+    if (!isArray) return '${owner.model}$own';
+    final one = pascal(singular(key));
+    final isTaken =
+        const {'Id', 'Document'}.contains(one) ||
+        owner.enums.any((other) => other != this && pascal(other.key) == one);
+    return '${owner.model}${isTaken ? own : one}';
+  }
 
-  /// The Dart type of one value when writing or filtering. For a
+  /// Whether the column holds a list of values of an enum.
+  bool get isEnumArray => kind == Kind.enumeration && isArray;
+
+  /// The Dart type of one value in a filter, and in a write unless
+  /// [payloadType] says otherwise. For a
   /// relationship this is the id of the related row; what a read gives
   /// depends on the view, see [ViewIR.readType].
   String get writeType =>
@@ -290,6 +306,13 @@ class ColumnIR {
         Kind.enumeration => enumName,
         Kind.relation => related!.idType,
       };
+
+  /// The Dart type of one value in a write payload.
+  ///
+  /// An array is written whole, so one of an enum takes what a read gives:
+  /// changing the list does not erase the values this package was not
+  /// generated with.
+  String get payloadType => isEnumArray ? readType : writeType;
 
   /// The Dart type of one value as a read gives it, for a column that is
   /// not a relationship. A value of an enum is read as an `EnumValue`: the
@@ -982,9 +1005,7 @@ const _supportedTypes = {
 };
 
 /// Whether the generator has a Dart type for [column].
-bool _isSupported(ColumnSchema column) =>
-    _supportedTypes.contains(column.type) &&
-    !(column.isArray && column.type == 'string' && column.format == 'enum');
+bool _isSupported(ColumnSchema column) => _supportedTypes.contains(column.type);
 
 ColumnIR _column(
   ColumnSchema column,
@@ -1007,12 +1028,6 @@ ColumnIR _column(
     ),
   };
   if (kind != Kind.relation) {
-    if (column.isArray && kind == Kind.enumeration) {
-      throw GenerationException(
-        '$where: enum arrays are not supported.',
-        span: owner.spec.span,
-      );
-    }
     return ColumnIR(schema: column, kind: kind, owner: owner);
   }
   const relationTypes = {'oneToOne', 'oneToMany', 'manyToOne', 'manyToMany'};

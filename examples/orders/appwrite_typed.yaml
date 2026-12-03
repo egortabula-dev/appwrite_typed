@@ -35,5 +35,16 @@ tables:
         orderBy:
           - deliverAt
 
+      # services — массив enum: фильтры спрашивают, что в нём есть.
+      getOrdersWithServices:
+        doc: Reads the orders with at least one of [services].
+        where:
+          - services containsAny $services
+      getExpressOrders:
+        doc: Reads the express orders that are not gifts.
+        where:
+          - services contains express
+          - services notContains gift-wrap
+
   customers:
     client: false

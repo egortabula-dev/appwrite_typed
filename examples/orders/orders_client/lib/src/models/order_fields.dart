@@ -5,6 +5,7 @@ import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:orders_client/src/models/customer_document.dart';
 import 'package:orders_client/src/models/order_document.dart';
 import 'package:orders_client/src/models/order_id.dart';
+import 'package:orders_client/src/models/order_service.dart';
 import 'package:orders_client/src/models/order_status.dart';
 
 /// Typed references to the columns of the `orders` table.
@@ -37,6 +38,9 @@ abstract final class OrderFields {
 
   /// `isPaid`
   static const isPaid = BoolColumn<OrderDocument>('isPaid');
+
+  /// `services`
+  static const services = ListColumn<OrderDocument, OrderService>('services');
 
   /// `tags`
   static const tags = ListColumn<OrderDocument, String>('tags');

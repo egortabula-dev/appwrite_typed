@@ -17,6 +17,8 @@ class OrderCreatePayloadMapper extends ClassMapperBase<OrderCreatePayload> {
       MapperContainer.globals.use(_instance = OrderCreatePayloadMapper._());
       MapperContainer.globals.useAll([
         OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<OrderService>(OrderService.values),
         ServerEnumMapper<OrderStatus>(OrderStatus.values),
       ]);
     }
@@ -53,6 +55,10 @@ class OrderCreatePayloadMapper extends ClassMapperBase<OrderCreatePayload> {
     opt: true,
     def: false,
   );
+  static List<EnumValue<OrderService>> _$services(OrderCreatePayload v) =>
+      v.services;
+  static const Field<OrderCreatePayload, List<EnumValue<OrderService>>>
+  _f$services = Field('services', _$services, opt: true, def: const []);
   static List<String> _$tags(OrderCreatePayload v) => v.tags;
   static const Field<OrderCreatePayload, List<String>> _f$tags = Field(
     'tags',
@@ -85,6 +91,7 @@ class OrderCreatePayloadMapper extends ClassMapperBase<OrderCreatePayload> {
     #itemsCount: _f$itemsCount,
     #status: _f$status,
     #isPaid: _f$isPaid,
+    #services: _f$services,
     #tags: _f$tags,
     #comment: _f$comment,
     #deliverAt: _f$deliverAt,
@@ -100,6 +107,7 @@ class OrderCreatePayloadMapper extends ClassMapperBase<OrderCreatePayload> {
       itemsCount: data.dec(_f$itemsCount),
       status: data.dec(_f$status),
       isPaid: data.dec(_f$isPaid),
+      services: data.dec(_f$services),
       tags: data.dec(_f$tags),
       comment: data.dec(_f$comment),
       deliverAt: data.dec(_f$deliverAt),
@@ -170,6 +178,12 @@ abstract class OrderCreatePayloadCopyWith<
   $Out
 >
     implements ClassCopyWith<$R, $In, $Out> {
+  ListCopyWith<
+    $R,
+    EnumValue<OrderService>,
+    ObjectCopyWith<$R, EnumValue<OrderService>, EnumValue<OrderService>>
+  >
+  get services;
   ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get tags;
   $R call({
     String? number,
@@ -177,6 +191,7 @@ abstract class OrderCreatePayloadCopyWith<
     int? itemsCount,
     OrderStatus? status,
     bool? isPaid,
+    List<EnumValue<OrderService>>? services,
     List<String>? tags,
     Option<String>? comment,
     Option<DateTime>? deliverAt,
@@ -196,6 +211,17 @@ class _OrderCreatePayloadCopyWithImpl<$R, $Out>
   late final ClassMapperBase<OrderCreatePayload> $mapper =
       OrderCreatePayloadMapper.ensureInitialized();
   @override
+  ListCopyWith<
+    $R,
+    EnumValue<OrderService>,
+    ObjectCopyWith<$R, EnumValue<OrderService>, EnumValue<OrderService>>
+  >
+  get services => ListCopyWith(
+    $value.services,
+    (v, t) => ObjectCopyWith(v, $identity, t),
+    (v) => call(services: v),
+  );
+  @override
   ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get tags =>
       ListCopyWith(
         $value.tags,
@@ -209,6 +235,7 @@ class _OrderCreatePayloadCopyWithImpl<$R, $Out>
     int? itemsCount,
     OrderStatus? status,
     bool? isPaid,
+    List<EnumValue<OrderService>>? services,
     List<String>? tags,
     Option<String>? comment,
     Option<DateTime>? deliverAt,
@@ -220,6 +247,7 @@ class _OrderCreatePayloadCopyWithImpl<$R, $Out>
       if (itemsCount != null) #itemsCount: itemsCount,
       if (status != null) #status: status,
       if (isPaid != null) #isPaid: isPaid,
+      if (services != null) #services: services,
       if (tags != null) #tags: tags,
       if (comment != null) #comment: comment,
       if (deliverAt != null) #deliverAt: deliverAt,
@@ -233,6 +261,7 @@ class _OrderCreatePayloadCopyWithImpl<$R, $Out>
     itemsCount: data.get(#itemsCount, or: $value.itemsCount),
     status: data.get(#status, or: $value.status),
     isPaid: data.get(#isPaid, or: $value.isPaid),
+    services: data.get(#services, or: $value.services),
     tags: data.get(#tags, or: $value.tags),
     comment: data.get(#comment, or: $value.comment),
     deliverAt: data.get(#deliverAt, or: $value.deliverAt),

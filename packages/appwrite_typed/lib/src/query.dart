@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/column_conversions.dart';
+import 'package:appwrite_typed/src/enum_value.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// A typed filter over the rows of the table modelled by [R].
@@ -355,7 +356,11 @@ final class ListColumn<R, V extends Object> {
   final String key;
 
   /// Converts an element to the form Appwrite expects in a query.
-  Object encode(V value) => value is DateTime ? _encodeDate(value) : value;
+  Object encode(V value) => switch (value) {
+    DateTime() => _encodeDate(value),
+    ServerEnum() => value.value,
+    _ => value,
+  };
 
   /// Rows where the array has no value.
   ColumnFilter<R> isNull() => ColumnFilter._((p) => Query.isNull('$p$key'));

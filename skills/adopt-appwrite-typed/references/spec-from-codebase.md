@@ -301,7 +301,7 @@ line closing each feature section. The frequent cases:
 | Reads inside a transaction, `createOperations`, `getTransaction`, `listTransactions`, `deleteTransaction`, bulk operations | Not covered. Restructure in the repository or keep hand-written; ask |
 | Reads a row's `$permissions` | The generated row model has no such field. Ask what it is used for |
 | Changes row permissions after creation while a policy would otherwise fit | Either no policy (permissions passed per call) or a server-side function; ask |
-| Has a table with a `point`/`linestring`/`polygon` column or an array of enums | The generator has no Dart type for such a column. List the other columns under `columns` and the table generates without it. If the column is required and has no default, `create` cannot be offered for that table: leave it out of `operations` and keep the creation hand-written. Tell the user which column is left out |
+| Has a table with a `point`/`linestring`/`polygon` column | The generator has no Dart type for such a column. List the other columns under `columns` and the table generates without it. If the column is required and has no default, `create` cannot be offered for that table: leave it out of `operations` and keep the creation hand-written. Tell the user which column is left out |
 | Has a relationship of an unsupported kind, or tables in more than one database | Stop and ask |
 | Wants extra hand-written methods inside a generated package | Impossible: `lib/` is regenerated. Extras live in the repository or in a separate package |
 

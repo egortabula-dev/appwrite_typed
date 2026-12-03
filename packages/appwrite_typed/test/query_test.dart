@@ -7,11 +7,22 @@ final class _Post {}
 
 final class _Author {}
 
+enum _Role implements ServerEnum {
+  admin('admin'),
+  superUser('super-user');
+
+  const _Role(this.value);
+
+  @override
+  final String value;
+}
+
 const _id = IdColumn<_Post, String>();
 const _title = StringColumn<_Post>('title');
 const _views = NumColumn<_Post, int>('views');
 const _tags = ListColumn<_Post, String>('tags');
 const _dates = ListColumn<_Post, DateTime>('dates');
+const _roles = ListColumn<_Post, _Role>('roles');
 const _author = RelationColumn<_Post, _Author>('author');
 const _name = StringColumn<_Author>('name');
 
@@ -148,6 +159,23 @@ void main() {
   });
 
   group('the elements of an array are sent as the server keeps them:', () {
+    test('an enum as its value', () {
+      expect(
+        filterQueries([
+          _roles.contains(_Role.superUser),
+          _roles.notContains(_Role.superUser),
+          _roles.containsAny(_Role.values),
+          _roles.containsAll(_Role.values),
+        ]),
+        [
+          Query.containsAny('roles', ['super-user']),
+          Query.notContains('roles', 'super-user'),
+          Query.containsAny('roles', ['admin', 'super-user']),
+          Query.containsAll('roles', ['admin', 'super-user']),
+        ],
+      );
+    });
+
     test('a date in UTC', () {
       final date = DateTime.utc(2026, 12, 3, 10).toLocal();
       const sent = '2026-12-03T10:00:00.000Z';

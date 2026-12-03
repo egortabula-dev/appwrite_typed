@@ -11,6 +11,7 @@ Map<String, dynamic> _orderMap({
   String id = 'order-1',
   Object? status = 'placed',
   Object? customer,
+  List<String> services = const ['gift-wrap'],
 }) => {
   r'$id': id,
   r'$sequence': '1',
@@ -24,6 +25,7 @@ Map<String, dynamic> _orderMap({
   'itemsCount': 3,
   'status': status,
   'isPaid': true,
+  'services': services,
   'tags': ['gift'],
   'comment': null,
   'deliverAt': '2026-11-20T09:00:00.000+00:00',
@@ -330,6 +332,80 @@ void main() {
     });
   });
 
+  group('an array of an enum', () {
+    // `drone` was added to the server after this package was generated.
+    final row = Row.fromMap(_orderMap(services: ['express', 'drone']));
+
+    test('is read with the values this build does not know, and written '
+        'back without losing them', () async {
+      // Arrange
+      when(
+        () => tablesDB.getRow(
+          databaseId: 'db',
+          tableId: 'orders',
+          rowId: 'order-1',
+          queries: any(named: 'queries'),
+        ),
+      ).thenAnswer((_) async => row);
+
+      // Act
+      final order =
+          (await client.getOrder(orderId: const OrderId('order-1')).run())
+              .getOrElse((l) => fail('unexpected $l'));
+
+      // Assert
+      expect(order.services, const [
+        KnownValue(OrderService.express),
+        UnknownValue<OrderService>('drone'),
+      ]);
+      expect(
+        OrderUpdatePayload(
+          services: Some([
+            ...order.services,
+            const KnownValue(OrderService.giftWrap),
+          ]),
+        ).toData(),
+        {
+          'services': ['express', 'drone', 'gift-wrap'],
+        },
+      );
+    });
+
+    test('is filtered by the values the server keeps', () async {
+      // Arrange
+      when(
+        () => tablesDB.listRows(
+          databaseId: 'db',
+          tableId: 'orders',
+          queries: any(named: 'queries'),
+          total: any(named: 'total'),
+          ttl: any(named: 'ttl'),
+        ),
+      ).thenAnswer((_) async => RowList(total: 1, rows: [row]));
+
+      // Act
+      await client.getExpressOrders().run();
+
+      // Assert
+      final queries = verify(
+        () => tablesDB.listRows(
+          databaseId: 'db',
+          tableId: 'orders',
+          queries: captureAny(named: 'queries'),
+          total: any(named: 'total'),
+          ttl: any(named: 'ttl'),
+        ),
+      ).captured.single;
+      expect(
+        queries,
+        containsAll([
+          Query.containsAny('services', ['express']),
+          Query.notContains('services', 'gift-wrap'),
+        ]),
+      );
+    });
+  });
+
   group('error classification', () {
     AppwriteException error(int code, String type) =>
         AppwriteException('', code, type);
@@ -590,6 +666,7 @@ void main() {
         'itemsCount': 3,
         'status': 'placed',
         'isPaid': false,
+        'services': <String>[],
         'tags': <String>[],
         'customer': 'customer-1',
       });

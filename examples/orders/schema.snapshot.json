@@ -16,6 +16,7 @@
         {"key": "itemsCount", "type": "integer", "required": true, "array": false, "min": 1, "max": 9223372036854775807, "default": null},
         {"key": "status", "type": "string", "format": "enum", "elements": ["draft", "placed", "shipped", "cancelled"], "required": true, "array": false, "default": null},
         {"key": "isPaid", "type": "boolean", "required": false, "array": false, "default": false},
+        {"key": "services", "type": "string", "format": "enum", "elements": ["gift-wrap", "express", "insurance"], "required": false, "array": true, "default": null},
         {"key": "tags", "type": "varchar", "size": 32, "required": false, "array": true, "default": null},
         {"key": "comment", "type": "text", "required": false, "array": false, "default": null},
         {"key": "deliverAt", "type": "datetime", "required": false, "array": false, "default": null},
