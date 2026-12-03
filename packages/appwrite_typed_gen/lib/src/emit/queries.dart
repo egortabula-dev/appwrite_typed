@@ -99,13 +99,38 @@ class _Target {
 /// A named query translated to Dart.
 class QueryIR {
   /// Translates [spec] for [table].
-  QueryIR(this.spec, TableIR table) {
+  QueryIR(this.spec, TableIR table) : _isOfTable = false {
     final at = At('Query `${table.id}.${spec.name}`', spec.span);
     where = [for (final e in spec.where) _condition(e, table, at)];
     orderBy = [
       for (final e in spec.orderBy) _sort(e.value, table, at.at(e.span)),
     ];
   }
+
+  /// Translates the `where` of [table] itself: the filters every read of its
+  /// client keeps to.
+  ///
+  /// The server applies them to lists. A row read by its id and a row of an
+  /// event are checked by the client, so only the filters it checks as the
+  /// server does are accepted, and only with values written in the spec.
+  QueryIR.ofTable(TableIR table)
+    : _isOfTable = true,
+      spec = const QuerySpec(name: 'where', doc: '', where: [], orderBy: []) {
+    final at = At('Table `${table.id}`, `where`', table.spec.span);
+    final problems = Problems();
+    where = [
+      for (final condition in table.spec.where)
+        ?problems.guard(() => _condition(condition, table, at)),
+    ];
+    problems.throwIfAny();
+    orderBy = const [];
+  }
+
+  /// Whether these are the filters of the table itself, not of one query.
+  final bool _isOfTable;
+
+  /// The keys of the columns the filters use, when they are of the table.
+  final Set<String> columns = {};
 
   /// The declaration in the spec.
   final QuerySpec spec;
@@ -230,7 +255,62 @@ class QueryIR {
       for (final condition in conditions)
         '${_condition(condition, table, at, group: kind)},',
     ];
-    return 'Filter.$kind<${table.rowType}>([${filters.join()}])';
+    return _isOfTable
+        ? 'EventFilter.$kind([${filters.join()}])'
+        : 'Filter.$kind<${table.rowType}>([${filters.join()}])';
+  }
+
+  /// Fails when [tokens] are a filter the client cannot check on a row as
+  /// the server does.
+  void _checkOfTable(List<String> tokens, TableIR table, At at) {
+    final [path, operator, ...values] = tokens;
+    if (path.contains('.')) {
+      throw GenerationException(
+        '$at: `${tokens.join(' ')}` filters by a column of a related row, and '
+        'the `where` of a table takes only columns of the row itself.',
+        span: at.span,
+      );
+    }
+    final target = _target(path, table, at);
+    if (target.kind == Kind.relation || (target.column?.isArray ?? false)) {
+      throw GenerationException(
+        '$at: `$path` is ${target.operators.$1}, and the `where` of a table '
+        'takes only columns that hold one value.',
+        span: at.span,
+      );
+    }
+    columns.add(path);
+    // What the server cannot compare at all has a message of its own.
+    if (target.column?.conversion is JsonConversion) return;
+    final (what, operators) = target.operators;
+    // A value of a converted column cannot be written in the spec.
+    final isConverted = target.column?.conversion != null;
+    final checked = {
+      if (!isConverted) ...operators.intersection(_equality),
+      // The order of text is that of the database, which the client does not
+      // know.
+      if (!isConverted && target.kind != Kind.string)
+        ...operators.intersection(_ordering).difference(_ranges),
+    };
+    if (operators.contains(operator) && !checked.contains(operator)) {
+      throw GenerationException(
+        '$at: `$operator` does not work on `$path`, which is $what, in the '
+        '`where` of a table. Use one of '
+        '${[...checked, ..._unary].join(', ')}.',
+        span: at.span,
+        hint: _ranges.contains(operator)
+            ? 'Write the ends of the range as two filters.'
+            : null,
+      );
+    }
+    if (values.any((value) => value.startsWith(RegExp(r'\[?\$')))) {
+      throw GenerationException(
+        '$at: `${tokens.join(' ')}` takes a parameter, and the `where` of a '
+        'table has only values written in the spec: every read keeps to it. '
+        'Put the filter into a named query.',
+        span: at.span,
+      );
+    }
   }
 
   String _filter(String expression, TableIR table, At at) {
@@ -241,6 +321,7 @@ class QueryIR {
         span: at.span,
       );
     }
+    if (_isOfTable) _checkOfTable(tokens, table, at);
     final path = tokens.first;
     final dot = path.indexOf('.');
     if (dot > 0) {
@@ -315,7 +396,15 @@ class QueryIR {
       at,
       isList: _listValued.contains(operator),
     );
-    return '${target.reference}.$method($value)';
+    final filter = '${target.reference}.$method($value)';
+    // Databases disagree on whether a column without a value differs from
+    // one: PostgreSQL leaves such a row out, MongoDB does not.
+    final isNegative = operator == '!=' || operator == 'notIn';
+    return _isOfTable &&
+            isNegative &&
+            !(target.column?.schema.isRequired ?? true)
+        ? 'EventFilter.and([$filter, ${target.reference}.isNotNull(),])'
+        : filter;
   }
 
   String _value(String raw, _Target target, At at, {required bool isList}) {
@@ -405,10 +494,14 @@ class QueryIR {
         }
         return '${column.enumName}.${column.enumConstantOf(raw)}';
       case Kind.datetime:
-        throw GenerationException(
-          '$at: a date cannot be written in the spec, use a parameter.',
-          span: at.span,
-        );
+        final date = quoted == null ? null : _date(quoted);
+        if (date == null) {
+          throw bad(
+            "a date in quotes, such as '2026-01-31' or "
+            "'2026-01-31T10:00:00Z'",
+          );
+        }
+        return date;
       case Kind.relation:
         throw StateError('unreachable');
     }
@@ -442,4 +535,36 @@ class QueryIR {
     }
     return '${target.reference}.$direction';
   }
+}
+
+/// The Dart expression of the date [text] is written as, or null when it is
+/// not one. A date without an offset is in UTC.
+String? _date(String text) {
+  final match = RegExp(
+    r'^(\d{4})-(\d\d)-(\d\d)'
+    r'(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,3})?)?'
+    r'(Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$',
+  ).firstMatch(text);
+  if (match == null) return null;
+  final [year, month, day] = [
+    for (final group in [1, 2, 3]) int.parse(match[group]!),
+  ];
+  // `DateTime` takes the 30th of February for the 2nd of March.
+  final written = DateTime.utc(year, month, day);
+  if (written.month != month || written.day != day) return null;
+  final date = DateTime.parse(
+    match[4] != null
+        ? text
+        : text.contains('T')
+        ? '${text}Z'
+        : '${text}T00:00Z',
+  );
+  final parts = [
+    date.year, date.month, date.day, //
+    date.hour, date.minute, date.second, date.millisecond,
+  ];
+  while (parts.length > 3 && parts.last == 0) {
+    parts.removeLast();
+  }
+  return 'DateTime.utc(${parts.join(', ')})';
 }

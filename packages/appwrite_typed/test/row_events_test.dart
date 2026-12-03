@@ -223,6 +223,58 @@ void main() {
       );
     });
 
+    group('with rows the client does not show', () {
+      Future<List<String>> events(List<RealtimeMessage> messages) async {
+        final got = <String>[];
+        final listening = watchRows<_NoteId, _Note>(
+          realtime: realtime,
+          channels: ['tablesdb.main.tables.notes.rows'],
+          toId: _NoteId.new,
+          fromMap: _noteFromMap,
+          matches: (row) => row['status'] == 'published',
+        ).listen((event) => got.add('${event.getOrElse((e) => throw e)}'));
+        await pumpEventQueue();
+        messages.forEach(source.add);
+        await pumpEventQueue();
+        await listening.cancel();
+        return got;
+      }
+
+      // A row that is not shown is never decoded: this one would not be.
+      const hidden = {r'$id': 'n1', 'title': 42, 'status': 'draft'};
+      const shown = {r'$id': 'n1', 'title': 'A', 'status': 'published'};
+
+      test('gives nothing for the creation of one', () async {
+        expect(await events([_message('create', hidden)]), isEmpty);
+      });
+
+      test('gives a deletion when one is changed or upserted', () async {
+        expect(
+          await events([
+            _message('update', hidden),
+            _message('upsert', hidden),
+            _message('delete', hidden),
+          ]),
+          ['RowDeleted(n1)', 'RowDeleted(n1)', 'RowDeleted(n1)'],
+        );
+      });
+
+      test('gives the events of the others as they are', () async {
+        expect(
+          await events([
+            for (final kind in ['create', 'update', 'upsert', 'delete'])
+              _message(kind, shown),
+          ]),
+          [
+            'RowCreated((id: n1, title: A))',
+            'RowUpdated((id: n1, title: A))',
+            'RowUpserted((id: n1, title: A))',
+            'RowDeleted(n1)',
+          ],
+        );
+      });
+    });
+
     test('reports a row that does not decode and keeps going', () async {
       // Act
       final got = await collect(() {

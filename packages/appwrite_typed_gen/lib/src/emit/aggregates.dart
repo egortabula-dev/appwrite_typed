@@ -377,9 +377,15 @@ class $model with ${model}Mappable {
               ? 'Computes `${spec.name}` for each group of ${table.nouns}.'
               : 'Computes `${spec.name}` over the ${table.nouns}.'
         : spec.doc;
-    final filters = _where.map((filter) => '$filter,').join();
+    final filters = [
+      if (table.spec.where.isNotEmpty) '..._where,',
+      for (final filter in _where) '$filter,',
+    ].join();
     final queries = [
-      if (_where.isNotEmpty) '...filterQueries<${table.rowType}>([$filters]),',
+      if (_where.isEmpty && table.spec.where.isNotEmpty)
+        '...filterQueries(_where),'
+      else if (filters.isNotEmpty)
+        '...filterQueries<${table.rowType}>([$filters]),',
       if (isGrouped)
         'Query.groupBy([${_groups.map((c) => literal(c.key)).join(', ')}]),',
       for (final value in _values) '${value.query},',

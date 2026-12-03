@@ -1129,6 +1129,13 @@
           },
           "description": "The columns this package works with. The row model holds only these, reads ask the server only for these, and write payloads set only these. Defaults to every column. Filters can still use any column."
         },
+        "where": {
+          "type": "array",
+          "description": "Filters every read of the client keeps to: lists, named queries, aggregates, reads by id and realtime events. Only values written in the spec, no parameters; only columns of the row itself that hold one value; only ==, !=, in, notIn, isNull, isNotNull, and >, >=, <, <= on numbers and dates. Writes are not limited. A convenience, not a protection: permissions on the server protect.",
+          "items": {
+            "$ref": "#/$defs/condition"
+          }
+        },
         "relations": {
           "type": "object",
           "description": "How much of the related row the read methods load, by relationship column key. Default: id for one related row, none for many.",

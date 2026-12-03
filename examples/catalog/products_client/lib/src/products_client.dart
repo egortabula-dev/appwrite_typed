@@ -9,12 +9,17 @@ import 'package:products_client/src/exceptions/exceptions.dart';
 import 'package:products_client/src/models/models.dart';
 
 /// Client for the `products` table.
+///
+/// Reads only the rows that match the `where` of the table in the spec:
+/// `is_active == true` and `released_at isNotNull`. Writes are not limited by
+/// it. It is a convenience, not a protection: what a user may read is decided
+/// by the permissions on the server.
 class ProductsClient {
   /// Creates a [ProductsClient].
   const ProductsClient({
     required this._tablesDB,
     required this._databaseId,
-
+    required this._realtime,
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
   });
@@ -32,8 +37,24 @@ class ProductsClient {
   /// its relationships.
   static const _select = ['*'];
 
+  /// The `where` of the table in the spec: every read keeps to it.
+  static final _where = <EventFilter<ProductDocument>>[
+    ProductFields.isActive.equal(true),
+    ProductFields.releasedAt.isNotNull(),
+  ];
+
+  /// Whether the client shows [row]. The server takes no filters in a read by
+  /// id, and sends no event for a row that stops matching, so the client
+  /// checks those rows itself.
+  static bool _matchesWhere(Map<String, dynamic> row) =>
+      _where.every((filter) => filter.matches(row));
+
+  /// What the queries returning [ProductCardDocument] ask the server for.
+  static const _productCardSelect = ['title', 'price'];
+
   final TablesDB _tablesDB;
   final String _databaseId;
+  final Realtime _realtime;
 
   /// Reads the product with [productId].
   TaskEither<GetProductException, ProductDocument> getProduct({
@@ -47,6 +68,10 @@ class ProductsClient {
               queries: rowQueries<ProductDocument, ProductId>(select: _select),
             ),
             GetProductException.fromError,
+          )
+          .filterOrElse(
+            (row) => _matchesWhere(row.toModelMap()),
+            (_) => const GetProductNotFound(),
           )
           .chainEither(
             (row) =>
@@ -155,7 +180,7 @@ class ProductsClient {
           tableId: _productsTableId,
           queries: rowQueries(
             select: _select,
-            where: where,
+            where: [..._where, ...where],
             orderBy: orderBy,
             limit: Option.of(limit),
             offset: offset,
@@ -178,9 +203,98 @@ class ProductsClient {
             ),
       );
 
-  /// Reads a page of products selected by `getActiveProductsOfKinds`.
+  /// Reads what the card of a product shows.
+  TaskEither<GetProductException, ProductCardDocument> getProductCard({
+    required ProductId productId,
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.getRow(
+              databaseId: _databaseId,
+              tableId: _productsTableId,
+              rowId: productId.value,
+              queries: rowQueries<ProductDocument, ProductId>(
+                select: const [
+                  ..._productCardSelect,
+                  'is_active',
+                  'released_at',
+                ],
+              ),
+            ),
+            GetProductException.fromError,
+          )
+          .filterOrElse(
+            (row) => _matchesWhere(row.toModelMap()),
+            (_) => const GetProductNotFound(),
+          )
+          .chainEither(
+            (row) =>
+                _toProductCardDocument(row).mapLeft(GetProductMalformedRow.new),
+          )
+          .timedOut(_timeout, GetProductTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductCard',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+          );
+
+  /// Reads a page of products selected by `getProductCards`.
+  TaskEither<GetProductsException, PartialList<ProductCardDocument>>
+  getProductCards({
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<ProductId> cursorAfter = const Option.none(),
+    Option<ProductId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _productsTableId,
+              queries: rowQueries<ProductDocument, ProductId>(
+                select: _productCardSelect,
+                where: _where,
+
+                limit: Option.of(limit),
+                offset: offset,
+                cursorAfter: cursorAfter,
+                cursorBefore: cursorBefore,
+              ),
+              total: countTotal,
+              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+            ),
+            GetProductsException.fromError,
+          )
+          .map(
+            (rowList) => rowList.rows
+                .map(_toProductCardDocument)
+                .toPartialList(
+                  total: countTotal
+                      ? Option.of(rowList.total)
+                      : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
+                ),
+          )
+          .timedOut(_timeout, GetProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductCards',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
+
+  /// Reads a page of products selected by `getProductsOfKinds`.
   TaskEither<GetProductsException, PartialList<ProductDocument>>
-  getActiveProductsOfKinds({
+  getProductsOfKinds({
     required List<ProductKind> kinds,
     required double maxPrice,
     int limit = 25,
@@ -192,7 +306,6 @@ class ProductsClient {
   }) =>
       _getProducts(
             where: [
-              ProductFields.isActive.equal(true),
               ProductFields.kind.isIn(kinds),
               ProductFields.price.lessThanEqual(maxPrice),
               ProductFields.title.startsWith('A'),
@@ -210,7 +323,7 @@ class ProductsClient {
             _observer,
             const ClientCall(
               client: 'ProductsClient',
-              method: 'getActiveProductsOfKinds',
+              method: 'getProductsOfKinds',
               targetKind: CallTargetKind.table,
               target: 'products',
             ),
@@ -247,10 +360,126 @@ class ProductsClient {
               target: 'products',
             ),
           );
+
+  /// Computes `getCatalogStats` over the products.
+  TaskEither<AggregateProductsException, CatalogStats> getCatalogStats() =>
+      TaskEither.tryCatch(
+            () => _tablesDB.createQuery(
+              databaseId: _databaseId,
+              tableId: _productsTableId,
+              queries: [...filterQueries(_where), Query.count('*', 'count')],
+            ),
+            AggregateProductsException.fromError,
+          )
+          .chainEither(
+            (rowList) => rowList.rows.head
+                .toEither(
+                  () => MappingFailure(
+                    itemId: 'getCatalogStats',
+                    error: StateError('The server returned no row.'),
+                    stackTrace: StackTrace.current,
+                  ),
+                )
+                .flatMap(_toCatalogStats)
+                .mapLeft(AggregateProductsMalformedRow.new),
+          )
+          .timedOut(_timeout, AggregateProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getCatalogStats',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
+
+  /// Watches the products: emits an event every time one is created,
+  /// changed, upserted or deleted.
+  ///
+  /// [where] narrows the events on the server to the rows matching every
+  /// filter. A row that stops matching after a change sends no event. Only
+  /// the filters realtime understands are accepted: see [EventFilter].
+  ///
+  /// A row that does not match the `where` of the table in the spec gives
+  /// [RowDeleted] when it is changed or upserted, shown before or not, and
+  /// nothing when it is created. One that comes to match after a change gives
+  /// [RowUpdated], though it was not shown before.
+  ///
+  /// The subscription opens when the stream is listened to and closes when
+  /// the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error.
+  Stream<RowEventResult<ProductId, ProductDocument>> watchProducts({
+    List<EventFilter<ProductDocument>> where = const [],
+  }) =>
+      watchRows(
+        realtime: _realtime,
+        channels: [Channel.tablesdb(_databaseId).table(_productsTableId).row()],
+        queries: filterQueries(where),
+        toId: ProductId.new,
+        fromMap: ProductDocument.fromMap,
+        matches: _matchesWhere,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'ProductsClient',
+          method: 'watchProducts',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+        ),
+      );
+
+  /// Watches the product with [productId]: emits an event every time it is
+  /// changed, upserted or deleted.
+  ///
+  /// A row that does not match the `where` of the table in the spec gives
+  /// [RowDeleted] when it is changed or upserted, shown before or not, and
+  /// nothing when it is created. One that comes to match after a change gives
+  /// [RowUpdated], though it was not shown before.
+  ///
+  /// The subscription opens when the stream is listened to and closes when
+  /// the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error.
+  Stream<RowEventResult<ProductId, ProductDocument>> watchProduct({
+    required ProductId productId,
+  }) =>
+      watchRows(
+        realtime: _realtime,
+        channels: [
+          Channel.tablesdb(_databaseId)
+              .table(_productsTableId)
+              .row(productId.value),
+        ],
+        toId: ProductId.new,
+        fromMap: ProductDocument.fromMap,
+        matches: _matchesWhere,
+      ).observed(
+        _observer,
+        ClientCall(
+          client: 'ProductsClient',
+          method: 'watchProduct',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+          itemId: Some(productId.value),
+        ),
+      );
 }
 
 /// The cursors of a page of [ProductDocument] rows.
 extension ProductDocumentPageCursors on PartialList<ProductDocument> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<ProductId> get nextCursor => nextRowId.map(ProductId.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<ProductId> get previousCursor => previousRowId.map(ProductId.new);
+}
+
+/// The cursors of a page of [ProductCardDocument] rows.
+extension ProductCardDocumentPageCursors on PartialList<ProductCardDocument> {
   /// What to pass as `cursorAfter` for the page after this one, or `None`
   /// when this page came shorter than the limit: nothing follows it.
   ///
@@ -267,4 +496,21 @@ Either<MappingFailure, ProductDocument> _toProductDocument(Row row) =>
       () => ProductDocument.fromMap(row.toModelMap()),
       (error, stackTrace) =>
           MappingFailure(itemId: row.$id, error: error, stackTrace: stackTrace),
+    );
+
+Either<MappingFailure, ProductCardDocument> _toProductCardDocument(Row row) =>
+    Either.tryCatch(
+      () => ProductCardDocument.fromMap(row.toModelMap()),
+      (error, stackTrace) =>
+          MappingFailure(itemId: row.$id, error: error, stackTrace: stackTrace),
+    );
+
+Either<MappingFailure, CatalogStats> _toCatalogStats(Row row) =>
+    Either.tryCatch(
+      () => CatalogStats.fromMap(row.data),
+      (error, stackTrace) => MappingFailure(
+        itemId: 'getCatalogStats',
+        error: error,
+        stackTrace: stackTrace,
+      ),
     );

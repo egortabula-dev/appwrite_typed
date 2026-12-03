@@ -88,6 +88,64 @@ void main() {
     });
   });
 
+  group('a filter checks a row by itself:', () {
+    const price = NumColumn<_Post, double>('price');
+    const at = DateTimeColumn<_Post>('at');
+    final noon = DateTime.utc(2026, 12, 3, 12);
+    const row = {
+      r'$id': 'p1',
+      'title': 'Tea',
+      'views': 100,
+      'price': 10,
+      'at': '2026-12-03T12:00:00.000+00:00',
+      'empty': null,
+    };
+    const empty = NumColumn<_Post, int>('empty');
+    const absent = NumColumn<_Post, int>('absent');
+
+    for (final (what, filter, expected) in <(String, EventFilter<_Post>, bool)>[
+      ('equal', _title.equal('Tea'), true),
+      ('equal minds the case', _title.equal('tea'), false),
+      ('equal of an id', _id.equal('p1'), true),
+      ('equal of a double sent as an int', price.equal(10), true),
+      ('notEqual', _title.notEqual('Tea'), false),
+      ('isIn', _views.isIn([1, 100]), true),
+      ('isIn of none', _views.isIn([1, 2]), false),
+      ('isNotIn', _views.isNotIn([1, 100]), false),
+      ('isNotIn of none', _views.isNotIn([1, 2]), true),
+      ('greaterThan of the same', _views.greaterThan(100), false),
+      ('greaterThan', _views.greaterThan(99), true),
+      ('greaterThanEqual', _views.greaterThanEqual(100), true),
+      ('lessThan', _views.lessThan(100), false),
+      ('lessThanEqual', _views.lessThanEqual(100), true),
+      ('the same moment written otherwise', at.equal(noon), true),
+      ('another moment', at.notEqual(noon), false),
+      ('a moment in a list', at.isIn([noon]), true),
+      ('a date in order', at.lessThanEqual(noon), true),
+      ('a later date', at.greaterThan(noon), false),
+      ('isNull', empty.isNull(), true),
+      ('isNull of a column not in the row', absent.isNull(), true),
+      ('isNotNull', empty.isNotNull(), false),
+      ('no value equals nothing', empty.equal(1), false),
+      ('no value differs from nothing', empty.notEqual(1), false),
+      ('no value is in no order', empty.lessThan(1), false),
+      (
+        'or',
+        EventFilter.or([_views.equal(1), _title.equal('Tea')]),
+        true,
+      ),
+      (
+        'and',
+        EventFilter.and([_views.equal(1), _title.equal('Tea')]),
+        false,
+      ),
+      ('an empty or', EventFilter.or([]), true),
+      ('an empty and', EventFilter.and([]), true),
+    ]) {
+      test(what, () => expect(filter.matches(row), expected));
+    }
+  });
+
   group('isNotIn', () {
     test('is notEqual for each value joined by and: the server takes one '
         'value in notEqual', () {

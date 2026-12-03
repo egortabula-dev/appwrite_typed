@@ -65,9 +65,13 @@ const _noConnection = _Variant(
   shared: 'NoConnectionFailure',
 );
 
-_Variant _notFound(TableIR t) => _Variant(
+/// [isHidden] is whether the client answers so for a row that does not match
+/// the `where` of the table.
+_Variant _notFound(TableIR t, {bool isHidden = false}) => _Variant(
   'NotFound',
-  'No ${t.noun} with the requested id exists, or it is not readable.',
+  'No ${t.noun} with the requested id exists, or it is not '
+      'readable${isHidden ? ', or it does not match the `where` of the table '
+                'in the spec' : ''}.',
   match: _type('not_found'),
 );
 
@@ -168,7 +172,7 @@ enum Operation {
 
 List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
   Operation.get => [
-    _notFound(t),
+    _notFound(t, isHidden: t.spec.where.isNotEmpty),
     _Variant(
       'Forbidden',
       'The current user is not allowed to read ${t.nouns}.',

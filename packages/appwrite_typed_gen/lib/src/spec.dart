@@ -34,6 +34,13 @@ sealed class Condition {
       conditions: [for (final item in items) Condition.read(item, at)],
     );
   }
+
+  /// The condition in words, for a doc comment.
+  String get label => switch (this) {
+    Comparison(:final expression) => '`$expression`',
+    ConditionGroup(:final isOr, :final conditions) =>
+      '(${conditions.map((c) => c.label).join(isOr ? ' or ' : ' and ')})',
+  };
 }
 
 /// A filter on one column: `<column> <operator> <value>`.
@@ -404,6 +411,7 @@ class TableSpec {
     required this.relations,
     required this.queries,
     this.permissions,
+    this.where = const [],
     this.aggregates = const [],
     this.files = const {},
     this.json = const {},
@@ -459,6 +467,10 @@ class TableSpec {
   /// listed loads its default: the id for one related row, nothing for many.
   final Map<String, RelationLoad> relations;
 
+  /// The filters every read of the client keeps to, all of which must hold.
+  /// Empty when the client reads every row.
+  final List<Condition> where;
+
   /// The permissions the client gives to every row it creates, or null when
   /// the caller passes them with each call.
   final PermissionPolicy? permissions;
@@ -480,6 +492,12 @@ class TableSpec {
   /// Whether a client is generated, or only the models.
   bool get hasClient =>
       operations.isNotEmpty || queries.isNotEmpty || aggregates.isNotEmpty;
+
+  /// Whether the client reads rows, not only writes them.
+  bool get reads =>
+      operations.any(const {'get', 'list', 'watch'}.contains) ||
+      queries.isNotEmpty ||
+      aggregates.isNotEmpty;
 
   /// The named queries of the client.
   final List<QuerySpec> queries;
@@ -1688,9 +1706,10 @@ class Spec {
       const {
         'model', 'plural', 'client', 'operations', 'columns', 'relations',
         'permissions', 'aggregates', 'files', 'json', 'convert', //
-        'queries',
+        'queries', 'where',
       },
       hints: const {
+        'filter': 'It is called `where`.',
         'as': 'It is called `convert`.',
         'list':
             'Leave it out: the rows that decode are always returned, and '
@@ -1720,6 +1739,12 @@ class Spec {
           'has nothing to apply to.',
         );
       }
+      if (yaml['where'] case final where?) {
+        where.fail(
+          '$at: `client: false` generates no read methods, so `where` has '
+          'nothing to apply to.',
+        );
+      }
       if (aggregates != null) {
         aggregates.fail(
           '$at: `client: false` generates the models only, it cannot be '
@@ -1742,6 +1767,7 @@ class Spec {
       permissions: problems.guard<PermissionPolicy?>(
         () => PermissionPolicy.read(at, permissions),
       ),
+      where: problems.guard(() => _where(yaml, at)) ?? const [],
       columns: problems.guard<List<SpecText>?>(() => _columns(yaml)),
       files:
           problems.guard(
@@ -1795,6 +1821,13 @@ class Spec {
           ?problems.guard(() => _query(id.value, name, node)),
       ],
     );
+    problems.guard(() {
+      if (table.hasClient && !table.reads && table.where.isNotEmpty) {
+        yaml['where']!.fail(
+          '$at: the client only writes rows, and `where` applies to reads.',
+        );
+      }
+    });
     return table;
   }
 

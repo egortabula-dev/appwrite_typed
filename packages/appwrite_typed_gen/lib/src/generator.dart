@@ -71,6 +71,11 @@ Map<String, String> generate(
           ?problems.guard(() => QueryIR(query, table)),
       ],
   };
+  final filters = {
+    for (final table in clients)
+      if (table.spec.where.isNotEmpty)
+        table: ?problems.guard(() => QueryIR.ofTable(table)),
+  };
   final aggregates = {
     for (final table in clients)
       table: [
@@ -161,6 +166,7 @@ Map<String, String> generate(
         package,
         queries: queries[table]!,
         aggregates: aggregates[table]!,
+        filter: filters[table],
       ),
       clients: {
         table.client: ObservedTarget(
