@@ -8,5 +8,6 @@ export 'order_create_payload.dart';
 export 'order_document.dart';
 export 'order_fields.dart';
 export 'order_id.dart';
+export 'order_service.dart';
 export 'order_status.dart';
 export 'order_update_payload.dart';

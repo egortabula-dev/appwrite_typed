@@ -213,6 +213,69 @@ class OrdersClient {
             ),
           );
 
+  /// Reads the orders with at least one of [services].
+  TaskEither<GetOrdersException, PartialList<OrderDocument>>
+  getOrdersWithServices({
+    required List<OrderService> services,
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<OrderId> cursorAfter = const Option.none(),
+    Option<OrderId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      _getOrders(
+            where: [OrderFields.services.containsAny(services)],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetOrdersTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'OrdersClient',
+              method: 'getOrdersWithServices',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+            ),
+          );
+
+  /// Reads the express orders that are not gifts.
+  TaskEither<GetOrdersException, PartialList<OrderDocument>> getExpressOrders({
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<OrderId> cursorAfter = const Option.none(),
+    Option<OrderId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      _getOrders(
+            where: [
+              OrderFields.services.contains(OrderService.express),
+              OrderFields.services.notContains(OrderService.giftWrap),
+            ],
+            limit: limit,
+            offset: offset,
+            cursorAfter: cursorAfter,
+            cursorBefore: cursorBefore,
+            countTotal: countTotal,
+            cacheFor: cacheFor,
+          )
+          .timedOut(_timeout, GetOrdersTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'OrdersClient',
+              method: 'getExpressOrders',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+            ),
+          );
+
   /// Creates an order from [payload].
   ///
   /// Pass [orderId] to make a retry safe: a repeated call then fails with

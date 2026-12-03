@@ -6,6 +6,7 @@ import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:orders_client/src/models/customer_document.dart';
 import 'package:orders_client/src/models/order_id.dart';
+import 'package:orders_client/src/models/order_service.dart';
 import 'package:orders_client/src/models/order_status.dart';
 
 part 'order_document.mapper.dart';
@@ -16,6 +17,7 @@ part 'order_document.mapper.dart';
   includeCustomMappers: [
     OptionMapper(),
     EnumValueMapper(),
+    ServerEnumMapper<OrderService>(OrderService.values),
     ServerEnumMapper<OrderStatus>(OrderStatus.values),
   ],
 )
@@ -30,6 +32,7 @@ class OrderDocument with OrderDocumentMappable {
     required this.itemsCount,
     required this.status,
     this.isPaid = false,
+    this.services = const [],
     this.tags = const [],
     this.comment = const Option.none(),
     this.deliverAt = const Option.none(),
@@ -70,6 +73,9 @@ class OrderDocument with OrderDocumentMappable {
 
   /// `isPaid` — boolean, default `false`.
   final bool isPaid;
+
+  /// `services` — enum array.
+  final List<EnumValue<OrderService>> services;
 
   /// `tags` — varchar(32) array.
   final List<String> tags;

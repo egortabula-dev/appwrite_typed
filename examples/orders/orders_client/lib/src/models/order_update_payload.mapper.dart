@@ -17,6 +17,8 @@ class OrderUpdatePayloadMapper extends ClassMapperBase<OrderUpdatePayload> {
       MapperContainer.globals.use(_instance = OrderUpdatePayloadMapper._());
       MapperContainer.globals.useAll([
         OptionMapper(),
+        EnumValueMapper(),
+        ServerEnumMapper<OrderService>(OrderService.values),
         ServerEnumMapper<OrderStatus>(OrderStatus.values),
       ]);
     }
@@ -61,6 +63,16 @@ class OrderUpdatePayloadMapper extends ClassMapperBase<OrderUpdatePayload> {
     opt: true,
     def: const Option.none(),
   );
+  static Option<List<EnumValue<OrderService>>> _$services(
+    OrderUpdatePayload v,
+  ) => v.services;
+  static const Field<OrderUpdatePayload, Option<List<EnumValue<OrderService>>>>
+  _f$services = Field(
+    'services',
+    _$services,
+    opt: true,
+    def: const Option.none(),
+  );
   static Option<List<String>> _$tags(OrderUpdatePayload v) => v.tags;
   static const Field<OrderUpdatePayload, Option<List<String>>> _f$tags = Field(
     'tags',
@@ -97,6 +109,7 @@ class OrderUpdatePayloadMapper extends ClassMapperBase<OrderUpdatePayload> {
     #itemsCount: _f$itemsCount,
     #status: _f$status,
     #isPaid: _f$isPaid,
+    #services: _f$services,
     #tags: _f$tags,
     #comment: _f$comment,
     #deliverAt: _f$deliverAt,
@@ -112,6 +125,7 @@ class OrderUpdatePayloadMapper extends ClassMapperBase<OrderUpdatePayload> {
       itemsCount: data.dec(_f$itemsCount),
       status: data.dec(_f$status),
       isPaid: data.dec(_f$isPaid),
+      services: data.dec(_f$services),
       tags: data.dec(_f$tags),
       comment: data.dec(_f$comment),
       deliverAt: data.dec(_f$deliverAt),
@@ -188,6 +202,7 @@ abstract class OrderUpdatePayloadCopyWith<
     Option<int>? itemsCount,
     Option<OrderStatus>? status,
     Option<bool>? isPaid,
+    Option<List<EnumValue<OrderService>>>? services,
     Option<List<String>>? tags,
     Option<Option<String>>? comment,
     Option<Option<DateTime>>? deliverAt,
@@ -213,6 +228,7 @@ class _OrderUpdatePayloadCopyWithImpl<$R, $Out>
     Option<int>? itemsCount,
     Option<OrderStatus>? status,
     Option<bool>? isPaid,
+    Option<List<EnumValue<OrderService>>>? services,
     Option<List<String>>? tags,
     Option<Option<String>>? comment,
     Option<Option<DateTime>>? deliverAt,
@@ -224,6 +240,7 @@ class _OrderUpdatePayloadCopyWithImpl<$R, $Out>
       if (itemsCount != null) #itemsCount: itemsCount,
       if (status != null) #status: status,
       if (isPaid != null) #isPaid: isPaid,
+      if (services != null) #services: services,
       if (tags != null) #tags: tags,
       if (comment != null) #comment: comment,
       if (deliverAt != null) #deliverAt: deliverAt,
@@ -237,6 +254,7 @@ class _OrderUpdatePayloadCopyWithImpl<$R, $Out>
     itemsCount: data.get(#itemsCount, or: $value.itemsCount),
     status: data.get(#status, or: $value.status),
     isPaid: data.get(#isPaid, or: $value.isPaid),
+    services: data.get(#services, or: $value.services),
     tags: data.get(#tags, or: $value.tags),
     comment: data.get(#comment, or: $value.comment),
     deliverAt: data.get(#deliverAt, or: $value.deliverAt),

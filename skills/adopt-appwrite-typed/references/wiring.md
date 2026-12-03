@@ -494,7 +494,9 @@ No generated type appears in a repository's public API.
   },
   ```
 
-  Payloads and filters take `E` itself. Code written against a bare enum
+  Payloads and filters take `E` itself. An array of an enum is the exception:
+  its payload takes `List<EnumValue<E>>`, so write back the list that was read
+  with the change made to it. Code written against a bare enum
   still compiles and changes meaning; fix every analyzer warning of these
   kinds after switching a client: `unrelated_type_equality_checks`
   (`row.type == E.x` is always false; compare with `const KnownValue(E.x)`),

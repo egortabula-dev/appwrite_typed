@@ -5,6 +5,7 @@ import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:orders_client/src/models/customer_id.dart';
+import 'package:orders_client/src/models/order_service.dart';
 import 'package:orders_client/src/models/order_status.dart';
 
 part 'order_create_payload.mapper.dart';
@@ -14,6 +15,8 @@ part 'order_create_payload.mapper.dart';
   hook: OptionHook(),
   includeCustomMappers: [
     OptionMapper(),
+    EnumValueMapper(),
+    ServerEnumMapper<OrderService>(OrderService.values),
     ServerEnumMapper<OrderStatus>(OrderStatus.values),
   ],
   generateMethods:
@@ -30,6 +33,7 @@ class OrderCreatePayload with OrderCreatePayloadMappable {
     required this.itemsCount,
     required this.status,
     this.isPaid = false,
+    this.services = const [],
     this.tags = const [],
     this.comment = const Option.none(),
     this.deliverAt = const Option.none(),
@@ -50,6 +54,9 @@ class OrderCreatePayload with OrderCreatePayloadMappable {
 
   /// `isPaid` — boolean, default `false`.
   final bool isPaid;
+
+  /// `services` — enum array.
+  final List<EnumValue<OrderService>> services;
 
   /// `tags` — varchar(32) array.
   final List<String> tags;

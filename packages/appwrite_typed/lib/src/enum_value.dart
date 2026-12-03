@@ -31,8 +31,10 @@ abstract interface class ServerEnum implements Enum {
 /// package is generated again after the server got a value, the code stops
 /// compiling where the new constant has to be handled.
 ///
-/// A write takes the enum itself, never this type: a value this build does
-/// not know cannot be sent by mistake.
+/// A write takes the enum itself, not this type: a value this build does
+/// not know cannot be sent by mistake. The exception is what is written
+/// whole, such as an array of an enum: there the values read with it have to
+/// be sent back, or the write would erase them.
 ///
 /// [E] is always a generated enum, a [ServerEnum]. The type does not say so
 /// because `dart_mappable` reads and writes a generic type with a bound only

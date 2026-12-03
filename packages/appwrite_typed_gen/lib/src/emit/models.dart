@@ -377,7 +377,7 @@ abstract final class ${table.fields} {
 
   ${table.columns.map((c) => '/// `${c.key}`\nstatic const ${c.name} = ${_columnRef(c)};').join('\n\n')}
 
-  ${table.enums.map((c) => 'static String _${c.name}ToValue(${c.enumName} value) => value.value;').join('\n\n')}
+  ${table.enums.where((c) => !c.isArray).map((c) => 'static String _${c.name}ToValue(${c.enumName} value) => value.value;').join('\n\n')}
 }
 ''';
 }
@@ -400,10 +400,13 @@ Set<String> _payloadUris(TableIR table, String package, {required bool o}) => {
 /// The annotation of a write payload of [table]: only what a payload needs
 /// is generated, and its map is built by the mapper, with `OptionHook`
 /// leaving out the columns the payload does not touch. A payload writes the
-/// enums themselves, so it lists their mappers, and no `EnumValue`.
+/// enums themselves, so it lists their mappers, and the one of `EnumValue`
+/// only for an array of an enum.
 String _payloadAnnotation(TableIR table) {
   final mappers = [
     'OptionMapper()',
+    if (table.writeColumns.any((column) => column.isEnumArray))
+      'EnumValueMapper()',
     for (final name in _enumsOf(table.writeColumns).toSet().toList()..sort())
       'ServerEnumMapper<$name>($name.values)',
     ...convertedMappers(table.writeColumns).toSet().toList()..sort(),
@@ -435,7 +438,7 @@ String emitCreatePayload(TableIR table, String package) {
     (column) => column.isNullableOnServer,
   );
   String type(ColumnIR column) => column.isArray
-      ? 'List<${column.writeType}>'
+      ? 'List<${column.payloadType}>'
       : column.isNullableOnServer
       ? 'Option<${column.writeType}>'
       : column.writeType;
@@ -482,7 +485,7 @@ String emitUpdatePayload(TableIR table, String package) {
   bool clearable(ColumnIR column) => column.isNullableOnServer;
   String type(ColumnIR column) {
     final value = column.isArray
-        ? 'List<${column.writeType}>'
+        ? 'List<${column.payloadType}>'
         : column.writeType;
     return clearable(column) ? 'Option<Option<$value>>' : 'Option<$value>';
   }
