@@ -3,7 +3,7 @@
 
 import 'package:appwrite_typed/appwrite_typed.dart';
 
-/// The values of the `period` key of the shape `ReportRequest`.
+/// The values of the `period` key of the struct `ReportRequest`.
 enum ReportRequestPeriod implements ServerEnum {
   /// `day`
   day('day'),

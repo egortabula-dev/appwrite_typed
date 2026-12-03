@@ -154,7 +154,7 @@ The top-level keys:
 | `endpoint`, `project`, `database`, or `environments` with the three per server | none | needed only by the commands that contact the server. Several servers go under `environments`, by name. Take them from the app code when it holds the real values. Placeholder defaults (`String.fromEnvironment` with `example.com`, a demo project) are not the server: leave the keys out or mark them, and ask for the real ones |
 | `snapshot` | `schema.snapshot.json` | relative to the spec |
 | `core.git` or `core.path` | none | where generated packages take the runtime package `appwrite_typed` from. One of the two is in practice required, see below |
-| `output` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
+| `directory` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
 
 The legal top-level keys are `appwrite`, `endpoint`, `project`, `database`,
 `snapshot`, `core`, `workspace`, then either `package` + `tables` (+
@@ -225,10 +225,10 @@ dart run <AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart generate
 
 Read README section «Как пользоваться» for what it does. What matters here:
 
-- **It replaces directories.** In each `output` directory it deletes `lib/`
+- **It replaces directories.** In each package `directory` it deletes `lib/`
   entirely and overwrites `pubspec.yaml` (keeping only the `version:` line)
   and `analysis_options.yaml`. It leaves `test/` and other files alone. So
-  never point `output` at a hand-written package you still need: generate
+  never point `directory` at a hand-written package you still need: generate
   under a new name, migrate, then delete the old package. If the user wants
   the old name, generate into it only once the old code is committed and
   nothing in it is still needed.
@@ -339,7 +339,7 @@ get an answer during the task; see below the table.
 | The server is on another release line, or the app's `appwrite` SDK must change version | stop | the versions found and required; ask how to proceed |
 | The app has several environments (endpoints, projects, databases) | decide | write all of them under `environments` in the spec ([server-commands.md](references/server-commands.md)); ask only which one goes into `pullFrom`, the one the packages are generated from |
 | The user has not said where generated packages take the core from (`core.git` or `core.path`) | decide | the two forms of phase 2 and what each requires; ask which |
-| `output` would land on a directory with hand-written code | decide | whether to replace it or generate under a new name |
+| `directory` would land on a directory with hand-written code | decide | whether to replace it or generate under a new name |
 | The code does not settle a spec choice: how to split tables into packages, a permission policy, which sign-in methods and features, labels and prefs, a `clientId` | decide | the options and what each changes in the generated API; do not pick silently |
 | The app uses something the tool does not cover | decide | what stays hand-written, and that this is the plan |
 | `pull` or `check` printed a warning | stop | the warning in full and what the README says about it |

@@ -27,16 +27,16 @@ enum Kind {
   relation,
 }
 
-/// A shape of the spec resolved to Dart names: the class of a JSON object.
-class ShapeIR {
-  /// Creates a [ShapeIR].
-  ShapeIR(this.spec);
+/// A struct of the spec resolved to Dart names: the class of a JSON object.
+class StructIR {
+  /// Creates a [StructIR].
+  StructIR(this.spec);
 
-  /// The shape part of the spec.
-  final ShapeSpec spec;
+  /// The struct part of the spec.
+  final StructSpec spec;
 
   /// The fields, in the order the spec lists them.
-  late final List<ShapeFieldIR> fields;
+  late final List<StructFieldIR> fields;
 
   /// The name of the class.
   String get name => spec.name;
@@ -44,23 +44,23 @@ class ShapeIR {
   /// The file name stem of the class.
   String get file => snake(name);
 
-  /// The shapes the fields of this one hold.
-  Iterable<ShapeIR> get nested => fields.map((field) => field.shape).nonNulls;
+  /// The structs the fields of this one hold.
+  Iterable<StructIR> get nested => fields.map((field) => field.struct).nonNulls;
 }
 
-/// One field of a shape resolved to Dart names and types.
-class ShapeFieldIR {
-  /// Creates a [ShapeFieldIR].
-  const ShapeFieldIR({required this.owner, required this.spec, this.shape});
+/// One field of a struct resolved to Dart names and types.
+class StructFieldIR {
+  /// Creates a [StructFieldIR].
+  const StructFieldIR({required this.owner, required this.spec, this.struct});
 
-  /// The shape the field belongs to.
-  final ShapeIR owner;
+  /// The struct the field belongs to.
+  final StructIR owner;
 
   /// The field part of the spec.
-  final ShapeFieldSpec spec;
+  final StructFieldSpec spec;
 
-  /// The shape the field holds, or null when it holds a plain value.
-  final ShapeIR? shape;
+  /// The struct the field holds, or null when it holds a plain value.
+  final StructIR? struct;
 
   /// The key of the JSON object.
   String get key => spec.key;
@@ -78,8 +78,8 @@ class ShapeFieldIR {
   /// and written alike: the JSON is written back whole, so a value this
   /// package was not generated with has to survive the round trip.
   String get valueType =>
-      shape?.name ??
-      (isEnum ? 'EnumValue<$enumName>' : shapeScalars[spec.type]!);
+      struct?.name ??
+      (isEnum ? 'EnumValue<$enumName>' : structScalars[spec.type]!);
 
   /// Whether an object always gives the field a value.
   bool get isPresent =>
@@ -171,7 +171,7 @@ final class JsonConversion extends ConversionIR {
   const JsonConversion({
     required this.element,
     required this.isList,
-    this.shape,
+    this.struct,
   });
 
   /// The Dart type of the object, or of one element of the list.
@@ -180,9 +180,9 @@ final class JsonConversion extends ConversionIR {
   /// Whether the column holds a list.
   final bool isList;
 
-  /// The shape of the object, or of the elements of the list, or null for a
+  /// The struct of the object, or of the elements of the list, or null for a
   /// list of plain values.
-  final ShapeIR? shape;
+  final StructIR? struct;
 
   @override
   String get type => isList ? 'List<$element>' : element;
@@ -195,22 +195,22 @@ final class JsonConversion extends ConversionIR {
       isList ? 'JSON, a list of `$element`' : 'JSON, `$element`';
 }
 
-/// The shapes the columns of [tables] hold and [roots], with the shapes
+/// The structs the columns of [tables] hold and [roots], with the structs
 /// those hold, in the order of their names.
-List<ShapeIR> shapesOf(
+List<StructIR> structsOf(
   Iterable<TableIR> tables, {
-  Iterable<ShapeIR> roots = const [],
+  Iterable<StructIR> roots = const [],
 }) {
-  final found = <String, ShapeIR>{};
-  void visit(ShapeIR shape) {
-    if (found.containsKey(shape.name)) return;
-    found[shape.name] = shape;
-    shape.nested.forEach(visit);
+  final found = <String, StructIR>{};
+  void visit(StructIR struct) {
+    if (found.containsKey(struct.name)) return;
+    found[struct.name] = struct;
+    struct.nested.forEach(visit);
   }
 
   for (final table in tables) {
     for (final column in table.columns) {
-      if (column.conversion case JsonConversion(:final shape?)) visit(shape);
+      if (column.conversion case JsonConversion(:final struct?)) visit(struct);
     }
   }
   roots.forEach(visit);
@@ -666,7 +666,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
     }
   }
   problems.throwIfAny();
-  final shapes = resolveShapes(spec.shapes);
+  final structs = resolveStructs(spec.structs);
   for (final table in tables.values) {
     for (final MapEntry(:key, value: json) in table.spec.json.entries) {
       problems.guard(() {
@@ -679,15 +679,15 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
           );
         }
         column.conversion = JsonConversion(
-          element: json.shape ?? shapeScalars[json.type]!,
+          element: json.struct ?? structScalars[json.type]!,
           isList: json.isList,
-          shape: shapes[json.shape],
+          struct: structs[json.struct],
         );
       });
     }
     for (final MapEntry(:key, value: read) in table.spec.conversions.entries) {
       problems.guard(() {
-        final at = At('Table `${table.id}`, `as`', read.span);
+        final at = At('Table `${table.id}`, `convert`', read.span);
         if (table.spec.json.containsKey(key)) {
           throw GenerationException(
             '$at: `$key` is listed under `json` too. A column is read one '
@@ -834,18 +834,22 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
   return tables.values.toList();
 }
 
-/// The shapes of the spec with their fields resolved, by name. The spec
-/// reader has checked that every shape a field names exists and that none
+/// The structs of the spec with their fields resolved, by name. The spec
+/// reader has checked that every struct a field names exists and that none
 /// holds itself.
-Map<String, ShapeIR> resolveShapes(List<ShapeSpec> specs) {
-  final shapes = {for (final spec in specs) spec.name: ShapeIR(spec)};
-  for (final shape in shapes.values) {
-    shape.fields = [
-      for (final field in shape.spec.fields)
-        ShapeFieldIR(owner: shape, spec: field, shape: shapes[field.shape]),
+Map<String, StructIR> resolveStructs(List<StructSpec> specs) {
+  final structs = {for (final spec in specs) spec.name: StructIR(spec)};
+  for (final struct in structs.values) {
+    struct.fields = [
+      for (final field in struct.spec.fields)
+        StructFieldIR(
+          owner: struct,
+          spec: field,
+          struct: structs[field.struct],
+        ),
     ];
   }
-  return shapes;
+  return structs;
 }
 
 /// The column [key] of [table] that the spec, at [at], reads as another

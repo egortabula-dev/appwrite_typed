@@ -3,8 +3,8 @@ import 'package:test/test.dart';
 
 const _empty = Snapshot(appwrite: '2.7', tables: []);
 
-const _shapes = '''
-shapes:
+const _structs = '''
+structs:
   Report:
     id: {type: string, required: true}
   Quota:
@@ -12,13 +12,13 @@ shapes:
 ''';
 
 /// The spec of a package with [functions] under `functions`, and the
-/// shapes above.
-String _spec(String functions, {String shapes = ''}) =>
-    'appwrite: "2.7"\npackage: {name: calls_client}\n$shapes'
+/// structs above.
+String _spec(String functions, {String structs = ''}) =>
+    'appwrite: "2.7"\npackage: {name: calls_client}\n$structs'
     'functions:\n$functions';
 
-Map<String, String> _generate(String functions, {String shapes = ''}) =>
-    generate(Spec.fromYaml(_spec(functions, shapes: shapes)), _empty);
+Map<String, String> _generate(String functions, {String structs = ''}) =>
+    generate(Spec.fromYaml(_spec(functions, structs: structs)), _empty);
 
 Matcher _fails(String fragment) => throwsA(
   isA<GenerationException>().having(
@@ -42,7 +42,7 @@ void main() {
         method: GET
         path: /reports/$reportId
         output: Report
-''', shapes: _shapes.replaceAll(RegExp(r'  Quota:\n.*\n'), ''));
+''', structs: _structs.replaceAll(RegExp(r'  Quota:\n.*\n'), ''));
 
       final client = _squashed(
         files['lib/src/report_builder_function_client.dart']!,
@@ -126,7 +126,7 @@ void main() {
         errors:
           429: {name: QuotaExceeded, body: Quota, doc: Out of reports.}
           404: Missing
-''', shapes: _shapes)['lib/src/exceptions/create_report_exception.dart']!,
+''', structs: _structs)['lib/src/exceptions/create_report_exception.dart']!,
       );
 
       expect(
@@ -199,13 +199,13 @@ void main() {
     test('a header is a parameter of the method; an optional one is sent '
         'only when given', () {
       final client = _squashed(
-        _generate('''
+        _generate(r'''
   reports:
     routes:
       ping:
         headers:
-          Idempotency-Key: idempotencyKey
-          Accept-Language: {name: language, required: false}
+          Idempotency-Key: $idempotencyKey
+          Accept-Language: $?language
 ''')['lib/src/reports_function_client.dart']!,
       );
 
@@ -225,15 +225,15 @@ void main() {
       );
     });
 
-    test('a shape only a function names is generated', () {
+    test('a struct only a function names is generated', () {
       final files = _generate(
         '''
   reports:
     routes:
       getReport: {method: GET, output: Report}
 ''',
-        shapes: '''
-shapes:
+        structs: '''
+structs:
   Report:
     id: {type: string, required: true}
 ''',
@@ -291,22 +291,60 @@ packages:
     routes:
       ping:
         headers:
-          $header: value
+          $header: \$value
 '''),
           _fails(fragment),
         );
       });
     }
 
-    test('when a header is listed twice, in another case', () {
+    for (final (value, fragment) in [
+      ('{name: language, required: false}', r'or `$?language` for one'),
+      (r'$Language', 'in lowerCamelCase'),
+      (r'$class', '`class` is a word of Dart'),
+    ]) {
+      test('when the value of a header is `$value`', () {
+        expect(
+          () => _generate('''
+  reports:
+    routes:
+      ping:
+        headers:
+          Accept-Language: $value
+'''),
+          _fails(fragment),
+        );
+      });
+    }
+
+    test(r'when the parameter of a header has no `$`, with what to write', () {
       expect(
         () => _generate('''
   reports:
     routes:
       ping:
         headers:
-          X-Locale: locale
-          x-locale: other
+          Accept-Language: language
+'''),
+        throwsA(
+          isA<GenerationException>().having(
+            (e) => e.problems.single.hint,
+            'hint',
+            r'Write `$language`.',
+          ),
+        ),
+      );
+    });
+
+    test('when a header is listed twice, in another case', () {
+      expect(
+        () => _generate(r'''
+  reports:
+    routes:
+      ping:
+        headers:
+          X-Locale: $locale
+          x-locale: $other
 '''),
         _fails('the header `x-locale` is listed twice'),
       );
@@ -321,7 +359,7 @@ packages:
         method: GET
         path: /reports/$id
         headers:
-          X-Id: id
+          X-Id: $id
 '''),
         _fails('would be the parameter `id`, which the method already has'),
       );
@@ -338,14 +376,14 @@ packages:
       );
     });
 
-    test('when a route names a shape there is not', () {
+    test('when a route names a struct there is not', () {
       expect(
         () => _generate('''
   reports:
     routes:
       getReport: {method: GET, output: Raport}
 '''),
-        _fails('There is no shape `Raport`'),
+        _fails('There is no struct `Raport`'),
       );
     });
 

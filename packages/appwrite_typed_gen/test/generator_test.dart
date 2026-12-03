@@ -38,7 +38,7 @@ String _spec(String tables, {String appwrite = '2.7'}) =>
 appwrite: "$appwrite"
 package:
   name: blog_client
-  output: blog_client
+  directory: blog_client
 tables:
 $tables
 ''';
@@ -77,7 +77,7 @@ void main() {
             : const Snapshot(appwrite: '2.7', tables: []);
 
         for (final spec in project.packages) {
-          final output = p.join(root, spec.output);
+          final output = p.join(root, spec.directory);
 
           // Act
           final files = generate(spec, snapshot)
@@ -116,7 +116,7 @@ packages:
     tables:
       authors: {}
   library_client:
-    output: generated/library
+    directory: generated/library
     core:
       path: ../other_core
     tables:
@@ -136,7 +136,7 @@ packages:
         'library_client',
       ]);
       expect(project.packages.map((p) => p.appwrite), everyElement('2.7'));
-      expect(project.packages.map((p) => p.output), [
+      expect(project.packages.map((p) => p.directory), [
         'people_client',
         'generated/library',
       ]);
@@ -231,7 +231,7 @@ packages:
 
       // Assert
       expect(project.packages.single.packageName, 'blog_client');
-      expect(project.packages.single.output, 'blog_client');
+      expect(project.packages.single.directory, 'blog_client');
     });
 
     test('is rejected when a key is misspelled or out of place', () {
@@ -260,7 +260,7 @@ packages:
     test('marks the packages as members of a workspace', () {
       // Act
       final own = source.replaceFirst(
-        'output: generated/library',
+        'directory: generated/library',
         'workspace: false',
       );
       final project = ProjectSpec.fromYaml('$own\nworkspace: true');
@@ -1004,14 +1004,14 @@ packages:
         expect(source, contains('requiredStringfrom,'));
       });
 
-      test('`all` reads every row as one list, page by page, and fails on '
+      test('`allRows` reads every row as one list, page by page, and fails on '
           'a row that does not decode', () {
         // Act
         final files = generateWith(
           [
             '    queries:',
             '      getEveryBook:',
-            '        all: true',
+            '        allRows: true',
             '        where:',
             r'          - genre == $?genre',
             '        orderBy:',
@@ -1048,14 +1048,14 @@ packages:
         );
       });
 
-      test('`all` takes the size of its pages, and a shape of its own', () {
+      test('`allRows` takes the size of its pages, and a shape of its own', () {
         // Act
         final source = squeezed(
           generateWith(
             [
               '    queries:',
               '      getEveryTitle:',
-              '        all: {pageSize: 500}',
+              '        allRows: {pageSize: 500}',
               '        model: BookTitle',
               '        columns: [title]',
             ].join('\n'),
@@ -1075,7 +1075,7 @@ packages:
         expect(source, contains('.map(_toBookTitleDocument)'));
       });
 
-      test('without `all` the list family has no MalformedRow', () {
+      test('without `allRows` the list family has no MalformedRow', () {
         expect(
           generateWith(
             '    queries:\n      findBooks:\n        where:\n'
@@ -1139,25 +1139,29 @@ packages:
         );
       });
 
-      test('reject `all` with `limit`, a wrong `all`, a wrong `limit`', () {
-        String query(String body) => '    queries:\n      q:\n$body';
-        expect(
-          () => generateWith(query('        all: true\n        limit: 5')),
-          _fails('reads every row, so it has no `limit`'),
-        );
-        expect(
-          () => generateWith(query('        all: yes please')),
-          _fails('`all` is `true`, or `{pageSize: <rows>}`'),
-        );
-        expect(
-          () => generateWith(query('        all: {pageSize: 0}')),
-          _fails('`pageSize` is a whole number above zero'),
-        );
-        expect(
-          () => generateWith(query('        limit: many')),
-          _fails('`limit` is a whole number above zero'),
-        );
-      });
+      test(
+        'reject `allRows` with `limit`, a wrong `allRows`, a wrong `limit`',
+        () {
+          String query(String body) => '    queries:\n      q:\n$body';
+          expect(
+            () =>
+                generateWith(query('        allRows: true\n        limit: 5')),
+            _fails('reads every row, so it has no `limit`'),
+          );
+          expect(
+            () => generateWith(query('        allRows: yes please')),
+            _fails('`allRows` is `true`, or `{pageSize: <rows>}`'),
+          );
+          expect(
+            () => generateWith(query('        allRows: {pageSize: 0}')),
+            _fails('`pageSize` is a whole number above zero'),
+          );
+          expect(
+            () => generateWith(query('        limit: many')),
+            _fails('`limit` is a whole number above zero'),
+          );
+        },
+      );
 
       test('the list operation reads every page as a stream', () {
         // Act
@@ -1551,7 +1555,7 @@ packages:
 appwrite: "2.7"
 package:
   name: blog_client
-  output: blog_client
+  directory: blog_client
 $body
 '''),
       Snapshot.fromJson(schema ?? snapshot()),
@@ -1822,7 +1826,7 @@ $body
 appwrite: "2.7"
 package:
   name: auth_client
-  output: auth_client
+  directory: auth_client
 auth:
 $auth
 '''),

@@ -8,7 +8,7 @@ appwrite: "2.7"
 package:
   name: products_client
   description: Client for the products table.
-  output: products_client
+  directory: products_client
   core:
     path: ../../packages/appwrite_typed
 

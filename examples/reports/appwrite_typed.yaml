@@ -9,27 +9,27 @@ appwrite: "2.7"
 package:
   name: reports_client
   description: Client for the reports function.
-  output: reports_client
+  directory: reports_client
   core:
     path: ../../packages/appwrite_typed
 
 # Тела запросов и ответов. Имя структуры — имя сгенерированного класса.
-shapes:
+structs:
   ReportRequest:
     period: {type: enum, values: [day, week, month], required: true}
     email: string
   Report:
-    id: {type: string, required: true}
-    total: {type: double, required: true}
+    id: string!
+    total: double!
     lines: {list: ReportLine}
   ReportLine:
-    title: {type: string, required: true}
+    title: string!
     amount: {type: double, default: 0}
   Quota:
-    limit: {type: int, required: true}
-    used: {type: int, required: true}
+    limit: int!
+    used: int!
   ViewEvent:
-    reportId: {type: string, required: true}
+    reportId: string!
 
 functions:
   reports:                       # id функции на сервере
@@ -39,8 +39,8 @@ functions:
         path: /reports           # method по умолчанию POST
         input: ReportRequest
         output: Report
-        headers:                 # заголовок → параметр метода
-          Idempotency-Key: idempotencyKey
+        headers:                 # $idempotencyKey — параметр метода
+          Idempotency-Key: $idempotencyKey
         errors:                  # статус ответа функции → вариант ошибки
           429: {name: QuotaExceeded, body: Quota}
           422: InvalidPeriod
@@ -48,8 +48,8 @@ functions:
         method: GET
         path: /reports/$reportId # $reportId — параметр метода
         output: Report
-        headers:                 # необязательный заголовок — Option<String>
-          Accept-Language: {name: language, required: false}
+        headers:                 # $? — необязательный параметр: Option<String>
+          Accept-Language: $?language
         errors:
           404: NotFound
       deleteReport:

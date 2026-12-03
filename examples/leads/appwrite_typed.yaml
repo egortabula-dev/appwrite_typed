@@ -11,16 +11,17 @@ snapshot: schema.snapshot.json
 package:
   name: leads_client
   description: Client for the leads table.
-  output: leads_client
+  directory: leads_client
   core:
     path: ../../packages/appwrite_typed
 
 # Структуры JSON. Имя структуры — имя сгенерированного класса.
-shapes:
+structs:
   LeadContact:
-    # Обязательные ключи: объект без них не читается.
+    # Обязательные ключи: объект без них не читается. `string!` — короткая
+    # запись `{type: string, required: true}`.
     type: {type: enum, values: [telegram, whatsapp, max], required: true}
-    value: {type: string, required: true}
+    value: string!
     # Необязательный ключ: Option.
     note: string
     # Ключ JSON, которым поле в Dart назвать нельзя: полю дано своё имя.
@@ -31,7 +32,7 @@ shapes:
     # Вложенная структура.
     address: LeadAddress
   LeadAddress:
-    city: {type: string, required: true}
+    city: string!
     postal_code: string
 
 tables:
@@ -41,7 +42,7 @@ tables:
       messengers: {list: LeadContact}
       settings: LeadSettings
       labels: {list: string}
-    as:
+    convert:
       website: uri
       callLength: {type: duration, unit: seconds}
     queries:

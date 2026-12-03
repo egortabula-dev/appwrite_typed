@@ -3,7 +3,7 @@
 
 import 'package:appwrite_typed/appwrite_typed.dart';
 
-/// The values of the `type` key of the shape `LeadContact`.
+/// The values of the `type` key of the struct `LeadContact`.
 enum LeadContactType implements ServerEnum {
   /// `telegram`
   telegram('telegram'),

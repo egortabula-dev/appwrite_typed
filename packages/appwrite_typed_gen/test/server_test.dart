@@ -51,7 +51,7 @@ project: demo
 database: main
 package:
   name: notes_client
-  output: notes_client
+  directory: notes_client
 tables:
   notes: {}
 ''');
@@ -151,7 +151,7 @@ project: demo
 database: main
 package:
   name: notes_client
-  output: notes_client
+  directory: notes_client
 tables:
   notes: {}
 buckets:
@@ -405,7 +405,7 @@ project: demo
 database: main
 package:
   name: notes_client
-  output: notes_client
+  directory: notes_client
 tables:
   notes:
     permissions: publicRead
@@ -613,7 +613,7 @@ appwrite: "2.7"
 endpoint: https://example.com/v1
 project: demo
 database: main
-package: {name: a, output: a}
+package: {name: a, directory: a}
 tables: {notes: {}, tags: {}, drafts: {}}
 ''');
       final local = (await pull(
@@ -668,7 +668,7 @@ tables: {notes: {}, tags: {}, drafts: {}}
       final spec = ProjectSpec.fromYaml('''
 appwrite: "2.7"
 database: main
-package: {name: a, output: a}
+package: {name: a, directory: a}
 tables: {notes: {}}
 ''');
 
@@ -694,7 +694,7 @@ tables: {notes: {}}
       // Arrange
       final spec = ProjectSpec.fromYaml('''
 appwrite: "2.7"
-package: {name: a, output: a}
+package: {name: a, directory: a}
 tables: {notes: {}}
 ''');
 

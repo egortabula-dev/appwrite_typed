@@ -450,8 +450,8 @@ Either<MappingFailure, $model> _to$model(Row row) => Either.tryCatch(
 void _refuseConverted(ColumnIR column, At at) {
   if (column.conversion == null) return;
   throw GenerationException(
-    '$at: `${column.key}` is read as another type, under `json` or `as` of '
-    'the table, and an aggregate cannot use such a column.',
+    '$at: `${column.key}` is read as another type, under `json` or `convert` '
+    'of the table, and an aggregate cannot use such a column.',
     span: at.span,
   );
 }

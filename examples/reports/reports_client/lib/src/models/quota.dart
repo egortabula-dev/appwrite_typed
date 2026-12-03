@@ -5,7 +5,7 @@ import 'package:dart_mappable/dart_mappable.dart';
 
 part 'quota.mapper.dart';
 
-/// An object of the shape `Quota` of the spec: JSON kept in a text column or
+/// An object of the struct `Quota` of the spec: JSON kept in a text column or
 /// passed to a function.
 ///
 /// The server checks nothing in it, so the spec is all that says what is there.

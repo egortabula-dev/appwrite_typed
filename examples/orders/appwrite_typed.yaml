@@ -10,7 +10,7 @@ snapshot: schema.snapshot.json
 package:
   name: orders_client
   description: Client for the orders table.
-  output: orders_client
+  directory: orders_client
   core:
     path: ../../packages/appwrite_typed
 

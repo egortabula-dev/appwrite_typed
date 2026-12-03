@@ -5,7 +5,7 @@ import 'package:dart_mappable/dart_mappable.dart';
 
 part 'view_event.mapper.dart';
 
-/// An object of the shape `ViewEvent` of the spec: JSON kept in a text column
+/// An object of the struct `ViewEvent` of the spec: JSON kept in a text column
 /// or passed to a function.
 ///
 /// The server checks nothing in it, so the spec is all that says what is there.

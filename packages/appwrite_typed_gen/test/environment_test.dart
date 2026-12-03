@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
 const _body = '''
-package: {name: a, output: a}
+package: {name: a, directory: a}
 tables: {notes: {}}
 ''';
 
@@ -146,7 +146,7 @@ appwrite: "2.7"
 environments:
   dev: {endpoint: https://e/v1, project: p}
 pullFrom: dev
-package: {name: a, output: a}
+package: {name: a, directory: a}
 auth: {methods: [anonymous]}
 ''').environments.single.database,
         isNull,

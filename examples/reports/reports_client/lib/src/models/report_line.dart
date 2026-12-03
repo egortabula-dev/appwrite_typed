@@ -5,7 +5,7 @@ import 'package:dart_mappable/dart_mappable.dart';
 
 part 'report_line.mapper.dart';
 
-/// An object of the shape `ReportLine` of the spec: JSON kept in a text column
+/// An object of the struct `ReportLine` of the spec: JSON kept in a text column
 /// or passed to a function.
 ///
 /// The server checks nothing in it, so the spec is all that says what is there.
