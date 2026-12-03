@@ -277,17 +277,25 @@ final class DateTimeColumn<R> extends ComparableColumn<R, DateTime> {
   @override
   Object encode(DateTime value) => _encodeDate(value);
 
-  // The server writes the same moment in another way than a query does.
+  // As moments: a server may write one with another offset.
   @override
   bool _isSame(Object raw, DateTime value) => _order(raw, value) == 0;
 
   @override
-  int? _order(Object raw, DateTime value) =>
-      raw is String ? DateTime.tryParse(raw)?.compareTo(value) : null;
+  int? _order(Object raw, DateTime value) => raw is String
+      ? DateTime.tryParse(raw)?.compareTo(_keptDate(value))
+      : null;
 }
 
-/// The form in which Appwrite takes a date in a query.
-String _encodeDate(DateTime value) => value.toUtc().toIso8601String();
+/// [value] as the server keeps it: in UTC, to the millisecond.
+DateTime _keptDate(DateTime value) => value.toUtc().copyWith(microsecond: 0);
+
+/// The form in which the server writes a date: `+00:00` at the end, not `Z`.
+///
+/// A read takes either. Realtime compares a filter with the row of an event as
+/// text, so there the same moment written otherwise is another value.
+String _encodeDate(DateTime value) =>
+    _keptDate(value).toIso8601String().replaceFirst('Z', '+00:00');
 
 /// The filters that read a column as text: by a part of it, by a pattern,
 /// by a full-text search.
