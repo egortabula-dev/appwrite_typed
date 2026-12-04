@@ -10,6 +10,7 @@ import 'package:appwrite_typed_gen/src/generator.dart';
 import 'package:appwrite_typed_gen/src/index_builder.dart';
 import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/init.dart';
+import 'package:appwrite_typed_gen/src/preview.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -17,7 +18,8 @@ import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
 
-/// The exit code of `check` when the server differs from the snapshot.
+/// The exit code of `check` when the server differs from the snapshot, and of
+/// `generate --check` when the packages differ from the spec.
 const exitDiffers = 1;
 
 /// The exit code of a command that could not do its work: a wrong spec, no
@@ -38,18 +40,19 @@ typedef Ask = Future<String?> Function(String question, {bool isSecret});
 /// Runs the command line of the generator and returns its exit code.
 ///
 /// [out] and [err] take what the commands print, [environment] is where the
-/// API key and the server come from, and [color] says whether the place of a
-/// problem in the spec may be highlighted. [ask] is null when there is
-/// nobody to ask: no command waits for an answer then.
+/// API key and the server come from. [color] says whether [err] may be in
+/// color, [colorOut] whether [out] may. [ask] is null when there is nobody to
+/// ask: no command waits for an answer then.
 Future<int> runAwgen(
   List<String> arguments, {
   required StringSink out,
   required StringSink err,
   Map<String, String> environment = const {},
   bool color = false,
+  bool colorOut = false,
   Ask? ask,
 }) async {
-  final runner = _Runner(_Io(out, err, environment, ask));
+  final runner = _Runner(_Io(out, err, environment, ask, color: colorOut));
   try {
     return await runner.run(arguments) ?? 0;
   } on UsageException catch (error) {
@@ -79,12 +82,21 @@ Future<int> runAwgen(
 
 /// What a command prints to and reads its settings from.
 final class _Io {
-  const _Io(this.out, this.err, this.environment, this.ask);
+  const _Io(
+    this.out,
+    this.err,
+    this.environment,
+    this.ask, {
+    required this.color,
+  });
 
   final StringSink out;
   final StringSink err;
   final Map<String, String> environment;
   final Ask? ask;
+
+  /// Whether what goes to [out] may be in color.
+  final bool color;
 }
 
 final class _Runner extends CommandRunner<int> {
@@ -126,7 +138,8 @@ final class _Runner extends CommandRunner<int> {
       '\n'
       'Exit codes: 0 done; 1 check found a difference between the server and '
       'the\n'
-      'snapshot; 2 the command could not do its work (a wrong spec, no key, '
+      'snapshot, or generate --check one between the packages and the spec; '
+      '2 the command could not do its work (a wrong spec, no key, '
       'no\n'
       'snapshot, no connection); 64 wrong usage; 70 a bug in awgen.';
 
@@ -270,7 +283,8 @@ abstract class _SpecCommand extends Command<int> {
     );
   }
 
-  void _tellMissingIndexes(List<MissingIndex> missing) {
+  /// Warns about the indexes the queries lack, or fails with `--strict`.
+  void tellMissingIndexes(List<MissingIndex> missing) {
     final text =
         'the snapshot has no index for some queries, so the server looks '
         'through the whole table for them:\n'
@@ -289,7 +303,7 @@ abstract class _SpecCommand extends Command<int> {
   Future<int> generatePackages() async {
     for (final output in generateToDisk(
       specPath,
-      onMissingIndexes: _tellMissingIndexes,
+      onMissingIndexes: tellMissingIndexes,
     )) {
       io.out.writeln('Generated $output');
       if (!argResults!.flag('build')) continue;
@@ -952,6 +966,26 @@ final class _Generate extends _SpecCommand {
   _Generate(super.io) {
     addBuildFlag();
     addStrictFlag();
+    argParser
+      ..addFlag(
+        'dry-run',
+        negatable: false,
+        help: 'List the files a run would change, and write nothing.',
+      )
+      ..addFlag(
+        'check',
+        negatable: false,
+        help:
+            'Like --dry-run, and fail when there are any: the packages are '
+            'not what the spec and the snapshot give. For CI.',
+      )
+      ..addFlag(
+        'diff',
+        negatable: false,
+        help:
+            'With --dry-run or --check: print the changed lines too, as a '
+            'diff.',
+      );
   }
 
   @override
@@ -962,7 +996,64 @@ final class _Generate extends _SpecCommand {
       'Write the packages described by the spec from the snapshot.';
 
   @override
-  Future<int> run() => generatePackages();
+  String get usageFooter =>
+      '\n'
+      '--dry-run and --check need neither the server nor a key. They compare\n'
+      'what awgen writes itself, not the `*.mapper.dart` files of\n'
+      'build_runner.';
+
+  @override
+  Future<int> run() async {
+    final isCheck = argResults!.flag('check');
+    if (isCheck || argResults!.flag('dry-run')) {
+      return _preview(isCheck: isCheck);
+    }
+    if (argResults!.flag('diff')) {
+      usageException('`--diff` goes with `--dry-run` or `--check`.');
+    }
+    return generatePackages();
+  }
+
+  /// Prints what a run would change. Returns the exit code.
+  int _preview({required bool isCheck}) {
+    final root = p.dirname(p.absolute(specPath));
+    final changes = {
+      for (final MapEntry(key: output, value: files) in generateProject(
+        specPath,
+        onMissingIndexes: tellMissingIndexes,
+      ).entries)
+        p.posix.joinAll(p.split(p.relative(output, from: root))): changesOf(
+          output,
+          files,
+        ),
+    }..removeWhere((_, changes) => changes.isEmpty);
+    if (changes.isEmpty) {
+      io.out.writeln('Nothing to change: the packages match the spec');
+      return 0;
+    }
+    for (final MapEntry(key: package, value: files) in changes.entries) {
+      io.out.writeln(io.color ? Ink.bold(package) : package);
+      for (final FileChange(:kind, :path) in files) {
+        final line = '${kind.name.padRight(7)}  $path';
+        io.out.writeln('  ${io.color ? kind.ink(line) : line}');
+      }
+    }
+    if (argResults!.flag('diff')) {
+      io.out.writeln();
+      for (final MapEntry(key: package, value: files) in changes.entries) {
+        for (final file in files) {
+          io.out.write(file.diff(package, color: io.color));
+        }
+      }
+    }
+    if (!isCheck) return 0;
+    io.err.writeln(
+      'The packages are not what this awgen makes of the spec and the '
+      'snapshot. Run `awgen generate` and commit the result. A change made '
+      'by hand in a generated file is lost then: make it in the spec.',
+    );
+    return exitDiffers;
+  }
 }
 
 final class _Sync extends _SpecCommand {

@@ -241,6 +241,9 @@ Read README section «Как пользоваться» for what it does. What m
   a minute per package. `--no-build` skips that and leaves the package without
   its `*.mapper.dart` files, so it does not compile; use it only to see spec
   errors quickly.
+- **`generate --dry-run` shows what a run would do first**, and writes nothing;
+  with `--diff` also the lines. A file listed as `removed` is one in the `lib`
+  of the package that the run deletes: look at it before you go on.
 - **Nothing is written if any package fails to generate**, so a spec error
   leaves the previous output intact.
 - **In a pub workspace** (also under melos) set `workspace: true` in the
@@ -299,6 +302,9 @@ committed snapshot. What the job needs and what a step looks like:
 [references/server-commands.md](references/server-commands.md), "check in
 CI". Creating the CI secret is the user's task; when it runs and where is
 their decision.
+
+`generate --check` is the other half: it fails when the committed packages are
+not what the spec and the snapshot give. It needs no key.
 
 ### 8. Deploy the sign-in function, if a provider needs it
 
