@@ -1,0 +1,247 @@
+import 'package:appwrite_typed_gen/src/emit/auth.dart';
+import 'package:appwrite_typed_gen/src/emit/buckets.dart';
+import 'package:appwrite_typed_gen/src/ir.dart';
+import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/spec.dart';
+
+/// One parameter of a fake: the field it fills, and what with when the test
+/// does not say.
+class _Field {
+  /// A field whose [value] is a constant: the default of the parameter.
+  const _Field(this.name, this.type, this.value) : isConstant = true;
+
+  /// A field whose [value] is made anew: the parameter is nullable, and null
+  /// stands for it.
+  const _Field.made(this.name, this.type, this.value) : isConstant = false;
+
+  final String name;
+  final String type;
+  final String value;
+  final bool isConstant;
+
+  String get parameter => isConstant ? '$type $name = $value' : '$type? $name';
+
+  String get argument => isConstant ? '$name: $name' : '$name: $name ?? $value';
+}
+
+/// When everything happened in the models of a test.
+const _moment = '_moment';
+
+/// `testing.dart`: a function for each model a test of the application may
+/// need, which fills in every field the test does not care about. Null when
+/// the package has no such model.
+String? emitTesting({
+  required String package,
+  required List<TableIR> tables,
+  required List<StructIR> structs,
+  required List<BucketIR> buckets,
+  required AuthIR? auth,
+}) {
+  final views = [
+    for (final table in tables) ...[
+      if (table.hasDocument) table.view,
+      ...table.slices.values,
+      if (table.eventView case final events? when events != table.view) events,
+    ],
+  ];
+  // The classes a fake is named after as they are. A row is named without
+  // `Document`, unless that is one of them.
+  final plain = {
+    for (final struct in structs) struct.name,
+    for (final bucket in buckets) bucket.fileType,
+    if (auth != null) 'AuthUser',
+  };
+  String ofRow(String document) {
+    final short = document.substring(0, document.length - 'Document'.length);
+    return plain.contains(short) ? 'fake$document' : 'fake$short';
+  }
+
+  final fakes = [
+    for (final view in views) ...[
+      _fake(ofRow(view.name), view.name, [
+        _id(view.table.idType, view.table),
+        ..._dates,
+        for (final column in view.readColumns) _column(column, view),
+      ]),
+      for (final relation in view.table.relations)
+        if (view.isChosen(relation) &&
+            view.loadOf(relation).mode == RelationLoadMode.columns)
+          _fake(ofRow(view.projection(relation)), view.projection(relation), [
+            _id(relation.related!.idType, relation.related!),
+            for (final column in view.loadOf(relation).columns)
+              _column(column, view),
+          ]),
+    ],
+    for (final struct in structs)
+      _fake('fake${struct.name}', struct.name, struct.fields.map(_structField)),
+    for (final bucket in buckets)
+      _fake('fake${bucket.fileType}', bucket.fileType, [
+        _Field(
+          'id',
+          bucket.idType,
+          'const ${bucket.idType}(${literal(bucket.file)})',
+        ),
+        const _Field('name', 'String', "'file.txt'"),
+        const _Field('mimeType', 'String', "'text/plain'"),
+        const _Field('size', 'int', '1'),
+        const _Field(
+          'signature',
+          'String',
+          // The MD5 of nothing.
+          "'d41d8cd98f00b204e9800998ecf8427e'",
+        ),
+        ..._dates,
+        const _Field('permissions', 'List<String>', 'const []'),
+      ]),
+    if (auth != null)
+      _fake('fakeAuthUser', 'AuthUser', [
+        const _Field('id', 'AuthUserId', "const AuthUserId('user')"),
+        for (final name in ['name', 'email', 'phone'])
+          _Field(name, 'Option<String>', 'const Option.none()'),
+        const _Field('isEmailVerified', 'bool', 'false'),
+        const _Field('isPhoneVerified', 'bool', 'false'),
+        const _Field('hasMfa', 'bool', 'false'),
+        const _Field('isActive', 'bool', 'true'),
+        _Field('labels', 'Set<${auth.labelType}>', 'const {}'),
+        const _Field('unknownLabels', 'Set<String>', 'const {}'),
+        _Field(
+          'prefs',
+          auth.prefsType,
+          auth.hasPrefs ? 'const AuthPrefs()' : 'unit',
+        ),
+        const _Field('targets', 'List<AuthTarget<AuthUserId>>', 'const []'),
+        const _Field.made('registeredAt', 'DateTime', _moment),
+      ]),
+  ].join('\n\n');
+  if (fakes.isEmpty) return null;
+  return '''
+/// Models of `$package` for the tests of the application.
+///
+/// Each function makes one with every field filled in, so a test names only
+/// the fields it is about. What is filled in is always the same: two calls
+/// without arguments give equal rows. Give them an `id` each when a test
+/// needs two.
+library;
+
+${imports({'package:$package/$package.dart', if (RegExp(r'\b(Option|Unit)\b').hasMatch(fakes)) 'package:fpdart/fpdart.dart'})}
+
+${fakes.contains(_moment) ? 'final $_moment = DateTime.utc(2026);\n' : ''}
+$fakes
+''';
+}
+
+String _fake(String name, String model, Iterable<_Field> fields) =>
+    '''
+/// ${pascal(article(model))} [$model] for a test.
+$model $name({
+  ${fields.map((field) => '${field.parameter},').join('\n')}
+}) => $model(
+  ${fields.map((field) => '${field.argument},').join('\n')}
+);''';
+
+const _dates = [
+  _Field.made('createdAt', 'DateTime', _moment),
+  _Field.made('updatedAt', 'DateTime', _moment),
+];
+
+_Field _id(String type, TableIR table) =>
+    _Field('id', type, 'const $type(${literal(table.file)})');
+
+/// The field of [column] in a model of [view], or in the part of a related
+/// row it loads, which holds no relationships.
+_Field _column(ColumnIR column, ViewIR view) {
+  final name = column.name;
+  final type = column.kind == Kind.relation
+      ? view.readType(column)
+      : column.readType;
+  if (column.isArray) return _Field(name, 'List<$type>', 'const []');
+  if (!column.isPresent) {
+    return _Field(name, 'Option<$type>', 'const Option.none()');
+  }
+  if (column.defaultValue != null) {
+    return _Field(name, type, column.readDefaultLiteral);
+  }
+  return switch (column.conversion) {
+    JsonConversion(isList: true) => _Field(name, type, 'const []'),
+    JsonConversion(:final struct?) => _Field.made(
+      name,
+      type,
+      'fake${struct.name}()',
+    ),
+    UriConversion() => _Field.made(
+      name,
+      type,
+      "Uri.parse('https://example.com')",
+    ),
+    DurationConversion(:final unit) => _Field(name, type, switch (_whole(
+      column,
+    )) {
+      0 => 'Duration.zero',
+      final count => 'const Duration($unit: $count)',
+    }),
+    _ => switch (column.kind) {
+      Kind.string when column.bucket != null => _Field(
+        name,
+        type,
+        // The id of the fake of the file.
+        'const $type(${literal(snake(column.bucket!.modelName))})',
+      ),
+      Kind.string => _Field(name, type, literal(_text(column))),
+      Kind.integer => _Field(name, type, '${_whole(column)}'),
+      Kind.float => _Field(name, type, '${_number(column).toDouble()}'),
+      Kind.boolean => _Field(name, type, 'false'),
+      Kind.datetime => _Field.made(name, type, _moment),
+      Kind.enumeration => _Field(
+        name,
+        type,
+        'const KnownValue(${column.enumName}.'
+        '${column.enumConstantOf(column.schema.elements.first)})',
+      ),
+      Kind.relation => throw StateError('a relationship is never required'),
+    },
+  };
+}
+
+/// A text the server would take for [column]: its name, or an address when
+/// the column holds one.
+String _text(ColumnIR column) {
+  final text = switch (column.schema.format) {
+    'email' => 'user@example.com',
+    'url' => 'https://example.com',
+    'ip' => '127.0.0.1',
+    _ => column.name,
+  };
+  final size = column.schema.size;
+  return size != null && size > 0 && size < text.length
+      ? text.substring(0, size)
+      : text;
+}
+
+/// The number closest to zero the server would take for [column].
+num _number(ColumnIR column) =>
+    switch ((column.schema.min, column.schema.max)) {
+      (final min?, _) when min > 0 => min,
+      (_, final max?) when max < 0 => max,
+      _ => 0,
+    };
+
+int _whole(ColumnIR column) => _number(column).round();
+
+_Field _structField(StructFieldIR field) {
+  final StructFieldIR(:name, :type, :spec) = field;
+  if (spec.isList) return _Field(name, type, 'const []');
+  if (!field.isPresent) return _Field(name, type, 'const Option.none()');
+  if (field.defaultLiteral case final value?) return _Field(name, type, value);
+  if (field.struct case final struct?) {
+    return _Field.made(name, type, 'fake${struct.name}()');
+  }
+  return _Field(name, type, switch (spec.type) {
+    'enum' =>
+      'const KnownValue(${field.enumName}.'
+          '${enumConstants(spec.values)[spec.values.first]})',
+    'int' => '0',
+    'double' => '0.0',
+    'bool' => 'false',
+    _ => literal(name),
+  });
+}

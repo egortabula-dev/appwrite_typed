@@ -9,6 +9,7 @@ import 'package:appwrite_typed_gen/src/emit/functions.dart';
 import 'package:appwrite_typed_gen/src/emit/messaging.dart';
 import 'package:appwrite_typed_gen/src/emit/models.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
+import 'package:appwrite_typed_gen/src/emit/testing.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
@@ -314,14 +315,15 @@ Map<String, String> generate(
     dart.addAll(emitFunction(function, package));
   }
   final structIndex = resolveStructs(spec.structs);
-  for (final struct in structsOf(
+  final structs = structsOf(
     tables,
     roots: [
       for (final function in spec.functions)
         for (final value in function.values)
           if (value.struct case final name?) structIndex[name]!,
     ],
-  )) {
+  );
+  for (final struct in structs) {
     for (final name in [
       struct.name,
       for (final field in struct.fields)
@@ -378,6 +380,20 @@ Map<String, String> generate(
     ]..sort())
       "export '$path';",
   ].join('\n');
+
+  if (spec.hasTesting) {
+    final testing = emitTesting(
+      package: package,
+      tables: tables,
+      structs: structs,
+      buckets: buckets,
+      auth: switch (spec.auth) {
+        null => null,
+        final auth => AuthIR(auth),
+      },
+    );
+    if (testing != null) dart['lib/testing.dart'] = testing;
+  }
 
   final formatter = DartFormatter(
     languageVersion: DartFormatter.latestLanguageVersion,

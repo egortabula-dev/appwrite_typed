@@ -162,7 +162,7 @@ The top-level keys:
 | `directory` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
 
 The legal top-level keys are `appwrite`, `endpoint`, `project`, `database`,
-`snapshot`, `core`, `workspace`, then either `package` + `tables` (+
+`snapshot`, `core`, `workspace`, `testing`, then either `package` + `tables` (+
 `buckets`, `auth`) or `packages`. An unknown key at any level, a misspelt one
 included, stops the generator with a message that lists the known keys.
 `endpoint` and `project` may be left out of the spec and given through

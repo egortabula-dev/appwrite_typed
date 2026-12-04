@@ -469,8 +469,7 @@ No generated type appears in a repository's public API.
   `countTotal: false`). Map `items`; log or report non-empty `failures`, do
   not drop them (section 11 when there is nowhere to log). A `MappingFailure`
   holds `itemId`, `error`, `stackTrace`, never the row. In a test:
-  `PartialList(items: [document], failures: const [], total: const
-  Option.none())`. Usual cause of failures: README
+  `PartialList.of([document])`; pages with equal content are equal. Usual cause of failures: README
   «Обязательная колонка, добавленная в непустую таблицу».
 - **Next page.** A `PartialList` carries `nextCursor` and `previousCursor`,
   already of the id type of the table: pass them as `cursorAfter` and
@@ -594,8 +593,13 @@ void main() {
 }
 ```
 
-- **Success:** build the `…Document` with its constructor, return
-  `TaskEither.right(document)`, assert the domain model field by field.
+- **Success:** set `testing: true` in the spec and build the document with
+  its function from `package:orders_client/testing.dart`, naming only the
+  fields the test is about: `fakeOrder(total: 5)`. There is one for rows,
+  slices, related rows, realtime events, JSON structs, files and the account
+  (`fakeAuthUser`); README, «Тесты приложения». Return
+  `TaskEither.right(document)`, assert the domain model field by field. Import
+  `testing.dart` in tests only.
 - **Failures, at least:** `NoConnection` and `TimedOut` become *different*
   repository failures; `Unexpected` keeps the very same `error` and
   `stackTrace`; a retried write is not duplicated (stub `createOrder` with

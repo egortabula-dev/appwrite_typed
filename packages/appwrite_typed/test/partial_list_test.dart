@@ -58,4 +58,80 @@ void main() {
       );
     });
   });
+
+  group('a page', () {
+    PartialList<String> page({
+      List<String> items = const ['a', 'b'],
+      List<MappingFailure> failures = const [],
+      Option<int> total = const Some(2),
+      Option<String> next = const None(),
+      Option<String> previous = const None(),
+    }) => PartialList(
+      items: [...items],
+      failures: [...failures],
+      total: total,
+      nextRowId: next,
+      previousRowId: previous,
+    );
+
+    test('is equal to another with the same rows', () {
+      expect(page(), page());
+      expect(page().hashCode, page().hashCode);
+    });
+
+    test('differs by its rows, their order and everything else', () {
+      for (final other in [
+        page(items: ['a']),
+        page(items: ['b', 'a']),
+        page(
+          failures: [
+            const MappingFailure(
+              itemId: 'c',
+              error: 'bad',
+              stackTrace: StackTrace.empty,
+            ),
+          ],
+        ),
+        page(total: const None()),
+        page(next: const Some('b')),
+        page(previous: const Some('a')),
+      ]) {
+        expect(page(), isNot(other));
+      }
+    });
+
+    test('made of rows alone is complete, counted and the only one', () {
+      expect(PartialList.of(const ['a', 'b']), page());
+      expect(PartialList.of(const <String>[]).total, const Some(0));
+    });
+  });
+
+  group('a failure', () {
+    MappingFailure failure({String itemId = '1', Object error = 'bad'}) =>
+        MappingFailure(
+          itemId: itemId,
+          error: error,
+          stackTrace: StackTrace.current,
+        );
+
+    test('is equal to another of the same row with the same message', () {
+      expect(
+        failure(error: Exception('bad')),
+        failure(error: Exception('bad')),
+      );
+      expect(
+        failure(error: Exception('bad')).hashCode,
+        failure(error: Exception('bad')).hashCode,
+      );
+    });
+
+    test('differs by the row, the message and the kind of the error', () {
+      expect(failure(), isNot(failure(itemId: '2')));
+      expect(failure(), isNot(failure(error: 'worse')));
+      expect(
+        failure(error: Exception('bad')),
+        isNot(failure(error: 'Exception: bad')),
+      );
+    });
+  });
 }

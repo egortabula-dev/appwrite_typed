@@ -123,6 +123,10 @@
         "workspace": {
           "type": "boolean",
           "description": "The same as the top-level `workspace`, for this package."
+        },
+        "testing": {
+          "type": "boolean",
+          "description": "The same as the top-level `testing`, for this package."
         }
       }
     },
@@ -560,6 +564,10 @@
             "type": "boolean",
             "description": "The same as the top-level `workspace`, for this package only."
           },
+          "testing": {
+            "type": "boolean",
+            "description": "The same as the top-level `testing`, for this package only."
+          },
           "messaging": {
             "type": "object",
             "additionalProperties": false,
@@ -908,6 +916,10 @@
     "workspace": {
       "type": "boolean",
       "description": "Whether the generated packages are members of a pub workspace: their manifests then say `resolution: workspace`. The package must also be listed under `workspace` of the root pubspec."
+    },
+    "testing": {
+      "type": "boolean",
+      "description": "Whether the generated packages have a `testing.dart` for the tests of the application: functions such as `fakePost()` that make a model with every field filled in."
     },
     "messaging": {
       "type": "object",

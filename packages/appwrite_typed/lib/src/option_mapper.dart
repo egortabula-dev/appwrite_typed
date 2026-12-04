@@ -46,6 +46,24 @@ class OptionMapper extends SimpleMapper1<Option<dynamic>> {
     Some(:final value) => MapperContainer.globals.toValue<A>(value),
   };
 
+  /// Two options that hold equal lists are equal: `Option` itself compares
+  /// what it holds with `==`, and for a list that is whether it is the same
+  /// object.
+  @override
+  bool equals(Option<dynamic> value, Object? other, MappingContext context) =>
+      switch ((value, other)) {
+        (Some(value: final held), Some(value: final held2)) =>
+          context.container.isEqual(held, held2),
+        (None(), None()) => true,
+        _ => false,
+      };
+
+  @override
+  int hash(Option<dynamic> value, MappingContext context) => switch (value) {
+    Some(:final value) => context.container.hash(value),
+    None() => 0,
+  };
+
   @override
   Function get typeFactory =>
       <T>(Object? Function<V>() f) => f<Option<T>>();
