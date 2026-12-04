@@ -112,6 +112,32 @@
           "required": true,
           "type": "integer"
         }
+      ],
+      "indexes": [
+        {
+          "columns": [
+            "age"
+          ],
+          "type": "key"
+        },
+        {
+          "columns": [
+            "bio"
+          ],
+          "type": "fulltext"
+        },
+        {
+          "columns": [
+            "gender"
+          ],
+          "type": "key"
+        },
+        {
+          "columns": [
+            "name"
+          ],
+          "type": "key"
+        }
       ]
     },
     {
@@ -202,6 +228,23 @@
           "twoWay": false,
           "twoWayKey": "posts",
           "type": "relationship"
+        }
+      ],
+      "indexes": [
+        {
+          "columns": [
+            "type"
+          ],
+          "type": "key"
+        },
+        {
+          "columns": [
+            "views"
+          ],
+          "orders": [
+            "desc"
+          ],
+          "type": "key"
         }
       ]
     }

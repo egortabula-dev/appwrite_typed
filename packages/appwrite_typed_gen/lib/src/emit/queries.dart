@@ -175,7 +175,8 @@ class QueryIR {
 
   /// The filters that find the one row with the values of the columns of
   /// `by`: parameters of the method, or what the payload holds when the query
-  /// creates the row.
+  /// creates the row. That there is only one is up to a unique index, which
+  /// the generator looks for.
   List<String> _byUnique(TableIR table, At at) {
     final filters = <String>[];
     for (final key in spec.by) {
@@ -224,22 +225,6 @@ class QueryIR {
       if (!spec.orCreate) parameters[column.name] = target.type;
       final value = spec.orCreate ? 'payload.${column.name}' : column.name;
       filters.add('${target.reference}.equal($value)');
-    }
-    if (!table.schema.hasUniqueIndexOn(spec.by.map((key) => key.value))) {
-      final known = [
-        for (final index in table.schema.uniqueIndexes)
-          index.length == 1 ? '`${index.single}`' : '`[${index.join(', ')}]`',
-      ];
-      final others = known.isEmpty
-          ? 'The snapshot has no unique index of the table.'
-          : 'Unique indexes of the table: ${known.join(', ')}.';
-      throw GenerationException(
-        '$at: no unique index of `${table.id}` is on exactly '
-        '${spec.by.map((key) => '`$key`').join(' and ')}, so more than one '
-        'row may match. $others Create the index on the server and pull the '
-        'schema again, or read a list with `where`.',
-        span: spec.by.first.span ?? at.span,
-      );
     }
     return filters;
   }
@@ -409,6 +394,14 @@ class QueryIR {
       if (relation?.kind != Kind.relation) {
         throw GenerationException(
           '$at: `${path.substring(0, dot)}` is not a relationship.',
+          span: at.span,
+        );
+      }
+      if (tokens[1] case 'search' || 'notSearch') {
+        throw GenerationException(
+          '$at: `${tokens[1]}` does not work on `$path`: the server searches '
+          'only in columns of the table itself, whatever indexes the related '
+          'one has.',
           span: at.span,
         );
       }

@@ -25,6 +25,9 @@ const _snapshot = r'''
     {"key": "settings", "type": "text", "required": false},
     {"key": "imageId", "type": "varchar", "size": 36, "required": false},
     {"key": "user", "type": "relationship", "required": false, "relatedTable": "users", "relationType": "manyToOne", "twoWay": false, "side": "parent"}
+  ], "indexes": [
+    {"columns": ["title"], "type": "fulltext"},
+    {"columns": ["site"], "type": "fulltext"}
   ]}
  ]}''';
 
