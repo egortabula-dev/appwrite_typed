@@ -377,12 +377,12 @@ void main() {
       final result = await auth.signOut().run();
       final stateAfter = auth.state.value;
       final user = _right(await auth.restore().run());
-      final again = _left(await auth.signOut().run());
+      final again = await auth.signOut().run();
 
       expect(result, const Right<SignOutException, Unit>(unit));
       expect(stateAfter, isA<SignedOut<AuthUser>>());
       expect(user, const Option<AuthUser>.none());
-      expect(again, isA<SignOutNotSignedIn>());
+      expect(again, const Right<SignOutException, Unit>(unit));
     },
   );
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:appwrite/appwrite.dart';
@@ -244,8 +245,7 @@ void main() {
       expect(auth.state.value, isA<SignedOut<_User>>());
     });
 
-    test('reports a blocked account and a lost connection, and leaves the '
-        'state alone', () async {
+    test('reports a blocked account and announces signed out', () async {
       // Arrange
       when(() => account.get()).thenThrow(
         AppwriteException('blocked', 401, 'user_blocked'),
@@ -253,11 +253,20 @@ void main() {
 
       // Act
       final blocked = _left(await auth.restore().run());
-      when(() => account.get()).thenThrow(StateError('offline'));
-      final offline = _left(await auth.restore().run());
 
       // Assert
       expect(blocked, isA<GetAuthUserBlocked>());
+      expect(auth.state.value, isA<SignedOut<_User>>());
+    });
+
+    test('reports a lost connection and leaves the state alone', () async {
+      // Arrange
+      when(() => account.get()).thenThrow(StateError('offline'));
+
+      // Act
+      final offline = _left(await auth.restore().run());
+
+      // Assert
       expect(offline, isA<GetAuthUserUnexpected>());
       expect(auth.state.value, isA<AuthUnknown<_User>>());
     });
@@ -530,11 +539,25 @@ void main() {
       expect(failure, isA<SignOutNotSignedIn>());
     });
 
-    test('by a guest is reported and leaves the state alone', () async {
+    test('succeeds when the session has ended already', () async {
       // Arrange
       when(
         () => account.deleteSession(sessionId: 'current'),
       ).thenThrow(AppwriteException('no', 401, 'general_unauthorized_scope'));
+
+      // Act
+      final result = await auth.signOut().run();
+
+      // Assert
+      expect(result, const Right<SignOutException, Unit>(unit));
+      expect(auth.state.value, isA<SignedOut<_User>>());
+    });
+
+    test('is refused when a 401 says something else', () async {
+      // Arrange
+      when(
+        () => account.deleteSession(sessionId: 'current'),
+      ).thenThrow(AppwriteException('no', 401, 'user_more_factors_required'));
 
       // Act
       final failure = _left(await auth.signOut().run());
@@ -542,6 +565,220 @@ void main() {
       // Assert
       expect(failure, isA<SignOutNotSignedIn>());
       expect(auth.state.value, isA<SignedIn<_User>>());
+    });
+
+    test('everywhere does not succeed when the session has ended already: '
+        'the others go on', () async {
+      // Arrange
+      when(
+        () => account.deleteSessions(),
+      ).thenThrow(AppwriteException('no', 401, 'general_unauthorized_scope'));
+
+      // Act
+      final failure = _left(await auth.signOutEverywhere().run());
+
+      // Assert
+      expect(failure, isA<SignOutNotSignedIn>());
+      expect(auth.state.value, isA<SignedOut<_User>>());
+    });
+  });
+
+  group('a session that ended elsewhere', () {
+    final ended = AppwriteException('no', 401, 'general_unauthorized_scope');
+    final blocked = AppwriteException('no', 403, 'user_blocked');
+
+    setUp(() async {
+      when(() => account.get()).thenAnswer((_) async => _user());
+      await auth.restore().run();
+    });
+
+    for (final (what, error, failure) in [
+      ('has ended', ended, isA<GetSessionsNotSignedIn>()),
+      ('is of a blocked account', blocked, isA<GetSessionsBlocked>()),
+    ]) {
+      test('that $what signs out, and the failure is returned', () async {
+        // Arrange
+        when(() => account.listSessions()).thenThrow(error);
+
+        // Act
+        final result = _left(await auth.getSessions().run());
+
+        // Assert
+        expect(result, failure);
+        expect(auth.state.value, isA<SignedOut<_User>>());
+      });
+    }
+
+    final requests = <String, (void Function(), Future<void> Function())>{
+      'updateName': (
+        () => when(() => account.updateName(name: 'Bo')).thenThrow(ended),
+        () => auth.updateName(name: 'Bo').run(),
+      ),
+      'updatePrefs': (
+        () => when(() => account.get()).thenThrow(ended),
+        () => auth.updatePrefs((prefs) => prefs).run(),
+      ),
+      'endSession': (
+        () => when(
+          () => account.deleteSession(sessionId: 's2'),
+        ).thenThrow(ended),
+        () => auth.endSession(sessionId: const SessionId('s2')).run(),
+      ),
+      'signOutOtherSessions': (
+        () => when(() => account.listSessions()).thenThrow(ended),
+        () => auth.signOutOtherSessions().run(),
+      ),
+      'getSession': (
+        () => when(
+          () => account.getSession(sessionId: 'current'),
+        ).thenThrow(ended),
+        () => auth.getSession().run(),
+      ),
+      'refreshSession': (
+        () => when(
+          () => account.updateSession(sessionId: 'current'),
+        ).thenThrow(ended),
+        () => auth.refreshSession().run(),
+      ),
+      'createJwt': (
+        () => when(() => account.createJWT()).thenThrow(ended),
+        () => auth.createJwt().run(),
+      ),
+      'deactivateAccount': (
+        () => when(() => account.updateStatus()).thenThrow(ended),
+        () => auth.deactivateAccount().run(),
+      ),
+      'getMemberships': (
+        () => when(() => account.listMemberships()).thenThrow(ended),
+        () => auth.getMemberships().run(),
+      ),
+      'getIdentities': (
+        () => when(() => account.listIdentities()).thenThrow(ended),
+        () => auth.getIdentities().run(),
+      ),
+      'removeIdentity': (
+        () => when(
+          () => account.deleteIdentity(identityId: 'i1'),
+        ).thenThrow(ended),
+        () => auth.removeIdentity(identityId: const IdentityId('i1')).run(),
+      ),
+      'removePushTarget': (
+        () => when(
+          () => account.deletePushTarget(targetId: 't1'),
+        ).thenThrow(ended),
+        () => auth.removePushTarget(targetId: const PushTargetId('t1')).run(),
+      ),
+      'updatePushTarget': (
+        () => when(
+          () => account.updatePushTarget(targetId: 't1', identifier: 'x'),
+        ).thenThrow(ended),
+        () => auth
+            .updatePushTarget(targetId: const PushTargetId('t1'), token: 'x')
+            .run(),
+      ),
+      'getMfaFactors': (
+        () => when(() => account.listMFAFactors()).thenThrow(ended),
+        () => auth.getMfaFactors().run(),
+      ),
+      'enableMfa': (
+        () => when(() => account.updateMFA(mfa: true)).thenThrow(ended),
+        () => auth.enableMfa().run(),
+      ),
+      'getMfaRecoveryCodes': (
+        () => when(() => account.getMFARecoveryCodes()).thenThrow(ended),
+        () => auth.getMfaRecoveryCodes().run(),
+      ),
+      'sendEmailVerificationCode': (
+        () => when(
+          () => account.createEmailVerificationOTP(phrase: false),
+        ).thenThrow(ended),
+        () => auth.sendEmailVerificationCode().run(),
+      ),
+      'sendPhoneVerificationCode': (
+        () => when(() => account.createPhoneVerification()).thenThrow(ended),
+        () => auth.sendPhoneVerificationCode().run(),
+      ),
+    };
+    for (final MapEntry(key: name, value: (arrange, act)) in requests.entries) {
+      test('is noticed by $name', () async {
+        // Arrange
+        arrange();
+
+        // Act
+        await act();
+
+        // Assert
+        expect(auth.state.value, isA<SignedOut<_User>>());
+      });
+    }
+
+    test('is not what a wrong password, a lost connection or a second factor '
+        'to pass means', () async {
+      for (final error in [
+        AppwriteException('no', 401, 'user_invalid_credentials'),
+        AppwriteException('no', 401, 'user_more_factors_required'),
+        AppwriteException('no', 429, 'general_rate_limit_exceeded'),
+        AppwriteException('no', 500, 'general_unknown'),
+        StateError('offline'),
+      ]) {
+        // Arrange
+        when(() => account.updateName(name: 'Bo')).thenThrow(error);
+
+        // Act
+        await auth.updateName(name: 'Bo').run();
+
+        // Assert
+        expect(auth.state.value, isA<SignedIn<_User>>(), reason: '$error');
+      }
+    });
+
+    test('is announced once when several requests notice it', () async {
+      // Arrange
+      when(() => account.listSessions()).thenAnswer((_) async => throw ended);
+      final states = <AuthState<_User>>[];
+      final listening = auth.state.skip(1).listen(states.add);
+
+      // Act
+      await Future.wait([
+        auth.getSessions().run(),
+        auth.getSessions().run(),
+      ]);
+      await auth.getSessions().run();
+      await pumpEventQueue();
+      await listening.cancel();
+
+      // Assert
+      expect(states, [isA<SignedOut<_User>>()]);
+    });
+
+    test('does not sign out the one who signed in meanwhile', () async {
+      // Arrange
+      final answer = Completer<models.SessionList>();
+      when(() => account.listSessions()).thenAnswer((_) => answer.future);
+      when(
+        () => account.createAnonymousSession(),
+      ).thenAnswer((_) async => _session());
+
+      // Act
+      final late = auth.getSessions().run();
+      await auth.signInAnonymously().run();
+      answer.completeError(ended);
+      await late;
+
+      // Assert
+      expect(auth.state.value, isA<SignedIn<_User>>());
+    });
+
+    test('of a blocked account is noticed by restore', () async {
+      // Arrange
+      when(() => account.get()).thenThrow(blocked);
+
+      // Act
+      final failure = _left(await auth.restore().run());
+
+      // Assert
+      expect(failure, isA<GetAuthUserBlocked>());
+      expect(auth.state.value, isA<SignedOut<_User>>());
     });
   });
 
@@ -1952,6 +2189,27 @@ void main() {
       expiresAt: DateTime.utc(2026),
     );
 
+    test(
+      'a session that ends while one is awaited announces signed out',
+      () async {
+        // Arrange
+        when(() => account.get()).thenThrow(moreFactors);
+        when(() => account.listMFAFactors()).thenAnswer((_) async => factors());
+        await auth.restore().run();
+        final before = auth.state.value;
+        when(
+          () => account.createMFAChallenge(factor: AuthenticationFactor.totp),
+        ).thenThrow(AppwriteException('no', 401, 'general_unauthorized_scope'));
+
+        // Act
+        await auth.startMfaChallenge(factor: MfaFactor.totp).run();
+
+        // Assert
+        expect(before, isA<MfaRequired<_User>>());
+        expect(auth.state.value, isA<SignedOut<_User>>());
+      },
+    );
+
     test('a sign-in that needs one fails with the factors and announces '
         'MfaRequired', () async {
       // Arrange
@@ -2636,7 +2894,7 @@ void main() {
       expect(auth.state.value, isA<SignedOut<_User>>());
     });
 
-    test('by a guest is reported and announces nothing', () async {
+    test('by a guest is reported and announces signed out', () async {
       // Arrange
       when(
         () => account.updateStatus(),
@@ -2647,7 +2905,7 @@ void main() {
 
       // Assert
       expect(failure, isA<DeactivateAccountNotSignedIn>());
-      expect(auth.state.value, isA<AuthUnknown<_User>>());
+      expect(auth.state.value, isA<SignedOut<_User>>());
     });
   });
 

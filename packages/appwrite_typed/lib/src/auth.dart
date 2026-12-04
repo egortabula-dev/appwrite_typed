@@ -531,12 +531,19 @@ final class AccountAuth<I extends Object, P, L> {
   ///
   /// A new listener gets the current state at once. It is [AuthUnknown]
   /// until [restore] or a sign-in has asked the server.
+  ///
+  /// A session can end without this client: on another device, by an
+  /// administrator, by its time. The server says so to any request about the
+  /// account, and the state becomes [SignedOut] then; the method that asked
+  /// still returns its failure. The requests of tables and files do not
+  /// tell: to them the server answers as to a guest.
   ValueStream<AuthState<AuthAccount<I, P, L>>> get state => _state.stream;
 
   /// Asks the server who is signed in and announces the answer on [state].
   ///
   /// Meant for the start of the application. `None` means nobody is signed
-  /// in; that is not a failure. On a failure the state stays as it was.
+  /// in; that is not a failure. On a failure the state stays as it was, except
+  /// for [GetAuthUserBlocked]: a blocked account is [SignedOut].
   ///
   /// With an [AuthStore], the account kept from the last launch is announced
   /// first, as [SignedIn] that is not confirmed, and then replaced by the
@@ -560,15 +567,9 @@ final class AccountAuth<I extends Object, P, L> {
               GetAuthUserMfaRequired() => _mfaRequired(
                 GetAuthUserMfaRequired.new,
               ),
-              // A kept account that turns out to be blocked is not signed in.
+              // Nothing a blocked account asks for is answered.
               GetAuthUserBlocked() => TaskEither.left(
-                switch (_state.value) {
-                  SignedIn(isConfirmed: false) => _announce(
-                    exception,
-                    const SignedOut(),
-                  ),
-                  _ => exception,
-                },
+                _announce(exception, const SignedOut()),
               ),
               _ => TaskEither.left(exception),
             },
@@ -937,11 +938,10 @@ final class AccountAuth<I extends Object, P, L> {
 
   /// The second factors the account can use. Works both for a signed-in
   /// account and while a sign-in waits for its second factor.
-  TaskEither<GetMfaFactorsException, Set<MfaFactor>> getMfaFactors() =>
-      TaskEither.tryCatch(
-        _account.listMFAFactors,
-        GetMfaFactorsException.fromError,
-      ).map(MfaFactor.available);
+  TaskEither<GetMfaFactorsException, Set<MfaFactor>> getMfaFactors() => _ask(
+    _account.listMFAFactors,
+    GetMfaFactorsException.fromError,
+  ).map(MfaFactor.available);
 
   /// Starts a challenge for [factor]. For [MfaFactor.email] and
   /// [MfaFactor.phone] the server sends a code; for an authenticator and a
@@ -953,7 +953,7 @@ final class AccountAuth<I extends Object, P, L> {
   TaskEither<StartMfaChallengeException, MfaChallenge> startMfaChallenge({
     required MfaFactor factor,
   }) =>
-      TaskEither.tryCatch(
+      _ask(
         () => _account.createMFAChallenge(
           factor: AuthenticationFactor.values.firstWhere(
             (known) => known.value == factor.value,
@@ -975,7 +975,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// authenticator a moment ago is refused, wait for the next.
   TaskEither<ConfirmMfaChallengeException, AuthAccount<I, P, L>>
   confirmMfaChallenge(MfaChallenge challenge, {required String code}) =>
-      TaskEither.tryCatch(
+      _ask(
             () => _account
                 .updateMFAChallenge(challengeId: challenge.id, otp: code)
                 .then((_) => _account.get()),
@@ -1005,7 +1005,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// authenticator counts only after [confirmMfaAuthenticator].
   TaskEither<MfaAuthenticatorException, MfaAuthenticatorSetup>
   addMfaAuthenticator() =>
-      TaskEither.tryCatch(
+      _ask(
         () => _account.createMFAAuthenticator(type: AuthenticatorType.totp),
         MfaAuthenticatorException.fromError,
       ).map(
@@ -1019,7 +1019,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// account on [state].
   TaskEither<MfaAuthenticatorException, Unit> confirmMfaAuthenticator({
     required String code,
-  }) => TaskEither.tryCatch(() async {
+  }) => _ask(() async {
     await _account.updateMFAAuthenticator(
       type: AuthenticatorType.totp,
       otp: code,
@@ -1031,7 +1031,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// second factor confirmed in this session first:
   /// [MfaAuthenticatorChallengeRequired] otherwise.
   TaskEither<MfaAuthenticatorException, Unit> removeMfaAuthenticator() =>
-      TaskEither.tryCatch(() async {
+      _ask(() async {
         await _account.deleteMFAAuthenticator(type: AuthenticatorType.totp);
         return unit;
       }, MfaAuthenticatorException.fromError).flatMap((_) => _refreshed());
@@ -1056,7 +1056,7 @@ final class AccountAuth<I extends Object, P, L> {
 
   TaskEither<MfaRecoveryCodesException, List<String>> _recoveryCodes(
     Future<models.MfaRecoveryCodes> Function() request,
-  ) => TaskEither.tryCatch(
+  ) => _ask(
     request,
     MfaRecoveryCodesException.fromError,
   ).map((codes) => codes.recoveryCodes);
@@ -1095,18 +1095,25 @@ final class AccountAuth<I extends Object, P, L> {
         ),
   );
 
-  /// Ends the current session and announces it on [state].
-  TaskEither<SignOutException, Unit> signOut() => TaskEither.tryCatch(
-    () async {
-      await _account.deleteSession(sessionId: 'current');
-      return unit;
-    },
-    SignOutException.fromError,
-  ).map((done) => _announce(done, const SignedOut()));
+  /// Ends the current session and announces it on [state]. A session that
+  /// has ended already is a success too.
+  TaskEither<SignOutException, Unit> signOut() =>
+      _ask(() async {
+            await _account.deleteSession(sessionId: 'current');
+            return unit;
+          }, SignOutException.fromError)
+          .orElse<SignOutException>(
+            (exception) => switch (exception) {
+              SignOutNotSignedIn() when _state.value is SignedOut =>
+                TaskEither.right(unit),
+              _ => TaskEither.left(exception),
+            },
+          )
+          .map((done) => _announce(done, const SignedOut()));
 
   /// Ends every session of the account, on every device, and announces it on
   /// [state].
-  TaskEither<SignOutException, Unit> signOutEverywhere() => TaskEither.tryCatch(
+  TaskEither<SignOutException, Unit> signOutEverywhere() => _ask(
     () async {
       await _account.deleteSessions();
       return unit;
@@ -1119,7 +1126,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// [signOut].
   TaskEither<SignOutException, Unit> endSession({
     required SessionId sessionId,
-  }) => TaskEither.tryCatch(() async {
+  }) => _ask(() async {
     await _account.deleteSession(sessionId: sessionId.value);
     return unit;
   }, SignOutException.fromError);
@@ -1132,7 +1139,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// ended one after another. When one of them fails, the ones before it are
   /// already ended; calling again ends the rest.
   TaskEither<SignOutException, int> signOutOtherSessions() =>
-      TaskEither<SignOutException, models.SessionList>.tryCatch(
+      _ask(
         _account.listSessions,
         SignOutException.fromError,
       ).flatMap(
@@ -1150,7 +1157,7 @@ final class AccountAuth<I extends Object, P, L> {
 
   /// Reads the sessions of the account, on every device.
   TaskEither<GetSessionsException, List<AuthSession<I>>> getSessions() =>
-      TaskEither.tryCatch(
+      _ask(
         _account.listSessions,
         GetSessionsException.fromError,
       ).chainEither(
@@ -1179,7 +1186,7 @@ final class AccountAuth<I extends Object, P, L> {
             (_) => const CreateJwtInvalidLifetime(),
           )
           .flatMap(
-            (asked) => TaskEither.tryCatch(
+            (asked) => _ask(
               () => _account.createJWT(
                 duration: asked
                     .map((duration) => duration.inSeconds)
@@ -1221,7 +1228,7 @@ final class AccountAuth<I extends Object, P, L> {
   TaskEither<GetSessionException, AuthSession<I>> getSession({
     Option<SessionId> sessionId = const Option.none(),
   }) =>
-      TaskEither.tryCatch(
+      _ask(
         () => _account.getSession(sessionId: _orCurrent(sessionId)),
         GetSessionException.fromError,
       ).chainEither(
@@ -1235,7 +1242,7 @@ final class AccountAuth<I extends Object, P, L> {
   TaskEither<RefreshSessionException, AuthSession<I>> refreshSession({
     Option<SessionId> sessionId = const Option.none(),
   }) =>
-      TaskEither.tryCatch(
+      _ask(
         () => _account.updateSession(sessionId: _orCurrent(sessionId)),
         RefreshSessionException.fromError,
       ).chainEither(
@@ -1252,7 +1259,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// The user cannot undo this, and a client cannot delete an account: only
   /// a server key unblocks or deletes it.
   TaskEither<DeactivateAccountException, Unit> deactivateAccount() =>
-      TaskEither.tryCatch(() async {
+      _ask(() async {
         await _account.updateStatus();
         return unit;
       }, DeactivateAccountException.fromError).map(
@@ -1293,7 +1300,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// notifications of the account. Do it before signing out.
   TaskEither<PushTargetException, Unit> removePushTarget({
     required PushTargetId targetId,
-  }) => TaskEither.tryCatch(() async {
+  }) => _ask(() async {
     await _account.deletePushTarget(targetId: targetId.value);
     return unit;
   }, PushTargetException.fromError).flatMap((_) => _refreshed());
@@ -1302,7 +1309,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// account again: its targets are not what they were.
   TaskEither<PushTargetException, AuthPushTarget<I>> _pushTarget(
     Future<models.Target> Function() request,
-  ) => TaskEither.tryCatch(request, PushTargetException.fromError)
+  ) => _ask(request, PushTargetException.fromError)
       .chainEither(
         (target) => Either.tryCatch(
           () => _toPushTarget(target),
@@ -1366,7 +1373,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// Reads the teams the account is a member of, with its roles in each.
   TaskEither<GetMembershipsException, List<AuthMembership<I>>>
   getMemberships() =>
-      TaskEither.tryCatch(
+      _ask(
         _account.listMemberships,
         GetMembershipsException.fromError,
       ).chainEither(
@@ -1402,7 +1409,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// A provider that signs in through the deployed function, such as Yandex,
   /// is not here: the server keeps no identity for it.
   TaskEither<GetIdentitiesException, List<AuthIdentity<I>>> getIdentities() =>
-      TaskEither.tryCatch(
+      _ask(
         _account.listIdentities,
         GetIdentitiesException.fromError,
       ).chainEither(
@@ -1420,7 +1427,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// its email or phone.
   TaskEither<RemoveIdentityException, Unit> removeIdentity({
     required IdentityId identityId,
-  }) => TaskEither.tryCatch(() async {
+  }) => _ask(() async {
     await _account.deleteIdentity(identityId: identityId.value);
     return unit;
   }, RemoveIdentityException.fromError);
@@ -1518,7 +1525,7 @@ final class AccountAuth<I extends Object, P, L> {
 
   TaskEither<UpdateAuthUserException, AuthAccount<I, P, L>> _changePrefs(
     P Function(P current) change,
-  ) => TaskEither.tryCatch(_account.get, UpdateAuthUserException.fromError)
+  ) => _ask(_account.get, UpdateAuthUserException.fromError)
       .flatMap(
         (user) => TaskEither.fromEither(
           _toAccount(user)
@@ -1557,7 +1564,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// email from a forged one.
   TaskEither<RequestEmailVerificationException, EmailVerificationChallenge<I>>
   sendEmailVerificationCode({bool withPhrase = false}) =>
-      TaskEither.tryCatch(
+      _ask(
         () => _account.createEmailVerificationOTP(phrase: withPhrase),
         RequestEmailVerificationException.fromError,
       ).map(
@@ -1574,7 +1581,7 @@ final class AccountAuth<I extends Object, P, L> {
   confirmEmailVerificationCode(
     EmailVerificationChallenge<I> challenge, {
     required String code,
-  }) => TaskEither.tryCatch(
+  }) => _ask(
     () => _account.updateEmailVerificationOTP(
       userId: challenge.userId as String,
       secret: code,
@@ -1589,7 +1596,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// one with [updatePhone] first.
   TaskEither<RequestPhoneVerificationException, PhoneVerificationChallenge<I>>
   sendPhoneVerificationCode() =>
-      TaskEither.tryCatch(
+      _ask(
         _account.createPhoneVerification,
         RequestPhoneVerificationException.fromError,
       ).map(
@@ -1605,7 +1612,7 @@ final class AccountAuth<I extends Object, P, L> {
   confirmPhoneVerificationCode(
     PhoneVerificationChallenge<I> challenge, {
     required String code,
-  }) => TaskEither.tryCatch(
+  }) => _ask(
     () => _account.updatePhoneVerification(
       userId: challenge.userId as String,
       secret: code,
@@ -1619,7 +1626,7 @@ final class AccountAuth<I extends Object, P, L> {
   /// platform of the project. Give the address the user comes back by to
   /// [AuthCallback.parse]. Returns when the link stops working.
   TaskEither<RequestEmailVerificationException, DateTime>
-  sendEmailVerificationLink({required Uri returnTo}) => TaskEither.tryCatch(
+  sendEmailVerificationLink({required Uri returnTo}) => _ask(
     () => _account.createEmailVerification(
       url: _marked(returnTo, EmailVerificationCallback._action),
     ),
@@ -1808,11 +1815,40 @@ final class AccountAuth<I extends Object, P, L> {
 
   TaskEither<UpdateAuthUserException, AuthAccount<I, P, L>> _update(
     Future<models.User> Function() request,
-  ) => TaskEither.tryCatch(request, UpdateAuthUserException.fromError)
+  ) => _ask(request, UpdateAuthUserException.fromError)
       .chainEither(
         (user) => _toAccount(user).mapLeft(UpdateAuthUserMalformedUser.new),
       )
       .map((user) => _announce(user, SignedIn(user)));
+
+  /// Sends [request] on behalf of the signed-in account. An answer that its
+  /// session has ended, or that it is blocked, also announces [SignedOut].
+  ///
+  /// Only when the state is still what it was when the request was sent: a
+  /// late answer about one session says nothing about the next.
+  TaskEither<E, T> _ask<E, T>(
+    Future<T> Function() request,
+    E Function(Object error, StackTrace stackTrace) toFailure,
+  ) => TaskEither(() {
+    final asked = _state.value;
+    return TaskEither.tryCatch(request, (error, stackTrace) {
+      final failure = toFailure(error, stackTrace);
+      return _endsSignIn(error) &&
+              asked is! SignedOut &&
+              identical(asked, _state.value)
+          ? _announce(failure, const SignedOut())
+          : failure;
+    }).run();
+  });
+
+  /// Whether [error] is the server saying that the requests are not made by
+  /// a signed-in account any more. A wrong password and a second factor that
+  /// is still to pass are answered with 401 too, so the code is not enough.
+  static bool _endsSignIn(Object error) => switch (error) {
+    AppwriteException(type: 'general_unauthorized_scope' || 'user_blocked') =>
+      true,
+    _ => false,
+  };
 
   /// Puts [next] on [state] and hands [value] on.
   T _announce<T>(T value, AuthState<AuthAccount<I, P, L>> next) {

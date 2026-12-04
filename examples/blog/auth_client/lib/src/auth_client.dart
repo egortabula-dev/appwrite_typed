@@ -414,7 +414,8 @@ class AuthClient {
         ),
       );
 
-  /// Ends the current session and announces it on [state].
+  /// Ends the current session and announces it on [state]. A session that
+  /// has ended already is a success too.
   TaskEither<SignOutException, Unit> signOut() => _auth
       .signOut()
       .timedOut(_timeout, SignOutTimedOut.new)
