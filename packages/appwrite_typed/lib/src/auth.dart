@@ -511,6 +511,9 @@ final class AccountAuth<I extends Object, P, L> {
 
   late final Option<StreamSubscription<void>> _keeping;
 
+  /// The last change of the preferences: each waits for the one before.
+  Future<void> _prefsChange = Future.value();
+
   final _state = BehaviorSubject<AuthState<AuthAccount<I, P, L>>>.seeded(
     const AuthUnknown(),
   );
@@ -1496,11 +1499,56 @@ final class AccountAuth<I extends Object, P, L> {
         ),
       );
 
-  /// Replaces the preferences of the account with [prefs] and announces it
-  /// on [state]. The server keeps nothing of the old preferences.
-  TaskEither<UpdateAuthUserException, AuthAccount<I, P, L>> updatePrefs({
-    required P prefs,
-  }) => _update(() => _account.updatePrefs(prefs: _fromPrefs(prefs)));
+  /// Changes the preferences of the account and announces it on [state].
+  ///
+  /// [change] gets the preferences as they are on the server now and returns
+  /// them as they should be, for example with `copyWith`. Only what it
+  /// changes is written: the server replaces the preferences whole, so they
+  /// are read first, and the ones this build does not know and the ones
+  /// another device has changed since stay as they are. Calls made at once
+  /// are carried out one after another.
+  TaskEither<UpdateAuthUserException, AuthAccount<I, P, L>> updatePrefs(
+    P Function(P current) change,
+  ) => TaskEither(() {
+    final changed = _prefsChange.then((_) => _changePrefs(change).run());
+    // One that throws, because [change] does, must not stop the next.
+    _prefsChange = changed.then((_) {}, onError: (_) {});
+    return changed;
+  });
+
+  TaskEither<UpdateAuthUserException, AuthAccount<I, P, L>> _changePrefs(
+    P Function(P current) change,
+  ) => TaskEither.tryCatch(_account.get, UpdateAuthUserException.fromError)
+      .flatMap(
+        (user) => TaskEither.fromEither(
+          _toAccount(user)
+              .mapLeft<UpdateAuthUserException>(UpdateAuthUserMalformedUser.new)
+              .map((account) => (user, account)),
+        ),
+      )
+      .flatMap((read) {
+        final (user, account) = read;
+        final before = _fromPrefs(account.prefs);
+        final after = _fromPrefs(change(account.prefs));
+        final changes = {
+          for (final key in {...before.keys, ...after.keys})
+            if (after[key] != before[key]) key: after[key],
+        };
+        if (changes.isEmpty) {
+          return TaskEither.of(_announce(account, SignedIn(account)));
+        }
+        final prefs = {...user.prefs.data, ...changes}
+          ..removeWhere(
+            (key, value) => value == null && changes.containsKey(key),
+          );
+        return _update(
+          () => _account.updatePrefs(
+            // The server refuses an object without a single key, so the last
+            // one cannot be taken out: it is left without a value.
+            prefs: prefs.isEmpty ? changes : prefs,
+          ),
+        );
+      });
 
   /// Sends a code to the email of the signed-in account, to verify it.
   ///

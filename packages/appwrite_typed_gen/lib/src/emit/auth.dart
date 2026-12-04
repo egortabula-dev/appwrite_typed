@@ -244,10 +244,9 @@ enum AuthLabel {
     };
     String fieldType(PrefSpec pref) =>
         pref.defaultValue == null ? 'Option<${_typeOf(pref)}>' : _typeOf(pref);
-    const replaced =
-        'The server keeps them as one object and replaces it whole: to change '
-        'one preference, copy the current ones with `copyWith` and send the '
-        'copy.';
+    const changed =
+        'To change some of them, give `updatePrefs` of the client a function '
+        'that copies the current ones with `copyWith`.';
     const enumValues =
         'A preference with a set of values is an `EnumValue`: the account '
         'may hold a value this build does not know, set by a newer one. Such '
@@ -255,7 +254,7 @@ enum AuthLabel {
         'wrap the constant in a `KnownValue`.';
     final intro = [
       'The preferences of an account.',
-      replaced,
+      changed,
       if (enums.isNotEmpty) enumValues,
     ].join('\n\n');
     return '''
@@ -667,11 +666,17 @@ $_browserHint
       ],
       if (hasPrefs)
         '''
-  /// Replaces the preferences of the account with [prefs] and announces it
-  /// on [state]. The server keeps nothing of the old preferences.
-  TaskEither<UpdateAuthUserException, AuthUser> updatePrefs({
-    required AuthPrefs prefs,
-  }) => _auth.updatePrefs(prefs: prefs);
+  /// Changes the preferences of the account and announces it on [state].
+  ///
+  /// [change] gets the preferences as they are on the server now and returns
+  /// them as they should be, for example with `copyWith`. Only what it
+  /// changes is written: the server replaces the preferences whole, so they
+  /// are read first, and the ones this build does not know and the ones
+  /// another device has changed since stay as they are. Calls made at once
+  /// are carried out one after another.
+  TaskEither<UpdateAuthUserException, AuthUser> updatePrefs(
+    AuthPrefs Function(AuthPrefs current) change,
+  ) => _auth.updatePrefs(change);
 ''',
       if (_offers('emailVerification')) ...[
         '''

@@ -639,12 +639,18 @@ class AuthClient {
         ),
       );
 
-  /// Replaces the preferences of the account with [prefs] and announces it
-  /// on [state]. The server keeps nothing of the old preferences.
-  TaskEither<UpdateAuthUserException, AuthUser> updatePrefs({
-    required AuthPrefs prefs,
-  }) => _auth
-      .updatePrefs(prefs: prefs)
+  /// Changes the preferences of the account and announces it on [state].
+  ///
+  /// [change] gets the preferences as they are on the server now and returns
+  /// them as they should be, for example with `copyWith`. Only what it
+  /// changes is written: the server replaces the preferences whole, so they
+  /// are read first, and the ones this build does not know and the ones
+  /// another device has changed since stay as they are. Calls made at once
+  /// are carried out one after another.
+  TaskEither<UpdateAuthUserException, AuthUser> updatePrefs(
+    AuthPrefs Function(AuthPrefs current) change,
+  ) => _auth
+      .updatePrefs(change)
       .timedOut(_timeout, UpdateAuthUserTimedOut.new)
       .observed(
         _observer,
