@@ -6,6 +6,8 @@ export 'src/deploy.dart';
 export 'src/environment.dart';
 export 'src/errors.dart';
 export 'src/generator.dart';
+export 'src/indexes.dart'
+    show IndexNeed, MissingIndex, indexNeedsOf, missingIndexes;
 export 'src/schema.dart';
 export 'src/server.dart';
 export 'src/spec.dart';

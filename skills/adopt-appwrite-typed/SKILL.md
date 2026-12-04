@@ -94,8 +94,8 @@ command (works: `generate`, `check` and the function check were run with
 it). It changes the user's machine and pins nothing for other developers, so
 do not global-activate anything unasked.
 
-Commands: `generate` (offline), `init`, `pull`, `check`, `sync`, `deploy` (all
-five contact the server). Options, output and exit codes:
+Commands: `generate` (offline), `init`, `pull`, `check`, `sync`, `indexes`,
+`deploy` (all but the first contact the server). Options, output and exit codes:
 [references/server-commands.md](references/server-commands.md).
 
 ## Phases
@@ -303,8 +303,8 @@ their decision.
 ### 8. Deploy the sign-in function, if a provider needs it
 
 Only when the spec has a provider that signs in through the tool's server
-function. `deploy` changes the server, so it always needs an explicit yes.
-Everything else:
+function. `deploy` changes the server, so it always needs an explicit yes. So
+does `indexes`, which creates the indexes the queries need. Everything else:
 [references/server-commands.md](references/server-commands.md), "deploy".
 
 ### 9. Verify

@@ -10,6 +10,9 @@
         {"key": "labels", "type": "varchar", "size": 2048, "required": true, "array": false, "default": null},
         {"key": "website", "type": "string", "format": "url", "required": false, "array": false, "default": null},
         {"key": "callLength", "type": "integer", "required": false, "array": false, "min": 0, "max": 9223372036854775807, "default": 0}
+      ],
+      "indexes": [
+        {"columns": ["callLength"], "orders": ["desc"], "type": "key"}
       ]
     }
   ]

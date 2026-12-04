@@ -71,6 +71,21 @@ final class AppwriteApi {
     String path, {
     List<String> queries = const [],
     bool withKey = true,
+  }) => _send('GET', path, queries: queries, withKey: withKey);
+
+  /// The answer of the server to a `POST` of [body] to [path].
+  Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) =>
+      _send('POST', path, body: body);
+
+  /// Deletes what is at [path].
+  Future<void> delete(String path) => _send('DELETE', path);
+
+  Future<Map<String, dynamic>> _send(
+    String method,
+    String path, {
+    List<String> queries = const [],
+    Map<String, dynamic>? body,
+    bool withKey = true,
   }) async {
     final base = Uri.parse(
       '${endpoint.replaceAll(RegExp(r'/+$'), '')}$path',
@@ -80,7 +95,7 @@ final class AppwriteApi {
     );
     final client = HttpClient();
     try {
-      final request = await client.getUrl(uri);
+      final request = await client.openUrl(method, uri);
       request.headers.set(
         'X-Appwrite-Response-Format',
         '$appwriteServerVersion.0',
@@ -91,15 +106,22 @@ final class AppwriteApi {
       if (apiKey case final apiKey? when withKey) {
         request.headers.set('X-Appwrite-Key', apiKey);
       }
+      if (body != null) {
+        request
+          ..headers.contentType = ContentType.json
+          ..write(jsonEncode(body));
+      }
       final response = await request.close();
-      final body = await utf8.decodeStream(response);
-      final answer = _tryDecode(body);
-      if (response.statusCode != 200) {
+      final text = await utf8.decodeStream(response);
+      // Nothing comes back from a delete.
+      if (response.statusCode == HttpStatus.noContent) return const {};
+      final answer = _tryDecode(text);
+      if (response.statusCode < 200 || response.statusCode > 299) {
         throw ServerRefusal(
           'The server answered ${response.statusCode} for $path: '
           '${switch (answer) {
             {'message': final String message} => message,
-            _ => body,
+            _ => text,
           }}',
           type: switch (answer) {
             {'type': final String type} => type,
@@ -249,6 +271,22 @@ class HttpSchemaSource implements SchemaSource {
     'table_not_found',
   );
 
+  /// Asks the server to build [index] of the table [tableId] and call it
+  /// [key]. The answer comes before it is built: its `status` tells.
+  ///
+  /// The key needs the `indexes.write` or the `tables.write` scope.
+  Future<void> createIndex(String tableId, String key, IndexSchema index) =>
+      _api.post('/tablesdb/$database/tables/$tableId/indexes', {
+        'key': key,
+        'type': index.type,
+        'columns': index.columns,
+        if (index.type != IndexSchema.fulltext) 'orders': index.orders,
+      });
+
+  /// Deletes the index [key] of the table [tableId].
+  Future<void> deleteIndex(String tableId, String key) =>
+      _api.delete('/tablesdb/$database/tables/$tableId/indexes/$key');
+
   @override
   Future<bool?> hasRowsWithout(String tableId, String column) async {
     try {
@@ -367,7 +405,7 @@ Future<PullResult> pull(
       TableSchema(
         id: tableId,
         columns: columns,
-        uniqueIndexes: _uniqueIndexes(tableId, table, warnings),
+        indexes: _builtIndexes(tableId, table, warnings),
       ),
     );
     final known = {
@@ -461,34 +499,69 @@ Future<PullResult> pull(
   );
 }
 
-/// The keys of the columns of each unique index of [table], in an order that
-/// does not depend on when an index was made: two servers with the same
-/// indexes give the same snapshot.
+/// An index of a table as the server describes it: with its name, and with
+/// how far its building went.
+typedef ServerIndex = ({
+  String key,
+  String status,
+  String error,
+  IndexSchema schema,
+});
+
+/// The indexes of [table], a table as the server describes it.
+List<ServerIndex> indexesOf(Map<String, dynamic> table) => [
+  for (final index in table['indexes'] as List<dynamic>? ?? const [])
+    if (index case {
+      'key': final String key,
+      'type': final String type,
+      'columns': final List<dynamic> columns,
+    })
+      (
+        key: key,
+        status: switch (index['status']) {
+          final String status => status,
+          _ => 'available',
+        },
+        error: switch (index['error']) {
+          final String error => error,
+          _ => '',
+        },
+        schema: IndexSchema(
+          columns.cast(),
+          type: type,
+          descending: {
+            // A search has no direction, whatever the server says.
+            if (type != IndexSchema.fulltext)
+              for (final (i, order)
+                  in (index['orders'] as List<dynamic>? ?? const []).indexed)
+                if (i < columns.length && '$order'.toLowerCase() == 'desc')
+                  columns[i] as String,
+          },
+        ),
+      ),
+];
+
+/// The indexes of [table] the server has built, in an order that does not
+/// depend on when an index was made or what it is called: two servers with
+/// the same indexes give the same snapshot.
 ///
-/// An index the server has not built does not keep the values apart, so it is
-/// left out and told in [warnings].
-List<List<String>> _uniqueIndexes(
+/// An index that is not built neither keeps rows apart nor is used by a
+/// read, so it is left out and told in [warnings].
+List<IndexSchema> _builtIndexes(
   String tableId,
   Map<String, dynamic> table,
   List<String> warnings,
 ) {
-  final found = <String, List<String>>{};
-  for (final index in table['indexes'] as List<dynamic>? ?? const []) {
-    if (index case {
-      'type': 'unique',
-      'columns': final List<dynamic> columns,
-    }) {
-      if (index case {
-        'status': final String status,
-        'key': final key,
-      } when status != 'available') {
-        warnings.add(
-          'Unique index `$tableId.$key` is skipped: its status is `$status`.',
-        );
-        continue;
-      }
-      found[columns.join(',')] = columns.cast<String>();
+  final found = <String, IndexSchema>{};
+  for (final index in indexesOf(table)) {
+    if (index.status != 'available') {
+      warnings.add(
+        'Index `$tableId.${index.key}` is skipped: its status is '
+        '`${index.status}`.',
+      );
+      continue;
     }
+    found[jsonEncode(index.schema.toJson())] = index.schema;
   }
   return [for (final key in found.keys.toList()..sort()) found[key]!];
 }
@@ -615,23 +688,30 @@ List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
   for (final table in server.tables) {
     final known = local.tables.where((t) => t.id == table.id).firstOrNull;
     if (known == null) continue;
-    // Another row with the same values is now refused, which every write has
-    // a failure for.
-    for (final keys in table.uniqueIndexes) {
-      if (known.hasUniqueIndexOn(keys)) continue;
+    String identity(IndexSchema index) => jsonEncode(index.toJson());
+    final before = {for (final i in known.indexes) identity(i): i};
+    final after = {for (final i in table.indexes) identity(i): i};
+    for (final MapEntry(:key, value: index) in after.entries) {
+      if (before.containsKey(key)) continue;
+      // With a unique one another row with the same values is now refused,
+      // which every write has a failure for.
       add(
-        '${table.id}: unique index on ${keys.join(', ')}: on the server, not '
-        'in the snapshot',
+        '${table.id}: $index: on the server, not in the snapshot',
         breaksClient: false,
       );
     }
-    // A read by these columns may now find one row of several.
-    for (final keys in known.uniqueIndexes) {
-      if (table.hasUniqueIndexOn(keys)) continue;
+    for (final MapEntry(:key, value: index) in before.entries) {
+      if (after.containsKey(key)) continue;
       add(
-        '${table.id}: unique index on ${keys.join(', ')}: in the snapshot, '
-        'not on the server',
-        breaksClient: true,
+        '${table.id}: $index: in the snapshot, not on the server',
+        breaksClient: switch (index.type) {
+          // A read by these columns may now find one row of several.
+          IndexSchema.unique => !table.hasUniqueIndexOn(index.columns),
+          // The server refuses a search without it.
+          IndexSchema.fulltext => true,
+          // The same answers, only slower.
+          _ => false,
+        },
       );
     }
   }
@@ -741,10 +821,14 @@ Set<String> _lowerCased(List<Object?> extensions) => {
 };
 
 /// The source that reads the schema of [environment].
-SchemaSource sourceFor(ServerEnvironment environment) {
+HttpSchemaSource sourceFor(
+  ServerEnvironment environment, {
+  String purpose = 'read the schema from the server',
+  String scopes = 'tables.read and columns.read',
+}) {
   final (:server, :database) = environment.schemaAccess(
-    purpose: 'read the schema from the server',
-    scopes: 'tables.read and columns.read',
+    purpose: purpose,
+    scopes: scopes,
   );
   return HttpSchemaSource(
     endpoint: server.endpoint,

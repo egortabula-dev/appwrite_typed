@@ -157,7 +157,7 @@ void main() {
     });
   });
 
-  group('unique indexes', () {
+  group('indexes', () {
     Map<String, dynamic> index(
       List<String> columns, {
       String type = 'unique',
@@ -181,7 +181,7 @@ void main() {
       })..indexes = indexes,
     );
 
-    test('are in the snapshot by their columns, the others are not', () async {
+    test('are in the snapshot by what they are, without their names', () async {
       final result = await pulled([
         index(['title', 'slug']),
         index(['body'], type: 'fulltext'),
@@ -191,10 +191,14 @@ void main() {
       final table = result.snapshot.table('notes');
 
       expect(result.warnings, isEmpty);
-      expect(table.uniqueIndexes, [
-        ['slug'],
-        ['title', 'slug'],
+      expect(table.indexes.map((index) => '$index'), [
+        'fulltext index on body',
+        'unique index on slug',
+        'unique index on title, slug',
+        'index on title',
       ]);
+      expect(table.isSearchable('body'), isTrue);
+      expect(table.isSearchable('title'), isFalse);
       expect(table.hasUniqueIndexOn(['slug', 'title']), isTrue);
       expect(table.hasUniqueIndexOn(['title']), isFalse);
       final written = result.snapshot.toJson();
@@ -224,10 +228,10 @@ void main() {
         index(['title'], status: 'failed'),
       ]);
 
-      expect(result.snapshot.table('notes').uniqueIndexes, isEmpty);
+      expect(result.snapshot.table('notes').indexes, isEmpty);
       expect(
         result.warnings.single,
-        'Unique index `notes.by_title` is skipped: its status is `failed`.',
+        'Index `notes.by_title` is skipped: its status is `failed`.',
       );
     });
 
@@ -240,7 +244,10 @@ void main() {
       ]);
       final without = await pulled([]);
 
-      expect(diffSnapshots(indexed.snapshot, reordered), isEmpty);
+      // The same rows are kept apart, so only the speed is another.
+      final turned = diffSnapshots(indexed.snapshot, reordered);
+      expect(turned, hasLength(2));
+      expect(turned.any((change) => change.breaksClient), isFalse);
       final gone = diffSnapshots(indexed.snapshot, without).single;
       expect(
         '$gone',
@@ -255,6 +262,43 @@ void main() {
             'snapshot',
       );
       expect(added.breaksClient, isFalse);
+    });
+
+    test('that only make reads faster do not break a client when gone, the '
+        'ones a search needs do', () async {
+      final without = await pulled([]);
+      for (final (type, breaks) in [('key', false), ('fulltext', true)]) {
+        final indexed = await pulled([
+          index(['title'], type: type),
+        ]);
+
+        expect(
+          diffSnapshots(indexed.snapshot, without).single.breaksClient,
+          breaks,
+          reason: type,
+        );
+      }
+    });
+
+    test('keep their directions, in whatever case the server sends '
+        'them', () async {
+      final result = await pulled([
+        {
+          ...index(['title', 'views'], type: 'key'),
+          'orders': ['ASC', 'DESC'],
+        },
+        {
+          ...index(['body'], type: 'fulltext'),
+          'orders': ['DESC'],
+        },
+      ]);
+      final written = result.snapshot.toJson();
+
+      expect(result.snapshot.table('notes').indexes.map((i) => '$i'), [
+        'fulltext index on body',
+        'index on title, views desc',
+      ]);
+      expect(Snapshot.fromJson(written).toJson(), written);
     });
   });
 

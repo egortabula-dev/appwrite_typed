@@ -10,6 +10,7 @@ import 'package:appwrite_typed_gen/src/emit/messaging.dart';
 import 'package:appwrite_typed_gen/src/emit/models.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
@@ -92,6 +93,17 @@ Map<String, String> generate(
         ),
       ),
   ];
+  for (final table in clients) {
+    for (final need in [
+      for (final query in queries[table]!) ...needsOfQuery(query.spec, table),
+      for (final aggregate in aggregates[table]!)
+        ...needsOfAggregate(aggregate.spec, table),
+    ]) {
+      if (need.isRequired && !need.isMetBy(table.schema)) {
+        problems.add(_withoutIndex(need, table));
+      }
+    }
+  }
   problems.throwIfAny();
 
   for (final table in tables) {
@@ -381,6 +393,29 @@ Map<String, String> generate(
   };
 }
 
+/// What is wrong with a query whose [need] no index of [table] meets.
+Problem _withoutIndex(IndexNeed need, TableIR table) {
+  final columns = need.ideal.columns.map((key) => '`$key`').join(' and ');
+  final known = [
+    for (final IndexSchema(:columns) in table.schema.uniqueIndexes)
+      columns.length == 1 ? '`${columns.single}`' : '`[${columns.join(', ')}]`',
+  ];
+  final others = known.isEmpty
+      ? 'The snapshot has no unique index of the table.'
+      : 'Unique indexes of the table: ${known.join(', ')}.';
+  return Problem(
+    need.ideal.type == IndexSchema.unique
+        ? 'Query `${need.query}`: no unique index of `${table.id}` is on '
+              'exactly $columns, so more than one row may match. $others'
+        : 'Query `${need.query}`: the server refuses a search in $columns of '
+              '`${table.id}` without a fulltext index on that column alone.',
+    span: need.span,
+    hint:
+        'Run `awgen indexes` to create the index on the server, then `awgen '
+        'sync`.',
+  );
+}
+
 String _format(DartFormatter formatter, String path, String source) {
   try {
     return formatter.format(source);
@@ -449,8 +484,15 @@ ProjectSpec readProjectSpec(String specPath) => ProjectSpec.fromYaml(
 /// Reads the spec at [specPath] and writes every package it describes to
 /// disk.
 ///
+/// [onMissingIndexes] is told which indexes the queries of the spec would be
+/// faster with, when there are any. It is called before anything is written,
+/// and stops the run when it throws.
+///
 /// Returns the directories of the packages.
-List<String> generateToDisk(String specPath) {
+List<String> generateToDisk(
+  String specPath, {
+  void Function(List<MissingIndex> missing)? onMissingIndexes,
+}) {
   final root = p.dirname(p.absolute(specPath));
   final project = readProjectSpec(specPath);
   final snapshotFile = File(p.join(root, project.snapshot));
@@ -507,6 +549,10 @@ List<String> generateToDisk(String specPath) {
         );
       });
   problems.throwIfAny();
+  final missing = missingIndexes([
+    for (final spec in project.packages) ...indexNeedsOf(spec, snapshot),
+  ], snapshot);
+  if (missing.isNotEmpty) onMissingIndexes?.call(missing);
   for (final MapEntry(key: output, value: files) in generated.entries) {
     _write(output, files!);
   }

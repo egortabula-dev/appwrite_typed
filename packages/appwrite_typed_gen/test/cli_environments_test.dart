@@ -236,8 +236,9 @@ $tables
             'refuses.\n'
             'The snapshot is the schema of `dev`. Where it is `dev` that '
             'differs, `awgen sync` regenerates the packages; another '
-            'environment has to catch up with it. `awgen deploy --env <name>` '
-            'when it is the function that differs.\n',
+            'environment has to catch up with it. `awgen indexes --env <name>` '
+            'creates the indexes the queries need, `awgen deploy --env <name>` '
+            'is for the function.\n',
       );
     });
 

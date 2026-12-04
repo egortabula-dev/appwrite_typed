@@ -68,13 +68,65 @@ class ColumnSchema {
   String get description => raw['description'] as String? ?? '';
 }
 
+/// One index of a table.
+final class IndexSchema {
+  /// Creates an [IndexSchema].
+  const IndexSchema(
+    this.columns, {
+    this.type = key,
+    this.descending = const {},
+  });
+
+  /// The type of an index that makes reads by its columns fast.
+  static const key = 'key';
+
+  /// The type of an index that also keeps the rows apart.
+  static const unique = 'unique';
+
+  /// The type of an index a search needs.
+  static const fulltext = 'fulltext';
+
+  /// The keys of the columns, in the order of the index.
+  final List<String> columns;
+
+  /// [key], [unique], [fulltext], or another one the server knows.
+  final String type;
+
+  /// The ones of [columns] kept from the largest value to the smallest.
+  final Set<String> descending;
+
+  /// The index as the snapshot holds it: the same for the same index,
+  /// whatever it is called.
+  Map<String, dynamic> toJson() => {
+    'columns': columns,
+    if (descending.isNotEmpty) 'orders': orders,
+    'type': type,
+  };
+
+  /// The direction of each of [columns], as the server takes it.
+  List<String> get orders => [
+    for (final column in columns) descending.contains(column) ? 'desc' : 'asc',
+  ];
+
+  /// `unique index on userId, kind`.
+  @override
+  String toString() => [
+    if (type != key) '$type ',
+    'index on ',
+    [
+      for (final column in columns)
+        descending.contains(column) ? '$column desc' : column,
+    ].join(', '),
+  ].join();
+}
+
 /// One table of the snapshot.
 class TableSchema {
   /// Creates a [TableSchema].
   const TableSchema({
     required this.id,
     required this.columns,
-    this.uniqueIndexes = const [],
+    this.indexes = const [],
   });
 
   /// The table id.
@@ -83,20 +135,32 @@ class TableSchema {
   /// The columns, in server order.
   final List<ColumnSchema> columns;
 
-  /// The keys of the columns of each unique index.
-  ///
-  /// The other indexes change how fast the server answers and not what it
-  /// answers, so the snapshot does not hold them.
-  final List<List<String>> uniqueIndexes;
+  /// The indexes the server has built, besides the ones it makes for every
+  /// table by itself.
+  final List<IndexSchema> indexes;
+
+  /// The unique ones of [indexes].
+  Iterable<IndexSchema> get uniqueIndexes =>
+      indexes.where((index) => index.type == IndexSchema.unique);
 
   /// Whether a unique index is on exactly the columns with [keys], in any
   /// order: at most one row has the same values in all of them.
   bool hasUniqueIndexOn(Iterable<String> keys) {
     final wanted = keys.toSet();
     return uniqueIndexes.any(
-      (index) => index.length == wanted.length && wanted.containsAll(index),
+      (index) =>
+          index.columns.length == wanted.length &&
+          wanted.containsAll(index.columns),
     );
   }
+
+  /// Whether the server takes a search in the column [key].
+  bool isSearchable(String key) => indexes.any(
+    (index) =>
+        index.type == IndexSchema.fulltext &&
+        index.columns.length == 1 &&
+        index.columns.single == key,
+  );
 }
 
 /// The settings of one storage bucket of the snapshot.
@@ -195,17 +259,30 @@ class Snapshot {
                         _ => throw invalid,
                       },
                   ],
-                  uniqueIndexes: switch (table['indexes']) {
+                  indexes: switch (table['indexes']) {
                     null => const [],
                     final List<dynamic> indexes => [
                       for (final index in indexes)
                         switch (index) {
                           {
-                            'type': 'unique',
+                            'type': final String type,
                             'columns': final List<dynamic> keys,
                           }
                               when keys.every((key) => key is String) =>
-                            keys.cast<String>(),
+                            IndexSchema(
+                              keys.cast(),
+                              type: type,
+                              descending: switch (index['orders']) {
+                                null => const {},
+                                final List<dynamic> orders
+                                    when orders.length == keys.length =>
+                                  {
+                                    for (final (i, order) in orders.indexed)
+                                      if (order == 'desc') keys[i] as String,
+                                  },
+                                _ => throw invalid,
+                              },
+                            ),
                           _ => throw invalid,
                         },
                     ],
@@ -257,11 +334,8 @@ class Snapshot {
                 },
             ],
             // Left out when there are none, as the buckets are.
-            if (table.uniqueIndexes.isNotEmpty)
-              'indexes': [
-                for (final keys in table.uniqueIndexes)
-                  {'columns': keys, 'type': 'unique'},
-              ],
+            if (table.indexes.isNotEmpty)
+              'indexes': [for (final index in table.indexes) index.toJson()],
           },
       ],
       // Left out when there are none, so that a spec without buckets keeps

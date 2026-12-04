@@ -1,9 +1,14 @@
+// The messages are long sentences split over lines.
+// ignore_for_file: no_adjacent_strings_in_list
+
 import 'dart:io';
 
 import 'package:appwrite_typed_gen/src/deploy.dart';
 import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/generator.dart';
+import 'package:appwrite_typed_gen/src/index_builder.dart';
+import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/init.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
@@ -99,6 +104,7 @@ final class _Runner extends CommandRunner<int> {
     addCommand(_Check(_io));
     addCommand(_Generate(_io));
     addCommand(_Sync(_io));
+    addCommand(_Indexes(_io));
     addCommand(_Deploy(_io));
   }
 
@@ -107,7 +113,7 @@ final class _Runner extends CommandRunner<int> {
   @override
   String get usageFooter =>
       '\n'
-      'init, pull, check, sync and deploy read the API key from\n'
+      'init, pull, check, sync, indexes and deploy read the API key from\n'
       'APPWRITE_API_KEY; init asks for it when it is not set.\n'
       'endpoint, project and database come from the spec, or from\n'
       'APPWRITE_ENDPOINT, APPWRITE_PROJECT and APPWRITE_DATABASE when the '
@@ -145,6 +151,13 @@ final class _Runner extends CommandRunner<int> {
   }
 }
 
+/// [text] about [environment]: after its name, or as a sentence of its own
+/// for the single server of a spec without `environments`.
+String _sentence(ServerEnvironment environment, String text) =>
+    environment.name == null
+    ? '${text[0].toUpperCase()}${text.substring(1)}'
+    : '${environment.label}$text';
+
 /// A command that works from the spec file.
 abstract class _SpecCommand extends Command<int> {
   _SpecCommand(this.io) {
@@ -175,6 +188,14 @@ abstract class _SpecCommand extends Command<int> {
     'build',
     defaultsTo: true,
     help: 'Run pub get and build_runner in the generated package.',
+  );
+
+  void addStrictFlag() => argParser.addFlag(
+    'strict',
+    negatable: false,
+    help:
+        'Fail when a query has no index to find its rows by, instead of '
+        'warning about it.',
   );
 
   File snapshotFile(ProjectSpec spec) =>
@@ -249,10 +270,27 @@ abstract class _SpecCommand extends Command<int> {
     );
   }
 
+  void _tellMissingIndexes(List<MissingIndex> missing) {
+    final text =
+        'the snapshot has no index for some queries, so the server looks '
+        'through the whole table for them:\n'
+        '${missing.map((index) => '  $index\n').join()}'
+        'Run `awgen indexes` to create them, then `awgen sync`.';
+    if (argResults!.flag('strict')) {
+      throw GenerationException(
+        'With `--strict`: $text\nNothing was generated.',
+      );
+    }
+    io.err.writeln('Warning: $text');
+  }
+
   /// Writes the packages and, with `--build`, builds each. Returns the exit
   /// code.
   Future<int> generatePackages() async {
-    for (final output in generateToDisk(specPath)) {
+    for (final output in generateToDisk(
+      specPath,
+      onMissingIndexes: _tellMissingIndexes,
+    )) {
       io.out.writeln('Generated $output');
       if (!argResults!.flag('build')) continue;
       for (final command in [
@@ -901,25 +939,19 @@ final class _Check extends _SpecCommand {
           'The snapshot is the schema of `$source`. Where it is `$source` '
               'that differs, `awgen sync` regenerates the packages; '
               'another environment has to catch up with it. '
-              '`awgen deploy --env <name>` when it is the function that '
-              'differs.',
+              '`awgen indexes --env <name>` creates the indexes the queries '
+              'need, `awgen deploy --env <name>` is for the function.',
       });
     }
     if (failed) return exitFailed;
     return (argResults!.flag('breaking') ? breaks : differs) ? exitDiffers : 0;
   }
-
-  /// [text] about [environment]: after its name, or as a sentence of its
-  /// own for the single server of a spec without `environments`.
-  static String _sentence(ServerEnvironment environment, String text) =>
-      environment.name == null
-      ? '${text[0].toUpperCase()}${text.substring(1)}'
-      : '${environment.label}$text';
 }
 
 final class _Generate extends _SpecCommand {
   _Generate(super.io) {
     addBuildFlag();
+    addStrictFlag();
   }
 
   @override
@@ -937,6 +969,7 @@ final class _Sync extends _SpecCommand {
   _Sync(super.io) {
     addDataFlag();
     addBuildFlag();
+    addStrictFlag();
   }
 
   @override
@@ -995,5 +1028,172 @@ final class _Deploy extends _SpecCommand {
       functionServerFor(environment),
     )).forEach(io.out.writeln);
     return 0;
+  }
+}
+
+final class _Indexes extends _SpecCommand {
+  _Indexes(super.io) {
+    addEnvOption(
+      help:
+          'The environment of the spec whose server gets the indexes. Only '
+          'for a spec with `environments`, which needs it.',
+    );
+    argParser.addFlag(
+      'yes',
+      abbr: 'y',
+      negatable: false,
+      help: 'Create them without asking.',
+    );
+  }
+
+  @override
+  String get name => 'indexes';
+
+  @override
+  String get description =>
+      'Create the indexes the queries of the spec need on the server.';
+
+  @override
+  String get usageFooter =>
+      '\n'
+      'Compares the named queries and the aggregates of the spec with the\n'
+      'indexes of the server, shows what is missing, asks, and creates it.\n'
+      'Never changes or deletes an index that was there before.\n'
+      '\n'
+      'Writes to the server. Needs the tables.read, columns.read and\n'
+      'indexes.write scopes; tables.write does instead of the last one.';
+
+  @override
+  Future<int> run() async {
+    final spec = readProjectSpec(specPath);
+    final environment = environmentOf(
+      spec,
+      io.environment,
+      selected: argResults!.option('env'),
+    );
+    if (spec.tableIds.isEmpty) {
+      io.out.writeln('Nothing to create: the spec has no tables.');
+      return 0;
+    }
+    final source = sourceFor(
+      environment,
+      purpose: 'create indexes on the server',
+      scopes: 'tables.read, columns.read and indexes.write',
+    );
+    final pulled = await pull(spec, source);
+    if (pulled.missingTables.isNotEmpty) {
+      throw GenerationException(
+        '${environment.label}the server does not have '
+        '${pulled.missingTables.map((id) => 'the table `$id`').join(', ')}, '
+        'which the spec names. Nothing was created.',
+      );
+    }
+    final problems = Problems();
+    final needs = [
+      for (final package in spec.packages)
+        ...?problems.guard(() => indexNeedsOf(package, pulled.snapshot)),
+    ];
+    problems.throwIfAny();
+    final file = snapshotFile(spec);
+    final missing = missingIndexes(
+      needs,
+      pulled.snapshot,
+      model: file.existsSync()
+          ? Snapshot.fromJson(file.readAsStringSync())
+          : null,
+    );
+    if (missing.isEmpty) {
+      io.out.writeln(
+        _sentence(
+          environment,
+          'nothing to create: the server has an index for every query that can '
+          'use one',
+        ),
+      );
+      return 0;
+    }
+
+    final plan = await IndexPlan.of(missing, source);
+    final broken = [
+      for (final (:server, :index) in plan.broken)
+        '${index.tableId}: ${server.schema}: the server has it as '
+            '`${server.key}`, with the status `${server.status}`'
+            '${server.error.isEmpty ? '' : ' (${server.error})'}. Delete it '
+            'in the console and run the command again.',
+    ];
+    if (plan.building.isNotEmpty) {
+      io.out
+        ..writeln(_sentence(environment, 'being built already:'))
+        ..writeAll([
+          for (final (:index, server: _) in plan.building) '  $index\n',
+        ]);
+    }
+    if (plan.create.isNotEmpty) {
+      io.out
+        ..writeln(_sentence(environment, 'missing on the server:'))
+        ..writeAll([for (final (:index, key: _) in plan.create) '  $index\n']);
+      if (!await _isAgreed(plan.create.length, environment)) {
+        io.out.writeln('Nothing was created.');
+        return 0;
+      }
+    }
+    final List<String> failures;
+    var built = 0;
+    try {
+      failures = await buildIndexes(
+        plan,
+        source,
+        onBuilt: (tableId, key, index) {
+          built++;
+          io.out.writeln('Built $tableId.$key: $index');
+        },
+      );
+    } on ServerRefusal catch (refusal) {
+      if (!refusal.isMissingScope) rethrow;
+      throw GenerationException(
+        [
+          'The key has neither the indexes.write nor the tables.write scope. '
+              'Nothing was created.',
+          'Give ${environment.keyVariable} another key, or create them in '
+              'the console:',
+          for (final tableId in {
+            for (final (:index, key: _) in plan.create) index.tableId,
+          })
+            '  ${consoleIndexes(
+              endpoint: source.endpoint,
+              project: source.project,
+              database: source.database,
+              tableId: tableId,
+            )}',
+        ].join('\n'),
+      );
+    }
+    for (final failure in [...broken, ...failures]) {
+      io.err.writeln('Failed: $failure');
+    }
+    // The snapshot is of one server: the others have to catch up with it.
+    if (built > 0 && environment.name == spec.pullFrom) {
+      io.out.writeln('Next: run `awgen sync` to take them into the snapshot.');
+    }
+    return broken.isEmpty && failures.isEmpty ? 0 : exitFailed;
+  }
+
+  Future<bool> _isAgreed(int count, ServerEnvironment environment) async {
+    if (argResults!.flag('yes')) return true;
+    final ask = io.ask;
+    if (ask == null) {
+      throw const GenerationException(
+        'There is no terminal to ask in: pass `--yes` to create them. Nothing '
+        'was created.',
+      );
+    }
+    final where = switch (environment.name) {
+      final name? => ' in `$name`',
+      null => '',
+    };
+    final answer = await ask(
+      'Create ${count == 1 ? 'it' : 'these $count'}$where? [y/N] ',
+    );
+    return const {'y', 'yes'}.contains(answer?.trim().toLowerCase());
   }
 }

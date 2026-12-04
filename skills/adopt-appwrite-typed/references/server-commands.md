@@ -1,6 +1,6 @@
 # Commands that touch the server
 
-How to run `pull`, `sync`, `check` and `deploy`, what they need, what they
+How to run `pull`, `sync`, `check`, `indexes` and `deploy`, what they need, what they
 print, and which of them an agent may run without asking.
 
 `<AWT>` is the path of the appwrite_typed checkout (see SKILL.md, "Locate the
@@ -21,6 +21,7 @@ worded differently when you see it.
 - [pull and sync](#pull-and-sync)
 - [check](#check)
 - [check in CI](#check-in-ci)
+- [indexes](#indexes)
 - [deploy](#deploy)
 - [Exit codes](#exit-codes)
 - [Failures and what to do](#failures-and-what-to-do)
@@ -34,6 +35,7 @@ worded differently when you see it.
 | `pull` | read only | yes | the snapshot file | only with the key already in the environment and the user's go-ahead for this server |
 | `check` | read only | yes | nothing | same as `pull` |
 | `sync` | read only | yes | snapshot, then everything `generate` writes | same as `pull` |
+| `indexes` | **writes** | yes | nothing | only after the user has seen the list of indexes and said yes to it, every time |
 | `deploy` | **writes** | yes | nothing | only after an explicit yes to this exact deploy, every time |
 
 "Read only" means GET requests: the version, the columns of each table of the
@@ -63,6 +65,7 @@ the generator's own dependencies from pub.dev.
 |---|---|
 | `--spec <path>`, `-s` | the spec file; default `appwrite_typed.yaml` in the working directory |
 | `--data` | `pull`, `check`, `sync`: look for empty values in every required column, one query per column. Slow on a large table without an index. Offer it on the first `pull` of an adoption, see "pull and sync" |
+| `--strict` | `generate`, `sync`: fail when a query has no index to find its rows by, instead of warning |
 | `--no-build` | `generate`, `sync`: write files only, skip `flutter pub get` and `build_runner` |
 
 Options go after the command, and each command takes only its own: `awgen
@@ -107,7 +110,7 @@ pullFrom: dev
 
 `pull` and `sync` then read the `pullFrom` environment and take no `--env`;
 `check` compares the snapshot with every environment, or with one given by
-`--env <name>`; `deploy` needs `--env <name>`. Which environment goes into
+`--env <name>`; `indexes` and `deploy` need `--env <name>`. Which environment goes into
 `pullFrom` is the user's decision: ask. The key of an environment is read
 from `APPWRITE_API_KEY_<NAME>` (`APPWRITE_API_KEY_PROD`) and from nowhere
 else: `APPWRITE_API_KEY` is not used for a spec with `environments`. You never
@@ -135,6 +138,7 @@ and from nowhere else; for an environment named in the spec it is
 | the empty-required-column warning | also `rows.read`; without it the check is skipped with a warning, nothing fails |
 | `check` when the spec has a provider that signs in through the function | also `functions.read` |
 | `init` | `tables.read`, `columns.read`; `databases.read` unless `--database` is passed; `buckets.read` for the buckets |
+| `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
 | `deploy` | `functions.read`, `functions.write` |
 | a spec with `buckets` | also `buckets.read` |
 
@@ -237,7 +241,8 @@ What a run produces:
 | Warning about | What it means for adoption |
 |---|---|
 | a column skipped because its status is not `available` | the server is still creating or deleting it; it is not in the snapshot. Pull again later |
-| a unique index skipped because its status is not `available` | the server did not build it, often because some rows repeat a value. It is not in the snapshot, so a query cannot use `by` with its columns. Report it |
+| an index skipped because its status is not `available` | the server is still building it, or could not: a unique one often because some rows repeat a value. It is not in the snapshot, so no query can rely on it. Pull again later, or report it |
+| queries without an index (from `sync` and `generate`) | the server looks through the whole table for them. Show the list and offer `indexes` |
 | a required column with empty values in some rows | those rows will not decode into the model. Read README, section «Обязательная колонка, добавленная в непустую таблицу». The fix is on the server, so report it to the user; do not work around it in the spec |
 | a required column that could not be checked | the key lacks `rows.read`, or the server took too long. Report it; nothing else to do |
 | a permission policy in the spec while row security (table) or file security (bucket) is off | the server ignores the permissions the client sets. The user either enables the setting in the console or removes the policy from the spec. Ask which |
@@ -389,9 +394,34 @@ needs Flutter on the runner, because `generate` runs `flutter pub get` and
 `build_runner`. Do not use `--no-build` here: it deletes the `*.mapper.dart`
 files and the diff would always fail.
 
+## indexes
+
+`indexes` creates the indexes that the named queries and the aggregates of the
+spec need and the server does not have. README section «Индексы под запросы»
+says which index a query needs.
+
+Offer it when `generate` or `sync` warns about queries without an index, and
+when it stops at a `by` without a unique index or a `search` without a
+fulltext one. Run `indexes` without `--yes` first: with no terminal it prints
+the list, creates nothing and exits 2.
+
+**Before running it with `--yes`, stop and ask.** Show the user the list, the
+endpoint and the project, and say that:
+
+- a unique index changes what the app may write: a row that repeats a value is
+  refused from then on;
+- an index takes room and makes writes a little slower, so a table of a few
+  dozen rows does not need one;
+- the key needs `indexes.write` or `tables.write`.
+
+It never changes or deletes an index that was there before. Exit code 2 with
+`Failed:` lines means that some were not built: a unique one over rows that
+repeat a value, most often. Relay the reason; the data is the user's to fix.
+Afterwards run `sync`, so that the snapshot has the new indexes.
+
 ## deploy
 
-`deploy` is the only command that changes the server. It is needed only when
+`deploy` writes to the server. It is needed only when
 the spec has a sign-in provider that goes through the tool's server function.
 Read README, section «Авторизация», paragraph «Нативно через функцию: Яндекс»,
 before proposing it: which providers go through the function is stated there
