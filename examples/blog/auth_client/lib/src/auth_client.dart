@@ -26,6 +26,7 @@ class AuthClient {
     Option<AuthStore> store = const Option.none(),
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
+    this._retry = const Option.none(),
   }) : _auth = AccountAuth(
          store: store,
          realtime: Option.of(realtime),
@@ -42,6 +43,10 @@ class AuthClient {
   /// How long a call waits for the server before it fails with the
   /// `TimedOut` variant of its failure. `None` waits for ever.
   final Option<Duration> _timeout;
+
+  /// How a read is repeated when the server is away for a while.
+  /// `None`, the default, does not repeat it.
+  final Option<RetryPolicy> _retry;
 
   /// The shortest password the server accepts.
   static const minimumPasswordLength = 8;
@@ -63,6 +68,17 @@ class AuthClient {
   /// in; that is not a failure. On a failure the state stays as it was.
   TaskEither<GetAuthUserException, Option<AuthUser>> restore() => _auth
       .restore()
+      .retried(
+        _retry,
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'restore',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+        within: _timeout,
+      )
       .timedOut(_timeout, GetAuthUserTimedOut.new)
       .observed(
         _observer,
@@ -487,6 +503,17 @@ class AuthClient {
   /// Reads the sessions of the account, on every device.
   TaskEither<GetSessionsException, List<AuthUserSession>> getSessions() => _auth
       .getSessions()
+      .retried(
+        _retry,
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getSessions',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+        within: _timeout,
+      )
       .timedOut(_timeout, GetSessionsTimedOut.new)
       .observed(
         _observer,
@@ -504,6 +531,17 @@ class AuthClient {
     Option<SessionId> sessionId = const Option.none(),
   }) => _auth
       .getSession(sessionId: sessionId)
+      .retried(
+        _retry,
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getSession',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+        within: _timeout,
+      )
       .timedOut(_timeout, GetSessionTimedOut.new)
       .observed(
         _observer,
@@ -563,6 +601,17 @@ class AuthClient {
     UserPhoto photo = const UserPhoto(),
   }) => _auth
       .getPhoto(userId: userId, photo: photo)
+      .retried(
+        _retry,
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getPhoto',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+        within: _timeout,
+      )
       .timedOut(_timeout, GetUserPhotoTimedOut.new)
       .observed(
         _observer,
@@ -810,6 +859,17 @@ class AuthClient {
   /// account and while a sign-in waits for its second factor.
   TaskEither<GetMfaFactorsException, Set<MfaFactor>> getMfaFactors() => _auth
       .getMfaFactors()
+      .retried(
+        _retry,
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getMfaFactors',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+        within: _timeout,
+      )
       .timedOut(_timeout, GetMfaFactorsTimedOut.new)
       .observed(
         _observer,
@@ -1008,6 +1068,17 @@ class AuthClient {
   TaskEither<GetIdentitiesException, List<AuthUserIdentity>> getIdentities() =>
       _auth
           .getIdentities()
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'AuthClient',
+              method: 'getIdentities',
+              targetKind: CallTargetKind.account,
+              target: 'account',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetIdentitiesTimedOut.new)
           .observed(
             _observer,
@@ -1132,6 +1203,17 @@ class AuthClient {
   TaskEither<GetMembershipsException, List<AuthUserMembership>>
   getMemberships() => _auth
       .getMemberships()
+      .retried(
+        _retry,
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getMemberships',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+        within: _timeout,
+      )
       .timedOut(_timeout, GetMembershipsTimedOut.new)
       .observed(
         _observer,

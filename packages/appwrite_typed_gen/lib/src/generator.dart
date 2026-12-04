@@ -190,6 +190,14 @@ Map<String, String> generate(
             for (final query in table.spec.queries)
               if (query.isAll) query.name,
           },
+          reads: {
+            for (final operation in const [
+              Operation.get,
+              Operation.list,
+              Operation.aggregate,
+            ])
+              operation.prefix(table),
+          },
         ),
         // The staged operations of the client: the same table, the
         // observer and the limit of the client itself.
@@ -229,6 +237,7 @@ Map<String, String> generate(
                 if (RegExp('^(upload|download|view|preview)').hasMatch(method))
                   method,
             },
+            reads: const {'GetFile', 'GetFiles', 'ReadFile'},
           ),
         },
       ),

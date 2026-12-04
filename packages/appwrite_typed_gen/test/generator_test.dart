@@ -1037,6 +1037,16 @@ packages:
                 limit: 100,
                 cursorAfter: cursor.map(BookId.new),
                 countTotal: false,
+              ).retried(
+                _retry,
+                _observer,
+                const ClientCall(
+                  client: 'BooksClient',
+                  method: 'getEveryBook',
+                  targetKind: CallTargetKind.table,
+                  target: 'books',
+                ),
+                within: _timeout,
               ).timedOut(_timeout, GetBooksTimedOut.new),
               onMalformed: GetBooksMalformedRow.new,
             ).observed('''),
@@ -1189,6 +1199,16 @@ packages:
                 limit: pageSize,
                 cursorAfter: cursor.map(BookId.new),
                 countTotal: false,
+              ).retried(
+                _retry,
+                _observer,
+                const ClientCall(
+                  client: 'BooksClient',
+                  method: 'getAllBooks',
+                  targetKind: CallTargetKind.table,
+                  target: 'books',
+                ),
+                within: _timeout,
               ).timedOut(_timeout, GetBooksTimedOut.new),
               maxPages: maxPages,
             ).observed('''),

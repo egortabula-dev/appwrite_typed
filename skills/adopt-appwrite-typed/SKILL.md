@@ -279,7 +279,8 @@ is often visible in the code it already has (a logger, a crash reporter, a
 cached user). When it is not, ask. No observer is a valid outcome for an app
 with no logger and no crash reporter. Keep the default time limit even where
 the hand-written client had none (the README explains why a call with no
-limit can hang for ever) and report it as a behaviour change.
+limit can hang for ever) and report it as a behaviour change. Reads are not
+repeated unless `retry` is passed: pass it where the app repeated them itself.
 
 ### 6. Replace hand-written clients and adapt repositories
 

@@ -13,6 +13,7 @@ final class ObservedTarget {
     required String this.id,
     this.untimed = const {},
     this.transfers = const {},
+    this.reads = const {},
     this.defaultTimeout = 'defaultCallTimeout',
   }) : expression = null;
 
@@ -23,6 +24,7 @@ final class ObservedTarget {
     required String this.expression,
     this.untimed = const {},
     this.transfers = const {},
+    this.reads = const {},
     this.defaultTimeout = 'defaultCallTimeout',
   }) : id = null;
 
@@ -45,6 +47,11 @@ final class ObservedTarget {
   /// their own, which is off unless the application sets it.
   final Set<String> transfers;
 
+  /// The failure families of the methods that only read, without
+  /// `Exception`: `GetPost`. These methods are repeated when the application
+  /// asks for it; no other is, because a write may be done twice.
+  final Set<String> reads;
+
   /// The constant of the runtime package that the time limit of the client
   /// is unless the application sets it.
   final String defaultTimeout;
@@ -59,6 +66,11 @@ final class ObservedTarget {
 /// `Stream` in `.observed(...)`, and puts the time limit of the client on
 /// every one that returns a `TaskEither`: on running out it fails with the
 /// `TimedOut` variant of the failure type the method declares.
+///
+/// The methods of the families in [ObservedTarget.reads] are also repeated as
+/// the `retry` parameter says, inside the time limit. A method that reads
+/// page after page limits each page itself with `timedOut`; there each page
+/// is repeated on its own.
 ///
 /// A class named in [wired] declares the two fields itself and gets them
 /// from the client that creates it, so only its methods are wrapped.
@@ -91,6 +103,11 @@ const _timeoutField =
     '  /// `TimedOut` variant of its failure. `None` waits for ever.\n'
     '  final Option<Duration> _timeout;\n';
 
+const _retryField =
+    '\n  /// How a read is repeated when the server is away for a while.\n'
+    '  /// `None`, the default, does not repeat it.\n'
+    '  final Option<RetryPolicy> _retry;\n';
+
 const _transferTimeoutField =
     '\n  /// The same for the calls that send or fetch the content of a '
     'file.\n'
@@ -114,6 +131,12 @@ class _Edits extends RecursiveAstVisitor<void> {
   String? _client;
   var _hasFields = false;
 
+  /// Whether the client being visited reads anything.
+  var _hasReads = false;
+
+  /// The Dart of the `ClientCall` of the method being visited.
+  String? _call;
+
   String apply() {
     final ordered = [..._edits]..sort((a, b) => b.offset.compareTo(a.offset));
     var result = _source;
@@ -129,6 +152,10 @@ class _Edits extends RecursiveAstVisitor<void> {
     if (!_clients.containsKey(name)) return;
     _client = name;
     _hasFields = false;
+    final code = node.toSource();
+    _hasReads = _clients[name]!.reads.any(
+      (family) => RegExp('Either<\\s*${family}Exception\\b').hasMatch(code),
+    );
     super.visitClassDeclaration(node);
     _client = null;
   }
@@ -153,6 +180,7 @@ class _Edits extends RecursiveAstVisitor<void> {
         ' this._observer = const Option.none(),',
         ' this._timeout = const Some(${_clients[client]!.defaultTimeout}),',
         if (hasTransfers) ' this._transferTimeout = const Option.none(),',
+        if (_hasReads) ' this._retry = const Option.none(),',
       ].join(),
     ));
     if (!_hasFields) {
@@ -164,6 +192,7 @@ class _Edits extends RecursiveAstVisitor<void> {
           _observerField,
           _timeoutField,
           if (hasTransfers) _transferTimeoutField,
+          if (_hasReads) _retryField,
         ].join(),
       ));
     }
@@ -213,16 +242,48 @@ class _Edits extends RecursiveAstVisitor<void> {
         length: 0,
         text: [
           if (!isChain) ')',
-          _limit(method, returns, target),
+          _limit(method, returns, target, call),
           '.observed(_observer, $call)',
         ].join(),
       ))
       ..add((offset: expression.offset, length: 0, text: isChain ? '' : '('));
+    _call = call;
+    super.visitMethodDeclaration(node);
+    _call = null;
   }
 
-  /// The call that puts the time limit on [method], or nothing when it gets
-  /// none: a stream, or a method a person is in the middle of.
-  String _limit(String method, String returns, ObservedTarget target) {
+  /// A limit that the emitter wrote itself: that of one page of many.
+  @override
+  void visitMethodInvocation(MethodInvocation node) {
+    final call = _call;
+    if (call != null && node.methodName.name == 'timedOut') {
+      final [limit, onTimeout] = [
+        for (final argument in node.argumentList.arguments) argument.toSource(),
+      ];
+      final family = onTimeout.replaceFirst(RegExp(r'TimedOut\.new$'), '');
+      if (_clients[_client]!.reads.contains(family)) {
+        _edits.add((
+          offset: node.operator!.offset,
+          length: 0,
+          text: _repeat(limit, call),
+        ));
+      }
+    }
+    super.visitMethodInvocation(node);
+  }
+
+  String _repeat(String limit, String call) =>
+      '.retried(_retry, _observer, $call, within: $limit,)';
+
+  /// The call that puts the time limit on [method], after the one that
+  /// repeats it when it reads. Nothing when it gets no limit: a stream, or a
+  /// method a person is in the middle of.
+  String _limit(
+    String method,
+    String returns,
+    ObservedTarget target,
+    String call,
+  ) {
     final family = RegExp(
       r'^TaskEither<\s*(\w+)Exception\b',
     ).firstMatch(returns)?.group(1);
@@ -230,7 +291,10 @@ class _Edits extends RecursiveAstVisitor<void> {
     final limit = target.transfers.contains(method)
         ? '_transferTimeout'
         : '_timeout';
-    return '.timedOut($limit, ${family}TimedOut.new,)';
+    return [
+      if (target.reads.contains(family)) _repeat(limit, call),
+      '.timedOut($limit, ${family}TimedOut.new,)',
+    ].join();
   }
 
   /// The name of the first parameter of [node] that is an id: one whose

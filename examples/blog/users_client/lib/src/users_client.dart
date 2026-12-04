@@ -17,6 +17,7 @@ class UsersClient {
 
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
+    this._retry = const Option.none(),
   });
 
   /// Hears about every call of this client, when there is one.
@@ -25,6 +26,10 @@ class UsersClient {
   /// How long a call waits for the server before it fails with the
   /// `TimedOut` variant of its failure. `None` waits for ever.
   final Option<Duration> _timeout;
+
+  /// How a read is repeated when the server is away for a while.
+  /// `None`, the default, does not repeat it.
+  final Option<RetryPolicy> _retry;
 
   static const _usersTableId = 'users';
 
@@ -50,6 +55,18 @@ class UsersClient {
           )
           .chainEither(
             (row) => _toUserDocument(row).mapLeft(GetUserMalformedRow.new),
+          )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'UsersClient',
+              method: 'getUser',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+              itemId: Some(userId.value),
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetUserTimedOut.new)
           .observed(
@@ -91,6 +108,17 @@ class UsersClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getUsers',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetUsersTimedOut.new)
           .observed(
             _observer,
@@ -117,13 +145,26 @@ class UsersClient {
     Option<int> maxPages = const Option.none(),
   }) =>
       pages(
-        (cursor) => _getUsers(
-          where: where,
-          orderBy: orderBy,
-          limit: pageSize,
-          cursorAfter: cursor.map(UserId.new),
-          countTotal: false,
-        ).timedOut(_timeout, GetUsersTimedOut.new),
+        (cursor) =>
+            _getUsers(
+                  where: where,
+                  orderBy: orderBy,
+                  limit: pageSize,
+                  cursorAfter: cursor.map(UserId.new),
+                  countTotal: false,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'UsersClient',
+                    method: 'getAllUsers',
+                    targetKind: CallTargetKind.table,
+                    target: 'users',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetUsersTimedOut.new),
         maxPages: maxPages,
       ).observed(
         _observer,
@@ -195,6 +236,17 @@ class UsersClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getAdults',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetUsersTimedOut.new)
           .observed(
             _observer,
@@ -226,6 +278,17 @@ class UsersClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'findUsersByName',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetUsersTimedOut.new)
           .observed(
             _observer,
@@ -254,6 +317,17 @@ class UsersClient {
             cursorBefore: cursorBefore,
             countTotal: countTotal,
             cacheFor: cacheFor,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getMen',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetUsersTimedOut.new)
           .observed(
@@ -284,6 +358,17 @@ class UsersClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getWomen',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetUsersTimedOut.new)
           .observed(
             _observer,
@@ -313,6 +398,17 @@ class UsersClient {
             cursorBefore: cursorBefore,
             countTotal: countTotal,
             cacheFor: cacheFor,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getUsersByGender',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetUsersTimedOut.new)
           .observed(
@@ -349,6 +445,17 @@ class UsersClient {
             cursorBefore: cursorBefore,
             countTotal: countTotal,
             cacheFor: cacheFor,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getAdultsByName',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetUsersTimedOut.new)
           .observed(
@@ -396,6 +503,17 @@ class UsersClient {
                 .flatMap(_toUserStats)
                 .mapLeft(AggregateUsersMalformedRow.new),
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'getUserStats',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, AggregateUsersTimedOut.new)
           .observed(
             _observer,
@@ -431,6 +549,17 @@ class UsersClient {
             (rowList) => rowList.rows
                 .traverseEither(_toUsersByGender)
                 .mapLeft(AggregateUsersMalformedRow.new),
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'UsersClient',
+              method: 'countUsersByGender',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, AggregateUsersTimedOut.new)
           .observed(

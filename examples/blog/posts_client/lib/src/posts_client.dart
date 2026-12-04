@@ -17,6 +17,7 @@ class PostsClient {
     required this._realtime,
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
+    this._retry = const Option.none(),
   });
 
   /// Hears about every call of this client, when there is one.
@@ -25,6 +26,10 @@ class PostsClient {
   /// How long a call waits for the server before it fails with the
   /// `TimedOut` variant of its failure. `None` waits for ever.
   final Option<Duration> _timeout;
+
+  /// How a read is repeated when the server is away for a while.
+  /// `None`, the default, does not repeat it.
+  final Option<RetryPolicy> _retry;
 
   static const _postsTableId = 'posts';
 
@@ -67,6 +72,18 @@ class PostsClient {
           .chainEither(
             (row) => _toPostDocument(row).mapLeft(GetPostMalformedRow.new),
           )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'getPost',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetPostTimedOut.new)
           .observed(
             _observer,
@@ -107,6 +124,17 @@ class PostsClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPosts',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
             _observer,
@@ -133,13 +161,26 @@ class PostsClient {
     Option<int> maxPages = const Option.none(),
   }) =>
       pages(
-        (cursor) => _getPosts(
-          where: where,
-          orderBy: orderBy,
-          limit: pageSize,
-          cursorAfter: cursor.map(PostId.new),
-          countTotal: false,
-        ).timedOut(_timeout, GetPostsTimedOut.new),
+        (cursor) =>
+            _getPosts(
+                  where: where,
+                  orderBy: orderBy,
+                  limit: pageSize,
+                  cursorAfter: cursor.map(PostId.new),
+                  countTotal: false,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'PostsClient',
+                    method: 'getAllPosts',
+                    targetKind: CallTargetKind.table,
+                    target: 'posts',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetPostsTimedOut.new),
         maxPages: maxPages,
       ).observed(
         _observer,
@@ -231,6 +272,17 @@ class PostsClient {
                   limit: limit,
                 ),
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostPreviews',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
             _observer,
@@ -282,6 +334,17 @@ class PostsClient {
                   limit: limit,
                 ),
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostPreviewsByType',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
             _observer,
@@ -310,6 +373,18 @@ class PostsClient {
           )
           .chainEither(
             (row) => _toPostCardDocument(row).mapLeft(GetPostMalformedRow.new),
+          )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'getPostCard',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetPostTimedOut.new)
           .observed(
@@ -342,6 +417,18 @@ class PostsClient {
             cursorBefore: cursorBefore,
             countTotal: countTotal,
             cacheFor: cacheFor,
+          )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'getPostsByUser',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(userId.value),
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
@@ -387,6 +474,17 @@ class PostsClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getLikedOrViewedPosts',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
             _observer,
@@ -415,6 +513,17 @@ class PostsClient {
             cursorBefore: cursorBefore,
             countTotal: countTotal,
             cacheFor: cacheFor,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getTopPosts',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(
@@ -464,6 +573,17 @@ class PostsClient {
             cursorBefore: cursorBefore,
             countTotal: countTotal,
             cacheFor: cacheFor,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'searchPosts',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetPostsTimedOut.new)
           .observed(

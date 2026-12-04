@@ -98,6 +98,14 @@ abstract class ClientObserver {
   /// [call] ended with [failure], after [took].
   void onFailure(ClientCall call, Object failure, Duration took) {}
 
+  /// [call] is being tried again, for the time number [attempt]: 2 is the
+  /// first repeat. [failure] is what the try before it ended with.
+  ///
+  /// Told only by a client that was given a `RetryPolicy`, and only of
+  /// reads. However many tries there are, [onCall] is told once, and so is
+  /// how the call ended.
+  void onRetry(ClientCall call, int attempt, Object failure) {}
+
   /// [call] read a page of which some rows could not be decoded: [failures]
   /// names them. The call itself succeeded, so [onSuccess] was told first;
   /// the page holds the rest of the rows.
@@ -145,6 +153,10 @@ final class LineObserver extends ClientObserver {
       write('✗ $call ${took.inMilliseconds} ms: $failure');
 
   @override
+  void onRetry(ClientCall call, int attempt, Object failure) =>
+      write('↻ $call try $attempt: $failure');
+
+  @override
   void onPartial(ClientCall call, List<MappingFailure> failures) => write(
     '! $call ${failures.length} not decoded: '
     '${failures.map((failure) => failure.itemId).join(', ')}',
@@ -164,7 +176,7 @@ final class LineObserver extends ClientObserver {
 
 /// Runs [tell] and swallows whatever it throws: an observer never breaks
 /// the call it watches.
-void _safely(void Function() tell) =>
+void safely(void Function() tell) =>
     Either.tryCatch(tell, (_, _) => unit).getOrElse((_) => unit);
 
 TaskEither<L, R> _observedTask<L, R>(
@@ -176,15 +188,15 @@ TaskEither<L, R> _observedTask<L, R>(
   () => task,
   (observer) => TaskEither(() async {
     final watch = Stopwatch()..start();
-    _safely(() => observer.onCall(call));
+    safely(() => observer.onCall(call));
     final result = await task.run();
     result.match(
-      (failure) => _safely(
+      (failure) => safely(
         () => observer.onFailure(call, failure as Object, watch.elapsed),
       ),
       (value) {
-        _safely(() => observer.onSuccess(call, watch.elapsed));
-        _safely(() => onValue(observer, value));
+        safely(() => observer.onSuccess(call, watch.elapsed));
+        safely(() => onValue(observer, value));
       },
     );
     return result;
@@ -230,17 +242,17 @@ Stream<T> _observedStream<T>(
     void close() {
       if (isClosed) return;
       isClosed = true;
-      _safely(() => observer.onClose(call, watch.elapsed));
+      safely(() => observer.onClose(call, watch.elapsed));
     }
 
-    _safely(() => observer.onListen(call));
+    safely(() => observer.onListen(call));
     final listening = stream.listen(
       (event) {
-        _safely(() => onEvent(observer, event));
+        safely(() => onEvent(observer, event));
         controller.addSync(event);
       },
       onError: (Object error, StackTrace stackTrace) {
-        _safely(() => observer.onStreamFailure(call, error));
+        safely(() => observer.onStreamFailure(call, error));
         controller.addErrorSync(error, stackTrace);
       },
       onDone: () {

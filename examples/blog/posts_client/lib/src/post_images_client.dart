@@ -19,6 +19,7 @@ class PostImagesClient {
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
     this._transferTimeout = const Option.none(),
+    this._retry = const Option.none(),
   }) : _files = BucketFiles(
          storage: storage,
          bucketId: bucketId,
@@ -37,6 +38,10 @@ class PostImagesClient {
   /// `None`, the default, waits for ever: a large file over a slow
   /// network takes minutes.
   final Option<Duration> _transferTimeout;
+
+  /// How a read is repeated when the server is away for a while.
+  /// `None`, the default, does not repeat it.
+  final Option<RetryPolicy> _retry;
 
   /// The id of the bucket.
   static const bucketId = 'images';
@@ -88,6 +93,18 @@ class PostImagesClient {
     required PostImageId postImageId,
   }) => _files
       .get(fileId: postImageId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'getPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+        within: _timeout,
+      )
       .timedOut(_timeout, GetFileTimedOut.new)
       .observed(
         _observer,
@@ -122,6 +139,17 @@ class PostImagesClient {
         cursorAfter: cursorAfter,
         cursorBefore: cursorBefore,
         countTotal: countTotal,
+      )
+      .retried(
+        _retry,
+        _observer,
+        const ClientCall(
+          client: 'PostImagesClient',
+          method: 'getPostImages',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+        ),
+        within: _timeout,
       )
       .timedOut(_timeout, GetFilesTimedOut.new)
       .observed(
@@ -158,6 +186,17 @@ class PostImagesClient {
               limit: pageSize,
               cursorAfter: cursor.map(PostImageId.new),
               countTotal: false,
+            )
+            .retried(
+              _retry,
+              _observer,
+              const ClientCall(
+                client: 'PostImagesClient',
+                method: 'getAllPostImages',
+                targetKind: CallTargetKind.bucket,
+                target: 'images',
+              ),
+              within: _timeout,
             )
             .timedOut(_timeout, GetFilesTimedOut.new),
         maxPages: maxPages,
@@ -215,6 +254,18 @@ class PostImagesClient {
     Option<String> token = const Option.none(),
   }) => _files
       .download(fileId: postImageId, token: token)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'downloadPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+        within: _transferTimeout,
+      )
       .timedOut(_transferTimeout, ReadFileTimedOut.new)
       .observed(
         _observer,
@@ -234,6 +285,18 @@ class PostImagesClient {
     Option<String> token = const Option.none(),
   }) => _files
       .view(fileId: postImageId, token: token)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'viewPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+        within: _transferTimeout,
+      )
       .timedOut(_transferTimeout, ReadFileTimedOut.new)
       .observed(
         _observer,
@@ -253,6 +316,18 @@ class PostImagesClient {
     Option<String> token = const Option.none(),
   }) => _files
       .preview(fileId: postImageId, preview: preview, token: token)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'previewPostImage',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+        within: _transferTimeout,
+      )
       .timedOut(_transferTimeout, ReadFileTimedOut.new)
       .observed(
         _observer,
