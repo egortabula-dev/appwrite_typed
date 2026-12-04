@@ -22,6 +22,7 @@ class ProductsClient {
     required this._realtime,
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
+    this._retry = const Option.none(),
   });
 
   /// Hears about every call of this client, when there is one.
@@ -30,6 +31,10 @@ class ProductsClient {
   /// How long a call waits for the server before it fails with the
   /// `TimedOut` variant of its failure. `None` waits for ever.
   final Option<Duration> _timeout;
+
+  /// How a read is repeated when the server is away for a while.
+  /// `None`, the default, does not repeat it.
+  final Option<RetryPolicy> _retry;
 
   static const _productsTableId = 'products';
 
@@ -77,6 +82,18 @@ class ProductsClient {
             (row) =>
                 _toProductDocument(row).mapLeft(GetProductMalformedRow.new),
           )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'ProductsClient',
+              method: 'getProduct',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetProductTimedOut.new)
           .observed(
             _observer,
@@ -117,6 +134,17 @@ class ProductsClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getProducts',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetProductsTimedOut.new)
           .observed(
             _observer,
@@ -144,13 +172,26 @@ class ProductsClient {
     Option<int> maxPages = const Option.none(),
   }) =>
       pages(
-        (cursor) => _getProducts(
-          where: where,
-          orderBy: orderBy,
-          limit: pageSize,
-          cursorAfter: cursor.map(ProductId.new),
-          countTotal: false,
-        ).timedOut(_timeout, GetProductsTimedOut.new),
+        (cursor) =>
+            _getProducts(
+                  where: where,
+                  orderBy: orderBy,
+                  limit: pageSize,
+                  cursorAfter: cursor.map(ProductId.new),
+                  countTotal: false,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'ProductsClient',
+                    method: 'getAllProducts',
+                    targetKind: CallTargetKind.table,
+                    target: 'products',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetProductsTimedOut.new),
         maxPages: maxPages,
       ).observed(
         _observer,
@@ -230,6 +271,18 @@ class ProductsClient {
             (row) =>
                 _toProductCardDocument(row).mapLeft(GetProductMalformedRow.new),
           )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductCard',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetProductTimedOut.new)
           .observed(
             _observer,
@@ -274,6 +327,17 @@ class ProductsClient {
             ),
             onMalformed: GetProductsMalformedRow.new,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductCardBySku',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetProductsTimedOut.new)
           .observed(
             _observer,
@@ -304,6 +368,17 @@ class ProductsClient {
               countTotal: false,
             ),
             onMalformed: GetProductsMalformedRow.new,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductByTitle',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetProductsTimedOut.new)
           .observed(
@@ -355,6 +430,17 @@ class ProductsClient {
                   limit: limit,
                 ),
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductCards',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetProductsTimedOut.new)
           .observed(
             _observer,
@@ -392,6 +478,17 @@ class ProductsClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductsOfKinds',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetProductsTimedOut.new)
           .observed(
             _observer,
@@ -423,6 +520,17 @@ class ProductsClient {
             cursorBefore: cursorBefore,
             countTotal: countTotal,
             cacheFor: cacheFor,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getGiftCards',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetProductsTimedOut.new)
           .observed(
@@ -456,6 +564,17 @@ class ProductsClient {
                 )
                 .flatMap(_toCatalogStats)
                 .mapLeft(AggregateProductsMalformedRow.new),
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'getCatalogStats',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, AggregateProductsTimedOut.new)
           .observed(

@@ -128,6 +128,83 @@ void main() {
     expect(plain, contains('this._timeout = const Some(defaultCallTimeout),'));
   });
 
+  group('a client that reads', () {
+    final repeated = _squashed(
+      observe(
+        '''
+class PostsClient {
+  const PostsClient({required this._db});
+
+  TaskEither<GetPostException, Post> getPost() => _get();
+
+  TaskEither<DeletePostException, Unit> deletePost() => _delete();
+
+  TaskEither<GetPostsException, List<Post>> everyPost() => everyRow(
+    (cursor) => _list(cursor).timedOut(_timeout, GetPostsTimedOut.new),
+  );
+}
+''',
+        clients: const {
+          'PostsClient': ObservedTarget(
+            kind: 'table',
+            id: 'posts',
+            untimed: {'everyPost'},
+            reads: {'GetPost', 'GetPosts'},
+          ),
+        },
+      ),
+    );
+    String call(String method) =>
+        "constClientCall(client:'PostsClient',method:'$method',"
+        "targetKind:CallTargetKind.table,target:'posts',)";
+
+    test('takes a policy that is off unless it is given', () {
+      expect(repeated, contains('this._retry=constOption.none(),});'));
+      expect(repeated, contains('finalOption<RetryPolicy>_retry;'));
+    });
+
+    test('repeats a read inside its limit', () {
+      expect(
+        repeated,
+        contains(
+          '_get().retried(_retry,_observer,${call('getPost')},'
+          'within:_timeout,).timedOut(_timeout,GetPostTimedOut.new,)'
+          '.observed(',
+        ),
+      );
+    });
+
+    test('never repeats a write', () {
+      expect(repeated, contains('_delete().timedOut('));
+    });
+
+    test('repeats each page of many on its own, and not the walk', () {
+      expect(
+        repeated,
+        contains(
+          '_list(cursor).retried(_retry,_observer,${call('everyPost')},'
+          'within:_timeout,).timedOut(_timeout,GetPostsTimedOut.new),)'
+          '.observed(',
+        ),
+      );
+    });
+  });
+
+  test('a client that reads nothing takes no policy', () {
+    final writer = observe(
+      _source,
+      clients: const {
+        'PostsClient': ObservedTarget(
+          kind: 'table',
+          id: 'posts',
+          reads: {'GetOther'},
+        ),
+      },
+    );
+
+    expect(writer, isNot(contains('_retry')));
+  });
+
   test('a stream is observed like a task', () {
     expect(
       squashed,

@@ -17,6 +17,7 @@ class AuthorsClient {
 
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
+    this._retry = const Option.none(),
   });
 
   /// Hears about every call of this client, when there is one.
@@ -25,6 +26,10 @@ class AuthorsClient {
   /// How long a call waits for the server before it fails with the
   /// `TimedOut` variant of its failure. `None` waits for ever.
   final Option<Duration> _timeout;
+
+  /// How a read is repeated when the server is away for a while.
+  /// `None`, the default, does not repeat it.
+  final Option<RetryPolicy> _retry;
 
   static const _authorsTableId = 'users';
 
@@ -50,6 +55,18 @@ class AuthorsClient {
           )
           .chainEither(
             (row) => _toAuthorDocument(row).mapLeft(GetAuthorMalformedRow.new),
+          )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'AuthorsClient',
+              method: 'getAuthor',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+              itemId: Some(authorId.value),
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetAuthorTimedOut.new)
           .observed(
@@ -91,6 +108,17 @@ class AuthorsClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'AuthorsClient',
+              method: 'getAuthors',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetAuthorsTimedOut.new)
           .observed(
             _observer,
@@ -118,13 +146,26 @@ class AuthorsClient {
     Option<int> maxPages = const Option.none(),
   }) =>
       pages(
-        (cursor) => _getAuthors(
-          where: where,
-          orderBy: orderBy,
-          limit: pageSize,
-          cursorAfter: cursor.map(AuthorId.new),
-          countTotal: false,
-        ).timedOut(_timeout, GetAuthorsTimedOut.new),
+        (cursor) =>
+            _getAuthors(
+                  where: where,
+                  orderBy: orderBy,
+                  limit: pageSize,
+                  cursorAfter: cursor.map(AuthorId.new),
+                  countTotal: false,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'AuthorsClient',
+                    method: 'getAllAuthors',
+                    targetKind: CallTargetKind.table,
+                    target: 'users',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetAuthorsTimedOut.new),
         maxPages: maxPages,
       ).observed(
         _observer,
@@ -198,6 +239,17 @@ class AuthorsClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'AuthorsClient',
+              method: 'findAuthorsByName',
+              targetKind: CallTargetKind.table,
+              target: 'users',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetAuthorsTimedOut.new)
           .observed(
             _observer,
@@ -217,12 +269,25 @@ class AuthorsClient {
   /// that of each page.
   TaskEither<GetAuthorsException, List<AuthorDocument>> getEveryAuthor() =>
       everyRow(
-        (cursor) => _getAuthors(
-          orderBy: [AuthorFields.name.asc],
-          limit: 100,
-          cursorAfter: cursor.map(AuthorId.new),
-          countTotal: false,
-        ).timedOut(_timeout, GetAuthorsTimedOut.new),
+        (cursor) =>
+            _getAuthors(
+                  orderBy: [AuthorFields.name.asc],
+                  limit: 100,
+                  cursorAfter: cursor.map(AuthorId.new),
+                  countTotal: false,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'AuthorsClient',
+                    method: 'getEveryAuthor',
+                    targetKind: CallTargetKind.table,
+                    target: 'users',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetAuthorsTimedOut.new),
         onMalformed: GetAuthorsMalformedRow.new,
       ).observed(
         _observer,

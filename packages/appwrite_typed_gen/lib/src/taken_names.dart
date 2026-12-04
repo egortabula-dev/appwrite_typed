@@ -396,6 +396,8 @@ const Set<String> runtimeNames = {
   'RequestSignInTimedOut',
   'RequestSignInUnexpected',
   'RequestSignInUserLimitReached',
+  'RetriedTask',
+  'RetryPolicy',
   'RowCreated',
   'RowDeleted',
   'RowEvent',

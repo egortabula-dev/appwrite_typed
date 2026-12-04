@@ -19,7 +19,7 @@ never a list in a document: several README tables predate `NoConnection` and
 2. [Migration order](#2-migration-order)
 3. [Build the clients](#3-build-the-clients)
 4. [Observer](#4-observer)
-5. [Time limits](#5-time-limits)
+5. [Time limits and retries](#5-time-limits-and-retries)
 6. [Auth: start-up and kept state](#6-auth-start-up-and-kept-state)
 7. [Adapt a repository: worked example](#7-adapt-a-repository-worked-example)
 8. [Boundary rules](#8-boundary-rules)
@@ -100,7 +100,7 @@ Build them where the app builds its SDK `Client` today: in a VGV app,
 gives to `RepositoryProvider`. All share one `Client`; endpoint, project id and
 database id come from the app's existing environment configuration.
 
-| Kind | Arguments besides `observer` and `timeout` |
+| Kind | Arguments besides `observer`, `timeout` and `retry` |
 |---|---|
 | table | `tablesDB`, `databaseId` |
 | table with `watch` in the spec | the same and `realtime` (required) |
@@ -203,7 +203,7 @@ final class AppObserver extends ClientObserver {
 }
 ```
 
-## 5. Time limits
+## 5. Time limits and retries
 
 README «Ответ не пришёл вовремя»; its table says what each limit covers.
 
@@ -219,6 +219,16 @@ README «Ответ не пришёл вовремя»; its table says what each
   `TransactionTimedOut`.
 - The limit ends the waiting, not the request: after `TimedOut` a write may
   still have been applied.
+
+README «Повторы чтения». Clients that read (tables, buckets, auth) also take
+`retry`, off by default: `retry: const Some(RetryPolicy(attempts: 3))` repeats
+a read after no connection or an answer of 502, 503 or 504, inside `timeout`.
+
+- Pass it when the hand-written client or repository retried its reads, and
+  delete that code. Two layers of retries multiply.
+- Writes, sign-in, functions and transactions are never repeated. Where the
+  app repeated a write, keep that in the app and make it safe with an id
+  chosen beforehand.
 
 ## 6. Auth: start-up and kept state
 

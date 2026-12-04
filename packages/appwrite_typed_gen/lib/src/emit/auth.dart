@@ -183,6 +183,15 @@ extension type const AuthUserId(String value) implements Object {}
           // The user is in the browser of the provider for as long as it
           // takes.
           untimed: {'signInWithOAuth'},
+          reads: {
+            'GetAuthUser',
+            'GetIdentities',
+            'GetMemberships',
+            'GetMfaFactors',
+            'GetSession',
+            'GetSessions',
+            'GetUserPhoto',
+          },
         ),
       },
     ),

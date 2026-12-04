@@ -17,6 +17,7 @@ class OrdersClient {
 
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
+    this._retry = const Option.none(),
   });
 
   /// Hears about every call of this client, when there is one.
@@ -25,6 +26,10 @@ class OrdersClient {
   /// How long a call waits for the server before it fails with the
   /// `TimedOut` variant of its failure. `None` waits for ever.
   final Option<Duration> _timeout;
+
+  /// How a read is repeated when the server is away for a while.
+  /// `None`, the default, does not repeat it.
+  final Option<RetryPolicy> _retry;
 
   static const _ordersTableId = 'orders';
 
@@ -50,6 +55,18 @@ class OrdersClient {
           )
           .chainEither(
             (row) => _toOrderDocument(row).mapLeft(GetOrderMalformedRow.new),
+          )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'OrdersClient',
+              method: 'getOrder',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+              itemId: Some(orderId.value),
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetOrderTimedOut.new)
           .observed(
@@ -91,6 +108,17 @@ class OrdersClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'OrdersClient',
+              method: 'getOrders',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetOrdersTimedOut.new)
           .observed(
             _observer,
@@ -117,13 +145,26 @@ class OrdersClient {
     Option<int> maxPages = const Option.none(),
   }) =>
       pages(
-        (cursor) => _getOrders(
-          where: where,
-          orderBy: orderBy,
-          limit: pageSize,
-          cursorAfter: cursor.map(OrderId.new),
-          countTotal: false,
-        ).timedOut(_timeout, GetOrdersTimedOut.new),
+        (cursor) =>
+            _getOrders(
+                  where: where,
+                  orderBy: orderBy,
+                  limit: pageSize,
+                  cursorAfter: cursor.map(OrderId.new),
+                  countTotal: false,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'OrdersClient',
+                    method: 'getAllOrders',
+                    targetKind: CallTargetKind.table,
+                    target: 'orders',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetOrdersTimedOut.new),
         maxPages: maxPages,
       ).observed(
         _observer,
@@ -201,6 +242,18 @@ class OrdersClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'OrdersClient',
+              method: 'getUnpaidOrdersByCustomer',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+              itemId: Some(customerId.value),
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetOrdersTimedOut.new)
           .observed(
             _observer,
@@ -228,6 +281,17 @@ class OrdersClient {
               countTotal: false,
             ),
             onMalformed: GetOrdersMalformedRow.new,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'OrdersClient',
+              method: 'getOrderByNumber',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetOrdersTimedOut.new)
           .observed(
@@ -374,6 +438,17 @@ class OrdersClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'OrdersClient',
+              method: 'getOrdersWithServices',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetOrdersTimedOut.new)
           .observed(
             _observer,
@@ -405,6 +480,17 @@ class OrdersClient {
             cursorBefore: cursorBefore,
             countTotal: countTotal,
             cacheFor: cacheFor,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'OrdersClient',
+              method: 'getExpressOrders',
+              targetKind: CallTargetKind.table,
+              target: 'orders',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetOrdersTimedOut.new)
           .observed(

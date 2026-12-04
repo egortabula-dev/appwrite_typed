@@ -106,4 +106,99 @@ void main() {
       expect(result.getLeft().toNullable(), isA<DeletePostTimedOut>());
     });
   });
+
+  group('a server that is away for a while', () {
+    late HttpServer server;
+    late PostsClient retrying;
+    late PostsClient plain;
+    late int requests;
+    late int failing;
+    final lines = <String>[];
+
+    setUp(() async {
+      requests = 0;
+      lines.clear();
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0)
+        ..listen((request) async {
+          requests++;
+          request.response.headers.contentType = ContentType.json;
+          if (requests <= failing) {
+            request.response
+              ..statusCode = 503
+              ..write('{"message":"away","code":503}');
+          } else {
+            request.response.write('{"total":0,"rows":[]}');
+          }
+          await request.response.close();
+        });
+      final away = Client()
+          .setEndpoint('http://127.0.0.1:${server.port}/v1')
+          .setProject('any');
+      retrying = PostsClient(
+        tablesDB: TablesDB(away),
+        databaseId: 'any',
+        realtime: Realtime(away),
+        observer: Some(LineObserver(lines.add)),
+        retry: const Some(
+          RetryPolicy(firstPause: Duration(milliseconds: 10)),
+        ),
+      );
+      plain = PostsClient(
+        tablesDB: TablesDB(away),
+        databaseId: 'any',
+        realtime: Realtime(away),
+      );
+    });
+
+    tearDown(() => server.close(force: true));
+
+    test('a read is repeated until it succeeds', () async {
+      failing = 2;
+
+      final result = await retrying.getPosts().run();
+
+      expect(result.isRight(), isTrue);
+      expect(requests, 3);
+      expect([for (final line in lines) line[0]], ['→', '↻', '↻', '✓']);
+    });
+
+    test('a read of every page repeats the page', () async {
+      failing = 2;
+
+      final pages = await retrying.getAllPosts().toList();
+
+      expect(pages.single.isRight(), isTrue);
+      expect(requests, 3);
+      expect([for (final line in lines) line[0]], ['◉', '↻', '↻', '○']);
+    });
+
+    test('a read gives up with the failure it would have without '
+        'retries', () async {
+      failing = 100;
+
+      final result = await retrying.getPosts().run();
+
+      expect(result.getLeft().toNullable(), isA<GetPostsServerError>());
+      expect(requests, 3);
+    });
+
+    test('a write is sent once', () async {
+      failing = 100;
+
+      final result = await retrying
+          .deletePost(postId: const PostId('p1'))
+          .run();
+
+      expect(result.getLeft().toNullable(), isA<DeletePostServerError>());
+      expect(requests, 1);
+    });
+
+    test('without a policy a read is sent once too', () async {
+      failing = 100;
+
+      await plain.getPosts().run();
+
+      expect(requests, 1);
+    });
+  });
 }

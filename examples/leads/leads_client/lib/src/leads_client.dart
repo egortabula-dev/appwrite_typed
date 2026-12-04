@@ -17,6 +17,7 @@ class LeadsClient {
     required this._realtime,
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
+    this._retry = const Option.none(),
   });
 
   /// Hears about every call of this client, when there is one.
@@ -25,6 +26,10 @@ class LeadsClient {
   /// How long a call waits for the server before it fails with the
   /// `TimedOut` variant of its failure. `None` waits for ever.
   final Option<Duration> _timeout;
+
+  /// How a read is repeated when the server is away for a while.
+  /// `None`, the default, does not repeat it.
+  final Option<RetryPolicy> _retry;
 
   static const _leadsTableId = 'leads';
 
@@ -51,6 +56,18 @@ class LeadsClient {
           )
           .chainEither(
             (row) => _toLeadDocument(row).mapLeft(GetLeadMalformedRow.new),
+          )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'LeadsClient',
+              method: 'getLead',
+              targetKind: CallTargetKind.table,
+              target: 'leads',
+              itemId: Some(leadId.value),
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetLeadTimedOut.new)
           .observed(
@@ -92,6 +109,17 @@ class LeadsClient {
             countTotal: countTotal,
             cacheFor: cacheFor,
           )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'LeadsClient',
+              method: 'getLeads',
+              targetKind: CallTargetKind.table,
+              target: 'leads',
+            ),
+            within: _timeout,
+          )
           .timedOut(_timeout, GetLeadsTimedOut.new)
           .observed(
             _observer,
@@ -118,13 +146,26 @@ class LeadsClient {
     Option<int> maxPages = const Option.none(),
   }) =>
       pages(
-        (cursor) => _getLeads(
-          where: where,
-          orderBy: orderBy,
-          limit: pageSize,
-          cursorAfter: cursor.map(LeadId.new),
-          countTotal: false,
-        ).timedOut(_timeout, GetLeadsTimedOut.new),
+        (cursor) =>
+            _getLeads(
+                  where: where,
+                  orderBy: orderBy,
+                  limit: pageSize,
+                  cursorAfter: cursor.map(LeadId.new),
+                  countTotal: false,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'LeadsClient',
+                    method: 'getAllLeads',
+                    targetKind: CallTargetKind.table,
+                    target: 'leads',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetLeadsTimedOut.new),
         maxPages: maxPages,
       ).observed(
         _observer,
@@ -202,6 +243,17 @@ class LeadsClient {
             cursorBefore: cursorBefore,
             countTotal: countTotal,
             cacheFor: cacheFor,
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'LeadsClient',
+              method: 'getLeadsWithContacts',
+              targetKind: CallTargetKind.table,
+              target: 'leads',
+            ),
+            within: _timeout,
           )
           .timedOut(_timeout, GetLeadsTimedOut.new)
           .observed(
