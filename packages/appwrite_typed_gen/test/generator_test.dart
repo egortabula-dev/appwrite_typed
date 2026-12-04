@@ -1886,7 +1886,7 @@ $auth
         'updateName({',
         'updateEmail({',
         'updatePassword({',
-        'updatePrefs({',
+        'updatePrefs(',
         'close()',
       ]) {
         expect(client, contains(method));

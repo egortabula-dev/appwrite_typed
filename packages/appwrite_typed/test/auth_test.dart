@@ -1461,19 +1461,141 @@ void main() {
       expect(moved.email, const Option.of('bea@example.com'));
     });
 
-    test('of the preferences send them whole', () async {
-      // Arrange
-      when(
-        () => account.updatePrefs(prefs: {'theme': 'light'}),
-      ).thenAnswer((_) async => _user(prefs: {'theme': 'light'}));
+    group('of the preferences', () {
+      late Map<String, dynamic> stored;
+      late List<Map<String, dynamic>> sent;
+      late AccountAuth<_UserId, Map<String, Object?>, _Label> auth;
 
-      // Act
-      final user = _right(
-        await auth.updatePrefs(prefs: (theme: 'light')).run(),
-      );
+      setUp(() {
+        stored = {'theme': 'dark'};
+        sent = [];
+        // Knows the theme, light until it is set, and the locale, which may
+        // have no value.
+        auth = AccountAuth(
+          account: account,
+          toId: _UserId.new,
+          toPrefs: (prefs) => {
+            'theme': prefs['theme'] ?? 'light',
+            'locale': prefs['locale'],
+          },
+          fromPrefs: (prefs) => prefs,
+          toLabel: (_) => const Option<_Label>.none(),
+        );
+        when(() => account.get()).thenAnswer((_) async => _user(prefs: stored));
+        when(
+          () => account.updatePrefs(prefs: any(named: 'prefs')),
+        ).thenAnswer((call) async {
+          stored = (call.namedArguments[#prefs] as Map).cast();
+          sent.add(stored);
+          return _user(prefs: stored);
+        });
+      });
 
-      // Assert
-      expect(user.prefs.theme, 'light');
+      tearDown(() => auth.close());
+
+      test('keep the ones this build does not know', () async {
+        stored = {'theme': 'dark', 'fontSize': 18, 'layout': null};
+
+        final user = _right(
+          await auth.updatePrefs((p) => {...p, 'theme': 'light'}).run(),
+        );
+
+        expect(sent, [
+          {'theme': 'light', 'fontSize': 18, 'layout': null},
+        ]);
+        expect(user.prefs['theme'], 'light');
+        expect(
+          auth.state.value,
+          isA<SignedIn<Object?>>().having((s) => s.user, 'user', same(user)),
+        );
+      });
+
+      test('start from what the server has now, not from what was read '
+          'before', () async {
+        await auth.restore().run();
+        stored = {'theme': 'sepia'};
+
+        await auth.updatePrefs((p) => {...p, 'locale': 'ru'}).run();
+
+        expect(sent, [
+          {'theme': 'sepia', 'locale': 'ru'},
+        ]);
+      });
+
+      test('do not write the default of one that is not set', () async {
+        stored = {};
+
+        await auth.updatePrefs((p) => {...p, 'locale': 'ru'}).run();
+
+        expect(sent, [
+          {'locale': 'ru'},
+        ]);
+      });
+
+      test('take out one that has no value any more', () async {
+        stored = {'theme': 'dark', 'locale': 'ru', 'fontSize': 18};
+
+        await auth.updatePrefs((p) => {...p, 'locale': null}).run();
+        stored = {'theme': 'dark', 'locale': 'ru'};
+        await auth.updatePrefs((p) => {...p}..remove('locale')).run();
+
+        expect(sent, [
+          {'theme': 'dark', 'fontSize': 18},
+          {'theme': 'dark'},
+        ]);
+      });
+
+      test('leave the last one without a value: the server refuses an empty '
+          'object', () async {
+        stored = {'locale': 'ru'};
+
+        await auth.updatePrefs((p) => {...p, 'locale': null}).run();
+
+        expect(sent, [
+          {'locale': null},
+        ]);
+      });
+
+      test('write nothing when nothing changes, and announce what was '
+          'read', () async {
+        final user = _right(await auth.updatePrefs((p) => {...p}).run());
+
+        expect(sent, isEmpty);
+        expect(
+          auth.state.value,
+          isA<SignedIn<Object?>>().having((s) => s.user, 'user', same(user)),
+        );
+      });
+
+      test('made at once are all kept', () async {
+        await Future.wait([
+          auth.updatePrefs((p) => {...p, 'theme': 'light'}).run(),
+          auth.updatePrefs((p) => {...p, 'locale': 'ru'}).run(),
+        ]);
+
+        expect(stored, {'theme': 'light', 'locale': 'ru'});
+      });
+
+      test('go on after one that failed', () async {
+        final thrown = auth.updatePrefs((_) => throw StateError('no')).run();
+        final next = auth.updatePrefs((p) => {...p, 'locale': 'ru'}).run();
+
+        await expectLater(thrown, throwsStateError);
+        _right(await next);
+        expect(stored, {'theme': 'dark', 'locale': 'ru'});
+      });
+
+      test('write nothing when they cannot be read first', () async {
+        when(
+          () => account.get(),
+        ).thenThrow(AppwriteException('no', 401, 'general_unauthorized_scope'));
+
+        expect(
+          _left(await auth.updatePrefs((p) => p).run()),
+          isA<UpdateAuthUserNotSignedIn>(),
+        );
+        expect(sent, isEmpty);
+      });
     });
 
     test('of the password check its length first and report a wrong '

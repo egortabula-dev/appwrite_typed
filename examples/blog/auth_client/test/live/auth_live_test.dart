@@ -282,29 +282,30 @@ void main() {
     );
   });
 
-  _scenario('the preferences are replaced whole, typed', () async {
+  _scenario('the preferences are set and cleared, typed', () async {
     final set = _right(
       await auth
           .updatePrefs(
-            prefs: const AuthPrefs(
-              theme: KnownValue(AuthTheme.dark),
-              locale: Option.of('ru'),
+            (prefs) => prefs.copyWith(
+              theme: const KnownValue(AuthTheme.dark),
+              locale: const Option.of('ru'),
               onboarded: true,
             ),
           )
           .run(),
     );
-    final replaced = _right(
-      await auth.updatePrefs(prefs: const AuthPrefs(onboarded: true)).run(),
+    final cleared = _right(
+      await auth
+          .updatePrefs((prefs) => prefs.copyWith(locale: const Option.none()))
+          .run(),
     );
 
     expect(set.prefs.theme, const KnownValue(AuthTheme.dark));
     expect(set.prefs.locale, const Option.of('ru'));
     expect(set.prefs.onboarded, isTrue);
-    // What the second call left out is gone: back to the default and None.
-    expect(replaced.prefs.theme, const KnownValue(AuthTheme.light));
-    expect(replaced.prefs.locale, const Option<String>.none());
-    expect(replaced.prefs.onboarded, isTrue);
+    expect(cleared.prefs.theme, const KnownValue(AuthTheme.dark));
+    expect(cleared.prefs.locale, const Option<String>.none());
+    expect(cleared.prefs.onboarded, isTrue);
   });
 
   _scenario(

@@ -10,8 +10,8 @@ part 'auth_prefs.mapper.dart';
 
 /// The preferences of an account.
 ///
-/// The server keeps them as one object and replaces it whole: to change one
-/// preference, copy the current ones with `copyWith` and send the copy.
+/// To change some of them, give `updatePrefs` of the client a function that
+/// copies the current ones with `copyWith`.
 ///
 /// A preference with a set of values is an `EnumValue`: the account may hold a
 /// value this build does not know, set by a newer one. Such a value goes back
