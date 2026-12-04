@@ -11,6 +11,10 @@ database: production
 core:
   path: ../../packages/appwrite_typed
 
+# У каждого пакета есть testing.dart: модели с заполненными полями для тестов
+# приложения, например fakePost(title: 'Привет').
+testing: true
+
 packages:
   users_client:
     description: Client for the users table.

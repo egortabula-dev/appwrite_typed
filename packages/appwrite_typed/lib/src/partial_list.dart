@@ -1,10 +1,15 @@
 import 'package:appwrite_typed/src/mapping_failure.dart';
+import 'package:flutter/foundation.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// A page of rows where every row was decoded independently.
 ///
 /// Rows that failed to decode do not fail the whole page: they are reported
 /// in [failures] next to the successfully decoded [items].
+///
+/// Two pages are equal when they hold equal rows in the same order, and the
+/// same of everything else.
+@immutable
 final class PartialList<T> {
   /// Creates a [PartialList].
   const PartialList({
@@ -14,6 +19,15 @@ final class PartialList<T> {
     this.nextRowId = const Option.none(),
     this.previousRowId = const Option.none(),
   });
+
+  /// Creates the only page of a table that holds [items]: every row decoded,
+  /// [total] is their number, and no page comes before or after it. For what
+  /// a client answers in a test.
+  PartialList.of(this.items)
+    : failures = const [],
+      total = Option.of(items.length),
+      nextRowId = const Option.none(),
+      previousRowId = const Option.none();
 
   /// Successfully decoded items.
   final List<T> items;
@@ -46,6 +60,30 @@ final class PartialList<T> {
 
   /// How many rows this page received, decoded and failed together.
   int get received => items.length + failures.length;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is PartialList<T> &&
+          listEquals(items, other.items) &&
+          listEquals(failures, other.failures) &&
+          total == other.total &&
+          nextRowId == other.nextRowId &&
+          previousRowId == other.previousRowId;
+
+  @override
+  int get hashCode => Object.hash(
+    Object.hashAll(items),
+    Object.hashAll(failures),
+    total,
+    nextRowId,
+    previousRowId,
+  );
+
+  @override
+  String toString() =>
+      'PartialList<$T>(items: ${items.length}, failures: $failures, '
+      'total: $total)';
 }
 
 /// Collects per-row decoding results into a [PartialList].

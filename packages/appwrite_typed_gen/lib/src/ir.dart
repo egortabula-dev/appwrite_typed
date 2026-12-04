@@ -97,16 +97,18 @@ class StructFieldIR {
       ? 'this.$name = const [],'
       : spec.isRequired
       ? 'required this.$name,'
-      : switch (spec.defaultValue) {
-          null => 'this.$name = const Option.none(),',
-          final String value when isEnum =>
-            'this.$name = const KnownValue('
-                '$enumName.${enumConstants(spec.values)[value]}),',
-          final String value => 'this.$name = ${literal(value)},',
-          final num value when spec.type == 'double' =>
-            'this.$name = ${value.toDouble()},',
-          final value => 'this.$name = $value,',
-        };
+      : 'this.$name = ${defaultLiteral ?? 'const Option.none()'},';
+
+  /// The Dart constant for the default of the field, or null when it has
+  /// none.
+  String? get defaultLiteral => switch (spec.defaultValue) {
+    null => null,
+    final String value when isEnum =>
+      'const KnownValue($enumName.${enumConstants(spec.values)[value]})',
+    final String value => literal(value),
+    final num value when spec.type == 'double' => '${value.toDouble()}',
+    final value => '$value',
+  };
 }
 
 /// What a column is read as in place of the Dart type its server type

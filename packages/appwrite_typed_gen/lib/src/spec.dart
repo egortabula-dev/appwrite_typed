@@ -1219,7 +1219,7 @@ class ProjectSpec {
     yaml.keys(
       {
         'appwrite', 'endpoint', 'project', 'database', 'environments',
-        'pullFrom', 'snapshot', 'core', 'workspace', 'structs', //
+        'pullFrom', 'snapshot', 'core', 'workspace', 'testing', 'structs', //
         // `tables`, `buckets`, `auth`, `messaging` and `functions` describe
         // the one package of the short form; next to `packages` they would
         // belong to no package.
@@ -1325,6 +1325,7 @@ class ProjectSpec {
     final sharedWorkspace = problems.guard(
       () => yaml['workspace']?.boolean(),
     );
+    final sharedTesting = problems.guard(() => yaml['testing']?.boolean());
 
     // The settings of a package and what it holds are one mapping when the
     // spec lists several packages, and two when it describes one: `package`
@@ -1346,6 +1347,7 @@ class ProjectSpec {
       final isWorkspaceMember = problems.guard(
         () => settings['workspace']?.boolean(),
       );
+      final hasTesting = problems.guard(() => settings['testing']?.boolean());
       final tables = [
         for (final (id, node)
             in holder['tables']?.map().entries() ??
@@ -1410,6 +1412,7 @@ class ProjectSpec {
         corePath: (core?.isSet ?? false) ? core?.path : sharedCore?.path,
         coreGit: (core?.isSet ?? false) ? core?.git : sharedCore?.git,
         isWorkspaceMember: isWorkspaceMember ?? sharedWorkspace ?? false,
+        hasTesting: hasTesting ?? sharedTesting ?? false,
         tables: tables,
         buckets: buckets,
         structs: structs,
@@ -1431,6 +1434,7 @@ class ProjectSpec {
                   'directory',
                   'core',
                   'workspace',
+                  'testing',
                 },
                 hints: const {'output': 'It is called `directory`.'},
               );
@@ -1453,7 +1457,7 @@ class ProjectSpec {
           final settings = node.mapOrEmpty('Package `$name`')
             ..keys(
               const {
-                'description', 'directory', 'core', 'workspace', //
+                'description', 'directory', 'core', 'workspace', 'testing', //
                 'tables', 'buckets', 'auth', 'messaging', 'functions',
               },
               hints: const {'output': 'It is called `directory`.'},
@@ -1632,6 +1636,7 @@ class Spec {
     required this.tables,
     this.coreGit,
     this.isWorkspaceMember = false,
+    this.hasTesting = false,
     this.buckets = const [],
     this.structs = const [],
     this.auth,
@@ -1695,6 +1700,10 @@ class Spec {
   /// Whether the package is a member of a pub workspace: its manifest then
   /// says `resolution: workspace`.
   final bool isWorkspaceMember;
+
+  /// Whether the package has a `testing.dart` with models filled in for the
+  /// tests of the application.
+  final bool hasTesting;
 
   /// The tables to generate code for.
   final List<TableSpec> tables;
