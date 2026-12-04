@@ -125,19 +125,24 @@ void main() {
     );
     expect(await setActive(active: false), 200);
 
+    // Any request about the account tells, not only `restore`.
+    final before = auth.state.value;
+    _left(await auth.getSessions().run());
+    final after = auth.state.value;
     final restored = _left(await auth.restore().run());
     final renamed = _left(await auth.updateName(name: 'Blocked').run());
     final sessions = _left(await auth.getSessions().run());
     final verification = _left(await auth.sendEmailVerificationCode().run());
     final signedOut = _left(await auth.signOut().run());
 
+    expect(before, isA<SignedIn<AuthUser>>());
+    expect(after, isA<SignedOut<AuthUser>>());
     expect(restored, isA<GetAuthUserBlocked>());
     expect(renamed, isA<UpdateAuthUserBlocked>());
     expect(sessions, isA<GetSessionsBlocked>());
     expect(verification, isA<RequestEmailVerificationBlocked>());
     expect(signedOut, isA<SignOutBlocked>());
-    // A failure leaves the state as it was.
-    expect(auth.state.value, isA<SignedIn<AuthUser>>());
+    expect(auth.state.value, isA<SignedOut<AuthUser>>());
   });
 
   _scenario('a blocked account cannot sign in, and can again once it is '
@@ -162,5 +167,18 @@ void main() {
 
     expect(blocked, isA<SignInBlocked>());
     expect(_right(unblocked).isActive, isTrue);
+  });
+
+  _scenario('a session from before the block works again after it', () async {
+    final state = auth.state.value;
+    final again = await auth
+        .signInWithEmailPassword(email: email, password: password)
+        .run();
+    final restored = _right(await auth.restore().run());
+
+    expect(state, isA<SignedOut<AuthUser>>());
+    expect(_left(again), isA<SignInAlreadySignedIn>());
+    expect(restored.isSome(), isTrue);
+    expect(auth.state.value, isA<SignedIn<AuthUser>>());
   });
 }

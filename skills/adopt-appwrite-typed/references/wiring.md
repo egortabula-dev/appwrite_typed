@@ -288,12 +288,17 @@ Future<void> restoreSession(
 
 - `Right(None)` from `restore` means nobody is signed in; it is not a failure.
 - On `Left` the state stays as it was: with no kept account, `AuthUnknown`
-  (no connection, timeout, blocked account). Offer a retry or the signed-out screen, never an
+  (no connection, timeout). A blocked account is `SignedOut`. Offer a retry or the signed-out screen, never an
   endless splash. `state` emits nothing then, so a status stream derived from
   it stays silent: keep a "restore failed" flag in the repository, let the
   mapping read it (`AuthUnknown() => failed ? signedOut : unknown`), and
   re-emit the mapped `auth.state.value` through a small broadcast controller
   merged into the status stream.
+- **A session ended elsewhere moves `state` to `SignedOut` by itself**, when
+  any call about the account (`getSessions`, `updateName`, …) is answered so;
+  do not write a handler for `NotSignedInFailure` that signs out. Tables and
+  files do not tell: to them the server answers as to a guest, with an empty
+  list, `NotFound` or `Forbidden`.
 - **Do not mirror `state` into a field of your own.** Listeners hear a change
   later, `auth.state.value` is current as soon as the call returns: a copy fed
   by a subscription is stale right after `await signIn…`. Derive the status
