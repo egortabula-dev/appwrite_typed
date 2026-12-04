@@ -210,6 +210,8 @@ sealed class ExecutionFailure {
               'build_in_progress',
         ) =>
           const ExecutionUnavailable(),
+        AppwriteException(type: 'function_synchronous_timeout') =>
+          const ExecutionTimedOut(),
         AppwriteException(code: 401 || 403) => const ExecutionForbidden(),
         AppwriteException(code: 429) => const ExecutionRateLimited(),
         AppwriteException(code: 400, :final message) => ExecutionRejected(
@@ -226,6 +228,13 @@ sealed class ExecutionFailure {
 final class ExecutionNoConnection extends ExecutionFailure {
   /// Creates an [ExecutionNoConnection].
   const ExecutionNoConnection();
+}
+
+/// The function did not answer in the time the server gives a synchronous
+/// execution. It may have done its work, or a part of it.
+final class ExecutionTimedOut extends ExecutionFailure {
+  /// Creates an [ExecutionTimedOut].
+  const ExecutionTimedOut();
 }
 
 /// The function is not there to run: there is no such function, it is

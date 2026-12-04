@@ -126,9 +126,9 @@ final class _Variant {
       const _Variant(
         'TimedOut',
         doc:
-            'No answer came within the time limit of the client. The '
-            'request has most likely reached the server: the function may '
-            'have run.',
+            'No answer came in time: within the limit of the client, or in '
+            'the 30 seconds the server waits for a function. The request '
+            'has most likely reached the server: the function may have run.',
         interface: 'TimedOutFailure',
       ),
       const _Variant(
@@ -355,6 +355,7 @@ sealed class ${family}Exception implements Exception {
   static ${family}Exception fromFailure(ExecutionFailure failure) =>
       switch (failure) {
         ExecutionNoConnection() => const ${family}NoConnection(),
+        ExecutionTimedOut() => const ${family}TimedOut(),
         ExecutionUnavailable() => const ${family}Unavailable(),
         ExecutionForbidden() => const ${family}Forbidden(),
         ExecutionRateLimited() => const ${family}RateLimited(),

@@ -1210,6 +1210,10 @@ void main() {
         isA<SignInProviderFailed>(),
       ),
       (
+        AppwriteException('boom', 424, 'user_oauth2_provider_failure'),
+        isA<SignInProviderFailed>(),
+      ),
+      (
         AppwriteException('taken', 409, 'user_already_exists'),
         isA<SignInAccountExists>(),
       ),

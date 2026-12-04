@@ -133,6 +133,7 @@ const Set<String> runtimeNames = {
   'ExecutionRejected',
   'ExecutionServerError',
   'ExecutionState',
+  'ExecutionTimedOut',
   'ExecutionUnavailable',
   'ExecutionUnexpected',
   'FileCreated',

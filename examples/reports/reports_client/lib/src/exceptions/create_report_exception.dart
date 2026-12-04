@@ -15,6 +15,7 @@ sealed class CreateReportException implements Exception {
   static CreateReportException fromFailure(ExecutionFailure failure) =>
       switch (failure) {
         ExecutionNoConnection() => const CreateReportNoConnection(),
+        ExecutionTimedOut() => const CreateReportTimedOut(),
         ExecutionUnavailable() => const CreateReportUnavailable(),
         ExecutionForbidden() => const CreateReportForbidden(),
         ExecutionRateLimited() => const CreateReportRateLimited(),
@@ -91,8 +92,9 @@ final class CreateReportNoConnection extends CreateReportException
   String toString() => 'CreateReportNoConnection()';
 }
 
-/// No answer came within the time limit of the client. The request has most
-/// likely reached the server: the function may have run.
+/// No answer came in time: within the limit of the client, or in the 30 seconds
+/// the server waits for a function. The request has most likely reached the
+/// server: the function may have run.
 final class CreateReportTimedOut extends CreateReportException
     implements TimedOutFailure {
   /// Creates a [CreateReportTimedOut].

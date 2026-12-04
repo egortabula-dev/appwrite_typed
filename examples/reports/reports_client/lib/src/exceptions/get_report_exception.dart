@@ -15,6 +15,7 @@ sealed class GetReportException implements Exception {
   static GetReportException fromFailure(ExecutionFailure failure) =>
       switch (failure) {
         ExecutionNoConnection() => const GetReportNoConnection(),
+        ExecutionTimedOut() => const GetReportTimedOut(),
         ExecutionUnavailable() => const GetReportUnavailable(),
         ExecutionForbidden() => const GetReportForbidden(),
         ExecutionRateLimited() => const GetReportRateLimited(),
@@ -67,8 +68,9 @@ final class GetReportNoConnection extends GetReportException
   String toString() => 'GetReportNoConnection()';
 }
 
-/// No answer came within the time limit of the client. The request has most
-/// likely reached the server: the function may have run.
+/// No answer came in time: within the limit of the client, or in the 30 seconds
+/// the server waits for a function. The request has most likely reached the
+/// server: the function may have run.
 final class GetReportTimedOut extends GetReportException
     implements TimedOutFailure {
   /// Creates a [GetReportTimedOut].
