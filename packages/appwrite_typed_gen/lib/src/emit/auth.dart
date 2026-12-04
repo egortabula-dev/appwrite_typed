@@ -102,6 +102,7 @@ class AuthIR {
       'removePushTarget',
     ],
     if (_offers('memberships')) 'getMemberships',
+    if (_offers('watch')) 'watchAccount',
     'close',
   ];
 
@@ -922,6 +923,25 @@ $_browserHint
   TaskEither<GetMembershipsException, List<AuthUserMembership>>
   getMemberships() => _auth.getMemberships();
 ''',
+      if (_offers('watch'))
+        '''
+  /// While somebody listens, follows the account on the server through
+  /// Realtime and announces on [state] what happens to it elsewhere: the
+  /// session is ended on another device, the account is blocked, its name is
+  /// changed. The stream itself gives only what went wrong, and goes on.
+  ///
+  /// Without a listener nothing is watched, and no connection is held. Listen
+  /// for as long as it is needed, the whole life of the application or one
+  /// screen; signing in and out meanwhile is taken care of. The server is asked
+  /// about the account when the watching starts and when an event comes.
+  ///
+  /// What happens while the connection is lost is not noticed: the server does
+  /// not send it again. The next request about the account, or [restore],
+  /// tells. The connection is shared by the streams of one [Realtime] and stays
+  /// with the one it was opened for: when the application has streams before
+  /// signing in, give this client a [Realtime] of its own.
+  Stream<WatchException> watchAccount() => _auth.watch(timeout: _timeout);
+''',
       if (_offers('passwordRecovery')) ...[
         '''
   /// Sends a code to [email], to reset the password of its account. Nobody
@@ -1000,9 +1020,11 @@ class AuthClient {
   /// server. Without one nothing is kept.
   AuthClient({
     required Account account,
+    ${_offers('watch') ? 'required Realtime realtime,' : ''}
     Option<AuthStore> store = const Option.none(),
   }) : _auth = AccountAuth(
         store: store,
+        ${_offers('watch') ? 'realtime: Option.of(realtime),' : ''}
         account: account,
         toId: AuthUserId.new,
         toPrefs: ${hasPrefs ? 'AuthPrefs.fromMap' : '(_) => unit'},

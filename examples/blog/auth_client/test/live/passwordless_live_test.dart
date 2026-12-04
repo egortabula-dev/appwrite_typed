@@ -123,6 +123,7 @@ void main() {
 
   _useRealServer();
   AuthClient newClient() => AuthClient(
+    realtime: Realtime(Client()),
     account: Account(
       Client().setEndpoint(_endpoint).setProject('testproject'),
     ),

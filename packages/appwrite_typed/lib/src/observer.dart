@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:appwrite_typed/src/partial_list.dart';
+import 'package:appwrite_typed/src/row_events.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// What a call works on.
@@ -285,5 +286,21 @@ extension ObservedEvents<L extends Object, R> on Stream<Either<L, R>> {
       (failure) => observer.onStreamFailure(call, failure),
       (_) {},
     ),
+  );
+}
+
+/// Lets a [ClientObserver] watch a stream that gives only what went wrong.
+extension ObservedProblems on Stream<WatchException> {
+  /// The same stream, telling [observer] when somebody starts listening,
+  /// everything the stream gives, and when the listening ends. Without an
+  /// observer it is the stream itself.
+  Stream<WatchException> observed(
+    Option<ClientObserver> observer,
+    ClientCall call,
+  ) => _observedStream(
+    this,
+    observer,
+    call,
+    onEvent: (observer, problem) => observer.onStreamFailure(call, problem),
   );
 }

@@ -8,7 +8,11 @@ void main() {
   final client = Client()
       .setEndpoint('https://appwrite.egortabula.dev/v1')
       .setProject('testproject');
-  runApp(AuthCheckApp(auth: AuthClient(account: Account(client))));
+  runApp(
+    AuthCheckApp(
+      auth: AuthClient(realtime: Realtime(client), account: Account(client)),
+    ),
+  );
 }
 
 /// A screen with one purpose: to try the browser sign-in by hand.

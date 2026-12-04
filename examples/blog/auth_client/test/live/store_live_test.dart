@@ -99,7 +99,11 @@ void main() {
   final store = InMemoryAuthStore();
   final launches = <AuthClient>[];
   AuthClient launch() {
-    final client = AuthClient(account: account, store: Some(store));
+    final client = AuthClient(
+      realtime: Realtime(account.client),
+      account: account,
+      store: Some(store),
+    );
     launches.add(client);
     return client;
   }

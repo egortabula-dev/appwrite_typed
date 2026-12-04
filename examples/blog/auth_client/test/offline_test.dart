@@ -24,7 +24,7 @@ void main() {
   );
 
   test('signing in without a connection is NoConnection', () async {
-    final auth = AuthClient(account: offline());
+    final auth = AuthClient(realtime: Realtime(Client()), account: offline());
 
     final result = await auth
         .signInWithEmailPassword(email: 'a@b.c', password: 'secret-123')
@@ -36,7 +36,7 @@ void main() {
 
   test('restore without a connection is NoConnection and leaves the state '
       'unknown', () async {
-    final auth = AuthClient(account: offline());
+    final auth = AuthClient(realtime: Realtime(Client()), account: offline());
 
     final result = await auth.restore().run();
 
@@ -46,7 +46,7 @@ void main() {
 
   test('asking for a code and a JWT without a connection is '
       'NoConnection', () async {
-    final auth = AuthClient(account: offline());
+    final auth = AuthClient(realtime: Realtime(Client()), account: offline());
 
     expect(
       (await auth.sendSignInCode(email: 'a@b.c').run()).getLeft().toNullable(),
@@ -64,6 +64,7 @@ void main() {
     silent.listen((socket) {});
     addTearDown(silent.close);
     final auth = AuthClient(
+      realtime: Realtime(Client()),
       account: Account(
         Client()
             .setEndpoint('http://127.0.0.1:${silent.port}/v1')

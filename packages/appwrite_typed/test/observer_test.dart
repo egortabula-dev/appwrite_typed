@@ -312,6 +312,25 @@ void main() {
       ]);
     });
 
+    test('by a stream of nothing but problems is reported', () async {
+      // Arrange
+      final recorder = _Recorder();
+      const problem = WatchRejected(Option.none());
+
+      // Act
+      final events = await Stream<WatchException>.value(
+        problem,
+      ).observed(Some(recorder), _call).toList();
+
+      // Assert
+      expect(events, [problem]);
+      expect(recorder.events, [
+        'listen PostsClient.getPost',
+        'stream failure PostsClient.getPost $problem',
+        'close PostsClient.getPost',
+      ]);
+    });
+
     test('as an error is reported and passed on', () async {
       // Arrange
       final recorder = _Recorder();

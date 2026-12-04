@@ -553,10 +553,11 @@
                     "identities",
                     "jwt",
                     "push",
-                    "memberships"
+                    "memberships",
+                    "watch"
                   ]
                 },
-                "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), and the teams of the account (memberships)."
+                "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), the teams of the account (memberships), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
               }
             }
           },
@@ -906,10 +907,11 @@
               "identities",
               "jwt",
               "push",
-              "memberships"
+              "memberships",
+              "watch"
             ]
           },
-          "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), and the teams of the account (memberships)."
+          "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), the teams of the account (memberships), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
         }
       }
     },

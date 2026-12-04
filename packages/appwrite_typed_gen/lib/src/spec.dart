@@ -757,6 +757,7 @@ class AuthSpec {
     'jwt',
     'push',
     'memberships',
+    'watch',
   ];
 
   /// The ways to sign in the client offers.
