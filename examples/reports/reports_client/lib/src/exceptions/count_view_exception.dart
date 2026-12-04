@@ -14,6 +14,7 @@ sealed class CountViewException implements Exception {
   static CountViewException fromFailure(ExecutionFailure failure) =>
       switch (failure) {
         ExecutionNoConnection() => const CountViewNoConnection(),
+        ExecutionTimedOut() => const CountViewTimedOut(),
         ExecutionUnavailable() => const CountViewUnavailable(),
         ExecutionForbidden() => const CountViewForbidden(),
         ExecutionRateLimited() => const CountViewRateLimited(),
@@ -38,8 +39,9 @@ final class CountViewNoConnection extends CountViewException
   String toString() => 'CountViewNoConnection()';
 }
 
-/// No answer came within the time limit of the client. The request has most
-/// likely reached the server: the function may have run.
+/// No answer came in time: within the limit of the client, or in the 30 seconds
+/// the server waits for a function. The request has most likely reached the
+/// server: the function may have run.
 final class CountViewTimedOut extends CountViewException
     implements TimedOutFailure {
   /// Creates a [CountViewTimedOut].

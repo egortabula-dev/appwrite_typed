@@ -18,6 +18,9 @@ sealed class UploadFileException implements Exception {
           const UploadFileTooLarge(Option.none()),
         AppwriteException(type: 'storage_file_type_unsupported') =>
           const UploadFileExtensionNotAllowed(''),
+        // A 403 that is about the file, not about the user.
+        AppwriteException(type: 'storage_invalid_file', :final message) =>
+          UploadFileRejected(Option.fromNullable(message)),
         AppwriteException(code: 401 || 403) => const UploadFileForbidden(),
         AppwriteException(code: 429) => const UploadFileRateLimited(),
         AppwriteException(code: 400, :final message) => UploadFileRejected(
@@ -121,7 +124,8 @@ final class UploadFileRateLimited extends UploadFileException
   String toString() => 'UploadFileRateLimited()';
 }
 
-/// The server refused the request as invalid.
+/// The server refused the request as invalid, or the file itself: it did not
+/// arrive whole, or the antivirus of the server found something in it.
 final class UploadFileRejected extends UploadFileException {
   /// Creates an [UploadFileRejected].
   const UploadFileRejected(this.message);
@@ -650,6 +654,12 @@ sealed class ReadFileException implements Exception {
         _ when isNoConnection(error) => const ReadFileNoConnection(),
         AppwriteException(type: 'storage_file_not_found') =>
           const ReadFileNotFound(),
+        // A 403 that is about the settings of the bucket, not about the user.
+        AppwriteException(
+          type: 'storage_bucket_transformations_disabled',
+          :final message,
+        ) =>
+          ReadFileRejected(Option.fromNullable(message)),
         AppwriteException(code: 401 || 403) => const ReadFileForbidden(),
         AppwriteException(code: 429) => const ReadFileRateLimited(),
         AppwriteException(code: 400, :final message) => ReadFileRejected(
@@ -716,7 +726,8 @@ final class ReadFileRateLimited extends ReadFileException
   String toString() => 'ReadFileRateLimited()';
 }
 
-/// The server refused the request as invalid.
+/// The server refused the request as invalid, or does not make previews of the
+/// files of the bucket: transformations are turned off in its settings.
 final class ReadFileRejected extends ReadFileException {
   /// Creates a [ReadFileRejected].
   const ReadFileRejected(this.message);

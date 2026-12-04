@@ -15,6 +15,7 @@ sealed class GetTagsException implements Exception {
   static GetTagsException fromFailure(ExecutionFailure failure) =>
       switch (failure) {
         ExecutionNoConnection() => const GetTagsNoConnection(),
+        ExecutionTimedOut() => const GetTagsTimedOut(),
         ExecutionUnavailable() => const GetTagsUnavailable(),
         ExecutionForbidden() => const GetTagsForbidden(),
         ExecutionRateLimited() => const GetTagsRateLimited(),
@@ -58,8 +59,9 @@ final class GetTagsNoConnection extends GetTagsException
   String toString() => 'GetTagsNoConnection()';
 }
 
-/// No answer came within the time limit of the client. The request has most
-/// likely reached the server: the function may have run.
+/// No answer came in time: within the limit of the client, or in the 30 seconds
+/// the server waits for a function. The request has most likely reached the
+/// server: the function may have run.
 final class GetTagsTimedOut extends GetTagsException
     implements TimedOutFailure {
   /// Creates a [GetTagsTimedOut].

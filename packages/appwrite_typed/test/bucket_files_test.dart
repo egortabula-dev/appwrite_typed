@@ -190,6 +190,19 @@ void main() {
       verifyZeroInteractions(storage);
     });
 
+    test('a preview of a bucket that makes none is not about the rights of '
+        'the user', () {
+      ReadFileException classify(String type) => ReadFileException.fromError(
+        AppwriteException('no', 403, type),
+        StackTrace.empty,
+      );
+      expect(
+        classify('storage_bucket_transformations_disabled'),
+        isA<ReadFileRejected>(),
+      );
+      expect(classify('general_unknown_origin'), isA<ReadFileForbidden>());
+    });
+
     test('leaves the size of a file given by path to the server', () async {
       // Arrange
       files = bucket(maximumFileSize: const Option.of(10));
@@ -213,6 +226,15 @@ void main() {
         isA<UploadFileExtensionNotAllowed>(),
       ),
       ('user_unauthorized', 401, isA<UploadFileForbidden>()),
+      (
+        'storage_invalid_file',
+        403,
+        isA<UploadFileRejected>().having(
+          (e) => e.message,
+          'message',
+          const Option.of('no'),
+        ),
+      ),
       ('general_rate_limit_exceeded', 429, isA<UploadFileRateLimited>()),
       ('general_argument_invalid', 400, isA<UploadFileRejected>()),
       ('general_unknown', 500, isA<UploadFileUnexpected>()),

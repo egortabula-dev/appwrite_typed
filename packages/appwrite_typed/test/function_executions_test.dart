@@ -266,6 +266,15 @@ void main() {
       }
     });
 
+    test('a function the server did not wait for has timed out', () {
+      expect(
+        classify(
+          AppwriteException('slow', 408, 'function_synchronous_timeout'),
+        ),
+        isA<ExecutionTimedOut>(),
+      );
+    });
+
     test('the rest by status', () {
       expect(
         classify(AppwriteException('no', 401, 'user_unauthorized')),

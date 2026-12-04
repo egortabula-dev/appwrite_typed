@@ -14,6 +14,7 @@ sealed class DeleteReportException implements Exception {
   static DeleteReportException fromFailure(ExecutionFailure failure) =>
       switch (failure) {
         ExecutionNoConnection() => const DeleteReportNoConnection(),
+        ExecutionTimedOut() => const DeleteReportTimedOut(),
         ExecutionUnavailable() => const DeleteReportUnavailable(),
         ExecutionForbidden() => const DeleteReportForbidden(),
         ExecutionRateLimited() => const DeleteReportRateLimited(),
@@ -62,8 +63,9 @@ final class DeleteReportNoConnection extends DeleteReportException
   String toString() => 'DeleteReportNoConnection()';
 }
 
-/// No answer came within the time limit of the client. The request has most
-/// likely reached the server: the function may have run.
+/// No answer came in time: within the limit of the client, or in the 30 seconds
+/// the server waits for a function. The request has most likely reached the
+/// server: the function may have run.
 final class DeleteReportTimedOut extends DeleteReportException
     implements TimedOutFailure {
   /// Creates a [DeleteReportTimedOut].

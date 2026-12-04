@@ -331,6 +331,7 @@ sealed class SignInException implements Exception {
       type: 'user_oauth2_unauthorized' ||
           'user_oauth2_bad_request' ||
           'user_oauth2_provider_error' ||
+          'user_oauth2_provider_failure' ||
           'user_oauth2_state_invalid' ||
           'user_missing_id',
       :final message,
