@@ -299,6 +299,11 @@ Future<void> restoreSession(
   do not write a handler for `NotSignedInFailure` that signs out. Tables and
   files do not tell: to them the server answers as to a guest, with an empty
   list, `NotFound` or `Forbidden`.
+- **An app that subscribes to the `account` channel itself** to sign out at
+  once: list `watch` under `auth.features`, pass `realtime:` to `AuthClient` and
+  listen to `auth.watchAccount()` where the old subscription was. `state` does
+  the rest. Do not add it to an app that has no such behaviour: it holds a
+  connection.
 - **Do not mirror `state` into a field of your own.** Listeners hear a change
   later, `auth.state.value` is current as soon as the call returns: a copy fed
   by a subscription is stale right after `await signIn…`. Derive the status

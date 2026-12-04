@@ -80,6 +80,7 @@ void main() {
     setUpAll(() async {
       _useRealServer();
       auth = AuthClient(
+        realtime: Realtime(Client()),
         account: Account(
           Client().setEndpoint(_endpoint).setProject('testproject'),
         ),

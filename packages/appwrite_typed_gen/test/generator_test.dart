@@ -1904,7 +1904,8 @@ $auth
       final withFeatures = generateWith(
         '  methods: [emailPassword]\n'
         '  features: [emailVerification, phoneVerification, '
-        'passwordRecovery, mfa, identities, jwt, push, memberships]',
+        'passwordRecovery, mfa, identities, jwt, push, memberships, '
+        'watch]',
       )['lib/src/auth_client.dart']!;
 
       // Assert
@@ -1934,6 +1935,8 @@ $auth
         'updatePushTarget({',
         'removePushTarget({',
         'getMemberships()',
+        'watchAccount()',
+        'required Realtime realtime',
         'sendRecoveryCode({',
         'confirmRecoveryCode(',
         'sendRecoveryLink({',

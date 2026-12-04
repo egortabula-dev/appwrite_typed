@@ -132,6 +132,7 @@ void main() {
 
   _useRealServer();
   AuthClient device() => AuthClient(
+    realtime: Realtime(Client()),
     account: Account(Client().setEndpoint(_endpoint).setProject('testproject')),
   );
   final auth = device();

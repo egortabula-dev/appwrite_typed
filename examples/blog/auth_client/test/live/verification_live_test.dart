@@ -103,7 +103,7 @@ void main() {
 
   _useRealServer();
   final client = Client().setEndpoint(_endpoint).setProject('testproject');
-  final auth = AuthClient(account: Account(client));
+  final auth = AuthClient(realtime: Realtime(client), account: Account(client));
 
   final run = DateTime.now().millisecondsSinceEpoch;
   final userId = AuthUserId('verify-$run');

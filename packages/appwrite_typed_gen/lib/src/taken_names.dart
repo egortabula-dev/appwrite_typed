@@ -290,6 +290,7 @@ const Set<String> runtimeNames = {
   'NumColumn',
   'ObservedEvents',
   'ObservedPage',
+  'ObservedProblems',
   'ObservedStream',
   'ObservedTask',
   'OptionHook',

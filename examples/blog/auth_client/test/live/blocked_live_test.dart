@@ -87,7 +87,7 @@ void main() {
 
   _useRealServer();
   final client = Client().setEndpoint(_endpoint).setProject('testproject');
-  final auth = AuthClient(account: Account(client));
+  final auth = AuthClient(realtime: Realtime(client), account: Account(client));
 
   final run = DateTime.now().millisecondsSinceEpoch;
   final userId = AuthUserId('blocked-$run');
@@ -148,6 +148,7 @@ void main() {
   _scenario('a blocked account cannot sign in, and can again once it is '
       'unblocked', () async {
     final fresh = AuthClient(
+      realtime: Realtime(Client()),
       account: Account(
         Client().setEndpoint(_endpoint).setProject('testproject'),
       ),

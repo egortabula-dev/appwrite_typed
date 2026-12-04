@@ -92,7 +92,7 @@ void main() {
   // One client for the account and for messaging: the session is its
   // cookie.
   final client = Client().setEndpoint(_endpoint).setProject('testproject');
-  final auth = AuthClient(account: Account(client));
+  final auth = AuthClient(realtime: Realtime(client), account: Account(client));
   final messaging = MessagingClient(messaging: Messaging(client));
   final guest = MessagingClient(
     messaging: Messaging(

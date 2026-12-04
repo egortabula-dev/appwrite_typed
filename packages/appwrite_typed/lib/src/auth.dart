@@ -5,14 +5,17 @@ import 'dart:typed_data';
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/enums.dart';
 import 'package:appwrite/models.dart' as models;
+import 'package:appwrite_typed/src/account_events.dart';
 import 'package:appwrite_typed/src/account_extras.dart';
 import 'package:appwrite_typed/src/auth_exceptions.dart';
 import 'package:appwrite_typed/src/auth_store.dart';
 import 'package:appwrite_typed/src/auth_token_exceptions.dart';
+import 'package:appwrite_typed/src/call_timeout.dart';
 import 'package:appwrite_typed/src/identities.dart';
 import 'package:appwrite_typed/src/jwt.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:appwrite_typed/src/mfa.dart';
+import 'package:appwrite_typed/src/row_events.dart';
 import 'package:appwrite_typed/src/user_photo.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:rxdart/rxdart.dart';
@@ -489,6 +492,7 @@ final class AccountAuth<I extends Object, P, L> {
     required this._fromPrefs,
     required this._toLabel,
     this._store = const Option.none(),
+    this._realtime = const Option.none(),
   }) {
     _keeping = _store.map(
       (store) => _state.stream
@@ -505,6 +509,7 @@ final class AccountAuth<I extends Object, P, L> {
   final Map<String, dynamic> Function(P prefs) _fromPrefs;
   final Option<L> Function(String label) _toLabel;
   final Option<AuthStore> _store;
+  final Option<Realtime> _realtime;
 
   /// The accounts as the server described them, to keep them as they came.
   final _described = Expando<models.User>();
@@ -593,6 +598,110 @@ final class AccountAuth<I extends Object, P, L> {
               ),
             ),
           );
+
+  /// While somebody listens, follows the account on the server through
+  /// Realtime and announces on [state] what happens to it elsewhere: the
+  /// session is ended on another device, the account is blocked, its name is
+  /// changed. The stream itself gives only what went wrong.
+  ///
+  /// Without a listener nothing is watched, and no connection is held. Listen
+  /// for as long as it is needed, the whole life of the application or one
+  /// screen; signing in and out meanwhile is taken care of. The server is asked
+  /// about the account when the watching starts and when an event comes.
+  ///
+  /// What happens while the connection is lost is not noticed: the server does
+  /// not send it again. The next request about the account, or [restore],
+  /// tells. The connection is shared by the streams of one [Realtime] and stays
+  /// with the one it was opened for: when the application has streams before
+  /// signing in, give this client a [Realtime] of its own.
+  ///
+  /// An answer is waited for no longer than [timeout]. An [AccountAuth]
+  /// without a [Realtime] gives an empty stream.
+  Stream<WatchException> watch({
+    Option<Duration> timeout = const Some(defaultCallTimeout),
+  }) => _realtime.match(
+    Stream.empty,
+    (realtime) => _state.stream
+        .map(
+          (state) => switch (state) {
+            SignedIn(:final user) => Option.of(user.id),
+            _ => Option<I>.none(),
+          },
+        )
+        // With the client closed there is nothing to follow.
+        .endWith(const Option.none())
+        .distinct()
+        .switchMap(
+          (user) => user.match(
+            Stream.empty,
+            (_) => watchAccount(
+              realtime: realtime,
+              ask: () => _inquire(timeout),
+              isKnown: _isKnown,
+            ),
+          ),
+        ),
+  );
+
+  /// Asks the server about the signed-in account and announces the answer
+  /// when it is news. Gives why there is none.
+  Future<Option<WatchException>> _inquire(Option<Duration> timeout) async {
+    final asked = _state.value;
+    final answer = await _ask(_account.get, GetAuthUserException.fromError)
+        .orElse<GetAuthUserException>(
+          (exception) => switch (exception) {
+            GetAuthUserMfaRequired() when identical(asked, _state.value) =>
+              _mfaRequired(GetAuthUserMfaRequired.new),
+            _ => TaskEither.left(exception),
+          },
+        )
+        .chainEither(
+          (user) => _toAccount(user).mapLeft(GetAuthUserMalformedUser.new),
+        )
+        .timedOut(timeout, GetAuthUserTimedOut.new)
+        .run();
+    return answer.match(
+      // That nobody is signed in any more is an answer, not a problem.
+      (exception) => _state.value is SignedIn
+          ? Option.of(switch (exception) {
+              GetAuthUserMalformedUser(:final failure) => WatchMalformed(
+                failure,
+              ),
+              _ => WatchUnexpected(exception, StackTrace.current),
+            })
+          : const Option.none(),
+      (user) {
+        if (identical(asked, _state.value) && !_isShown(user)) {
+          _announce(user, SignedIn(user));
+        }
+        return const Option.none();
+      },
+    );
+  }
+
+  /// Whether [state] has the account as it is in [user] already.
+  bool _isShown(AuthAccount<I, P, L> user) => switch (_state.value) {
+    SignedIn(user: final shown, isConfirmed: true) => switch ((
+      _described[shown],
+      _described[user],
+    )) {
+      (final before?, final now?) => _toKept(before) == _toKept(now),
+      _ => false,
+    },
+    _ => false,
+  };
+
+  /// Whether [state] has the account as it was at [updatedAt], or later.
+  bool _isKnown(String updatedAt) => switch (_state.value) {
+    SignedIn(:final user, isConfirmed: true) => switch ((
+      DateTime.tryParse(_described[user]?.$updatedAt ?? ''),
+      DateTime.tryParse(updatedAt),
+    )) {
+      (final shown?, final changed?) => !shown.isBefore(changed),
+      _ => false,
+    },
+    _ => false,
+  };
 
   /// Creates an account. Nobody is signed in by it: sign in afterwards.
   ///
