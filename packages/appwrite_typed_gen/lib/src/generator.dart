@@ -509,6 +509,25 @@ List<String> generateToDisk(
   String specPath, {
   void Function(List<MissingIndex> missing)? onMissingIndexes,
 }) {
+  final generated = generateProject(
+    specPath,
+    onMissingIndexes: onMissingIndexes,
+  );
+  for (final MapEntry(key: output, value: files) in generated.entries) {
+    _write(output, files);
+  }
+  return generated.keys.toList();
+}
+
+/// Generates every package the spec at [specPath] describes, and writes
+/// nothing.
+///
+/// Returns the files of each package by its directory, as [generate] does.
+/// [onMissingIndexes] is called as in [generateToDisk].
+Map<String, Map<String, String>> generateProject(
+  String specPath, {
+  void Function(List<MissingIndex> missing)? onMissingIndexes,
+}) {
   final root = p.dirname(p.absolute(specPath));
   final project = readProjectSpec(specPath);
   final snapshotFile = File(p.join(root, project.snapshot));
@@ -569,10 +588,7 @@ List<String> generateToDisk(
     for (final spec in project.packages) ...indexNeedsOf(spec, snapshot),
   ], snapshot);
   if (missing.isNotEmpty) onMissingIndexes?.call(missing);
-  for (final MapEntry(key: output, value: files) in generated.entries) {
-    _write(output, files!);
-  }
-  return generated.keys.toList();
+  return generated.map((output, files) => MapEntry(output, files!));
 }
 
 void _write(String output, Map<String, String> files) {

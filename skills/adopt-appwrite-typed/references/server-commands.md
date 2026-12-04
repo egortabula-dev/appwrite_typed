@@ -67,6 +67,9 @@ the generator's own dependencies from pub.dev.
 | `--data` | `pull`, `check`, `sync`: look for empty values in every required column, one query per column. Slow on a large table without an index. Offer it on the first `pull` of an adoption, see "pull and sync" |
 | `--strict` | `generate`, `sync`: fail when a query has no index to find its rows by, instead of warning |
 | `--no-build` | `generate`, `sync`: write files only, skip `flutter pub get` and `build_runner` |
+| `--dry-run` | `generate`: list the files a run would add, change and remove, write nothing |
+| `--check` | `generate`: the same list, and exit code 1 when it is not empty. No server, no key |
+| `--diff` | `generate`, with one of the two above: print the changed lines too |
 
 Options go after the command, and each command takes only its own: `awgen
 deploy --no-build` is wrong usage. `awgen --help` lists the commands, `awgen
@@ -360,6 +363,13 @@ already uses, and keep the same command):
 This step was not run in a CI system while the skill was written; the command
 inside it was run locally. Verify it by a real pipeline run, or say in the
 final report that it is unverified.
+
+`check` says nothing about the packages. When they are committed, add a second
+step with `generate --check --spec appwrite_typed.yaml`: it fails when the spec
+or the snapshot was changed without generating again, or a generated file was
+edited by hand. It needs the generator on the runner, but no key and no
+network to the server, so it also runs for pull requests from forks. It does
+not look at `*.mapper.dart`.
 
 Decisions to put to the user, not to make alone:
 
