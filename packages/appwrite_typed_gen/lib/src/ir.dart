@@ -46,6 +46,13 @@ class StructIR {
 
   /// The structs the fields of this one hold.
   Iterable<StructIR> get nested => fields.map((field) => field.struct).nonNulls;
+
+  /// Whether an object of the struct can hold a value of an enum, in a field
+  /// of its own or of a struct it holds. A struct cannot hold itself, so this
+  /// ends.
+  bool get carriesEnums => fields.any(
+    (field) => field.isEnum || (field.struct?.carriesEnums ?? false),
+  );
 }
 
 /// One field of a struct resolved to Dart names and types.
@@ -290,6 +297,15 @@ class ColumnIR {
     return '${owner.model}${isTaken ? own : one}';
   }
 
+  /// Whether a value read from the column can hold a value of an enum: the
+  /// column is one, or holds JSON of a struct that has one.
+  bool get carriesEnums =>
+      kind == Kind.enumeration ||
+      switch (conversion) {
+        JsonConversion(:final struct?) => struct.carriesEnums,
+        _ => false,
+      };
+
   /// Whether the column holds a list of values of an enum.
   bool get isEnumArray => kind == Kind.enumeration && isArray;
 
@@ -448,6 +464,31 @@ class ViewIR {
         (column.kind != Kind.relation ||
             loadOf(column).mode != RelationLoadMode.none),
   );
+
+  /// Whether the model of the shape can hold a value of an enum: in a
+  /// column of its own or in what a relationship loads.
+  bool get carriesEnums => _reaches({});
+
+  /// Whether an enum can be reached from this shape. [seen] holds the
+  /// shapes already looked at, so tables that load each other whole, or a
+  /// table that loads itself, come to an end; each shape is looked at once.
+  bool _reaches(Set<ViewIR> seen) =>
+      seen.add(this) && readColumns.any((column) => _carries(column, seen));
+
+  /// Whether the field of [column] can hold a value of an enum. A
+  /// relationship can, through the columns it loads.
+  bool carries(ColumnIR column) => _carries(column, {});
+
+  bool _carries(ColumnIR column, Set<ViewIR> seen) =>
+      column.kind != Kind.relation
+      ? column.carriesEnums
+      : switch (loadOf(column)) {
+          RelationLoadIR(mode: RelationLoadMode.columns, :final columns) =>
+            columns.any((related) => related.carriesEnums),
+          RelationLoadIR(mode: RelationLoadMode.all) =>
+            column.related!.view._reaches(seen),
+          _ => false,
+        };
 
   /// The name of the class holding the chosen columns of the row
   /// [relation] points at, such as `PostUserDocument`.
@@ -1015,6 +1056,14 @@ ColumnIR _column(
   Map<String, TableIR> tables,
 ) {
   final where = 'Column `${owner.id}.${column.key}`';
+  if (camel(column.key) == 'unknownValues') {
+    throw GenerationException(
+      '$where: a model of a row reports the values of enums this build does '
+      'not know as `unknownValues`, so no column can be named so. Rename the '
+      'column on the server.',
+      span: owner.spec.span,
+    );
+  }
   final kind = switch (column.type) {
     'varchar' || 'text' || 'mediumtext' || 'longtext' => Kind.string,
     'string' when column.format == 'enum' => Kind.enumeration,

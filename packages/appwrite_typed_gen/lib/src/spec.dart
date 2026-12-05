@@ -537,6 +537,13 @@ class PrefSpec {
         span: name.span,
       );
     }
+    if (name.value == 'unknownValues') {
+      throw GenerationException(
+        '$at: the preferences report the values of enums this build does not '
+        'know as `unknownValues`. Choose another name.',
+        span: name.span,
+      );
+    }
     final settings = switch (node) {
       SpecScalar(value: String()) => null,
       SpecMap() => node.map(at)..keys(const {'type', 'values', 'default'}),

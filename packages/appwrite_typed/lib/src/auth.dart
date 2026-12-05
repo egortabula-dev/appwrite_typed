@@ -16,6 +16,7 @@ import 'package:appwrite_typed/src/jwt.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:appwrite_typed/src/mfa.dart';
 import 'package:appwrite_typed/src/row_events.dart';
+import 'package:appwrite_typed/src/unknown_values.dart';
 import 'package:appwrite_typed/src/user_photo.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:rxdart/rxdart.dart';
@@ -24,7 +25,7 @@ import 'package:rxdart/rxdart.dart';
 ///
 /// [I] is the type of its id, [P] the type of its preferences and [L] the
 /// type of its labels.
-final class AuthAccount<I, P, L> {
+final class AuthAccount<I, P, L> implements ReportsUnknownValues {
   /// Creates an [AuthAccount].
   const AuthAccount({
     required this.id,
@@ -94,6 +95,17 @@ final class AuthAccount<I, P, L> {
 
   /// When the account was created.
   final DateTime registeredAt;
+
+  /// The values of enum preferences that this build does not know.
+  ///
+  /// The labels in [unknownLabels] are not among them: the spec lists the
+  /// labels the application needs, and the server may have others for its
+  /// own use.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => switch (prefs) {
+    final ReportsUnknownValues prefs => prefs.unknownValues,
+    _ => const [],
+  };
 
   @override
   String toString() => 'AuthAccount(id: $id, name: $name, email: $email)';

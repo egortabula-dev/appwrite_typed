@@ -25,7 +25,7 @@ part 'auth_prefs.mapper.dart';
     ServerEnumMapper<AuthTheme>(AuthTheme.values),
   ],
 )
-class AuthPrefs with AuthPrefsMappable {
+class AuthPrefs with AuthPrefsMappable implements ReportsUnknownValues {
   /// Creates an [AuthPrefs].
   const AuthPrefs({
     this.theme = const KnownValue(AuthTheme.light),
@@ -45,4 +45,16 @@ class AuthPrefs with AuthPrefsMappable {
 
   /// `onboarded`; `false` until the account sets it.
   final bool onboarded;
+
+  /// The values of enums in these preferences that this build does not know.
+  /// Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (theme case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'account.prefs.theme',
+        raw: raw,
+        origin: EnumOrigin.preference,
+      ),
+  ];
 }

@@ -22,7 +22,9 @@ part 'post_card_user_document.mapper.dart';
     ServerEnumMapper<AuthorGender>(AuthorGender.values),
   ],
 )
-class PostCardUserDocument with PostCardUserDocumentMappable {
+class PostCardUserDocument
+    with PostCardUserDocumentMappable
+    implements ReportsUnknownValues {
   /// Creates a [PostCardUserDocument].
   const PostCardUserDocument({
     required this.id,
@@ -51,4 +53,16 @@ class PostCardUserDocument with PostCardUserDocumentMappable {
 
   /// `bio` — mediumtext, optional.
   final Option<String> bio;
+
+  /// The values of enums in this related row that this build does not know.
+  /// Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (gender case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'users.gender',
+        raw: raw,
+        origin: EnumOrigin.column,
+      ),
+  ];
 }

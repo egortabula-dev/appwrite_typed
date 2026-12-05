@@ -22,7 +22,7 @@ part 'lead_contact.mapper.dart';
     ServerEnumMapper<LeadContactType>(LeadContactType.values),
   ],
 )
-class LeadContact with LeadContactMappable {
+class LeadContact with LeadContactMappable implements ReportsUnknownValues {
   /// Creates a [LeadContact].
   const LeadContact({
     required this.type,
@@ -56,4 +56,16 @@ class LeadContact with LeadContactMappable {
   /// erase them. `copyWith` carries them over; an object built anew has
   /// none.
   final Map<String, dynamic> unknownKeys;
+
+  /// The values of enums in this object and the objects it holds that this
+  /// build does not know. Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (type case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'LeadContact.type',
+        raw: raw,
+        origin: EnumOrigin.struct,
+      ),
+  ];
 }

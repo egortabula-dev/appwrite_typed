@@ -22,7 +22,7 @@ part 'report_request.mapper.dart';
     ServerEnumMapper<ReportRequestPeriod>(ReportRequestPeriod.values),
   ],
 )
-class ReportRequest with ReportRequestMappable {
+class ReportRequest with ReportRequestMappable implements ReportsUnknownValues {
   /// Creates a [ReportRequest].
   const ReportRequest({
     required this.period,
@@ -47,4 +47,16 @@ class ReportRequest with ReportRequestMappable {
   /// erase them. `copyWith` carries them over; an object built anew has
   /// none.
   final Map<String, dynamic> unknownKeys;
+
+  /// The values of enums in this object and the objects it holds that this
+  /// build does not know. Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (period case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'ReportRequest.period',
+        raw: raw,
+        origin: EnumOrigin.struct,
+      ),
+  ];
 }
