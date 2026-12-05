@@ -29,4 +29,21 @@ void main() {
     expect(prefs.toMap()['theme'], 'dark');
     expect(const AuthPrefs().theme, const KnownValue(AuthTheme.light));
   });
+
+  test('a theme set by a newer build is reported without its value', () {
+    final prefs = AuthPrefs.fromMap(const {'theme': 'sepia'});
+
+    expect(prefs.unknownValues, const [
+      UnknownEnumValue(
+        source: 'account.prefs.theme',
+        raw: 'sepia',
+        origin: EnumOrigin.preference,
+      ),
+    ]);
+    expect(
+      prefs.unknownValues.single.toString(),
+      'account.prefs.theme (value not shown)',
+    );
+    expect(const AuthPrefs().unknownValues, isEmpty);
+  });
 }

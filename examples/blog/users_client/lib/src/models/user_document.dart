@@ -18,7 +18,7 @@ part 'user_document.mapper.dart';
     ServerEnumMapper<UserGender>(UserGender.values),
   ],
 )
-class UserDocument with UserDocumentMappable {
+class UserDocument with UserDocumentMappable implements ReportsUnknownValues {
   /// Creates a [UserDocument].
   const UserDocument({
     required this.id,
@@ -92,4 +92,16 @@ class UserDocument with UserDocumentMappable {
 
   /// `job` — text, optional.
   final Option<String> job;
+
+  /// The values of enums in this row and the rows it loads that this build does
+  /// not know. Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (gender case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'users.gender',
+        raw: raw,
+        origin: EnumOrigin.column,
+      ),
+  ];
 }

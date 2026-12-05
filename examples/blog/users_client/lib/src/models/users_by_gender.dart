@@ -20,7 +20,7 @@ part 'users_by_gender.mapper.dart';
     ServerEnumMapper<UserGender>(UserGender.values),
   ],
 )
-class UsersByGender with UsersByGenderMappable {
+class UsersByGender with UsersByGenderMappable implements ReportsUnknownValues {
   /// Creates a [UsersByGender].
   const UsersByGender({
     required this.gender,
@@ -40,4 +40,16 @@ class UsersByGender with UsersByGenderMappable {
 
   /// The average of `age`.
   final Option<double> averageAge;
+
+  /// The values of enums in this result that this build does not know. Empty
+  /// when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (gender case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'users.gender',
+        raw: raw,
+        origin: EnumOrigin.column,
+      ),
+  ];
 }

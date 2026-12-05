@@ -20,7 +20,9 @@ part 'post_event_document.mapper.dart';
     ServerEnumMapper<PostType>(PostType.values),
   ],
 )
-class PostEventDocument with PostEventDocumentMappable {
+class PostEventDocument
+    with PostEventDocumentMappable
+    implements ReportsUnknownValues {
   /// Creates a [PostEventDocument].
   const PostEventDocument({
     required this.id,
@@ -75,4 +77,16 @@ class PostEventDocument with PostEventDocumentMappable {
 
   /// `imageId` — varchar(255), optional.
   final Option<PostImageId> imageId;
+
+  /// The values of enums in this row and the rows it loads that this build does
+  /// not know. Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (type case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'posts.type',
+        raw: raw,
+        origin: EnumOrigin.column,
+      ),
+  ];
 }

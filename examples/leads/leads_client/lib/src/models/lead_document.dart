@@ -15,7 +15,7 @@ part 'lead_document.mapper.dart';
   hook: OptionHook(),
   includeCustomMappers: [OptionMapper(), DurationMapper(), UriMapper()],
 )
-class LeadDocument with LeadDocumentMappable {
+class LeadDocument with LeadDocumentMappable implements ReportsUnknownValues {
   /// Creates a [LeadDocument].
   const LeadDocument({
     required this.id,
@@ -71,4 +71,13 @@ class LeadDocument with LeadDocumentMappable {
   /// seconds.
   @MappableField(hook: DurationHook(DurationUnit.seconds))
   final Duration callLength;
+
+  /// The values of enums in this row and the rows it loads that this build does
+  /// not know. Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (messengers case Some(value: final messengersValue))
+      for (final messengersItem in messengersValue)
+        ...messengersItem.unknownValues,
+  ];
 }

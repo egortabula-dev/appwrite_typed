@@ -359,4 +359,36 @@ void main() {
       );
     });
   });
+
+  test('an unknown type of a contact is reported without its value', () async {
+    // Arrange
+    final lines = <String>[];
+    const hidden =
+        '? LeadsClient.getLead(table leads, lead-1) unknown value: '
+        'LeadContact.type (value not shown)';
+    final observed = LeadsClient(
+      tablesDB: tablesDB,
+      databaseId: 'db',
+      realtime: _MockRealtime(),
+      observer: Some(LineObserver(lines.add)),
+    );
+    stubGet(_leadMap());
+
+    // Act
+    final lead = (await observed.getLead(leadId: const LeadId('lead-1')).run())
+        .getOrElse((l) => fail('unexpected $l'));
+
+    // Assert
+    expect(lead.unknownValues, const [
+      UnknownEnumValue(
+        source: 'LeadContact.type',
+        raw: 'signal',
+        origin: EnumOrigin.struct,
+      ),
+    ]);
+    expect(
+      lines.where((line) => line.startsWith('?')),
+      [hidden],
+    );
+  });
 }

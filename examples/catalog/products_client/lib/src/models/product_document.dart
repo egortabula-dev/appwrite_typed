@@ -18,7 +18,9 @@ part 'product_document.mapper.dart';
     ServerEnumMapper<ProductKind>(ProductKind.values),
   ],
 )
-class ProductDocument with ProductDocumentMappable {
+class ProductDocument
+    with ProductDocumentMappable
+    implements ReportsUnknownValues {
   /// Creates a [ProductDocument].
   const ProductDocument({
     required this.id,
@@ -86,4 +88,16 @@ class ProductDocument with ProductDocumentMappable {
   /// `site_url` — url, optional.
   @MappableField(key: 'site_url')
   final Option<String> siteUrl;
+
+  /// The values of enums in this row and the rows it loads that this build does
+  /// not know. Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (kind case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'products.kind',
+        raw: raw,
+        origin: EnumOrigin.column,
+      ),
+  ];
 }

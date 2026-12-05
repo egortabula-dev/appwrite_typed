@@ -22,7 +22,9 @@ part 'post_card_document.mapper.dart';
     ServerEnumMapper<PostType>(PostType.values),
   ],
 )
-class PostCardDocument with PostCardDocumentMappable {
+class PostCardDocument
+    with PostCardDocumentMappable
+    implements ReportsUnknownValues {
   /// Creates a [PostCardDocument].
   const PostCardDocument({
     required this.id,
@@ -75,4 +77,17 @@ class PostCardDocument with PostCardDocumentMappable {
   ///
   /// Loaded with the columns chosen in the spec. `None` when no row is related.
   final Option<PostCardUserDocument> user;
+
+  /// The values of enums in this row and the rows it loads that this build does
+  /// not know. Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (type case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'posts.type',
+        raw: raw,
+        origin: EnumOrigin.column,
+      ),
+    if (user case Some(value: final userValue)) ...userValue.unknownValues,
+  ];
 }

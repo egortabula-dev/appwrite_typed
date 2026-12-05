@@ -9,6 +9,99 @@ const _fpdart = 'package:fpdart/fpdart.dart';
 String _model(String package, String file) =>
     'package:$package/src/models/$file.dart';
 
+/// The element of the list `unknownValues` gives for one field, [field],
+/// that is `Option` when [optional] and a list when [list]: [one] makes the
+/// element of one value of it.
+///
+/// The names of the variables come from the field, so a variable never
+/// hides the field it is read from.
+String unknownElement(
+  String field, {
+  required String Function(String value) one,
+  bool optional = false,
+  bool list = false,
+}) {
+  var target = field;
+  final steps = <String>[];
+  if (optional) {
+    steps.add('if ($target case Some(value: final ${field}Value))');
+    target = '${field}Value';
+  }
+  if (list) {
+    steps.add('for (final ${field}Item in $target)');
+    target = '${field}Item';
+  }
+  return '${[...steps, one(target)].join(' ')},';
+}
+
+/// What [unknownElement] makes of one value of an enum declared at
+/// [source]. An [origin] other than `column` is a value nobody checked.
+String Function(String value) unknownEnum(
+  String source, {
+  String origin = 'column',
+}) =>
+    (value) =>
+        'if ($value case UnknownValue(:final raw)) '
+        'UnknownEnumValue(source: ${literal(source)}, raw: raw, '
+        'origin: EnumOrigin.$origin)';
+
+/// What [unknownElement] makes of one object that reports values itself.
+String unknownHolder(String value) => '...$value.unknownValues';
+
+/// The `implements` clause of a model whose list of unknown values has
+/// [elements], or nothing when it has none.
+String reportsClause(List<String> elements) =>
+    elements.isEmpty ? '' : ' implements ReportsUnknownValues';
+
+/// The getter of a model that gives the values of enums in [what] this build
+/// does not know, or nothing when the model cannot hold any.
+String unknownValuesGetter(List<String> elements, String what) =>
+    elements.isEmpty
+    ? ''
+    : '''
+
+  ${docComment('The values of enums in $what that this build does not know. Empty when it holds none.', indent: 2)}
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    ${elements.join('\n')}
+  ];
+''';
+
+/// The element of the unknown values of [column], a column that is not a
+/// relationship, or null when it cannot hold a value of an enum.
+String? _columnUnknowns(ColumnIR column) {
+  if (!column.carriesEnums) return null;
+  final optional = !column.isPresent && !column.isArray;
+  return switch (column.conversion) {
+    JsonConversion(:final isList) => unknownElement(
+      column.name,
+      optional: optional,
+      list: isList,
+      one: unknownHolder,
+    ),
+    _ => unknownElement(
+      column.name,
+      optional: optional,
+      list: column.isArray,
+      one: unknownEnum('${column.owner.id}.${column.key}'),
+    ),
+  };
+}
+
+/// The elements of the unknown values of the columns [view] reads.
+List<String> _viewUnknowns(ViewIR view, Iterable<ColumnIR> columns) => [
+  for (final column in columns)
+    if (column.kind != Kind.relation)
+      ?_columnUnknowns(column)
+    else if (view.carries(column))
+      unknownElement(
+        column.name,
+        optional: !column.isPresent && !column.isArray,
+        list: column.isArray,
+        one: unknownHolder,
+      ),
+];
+
 /// `order_id.dart`.
 String emitId(TableIR table) =>
     '''
@@ -193,6 +286,8 @@ String emitDocument(ViewIR view, String package) {
     for (final column in columns) ..._readUris(view, column, package),
   };
   final name = view.name;
+  final unknowns = _viewUnknowns(view, columns);
+  if (unknowns.isNotEmpty) uris.add(_core);
   final intro = view == table.view
       ? 'A row of the `${table.id}` table.'
       : view == table.eventView
@@ -210,7 +305,7 @@ part '${view.file}.mapper.dart';
 
 ${docComment(intro)}
 @MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns), mappers: convertedMappers(columns))})
-class $name with ${name}Mappable {
+class $name with ${name}Mappable${reportsClause(unknowns)} {
   /// Creates ${article(name)} [$name].
   const $name({
     required this.id,
@@ -239,7 +334,7 @@ class $name with ${name}Mappable {
   final DateTime updatedAt;
 
   ${columns.map((c) => _readField(view, c)).join('\n\n')}
-}
+${unknownValuesGetter(unknowns, 'this row and the rows it loads')}}
 ''';
 }
 
@@ -264,6 +359,10 @@ String emitProjection(ViewIR view, ColumnIR relation, String package) {
       else
         ..._convertedUris(column, package),
   };
+  final unknowns = [
+    for (final column in columns) ?_columnUnknowns(column),
+  ];
+  if (unknowns.isNotEmpty) uris.add(_core);
   String type(ColumnIR column) => column.isArray
       ? 'List<${column.readType}>'
       : column.isPresent
@@ -286,7 +385,7 @@ part '${snake(name)}.mapper.dart';
 /// The spec lists them under `relations`. The other columns of the related
 /// row are not requested from the server.
 @MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns), mappers: convertedMappers(columns))})
-class $name with ${name}Mappable {
+class $name with ${name}Mappable${reportsClause(unknowns)} {
   /// Creates ${article(name)} [$name].
   const $name({
     required this.id,
@@ -305,7 +404,7 @@ class $name with ${name}Mappable {
   final ${related.idType} id;
 
   ${columns.map(field).join('\n\n')}
-}
+${unknownValuesGetter(unknowns, 'this related row')}}
 ''';
 }
 
@@ -538,8 +637,25 @@ String emitStruct(StructIR struct, String package) {
       if (field.isEnum) field.enumName,
   ];
   final hasOption = fields.any((field) => !field.isPresent);
+  final unknowns = [
+    for (final field in fields)
+      if (field.isEnum)
+        unknownElement(
+          field.name,
+          optional: !field.isPresent,
+          list: field.spec.isList,
+          one: unknownEnum('$name.${field.key}', origin: 'struct'),
+        )
+      else if (field.struct?.carriesEnums ?? false)
+        unknownElement(
+          field.name,
+          optional: !field.isPresent,
+          list: field.spec.isList,
+          one: unknownHolder,
+        ),
+  ];
   final uris = {
-    if (hasOption || enums.isNotEmpty) _core,
+    if (hasOption || enums.isNotEmpty || unknowns.isNotEmpty) _core,
     _mappable,
     if (hasOption) _fpdart,
     for (final nested in struct.nested) _model(package, nested.file),
@@ -571,7 +687,7 @@ ${docComment('An object of the struct `$name` of the spec: JSON kept in a text c
   'there. A column is written whole: to change one object, read the row, '
   'change a copy of the object with `copyWith` and write the column back.')}
 @MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums, hooks: const ["UnmappedPropertiesHook('$unknownKeysField')"])})
-class $name with ${name}Mappable {
+class $name with ${name}Mappable${reportsClause(unknowns)} {
   /// Creates ${article(name)} [$name].
   const $name({
     ${fields.map((field) => field.parameter).join('\n')}
@@ -591,7 +707,7 @@ class $name with ${name}Mappable {
   /// erase them. `copyWith` carries them over; an object built anew has
   /// none.
   final Map<String, dynamic> $unknownKeysField;
-}
+${unknownValuesGetter(unknowns, 'this object and the objects it holds')}}
 ''';
 }
 

@@ -21,7 +21,7 @@ part 'order_document.mapper.dart';
     ServerEnumMapper<OrderStatus>(OrderStatus.values),
   ],
 )
-class OrderDocument with OrderDocumentMappable {
+class OrderDocument with OrderDocumentMappable implements ReportsUnknownValues {
   /// Creates an [OrderDocument].
   const OrderDocument({
     required this.id,
@@ -90,4 +90,23 @@ class OrderDocument with OrderDocumentMappable {
   ///
   /// Loaded by the read methods. `None` when no row is related.
   final Option<CustomerDocument> customer;
+
+  /// The values of enums in this row and the rows it loads that this build does
+  /// not know. Empty when it holds none.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => [
+    if (status case UnknownValue(:final raw))
+      UnknownEnumValue(
+        source: 'orders.status',
+        raw: raw,
+        origin: EnumOrigin.column,
+      ),
+    for (final servicesItem in services)
+      if (servicesItem case UnknownValue(:final raw))
+        UnknownEnumValue(
+          source: 'orders.services',
+          raw: raw,
+          origin: EnumOrigin.column,
+        ),
+  ];
 }

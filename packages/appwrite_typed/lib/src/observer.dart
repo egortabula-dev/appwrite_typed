@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:appwrite_typed/src/partial_list.dart';
 import 'package:appwrite_typed/src/row_events.dart';
+import 'package:appwrite_typed/src/unknown_values.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// What a call works on.
@@ -114,6 +115,20 @@ abstract class ClientObserver {
   /// nobody notices unless it is reported here.
   void onPartial(ClientCall call, List<MappingFailure> failures) {}
 
+  /// What [call] read holds [unknown]: a value of an enum this build does
+  /// not know. The server has it, and the application is behind.
+  ///
+  /// Told after [onSuccess] and [onPartial], once for each source and value
+  /// in a call, however many rows hold it; for a stream, once in a
+  /// subscription. Not more than a hundred different ones from JSON and
+  /// preferences in a call; the values of columns all come. Calls
+  /// are not compared with one another: that is up to the observer.
+  ///
+  /// The value of a column was checked by the server. Any other was written
+  /// by a client and may hold anything: see [UnknownEnumValue.isSchemaValue]
+  /// before sending it anywhere.
+  void onUnknownValue(ClientCall call, UnknownEnumValue unknown) {}
+
   /// Somebody started listening to the stream [call] returned.
   void onListen(ClientCall call) {}
 
@@ -163,6 +178,10 @@ final class LineObserver extends ClientObserver {
   );
 
   @override
+  void onUnknownValue(ClientCall call, UnknownEnumValue unknown) =>
+      write('? $call unknown value: $unknown');
+
+  @override
   void onListen(ClientCall call) => write('◉ $call listening');
 
   @override
@@ -178,6 +197,56 @@ final class LineObserver extends ClientObserver {
 /// the call it watches.
 void safely(void Function() tell) =>
     Either.tryCatch(tell, (_, _) => unit).getOrElse((_) => unit);
+
+/// How many different values nobody checked one call or one subscription
+/// tells: what a client wrote in JSON or a preference can be anything. The
+/// values of columns are not counted, the schema bounds them.
+const _uncheckedLimit = 100;
+
+/// Gives [found] every unknown value of an enum in [result]: a model, a
+/// list or a page of models, `Some` of one, or a row event.
+///
+/// The types of lists are checked whole, so a list of anything else, such
+/// as the bytes of a file, is never walked.
+void _unknownIn(Object? result, void Function(UnknownEnumValue) found) {
+  switch (result) {
+    case final ReportsUnknownValues holder:
+      holder.unknownValues.forEach(found);
+    case PartialList<ReportsUnknownValues>(:final items):
+      for (final item in items) {
+        item.unknownValues.forEach(found);
+      }
+    case final Iterable<ReportsUnknownValues> holders:
+      for (final holder in holders) {
+        holder.unknownValues.forEach(found);
+      }
+    case Some<Object?>(:final value):
+      _unknownIn(value, found);
+    case RowCreated<Object?, Object?>(:final row) ||
+        RowUpdated<Object?, Object?>(:final row) ||
+        RowUpserted<Object?, Object?>(:final row):
+      _unknownIn(row, found);
+  }
+}
+
+/// Tells an observer the unknown values of one call or one subscription,
+/// each once.
+final class _UnknownValues {
+  _UnknownValues(this._observer, this._call);
+
+  final ClientObserver _observer;
+  final ClientCall _call;
+  Set<UnknownEnumValue>? _told;
+  var _unchecked = 0;
+
+  void tell(Object? result) => _unknownIn(result, (unknown) {
+    final told = _told ??= {};
+    if (!unknown.isSchemaValue && _unchecked >= _uncheckedLimit) return;
+    if (!told.add(unknown)) return;
+    if (!unknown.isSchemaValue) _unchecked++;
+    safely(() => _observer.onUnknownValue(_call, unknown));
+  });
+}
 
 TaskEither<L, R> _observedTask<L, R>(
   TaskEither<L, R> task,
@@ -197,6 +266,7 @@ TaskEither<L, R> _observedTask<L, R>(
       (value) {
         safely(() => observer.onSuccess(call, watch.elapsed));
         safely(() => onValue(observer, value));
+        safely(() => _UnknownValues(observer, call).tell(value));
       },
     );
     return result;
@@ -233,11 +303,17 @@ Stream<T> _observedStream<T>(
   Stream<T> stream,
   Option<ClientObserver> observer,
   ClientCall call, {
-  required void Function(ClientObserver observer, T event) onEvent,
+  required void Function(
+    ClientObserver observer,
+    T event,
+    _UnknownValues unknown,
+  )
+  onEvent,
 }) => observer.match(
   () => stream,
   (observer) => Stream.multi((controller) {
     final watch = Stopwatch()..start();
+    final unknown = _UnknownValues(observer, call);
     var isClosed = false;
     void close() {
       if (isClosed) return;
@@ -248,7 +324,7 @@ Stream<T> _observedStream<T>(
     safely(() => observer.onListen(call));
     final listening = stream.listen(
       (event) {
-        safely(() => onEvent(observer, event));
+        safely(() => onEvent(observer, event, unknown));
         controller.addSync(event);
       },
       onError: (Object error, StackTrace stackTrace) {
@@ -276,17 +352,24 @@ Stream<T> _observedStream<T>(
 extension ObservedStream<T> on Stream<T> {
   /// The same stream, telling [observer] when somebody starts listening,
   /// when the stream emits an error, and when the listening ends. The events
-  /// are not reported. Without an observer it is the stream itself.
+  /// are not reported, only the values of enums in them this build does not
+  /// know. Without an observer it is the stream itself.
   Stream<T> observed(Option<ClientObserver> observer, ClientCall call) =>
-      _observedStream(this, observer, call, onEvent: (_, _) {});
+      _observedStream(
+        this,
+        observer,
+        call,
+        onEvent: (_, event, unknown) => unknown.tell(event),
+      );
 }
 
 /// Lets a [ClientObserver] watch a stream whose failures arrive as values.
 extension ObservedEvents<L extends Object, R> on Stream<Either<L, R>> {
   /// The same stream, telling [observer] when somebody starts listening,
   /// every failure the stream gives, and when the listening ends. The events
-  /// that are not failures are not reported. Without an observer it is the
-  /// stream itself.
+  /// that are not failures are not reported, only the values of enums in
+  /// them this build does not know. Without an observer it is the stream
+  /// itself.
   Stream<Either<L, R>> observed(
     Option<ClientObserver> observer,
     ClientCall call,
@@ -294,9 +377,9 @@ extension ObservedEvents<L extends Object, R> on Stream<Either<L, R>> {
     this,
     observer,
     call,
-    onEvent: (observer, event) => event.match(
+    onEvent: (observer, event, unknown) => event.match(
       (failure) => observer.onStreamFailure(call, failure),
-      (_) {},
+      unknown.tell,
     ),
   );
 }
@@ -313,6 +396,6 @@ extension ObservedProblems on Stream<WatchException> {
     this,
     observer,
     call,
-    onEvent: (observer, problem) => observer.onStreamFailure(call, problem),
+    onEvent: (observer, problem, _) => observer.onStreamFailure(call, problem),
   );
 }

@@ -245,6 +245,18 @@ enum AuthLabel {
       for (final pref in spec.prefs)
         if (pref.type == 'enum') enumOf(pref),
     ];
+    final unknowns = [
+      for (final pref in spec.prefs)
+        if (pref.type == 'enum')
+          unknownElement(
+            pref.name,
+            optional: pref.defaultValue == null,
+            one: unknownEnum(
+              'account.prefs.${pref.name}',
+              origin: 'preference',
+            ),
+          ),
+    ];
     final uris = {
       _mappable,
       if (hasOption || enums.isNotEmpty) _core,
@@ -274,7 +286,7 @@ part 'auth_prefs.mapper.dart';
 
 ${docComment(intro)}
 @MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums)})
-class AuthPrefs with AuthPrefsMappable {
+class AuthPrefs with AuthPrefsMappable${reportsClause(unknowns)} {
   /// Creates an [AuthPrefs].
   const AuthPrefs({
     ${spec.prefs.map((pref) => 'this.${pref.name} = ${_defaultOf(pref)},').join('\n')}
@@ -285,7 +297,7 @@ class AuthPrefs with AuthPrefsMappable {
       AuthPrefsMapper.fromMap;
 
   ${spec.prefs.map((pref) => '/// `${pref.name}`${pref.defaultValue == null ? ', when the account has set it' : '; `${pref.defaultValue}` until the account sets it'}.\nfinal ${fieldType(pref)} ${pref.name};').join('\n\n')}
-}
+${unknownValuesGetter(unknowns, 'these preferences')}}
 ''';
   }
 

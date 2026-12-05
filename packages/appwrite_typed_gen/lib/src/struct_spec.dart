@@ -24,6 +24,7 @@ const unknownKeysField = 'unknownKeys';
 const Set<String> _classMembers = {
   ...objectMembers,
   unknownKeysField,
+  'unknownValues',
   'copyWith', 'fromMap', 'fromJson', 'toMap', 'toJson', //
 };
 

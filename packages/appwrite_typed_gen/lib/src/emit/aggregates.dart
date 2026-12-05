@@ -155,6 +155,13 @@ class AggregateIR {
         span: at.span,
       );
     }
+    if (alias == 'unknownValues') {
+      throw GenerationException(
+        '$at: `unknownValues` is what the model of a result has for the '
+        'values of enums this build does not know. Choose another name.',
+        span: at.span,
+      );
+    }
     if (_groups.any((column) => column.name == alias)) {
       throw GenerationException(
         '$at: the result `$alias` has the name of a column the query groups '
@@ -332,6 +339,22 @@ class AggregateIR {
         if (column.kind == Kind.enumeration) column.enumName,
       for (final value in _values) ?value.enumName,
     };
+    final unknowns = [
+      for (final column in _groups)
+        if (column.kind == Kind.enumeration)
+          unknownElement(
+            column.name,
+            optional: !column.isPresent,
+            one: unknownEnum('${table.id}.${column.key}'),
+          ),
+      for (final value in _values)
+        if (value.enumName != null)
+          unknownElement(
+            value.alias,
+            optional: value.isOptional,
+            one: unknownEnum('${table.id}.${value.column}'),
+          ),
+    ];
     final uris = {
       'package:dart_mappable/dart_mappable.dart',
       if (hasOption || enums.isNotEmpty)
@@ -351,7 +374,7 @@ part '${snake(model)}.mapper.dart';
 
 ${docComment('What `${spec.name}` computes $what.\n\nA value other than a count is `None` when no row with a value matched.')}
 @MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums)})
-class $model with ${model}Mappable {
+class $model with ${model}Mappable${reportsClause(unknowns)} {
   /// Creates ${article(model)} [$model].
   const $model({
     ${_groups.map((c) => c.isPresent ? 'required this.${c.name},' : 'this.${c.name} = const Option.none(),').join('\n')}
@@ -365,7 +388,7 @@ class $model with ${model}Mappable {
   ${_groups.map((c) => '/// The `${c.key}` the rows of the group share.\n${c.key == c.name ? '' : '@MappableField(key: ${literal(c.key)})\n'}final ${_groupType(c)} ${c.name};').join('\n\n')}
 
   ${_values.map((v) => '/// ${v.doc}\nfinal ${v.fieldType} ${v.alias};').join('\n\n')}
-}
+${unknownValuesGetter(unknowns, 'this result')}}
 ''';
   }
 
