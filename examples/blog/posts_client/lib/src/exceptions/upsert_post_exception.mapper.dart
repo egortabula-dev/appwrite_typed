@@ -17,6 +17,7 @@ class UpsertPostExceptionMapper extends ClassMapperBase<UpsertPostException> {
       MapperContainer.globals.use(_instance = UpsertPostExceptionMapper._());
       UpsertPostNoConnectionMapper.ensureInitialized();
       UpsertPostTimedOutMapper.ensureInitialized();
+      UpsertPostInvalidOperatorMapper.ensureInitialized();
       UpsertPostUniqueViolationMapper.ensureInitialized();
       UpsertPostForbiddenMapper.ensureInitialized();
       UpsertPostRejectedMapper.ensureInitialized();
@@ -111,6 +112,50 @@ mixin UpsertPostTimedOutMappable {
   String toString() {
     return UpsertPostTimedOutMapper.ensureInitialized().stringifyValue(
       this as UpsertPostTimedOut,
+    );
+  }
+}
+
+class UpsertPostInvalidOperatorMapper
+    extends ClassMapperBase<UpsertPostInvalidOperator> {
+  UpsertPostInvalidOperatorMapper._();
+
+  static UpsertPostInvalidOperatorMapper? _instance;
+  static UpsertPostInvalidOperatorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = UpsertPostInvalidOperatorMapper._(),
+      );
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostInvalidOperator';
+
+  static OperatorProblem _$problem(UpsertPostInvalidOperator v) => v.problem;
+  static const Field<UpsertPostInvalidOperator, OperatorProblem> _f$problem =
+      Field('problem', _$problem);
+
+  @override
+  final MappableFields<UpsertPostInvalidOperator> fields = const {
+    #problem: _f$problem,
+  };
+
+  static UpsertPostInvalidOperator _instantiate(DecodingData data) {
+    return UpsertPostInvalidOperator(data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostInvalidOperatorMappable {
+  @override
+  String toString() {
+    return UpsertPostInvalidOperatorMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostInvalidOperator,
     );
   }
 }

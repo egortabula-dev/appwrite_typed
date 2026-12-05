@@ -401,8 +401,48 @@ class ColumnIR {
     summaryOverride ?? summary,
   ].join('\n');
 
+  /// The operators of the column for its operators class, or null when it
+  /// takes none: a relationship, a converted column, and an enum or a text
+  /// with a format or a file id, whose result the server would not check.
+  String? get operatorsRef {
+    if (!takesOperators) return null;
+    final row = owner.rowType;
+    final key = literal(this.key);
+    if (isArray) {
+      return kind == Kind.datetime
+          ? 'ArrayOperators<$row, DateTime>($key)'
+          : 'ListOperators<$row, $writeType>($key)';
+    }
+    final bounds = [
+      if (_bound(schema.min) case final min?) 'min: Option.of($min)',
+      if (_bound(schema.max) case final max?) 'max: Option.of($max)',
+    ].map((bound) => ', $bound').join();
+
+    return switch (kind) {
+      Kind.integer => 'NumOperators<$row, int>($key$bounds)',
+      Kind.float => 'NumOperators<$row, double>($key$bounds)',
+      Kind.boolean => 'BoolOperators<$row>($key)',
+      Kind.datetime => 'DateTimeOperators<$row>($key)',
+      Kind.string => 'StringOperators<$row>($key)',
+      Kind.enumeration || Kind.relation => null,
+    };
+  }
+
+  /// Whether the column has operators: see [operatorsRef].
+  bool get takesOperators {
+    if (kind == Kind.relation || conversion != null) return false;
+    // An array of a format other than an enum takes text the server does not
+    // check either: `append(['not a url'])` would be written.
+    if (isArray) return kind != Kind.string || schema.format == null;
+    return switch (kind) {
+      Kind.integer || Kind.float || Kind.boolean || Kind.datetime => true,
+      Kind.string => schema.format == null && bucket == null,
+      Kind.enumeration || Kind.relation => false,
+    };
+  }
+
   static String? _bound(num? value) {
-    if (value == null || value.abs() >= 9e18) return null;
+    if (value == null || value >= 9e18 || value <= -9e18) return null;
     return value == value.roundToDouble() ? '${value.round()}' : '$value';
   }
 }
@@ -596,6 +636,17 @@ class TableIR {
 
   /// `OrderUpdatePayload`.
   String get updatePayload => '${model}UpdatePayload';
+
+  /// `OrderOperators`.
+  String get operatorsClass => '${model}Operators';
+
+  /// Whether `update` and `upsert` take operators that change columns on
+  /// the server.
+  bool get hasOperators => spec.operations.contains('operators');
+
+  /// The columns written by the client that take an operator.
+  Iterable<ColumnIR> get operatorColumns =>
+      writeColumns.where((column) => column.takesOperators);
 
   /// `order`.
   String get noun => words(model);
@@ -802,6 +853,25 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
             'Table `${table.id}`: a row cannot be created without the required '
             'columns ${left.join(', ')}. Add them to `columns`, or leave '
             '`create` out of `operations`.',
+            span: table.spec.span,
+          );
+        }
+      }
+      if (table.hasOperators) {
+        final operations = table.spec.operations;
+        if (!operations.contains('update') && !operations.contains('upsert')) {
+          throw GenerationException(
+            'Table `${table.id}`: `operators` adds changes made on the server '
+            'to `update` and `upsert`. Add one of them to `operations`, or '
+            'leave `operators` out.',
+            span: table.spec.span,
+          );
+        }
+        if (table.operatorColumns.isEmpty) {
+          throw GenerationException(
+            'Table `${table.id}`: no column of the client takes an operator. '
+            'Numbers, booleans, dates, text without a format and arrays do; '
+            'leave `operators` out of `operations`.',
             span: table.spec.span,
           );
         }

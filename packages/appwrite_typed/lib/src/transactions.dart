@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/call_retry.dart';
 import 'package:appwrite_typed/src/call_timeout.dart';
+import 'package:appwrite_typed/src/column_operators.dart';
 import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/observer.dart';
@@ -124,6 +125,11 @@ final class TransactionRateLimited extends TransactionException
 ///
 /// Staged data is checked when the transaction is committed, not when the
 /// operation is staged, so this is where such a mistake surfaces.
+///
+/// `commit` refuses with it before any request too: an update that changes
+/// nothing, an `idempotentBy` that is not one of its creations, and an
+/// operation whose [RowOperation.problem] says an operator is wrong. The
+/// message then names the operation and the problem.
 final class TransactionRejected extends TransactionException {
   /// Creates a [TransactionRejected].
   const TransactionRejected(this.message);
@@ -210,42 +216,80 @@ final class RowOperation {
          rowId,
          Map.unmodifiable(data),
          Option.of(permissions),
+         const Option.none(),
        );
 
   /// Changes the columns in [data] of the row [rowId], and its permissions
   /// when [permissions] is given. The permissions it already has are kept
   /// otherwise.
-  RowOperation.update({
+  ///
+  /// [operators] change more columns on the server, from the values the row
+  /// has when the transaction is committed. A column [data] sets cannot have
+  /// an operator too.
+  factory RowOperation.update({
     required String databaseId,
     required String tableId,
     required String rowId,
     required Map<String, dynamic> data,
     Option<List<String>> permissions = const Option.none(),
-  }) : this._(
-         'update',
-         databaseId,
-         tableId,
-         rowId,
-         Map.unmodifiable(data),
-         permissions,
-       );
+    List<ColumnOperator<Object?>> operators = const [],
+  }) => RowOperation._withOperators(
+    'update',
+    databaseId,
+    tableId,
+    rowId,
+    data,
+    permissions,
+    operators,
+  );
 
   /// Creates the row [rowId] from [data], or replaces its columns when it
   /// exists. Its permissions become [permissions] either way.
-  RowOperation.upsert({
+  ///
+  /// An operator of [operators] takes the place of the value [data] has for
+  /// its column. On a new row it starts from an empty cell: an increment by
+  /// 5 gives 5.
+  factory RowOperation.upsert({
     required String databaseId,
     required String tableId,
     required String rowId,
     required Map<String, dynamic> data,
     required List<String> permissions,
-  }) : this._(
-         'upsert',
-         databaseId,
-         tableId,
-         rowId,
-         Map.unmodifiable(data),
-         Option.of(permissions),
-       );
+    List<ColumnOperator<Object?>> operators = const [],
+  }) => RowOperation._withOperators(
+    'upsert',
+    databaseId,
+    tableId,
+    rowId,
+    data,
+    Option.of(permissions),
+    operators,
+  );
+
+  factory RowOperation._withOperators(
+    String action,
+    String databaseId,
+    String tableId,
+    String rowId,
+    Map<String, dynamic> data,
+    Option<List<String>> permissions,
+    List<ColumnOperator<Object?>> operators,
+  ) {
+    final merged = ColumnOperator.merged(
+      data,
+      operators,
+      replacesData: action == 'upsert',
+    );
+    return RowOperation._(
+      action,
+      databaseId,
+      tableId,
+      rowId,
+      Map.unmodifiable(merged.getOrElse((_) => data)),
+      permissions,
+      merged.getLeft(),
+    );
+  }
 
   /// Adds [by] to [column] of the row [rowId], not past [max].
   RowOperation.increment({
@@ -255,11 +299,19 @@ final class RowOperation {
     required String column,
     required num by,
     Option<num> max = const Option.none(),
-  }) : this._('increment', databaseId, tableId, rowId, {
-         'column': column,
-         'value': by,
-         if (max case Some(:final value)) 'max': value,
-       }, const Option.none());
+  }) : this._(
+         'increment',
+         databaseId,
+         tableId,
+         rowId,
+         {
+           'column': column,
+           'value': by,
+           if (max case Some(:final value)) 'max': value,
+         },
+         const Option.none(),
+         const Option.none(),
+       );
 
   /// Subtracts [by] from [column] of the row [rowId], not below [min].
   RowOperation.decrement({
@@ -269,11 +321,19 @@ final class RowOperation {
     required String column,
     required num by,
     Option<num> min = const Option.none(),
-  }) : this._('decrement', databaseId, tableId, rowId, {
-         'column': column,
-         'value': by,
-         if (min case Some(:final value)) 'min': value,
-       }, const Option.none());
+  }) : this._(
+         'decrement',
+         databaseId,
+         tableId,
+         rowId,
+         {
+           'column': column,
+           'value': by,
+           if (min case Some(:final value)) 'min': value,
+         },
+         const Option.none(),
+         const Option.none(),
+       );
 
   /// Deletes the row [rowId].
   const RowOperation.delete({
@@ -287,6 +347,7 @@ final class RowOperation {
          rowId,
          const {},
          const Option.none(),
+         const Option.none(),
        );
 
   const RowOperation._(
@@ -296,6 +357,7 @@ final class RowOperation {
     this.rowId,
     this._data,
     this._permissions,
+    this.problem,
   );
 
   /// What the operation does: `create`, `update`, `upsert`, `increment`,
@@ -314,12 +376,20 @@ final class RowOperation {
   final Map<String, dynamic> _data;
   final Option<List<String>> _permissions;
 
+  /// What is wrong with an operator of an update or an upsert.
+  /// [TransactionsClient.commit] refuses the operation then, before any
+  /// request.
+  final Option<OperatorProblem> problem;
+
   /// Whether the operation changes nothing: an update with no columns and
   /// no permissions.
   bool get isEmpty =>
       action == 'update' && _data.isEmpty && _permissions.isNone();
 
   /// The operation as the server takes it.
+  ///
+  /// An update or an upsert with a [problem] leaves its operators out: it is
+  /// not meant to be sent, and `commit` refuses it.
   Map<String, dynamic> toMap() => {
     'action': action,
     'databaseId': databaseId,
@@ -421,6 +491,11 @@ class TransactionsClient {
     }
     if (operations.isEmpty) return TaskEither.of(unit);
     for (final operation in operations) {
+      if (operation.problem case Some(:final value)) {
+        return TaskEither.left(
+          TransactionRejected(Some('Invalid operator: $value in $operation')),
+        );
+      }
       if (operation.isEmpty) {
         return TaskEither.left(
           TransactionRejected(Some('Nothing to update: $operation')),

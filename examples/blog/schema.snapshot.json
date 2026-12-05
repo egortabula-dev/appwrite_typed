@@ -228,6 +228,63 @@
           "twoWay": false,
           "twoWayKey": "posts",
           "type": "relationship"
+        },
+        {
+          "array": true,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "tags",
+          "required": false,
+          "size": 32,
+          "type": "varchar"
+        },
+        {
+          "array": true,
+          "default": null,
+          "description": "",
+          "key": "scores",
+          "max": 9223372036854775807,
+          "min": -9223372036854775808,
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "key": "isPinned",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "format": "",
+          "key": "publishedAt",
+          "required": false,
+          "type": "datetime"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "key": "rating",
+          "max": 5,
+          "min": 0,
+          "required": false,
+          "type": "double"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "subtitle",
+          "required": false,
+          "size": 20,
+          "type": "varchar"
         }
       ],
       "indexes": [

@@ -18,6 +18,7 @@ class UpdatePostExceptionMapper extends ClassMapperBase<UpdatePostException> {
       UpdatePostNoConnectionMapper.ensureInitialized();
       UpdatePostTimedOutMapper.ensureInitialized();
       UpdatePostNothingToUpdateMapper.ensureInitialized();
+      UpdatePostInvalidOperatorMapper.ensureInitialized();
       UpdatePostNotFoundMapper.ensureInitialized();
       UpdatePostUniqueViolationMapper.ensureInitialized();
       UpdatePostConflictMapper.ensureInitialized();
@@ -152,6 +153,50 @@ mixin UpdatePostNothingToUpdateMappable {
   String toString() {
     return UpdatePostNothingToUpdateMapper.ensureInitialized().stringifyValue(
       this as UpdatePostNothingToUpdate,
+    );
+  }
+}
+
+class UpdatePostInvalidOperatorMapper
+    extends ClassMapperBase<UpdatePostInvalidOperator> {
+  UpdatePostInvalidOperatorMapper._();
+
+  static UpdatePostInvalidOperatorMapper? _instance;
+  static UpdatePostInvalidOperatorMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = UpdatePostInvalidOperatorMapper._(),
+      );
+      UpdatePostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdatePostInvalidOperator';
+
+  static OperatorProblem _$problem(UpdatePostInvalidOperator v) => v.problem;
+  static const Field<UpdatePostInvalidOperator, OperatorProblem> _f$problem =
+      Field('problem', _$problem);
+
+  @override
+  final MappableFields<UpdatePostInvalidOperator> fields = const {
+    #problem: _f$problem,
+  };
+
+  static UpdatePostInvalidOperator _instantiate(DecodingData data) {
+    return UpdatePostInvalidOperator(data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdatePostInvalidOperatorMappable {
+  @override
+  String toString() {
+    return UpdatePostInvalidOperatorMapper.ensureInitialized().stringifyValue(
+      this as UpdatePostInvalidOperator,
     );
   }
 }

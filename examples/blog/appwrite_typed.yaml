@@ -133,6 +133,10 @@ packages:
           - decrement
           - delete
           - watch         # потоки событий Realtime: watchPosts и watchPost
+          # Атомарные операторы: update и upsert принимают список operators —
+          # изменения, которые сервер делает сам от текущего значения строки:
+          # PostOperators.tags.append(['dart']), PostOperators.isPinned.toggle().
+          - operators
 
         # Что читать у автора вместе с постом. Варианты:
         #   id            — только id автора (по умолчанию для связи к одной строке)

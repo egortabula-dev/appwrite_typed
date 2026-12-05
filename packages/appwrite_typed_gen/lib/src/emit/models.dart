@@ -481,6 +481,36 @@ abstract final class ${table.fields} {
 ''';
 }
 
+/// `order_operators.dart`: the operators of the columns that take them,
+/// for `update` and `upsert`.
+String emitOperators(TableIR table, String package) {
+  final columns = table.operatorColumns.toList();
+  final uris = {
+    _core,
+    if (columns.any((c) => c.operatorsRef!.contains('Option.of'))) _fpdart,
+    _rowTypeUri(table, package),
+    for (final column in columns)
+      if (column.kind == Kind.enumeration)
+        _model(package, snake(column.enumName))
+      else if (column.bucket case final bucket?)
+        _model(package, bucket.idFile),
+  };
+  return '''
+${imports(uris)}
+
+/// The changes the server makes to the columns of the `${table.id}` table
+/// itself, from the values a row has at that moment, for `update` and
+/// `upsert`.
+///
+/// Only the columns that take one are here: a column of an enum, a text with
+/// a format, a file id, a relationship and a converted column are written
+/// with a value.
+abstract final class ${table.operatorsClass} {
+  ${columns.map((c) => '${docComment(c.doc(), indent: 2)}\nstatic const ${c.name} = ${c.operatorsRef};').join('\n\n')}
+}
+''';
+}
+
 Set<String> _payloadUris(TableIR table, String package, {required bool o}) => {
   _core,
   _mappable,

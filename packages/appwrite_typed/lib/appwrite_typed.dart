@@ -14,6 +14,7 @@ export 'src/bucket_files.dart';
 export 'src/call_retry.dart';
 export 'src/call_timeout.dart';
 export 'src/column_conversions.dart';
+export 'src/column_operators.dart';
 export 'src/connection.dart';
 export 'src/enum_value.dart';
 export 'src/failures.dart';

@@ -63,12 +63,25 @@ class UpdatePostTimedOut extends UpdatePostException
   const UpdatePostTimedOut();
 }
 
-/// The call sets no column and no permissions, so there is nothing to send.
+/// The call sets no column, has no operator and sets no permissions, so there
+/// is nothing to send.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdatePostNothingToUpdate extends UpdatePostException
     with UpdatePostNothingToUpdateMappable {
   /// Creates an [UpdatePostNothingToUpdate].
   const UpdatePostNothingToUpdate();
+}
+
+/// An operator of the call has an argument the server would refuse, or two
+/// changes meet in one column. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdatePostInvalidOperator extends UpdatePostException
+    with UpdatePostInvalidOperatorMappable {
+  /// Creates an [UpdatePostInvalidOperator].
+  const UpdatePostInvalidOperator(this.problem);
+
+  /// What is wrong, and in which column.
+  final OperatorProblem problem;
 }
 
 /// No post with the requested id exists, or it is not readable.

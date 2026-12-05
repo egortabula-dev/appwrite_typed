@@ -57,6 +57,18 @@ class UpsertPostTimedOut extends UpsertPostException
   const UpsertPostTimedOut();
 }
 
+/// An operator of the call has an argument the server would refuse, or two
+/// changes meet in one column. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpsertPostInvalidOperator extends UpsertPostException
+    with UpsertPostInvalidOperatorMappable {
+  /// Creates an [UpsertPostInvalidOperator].
+  const UpsertPostInvalidOperator(this.problem);
+
+  /// What is wrong, and in which column.
+  final OperatorProblem problem;
+}
+
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertPostUniqueViolation extends UpsertPostException

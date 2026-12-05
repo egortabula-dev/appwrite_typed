@@ -14,6 +14,7 @@ export 'post_fields.dart';
 export 'post_id.dart';
 export 'post_image_file.dart';
 export 'post_image_id.dart';
+export 'post_operators.dart';
 export 'post_preview_document.dart';
 export 'post_preview_user_document.dart';
 export 'post_type.dart';

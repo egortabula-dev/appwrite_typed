@@ -35,6 +35,12 @@ class PostEventDocument
     this.body = const Option.none(),
     this.videoId = const Option.none(),
     this.imageId = const Option.none(),
+    this.tags = const [],
+    this.scores = const [],
+    this.isPinned = const Option.none(),
+    this.publishedAt = const Option.none(),
+    this.rating = const Option.none(),
+    this.subtitle = const Option.none(),
   });
 
   /// Deserialization factory from [Map].
@@ -77,6 +83,24 @@ class PostEventDocument
 
   /// `imageId` — varchar(255), optional.
   final Option<PostImageId> imageId;
+
+  /// `tags` — varchar(32) array.
+  final List<String> tags;
+
+  /// `scores` — integer array.
+  final List<int> scores;
+
+  /// `isPinned` — boolean, optional.
+  final Option<bool> isPinned;
+
+  /// `publishedAt` — datetime, optional.
+  final Option<DateTime> publishedAt;
+
+  /// `rating` — double, optional, min 0, max 5.
+  final Option<double> rating;
+
+  /// `subtitle` — varchar(20), optional.
+  final Option<String> subtitle;
 
   /// The values of enums in this row and the rows it loads that this build does
   /// not know. Empty when it holds none.

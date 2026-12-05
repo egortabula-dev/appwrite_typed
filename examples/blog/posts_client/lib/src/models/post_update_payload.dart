@@ -37,6 +37,12 @@ class PostUpdatePayload with PostUpdatePayloadMappable {
     this.videoId = const Option.none(),
     this.imageId = const Option.none(),
     this.user = const Option.none(),
+    this.tags = const Option.none(),
+    this.scores = const Option.none(),
+    this.isPinned = const Option.none(),
+    this.publishedAt = const Option.none(),
+    this.rating = const Option.none(),
+    this.subtitle = const Option.none(),
   });
 
   /// `title` — varchar(255), required.
@@ -62,6 +68,24 @@ class PostUpdatePayload with PostUpdatePayloadMappable {
 
   /// `user` — the id of the related row of `users`. `Some(None)` clears it.
   final Option<Option<AuthorId>> user;
+
+  /// `tags` — varchar(32) array.
+  final Option<List<String>> tags;
+
+  /// `scores` — integer array.
+  final Option<List<int>> scores;
+
+  /// `isPinned` — boolean, optional. `Some(None)` clears it.
+  final Option<Option<bool>> isPinned;
+
+  /// `publishedAt` — datetime, optional. `Some(None)` clears it.
+  final Option<Option<DateTime>> publishedAt;
+
+  /// `rating` — double, optional, min 0, max 5. `Some(None)` clears it.
+  final Option<Option<double>> rating;
+
+  /// `subtitle` — varchar(20), optional. `Some(None)` clears it.
+  final Option<Option<String>> subtitle;
 
   /// The `data` argument of the SDK call.
   Map<String, dynamic> toData() => toMap();

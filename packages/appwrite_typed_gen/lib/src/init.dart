@@ -257,7 +257,8 @@ final class FirstSpec {
       if (explains) ...[
         for (final line in const [
           'A table without `operations` gets get, list, create, update and',
-          'delete. There are also upsert, increment, decrement and watch:',
+          'delete. There are also upsert, increment, decrement, watch and',
+          'operators:',
           '  operations: [get, list, watch]',
         ])
           '$indent  # $line',

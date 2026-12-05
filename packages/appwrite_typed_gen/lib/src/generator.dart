@@ -154,6 +154,19 @@ Map<String, String> generate(
     if (operations.contains(Operation.update)) {
       dart['${models}_update_payload.dart'] = emitUpdatePayload(table, package);
     }
+    if (table.hasOperators) {
+      final path = '${models}_operators.dart';
+      final name = table.operatorsClass;
+      if (dart.containsKey(path) || runtimeNames.contains(name)) {
+        throw GenerationException(
+          'Table `${table.id}`: the operators class `$name` would take the '
+          'name of another class. Choose another `model` for the table, or '
+          'rename the column whose enum is named so.',
+          span: table.spec.span,
+        );
+      }
+      dart[path] = emitOperators(table, package);
+    }
     for (final operation in Operation.withFailureTypes(table)) {
       dart['lib/src/exceptions/${operation.file(table)}.dart'] = emitException(
         operation,
