@@ -1342,7 +1342,7 @@ void main() {
           501,
           isA<RequestSignInMethodDisabled>(),
         ),
-        ('user_count_exceeded', 501, isA<RequestSignInUserLimitReached>()),
+        ('user_count_exceeded', 400, isA<RequestSignInUserLimitReached>()),
         ('general_rate_limit_exceeded', 429, isA<RequestSignInRateLimited>()),
         ('general_argument_invalid', 400, isA<RequestSignInRejected>()),
       ]) {
@@ -1381,6 +1381,62 @@ void main() {
       expect(user.name, const Option<String>.none());
       expect(auth.state.value, isA<SignedIn<_User>>());
     });
+  });
+
+  group('a sign-in that would create an account over the user limit', () {
+    final full = AppwriteException('full', 400, 'user_count_exceeded');
+
+    for (final (name, arrange, signIn)
+        in <
+          (
+            String,
+            void Function(),
+            TaskEither<SignInException, _User> Function(),
+          )
+        >[
+          (
+            'anonymously',
+            () => when(() => account.createAnonymousSession()).thenThrow(full),
+            () => auth.signInAnonymously(),
+          ),
+          (
+            'through the browser',
+            () => when(
+              () => account.createOAuth2Session(provider: OAuthProvider.google),
+            ).thenThrow(full),
+            () => auth.signInWithOAuth(provider: OAuthProvider.google),
+          ),
+          (
+            'with a Google token',
+            () => when(
+              () => account.createIdTokenSession(
+                provider: IdTokenProvider.google,
+                idToken: 'x',
+              ),
+            ).thenThrow(full),
+            () => auth.signInWithGoogle(idToken: 'x'),
+          ),
+          (
+            'with an Apple token',
+            () => when(
+              () => account.createIdTokenSession(
+                provider: IdTokenProvider.apple,
+                idToken: 'x',
+                nonce: 'n',
+              ),
+            ).thenThrow(full),
+            () => auth.signInWithApple(idToken: 'x', nonce: 'n'),
+          ),
+        ]) {
+      test('$name is UserLimitReached', () async {
+        arrange();
+
+        final failure = _left(await signIn().run());
+
+        expect(failure, isA<SignInUserLimitReached>());
+        expect(auth.state.value, isA<AuthUnknown<_User>>());
+      });
+    }
   });
 
   group('signInWithOAuth', () {
@@ -1634,7 +1690,7 @@ void main() {
         isA<SignUpMethodDisabled>(),
       );
       expect(
-        SignUpException.fromError(error('user_count_exceeded', 501), trace),
+        SignUpException.fromError(error('user_count_exceeded', 400), trace),
         isA<SignUpUserLimitReached>(),
       );
     });

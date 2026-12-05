@@ -431,6 +431,7 @@ const Set<String> runtimeNames = {
   'SignInServerError',
   'SignInTimedOut',
   'SignInUnexpected',
+  'SignInUserLimitReached',
   'SignOutBlocked',
   'SignOutException',
   'SignOutNoConnection',
