@@ -447,6 +447,7 @@ class TableSpec {
     'decrement',
     'delete',
     'watch',
+    'operators',
   ];
 
   /// The operations of a client whose spec does not list them.

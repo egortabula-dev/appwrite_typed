@@ -27,6 +27,12 @@ PostDocument fakePost({
   Option<String> videoId = const Option.none(),
   Option<PostImageId> imageId = const Option.none(),
   Option<PostUserDocument> user = const Option.none(),
+  List<String> tags = const [],
+  List<int> scores = const [],
+  Option<bool> isPinned = const Option.none(),
+  Option<DateTime> publishedAt = const Option.none(),
+  Option<double> rating = const Option.none(),
+  Option<String> subtitle = const Option.none(),
 }) => PostDocument(
   id: id,
   createdAt: createdAt ?? _moment,
@@ -39,6 +45,12 @@ PostDocument fakePost({
   videoId: videoId,
   imageId: imageId,
   user: user,
+  tags: tags,
+  scores: scores,
+  isPinned: isPinned,
+  publishedAt: publishedAt,
+  rating: rating,
+  subtitle: subtitle,
 );
 
 /// A [PostUserDocument] for a test.
@@ -116,6 +128,12 @@ PostEventDocument fakePostEvent({
   EnumValue<PostType> type = const KnownValue(PostType.text),
   Option<String> videoId = const Option.none(),
   Option<PostImageId> imageId = const Option.none(),
+  List<String> tags = const [],
+  List<int> scores = const [],
+  Option<bool> isPinned = const Option.none(),
+  Option<DateTime> publishedAt = const Option.none(),
+  Option<double> rating = const Option.none(),
+  Option<String> subtitle = const Option.none(),
 }) => PostEventDocument(
   id: id,
   createdAt: createdAt ?? _moment,
@@ -127,6 +145,12 @@ PostEventDocument fakePostEvent({
   type: type,
   videoId: videoId,
   imageId: imageId,
+  tags: tags,
+  scores: scores,
+  isPinned: isPinned,
+  publishedAt: publishedAt,
+  rating: rating,
+  subtitle: subtitle,
 );
 
 /// An [AuthorDocument] for a test.

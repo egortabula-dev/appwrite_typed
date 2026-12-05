@@ -347,6 +347,29 @@ void main() {
       verifyNever(() => tablesDB.createTransaction(ttl: any(named: 'ttl')));
     });
 
+    test('refuses an invalid operator before sending', () async {
+      // Act
+      final result = await transactions.commit([
+        RowOperation.update(
+          databaseId: 'db',
+          tableId: 'chats',
+          rowId: 'c-1',
+          data: const {},
+          operators: [
+            const NumOperators<Object, int>('unread').divide(0),
+          ],
+        ),
+      ]).run();
+
+      // Assert
+      expect(
+        result.getLeft().toNullable().toString(),
+        'TransactionRejected(message: Some(Invalid operator: '
+        'OperatorZeroDivisor(unread) in update chats/c-1))',
+      );
+      verifyNever(() => tablesDB.createTransaction(ttl: any(named: 'ttl')));
+    });
+
     test('refuses an update that changes nothing before sending', () async {
       // Act
       final result = await transactions.commit([
@@ -947,6 +970,53 @@ void main() {
           'rowId': 'p-1',
         },
       );
+    });
+
+    test('sends the operators of an update and an upsert in data', () {
+      const views = NumOperators<Object, int>('views');
+      const tags = ListOperators<Object, String>('tags');
+      expect(
+        RowOperation.update(
+          databaseId: 'db',
+          tableId: 'posts',
+          rowId: 'p-1',
+          data: {'title': 'T'},
+          operators: [
+            views.increment(),
+            tags.append(['a']),
+          ],
+        ).toMap()['data'],
+        {
+          'title': 'T',
+          'views': Operator.increment(),
+          'tags': Operator.arrayAppend(['a']),
+        },
+      );
+      final upsert = RowOperation.upsert(
+        databaseId: 'db',
+        tableId: 'posts',
+        rowId: 'p-1',
+        data: {'views': 0},
+        permissions: const [],
+        operators: [views.increment(by: 5)],
+      );
+      expect(upsert.toMap()['data'], {
+        'views': Operator.increment(5),
+        r'$permissions': <String>[],
+      });
+      expect(upsert.problem, const None());
+    });
+
+    test('keeps the problem of an operator', () {
+      const views = NumOperators<Object, int>('views');
+      final update = RowOperation.update(
+        databaseId: 'db',
+        tableId: 'posts',
+        rowId: 'p-1',
+        data: {'views': 1},
+        operators: [views.increment()],
+      );
+      expect(update.problem, const Some(OperatorColumnAlsoSet('views')));
     });
 
     test('changes the permissions of an update only when given', () {

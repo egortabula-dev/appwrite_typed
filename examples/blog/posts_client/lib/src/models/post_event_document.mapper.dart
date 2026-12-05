@@ -80,6 +80,44 @@ class PostEventDocumentMapper extends ClassMapperBase<PostEventDocument> {
     opt: true,
     def: const Option.none(),
   );
+  static List<String> _$tags(PostEventDocument v) => v.tags;
+  static const Field<PostEventDocument, List<String>> _f$tags = Field(
+    'tags',
+    _$tags,
+    opt: true,
+    def: const [],
+  );
+  static List<int> _$scores(PostEventDocument v) => v.scores;
+  static const Field<PostEventDocument, List<int>> _f$scores = Field(
+    'scores',
+    _$scores,
+    opt: true,
+    def: const [],
+  );
+  static Option<bool> _$isPinned(PostEventDocument v) => v.isPinned;
+  static const Field<PostEventDocument, Option<bool>> _f$isPinned = Field(
+    'isPinned',
+    _$isPinned,
+    opt: true,
+    def: const Option.none(),
+  );
+  static Option<DateTime> _$publishedAt(PostEventDocument v) => v.publishedAt;
+  static const Field<PostEventDocument, Option<DateTime>> _f$publishedAt =
+      Field('publishedAt', _$publishedAt, opt: true, def: const Option.none());
+  static Option<double> _$rating(PostEventDocument v) => v.rating;
+  static const Field<PostEventDocument, Option<double>> _f$rating = Field(
+    'rating',
+    _$rating,
+    opt: true,
+    def: const Option.none(),
+  );
+  static Option<String> _$subtitle(PostEventDocument v) => v.subtitle;
+  static const Field<PostEventDocument, Option<String>> _f$subtitle = Field(
+    'subtitle',
+    _$subtitle,
+    opt: true,
+    def: const Option.none(),
+  );
 
   @override
   final MappableFields<PostEventDocument> fields = const {
@@ -93,6 +131,12 @@ class PostEventDocumentMapper extends ClassMapperBase<PostEventDocument> {
     #body: _f$body,
     #videoId: _f$videoId,
     #imageId: _f$imageId,
+    #tags: _f$tags,
+    #scores: _f$scores,
+    #isPinned: _f$isPinned,
+    #publishedAt: _f$publishedAt,
+    #rating: _f$rating,
+    #subtitle: _f$subtitle,
   };
 
   @override
@@ -109,6 +153,12 @@ class PostEventDocumentMapper extends ClassMapperBase<PostEventDocument> {
       body: data.dec(_f$body),
       videoId: data.dec(_f$videoId),
       imageId: data.dec(_f$imageId),
+      tags: data.dec(_f$tags),
+      scores: data.dec(_f$scores),
+      isPinned: data.dec(_f$isPinned),
+      publishedAt: data.dec(_f$publishedAt),
+      rating: data.dec(_f$rating),
+      subtitle: data.dec(_f$subtitle),
     );
   }
 
@@ -183,6 +233,8 @@ abstract class PostEventDocumentCopyWith<
   $Out
 >
     implements ClassCopyWith<$R, $In, $Out> {
+  ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get tags;
+  ListCopyWith<$R, int, ObjectCopyWith<$R, int, int>> get scores;
   $R call({
     PostId? id,
     DateTime? createdAt,
@@ -194,6 +246,12 @@ abstract class PostEventDocumentCopyWith<
     Option<String>? body,
     Option<String>? videoId,
     Option<PostImageId>? imageId,
+    List<String>? tags,
+    List<int>? scores,
+    Option<bool>? isPinned,
+    Option<DateTime>? publishedAt,
+    Option<double>? rating,
+    Option<String>? subtitle,
   });
   PostEventDocumentCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(
     Then<$Out2, $R2> t,
@@ -209,6 +267,20 @@ class _PostEventDocumentCopyWithImpl<$R, $Out>
   late final ClassMapperBase<PostEventDocument> $mapper =
       PostEventDocumentMapper.ensureInitialized();
   @override
+  ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get tags =>
+      ListCopyWith(
+        $value.tags,
+        (v, t) => ObjectCopyWith(v, $identity, t),
+        (v) => call(tags: v),
+      );
+  @override
+  ListCopyWith<$R, int, ObjectCopyWith<$R, int, int>> get scores =>
+      ListCopyWith(
+        $value.scores,
+        (v, t) => ObjectCopyWith(v, $identity, t),
+        (v) => call(scores: v),
+      );
+  @override
   $R call({
     PostId? id,
     DateTime? createdAt,
@@ -220,6 +292,12 @@ class _PostEventDocumentCopyWithImpl<$R, $Out>
     Option<String>? body,
     Option<String>? videoId,
     Option<PostImageId>? imageId,
+    List<String>? tags,
+    List<int>? scores,
+    Option<bool>? isPinned,
+    Option<DateTime>? publishedAt,
+    Option<double>? rating,
+    Option<String>? subtitle,
   }) => $apply(
     FieldCopyWithData({
       if (id != null) #id: id,
@@ -232,6 +310,12 @@ class _PostEventDocumentCopyWithImpl<$R, $Out>
       if (body != null) #body: body,
       if (videoId != null) #videoId: videoId,
       if (imageId != null) #imageId: imageId,
+      if (tags != null) #tags: tags,
+      if (scores != null) #scores: scores,
+      if (isPinned != null) #isPinned: isPinned,
+      if (publishedAt != null) #publishedAt: publishedAt,
+      if (rating != null) #rating: rating,
+      if (subtitle != null) #subtitle: subtitle,
     }),
   );
   @override
@@ -246,6 +330,12 @@ class _PostEventDocumentCopyWithImpl<$R, $Out>
     body: data.get(#body, or: $value.body),
     videoId: data.get(#videoId, or: $value.videoId),
     imageId: data.get(#imageId, or: $value.imageId),
+    tags: data.get(#tags, or: $value.tags),
+    scores: data.get(#scores, or: $value.scores),
+    isPinned: data.get(#isPinned, or: $value.isPinned),
+    publishedAt: data.get(#publishedAt, or: $value.publishedAt),
+    rating: data.get(#rating, or: $value.rating),
+    subtitle: data.get(#subtitle, or: $value.subtitle),
   );
 
   @override

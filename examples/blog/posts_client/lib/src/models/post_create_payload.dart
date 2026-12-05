@@ -34,6 +34,12 @@ class PostCreatePayload with PostCreatePayloadMappable {
     this.videoId = const Option.none(),
     this.imageId = const Option.none(),
     this.user = const Option.none(),
+    this.tags = const [],
+    this.scores = const [],
+    this.isPinned = const Option.none(),
+    this.publishedAt = const Option.none(),
+    this.rating = const Option.none(),
+    this.subtitle = const Option.none(),
   });
 
   /// `title` — varchar(255), required.
@@ -59,6 +65,24 @@ class PostCreatePayload with PostCreatePayloadMappable {
 
   /// `user` — the id of the related row of `users`.
   final Option<AuthorId> user;
+
+  /// `tags` — varchar(32) array.
+  final List<String> tags;
+
+  /// `scores` — integer array.
+  final List<int> scores;
+
+  /// `isPinned` — boolean, optional.
+  final Option<bool> isPinned;
+
+  /// `publishedAt` — datetime, optional.
+  final Option<DateTime> publishedAt;
+
+  /// `rating` — double, optional, min 0, max 5.
+  final Option<double> rating;
+
+  /// `subtitle` — varchar(20), optional.
+  final Option<String> subtitle;
 
   /// The `data` argument of the SDK call.
   Map<String, dynamic> toData() => toMap();

@@ -185,11 +185,16 @@ void main() {
     );
 
     final row = raw.rows.single.data;
+    // The array columns come too: Appwrite 2.7 sends them whenever the
+    // select names a relationship, chosen or not. The model of the preview
+    // has no field for them and leaves them unread.
     expect(row.keys.where((key) => !key.startsWith(r'$')).toSet(), {
       'title',
       'views',
       'likes',
       'user',
+      'tags',
+      'scores',
     });
     expect(
       (row['user'] as Map<String, dynamic>).keys

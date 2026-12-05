@@ -690,23 +690,34 @@ class PostsClient {
   ///
   /// Pass [permissions] to replace the permissions of the row. They can be
   /// changed on their own, with an empty [payload].
+  ///
+  /// [operators] change more columns on the server, from the values the row
+  /// has at that moment. A column the payload sets cannot have an operator too.
   TaskEither<UpdatePostException, PostDocument> updatePost({
     required PostId postId,
     PostUpdatePayload payload = const PostUpdatePayload(),
     Option<List<String>> permissions = const Option.none(),
+    List<ColumnOperator<PostDocument>> operators = const [],
   }) =>
-      TaskEither<UpdatePostException, PostUpdatePayload>.fromPredicate(
-            payload,
-            (value) => value.isNotEmpty || permissions.isSome(),
-            (_) => const UpdatePostNothingToUpdate(),
+      TaskEither<UpdatePostException, Map<String, dynamic>>.fromEither(
+            ColumnOperator.merged(
+                  payload.toData(),
+                  operators,
+                  replacesData: false,
+                )
+                .mapLeft<UpdatePostException>(UpdatePostInvalidOperator.new)
+                .filterOrElse(
+                  (data) => data.isNotEmpty || permissions.isSome(),
+                  (_) => const UpdatePostNothingToUpdate(),
+                ),
           )
           .flatMap(
-            (value) => TaskEither.tryCatch(
+            (data) => TaskEither.tryCatch(
               () => _tablesDB.updateRow(
                 databaseId: _databaseId,
                 tableId: _postsTableId,
                 rowId: postId.value,
-                data: value.toData(),
+                data: data,
                 permissions: permissions.toNullable(),
               ),
               UpdatePostException.fromError,
@@ -733,21 +744,35 @@ class PostsClient {
   /// [payload] must hold every required column either way. An optional
   /// column it leaves out keeps the value an existing row has; to clear it,
   /// update the row.
+  ///
+  /// An operator of [operators] takes the place of the value [payload] has
+  /// for its column. On a new row it starts from an empty cell: an
+  /// increment by 5 gives 5.
   TaskEither<UpsertPostException, PostDocument> upsertPost({
     required PostId postId,
     required PostCreatePayload payload,
 
     Option<List<String>> permissions = const Option.none(),
+    List<ColumnOperator<PostDocument>> operators = const [],
   }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.upsertRow(
-              databaseId: _databaseId,
-              tableId: _postsTableId,
-              rowId: postId.value,
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
+      TaskEither<UpsertPostException, Map<String, dynamic>>.fromEither(
+            ColumnOperator.merged(
+              payload.toData(),
+              operators,
+              replacesData: true,
+            ).mapLeft<UpsertPostException>(UpsertPostInvalidOperator.new),
+          )
+          .flatMap(
+            (data) => TaskEither.tryCatch(
+              () => _tablesDB.upsertRow(
+                databaseId: _databaseId,
+                tableId: _postsTableId,
+                rowId: postId.value,
+                data: data,
+                permissions: permissions.toNullable(),
+              ),
+              UpsertPostException.fromError,
             ),
-            UpsertPostException.fromError,
           )
           .chainEither(
             (row) => _toPostDocument(row).mapLeft(UpsertPostMalformedRow.new),
@@ -948,23 +973,36 @@ class StagedPostsClient {
   ///
   /// The change is applied when the transaction is committed, and the values
   /// are checked at that moment.
+  ///
+  /// [operators] change more columns on the server, from the values the row
+  /// has at that moment. A column the payload sets cannot have an operator too.
   TaskEither<UpdatePostException, Unit> updatePost({
     required PostId postId,
     PostUpdatePayload payload = const PostUpdatePayload(),
     Option<List<String>> permissions = const Option.none(),
+    List<ColumnOperator<PostDocument>> operators = const [],
   }) =>
-      TaskEither<UpdatePostException, PostUpdatePayload>.fromPredicate(
-            payload,
-            (value) => value.isNotEmpty || permissions.isSome(),
-            (_) => const UpdatePostNothingToUpdate(),
+      TaskEither<UpdatePostException, Map<String, dynamic>>.fromEither(
+            ColumnOperator.merged(
+                  payload.toData(),
+                  operators,
+                  replacesData: false,
+                )
+                .mapLeft<UpdatePostException>(UpdatePostInvalidOperator.new)
+                .filterOrElse(
+                  (data) => data.isNotEmpty || permissions.isSome(),
+                  (_) => const UpdatePostNothingToUpdate(),
+                ),
           )
           .flatMap(
-            (value) => TaskEither.tryCatch(() async {
+            (data) => TaskEither.tryCatch(() async {
+              // The answer is not read: until the commit, the row it holds
+              // carries operators in place of their results.
               await _tablesDB.updateRow(
                 databaseId: _databaseId,
                 tableId: PostsClient._postsTableId,
                 rowId: postId.value,
-                data: value.toData(),
+                data: data,
                 permissions: permissions.toNullable(),
                 transactionId: _transactionId.value,
               );
@@ -985,23 +1023,37 @@ class StagedPostsClient {
 
   /// Stages the creation of the post with [postId] from [payload], or the
   /// replacement of its columns when it already exists.
+  ///
+  /// An operator of [operators] takes the place of the value [payload] has
+  /// for its column. On a new row it starts from an empty cell: an
+  /// increment by 5 gives 5.
   TaskEither<UpsertPostException, Unit> upsertPost({
     required PostId postId,
     required PostCreatePayload payload,
 
     Option<List<String>> permissions = const Option.none(),
+    List<ColumnOperator<PostDocument>> operators = const [],
   }) =>
-      TaskEither.tryCatch(() async {
-            await _tablesDB.upsertRow(
-              databaseId: _databaseId,
-              tableId: PostsClient._postsTableId,
-              rowId: postId.value,
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
-              transactionId: _transactionId.value,
-            );
-            return unit;
-          }, UpsertPostException.fromError)
+      TaskEither<UpsertPostException, Map<String, dynamic>>.fromEither(
+            ColumnOperator.merged(
+              payload.toData(),
+              operators,
+              replacesData: true,
+            ).mapLeft<UpsertPostException>(UpsertPostInvalidOperator.new),
+          )
+          .flatMap(
+            (data) => TaskEither.tryCatch(() async {
+              await _tablesDB.upsertRow(
+                databaseId: _databaseId,
+                tableId: PostsClient._postsTableId,
+                rowId: postId.value,
+                data: data,
+                permissions: permissions.toNullable(),
+                transactionId: _transactionId.value,
+              );
+              return unit;
+            }, UpsertPostException.fromError),
+          )
           .timedOut(_timeout, UpsertPostTimedOut.new)
           .observed(
             _observer,
@@ -1144,16 +1196,21 @@ class PostsClientOperations {
   ///
   /// Pass [permissions] to replace the permissions of the row. They can be
   /// changed on their own, with an empty [payload].
+  ///
+  /// [operators] change more columns on the server, from the values the row
+  /// has at that moment. A column the payload sets cannot have an operator too.
   RowOperation updatePost({
     required PostId postId,
     PostUpdatePayload payload = const PostUpdatePayload(),
     Option<List<String>> permissions = const Option.none(),
+    List<ColumnOperator<PostDocument>> operators = const [],
   }) => RowOperation.update(
     databaseId: _databaseId,
     tableId: PostsClient._postsTableId,
     rowId: postId.value,
     data: payload.toData(),
     permissions: permissions,
+    operators: operators,
   );
 
   /// The creation of the post with [postId] from [payload], or the
@@ -1162,16 +1219,22 @@ class PostsClientOperations {
   /// The row gets [permissions] and no others: unlike a row created by
   /// itself, it does not get those of its creator. Pass `const []` for a
   /// table without row security.
+  ///
+  /// An operator of [operators] takes the place of the value [payload] has
+  /// for its column. On a new row it starts from an empty cell: an
+  /// increment by 5 gives 5.
   RowOperation upsertPost({
     required PostId postId,
     required PostCreatePayload payload,
     required List<String> permissions,
+    List<ColumnOperator<PostDocument>> operators = const [],
   }) => RowOperation.upsert(
     databaseId: _databaseId,
     tableId: PostsClient._postsTableId,
     rowId: postId.value,
     data: payload.toData(),
     permissions: permissions,
+    operators: operators,
   );
 
   /// The addition of [by] to [column] of the post with [postId], in one step on

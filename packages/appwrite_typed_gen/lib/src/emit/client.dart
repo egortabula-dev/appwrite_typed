@@ -293,10 +293,55 @@ String emitClient(
   final updateParameters = policy == null
       ? '${t.updatePayload} payload = const ${t.updatePayload}(),\n'
             'Option<List<String>> permissions = const Option.none(),'
+      // With operators a call can change columns without the payload.
+      : t.hasOperators
+      ? '${t.updatePayload} payload = const ${t.updatePayload}(),'
       : 'required ${t.updatePayload} payload,';
   final updateCheck = policy == null
       ? 'value.isNotEmpty || permissions.isSome()'
       : 'value.isNotEmpty';
+  // With `operators` in the spec, update and upsert take operators that the
+  // server applies itself. They join the data of the payload before the
+  // request, and a wrong one fails the call without sending it.
+  final operatorsParameter = t.hasOperators
+      ? '\n    List<ColumnOperator<${t.rowType}>> operators = const [],'
+      : '';
+  final updateStart = t.hasOperators
+      ? '''
+TaskEither<${update}Exception, Map<String, dynamic>>.fromEither(
+          ColumnOperator.merged(payload.toData(), operators, replacesData: false)
+              .mapLeft<${update}Exception>(${update}InvalidOperator.new)
+              .filterOrElse(
+                (data) => ${updateCheck.replaceAll('value.', 'data.')},
+                (_) => const ${update}NothingToUpdate(),
+              ),
+        )'''
+      : '''
+TaskEither<${update}Exception, ${t.updatePayload}>.fromPredicate(
+          payload,
+          (value) => $updateCheck,
+          (_) => const ${update}NothingToUpdate(),
+        )''';
+  final updateValue = t.hasOperators ? 'data' : 'value';
+  final updateData = t.hasOperators ? 'data' : 'value.toData()';
+  String upserted(String call) => t.hasOperators
+      ? '''
+TaskEither<${upsert}Exception, Map<String, dynamic>>.fromEither(
+          ColumnOperator.merged(payload.toData(), operators, replacesData: true)
+              .mapLeft<${upsert}Exception>(${upsert}InvalidOperator.new),
+        ).flatMap((data) => $call)'''
+      : call;
+  final upsertData = t.hasOperators ? 'data' : 'payload.toData()';
+  final operatorsDoc = t.hasOperators
+      ? '\n  ///\n/// [operators] change more columns on the server, from the values '
+            'the row\n/// has at that moment. A column the payload sets cannot '
+            'have an operator too.'
+      : '';
+  final upsertOperatorsDoc = t.hasOperators
+      ? '\n  ///\n/// An operator of [operators] takes the place of the value '
+            '[payload] has\n/// for its column. On a new row it starts from an '
+            'empty cell: an\n/// increment by 5 gives 5.'
+      : '';
   final updateArgument = policy == null
       ? 'permissions: permissions.toNullable(),'
       : '';
@@ -596,23 +641,19 @@ $listDoc
     if (offered.contains(Operation.update))
       '''
   /// Changes the columns set in [payload] on the ${t.noun} with [$id].
-  $updateDoc
+  $updateDoc$operatorsDoc
   TaskEither<${update}Exception, ${t.document}> ${camel(update)}({
     required ${t.idType} $id,
-    $updateParameters
+    $updateParameters$operatorsParameter
   }) =>
-      TaskEither<${update}Exception, ${t.updatePayload}>.fromPredicate(
-            payload,
-            (value) => $updateCheck,
-            (_) => const ${update}NothingToUpdate(),
-          )
+      $updateStart
           .flatMap(
-            (value) => TaskEither.tryCatch(
+            ($updateValue) => TaskEither.tryCatch(
               () => _tablesDB.updateRow(
                 databaseId: _databaseId,
                 tableId: $tableId,
                 rowId: $id.value,
-                data: value.toData(),
+                data: $updateData,
                 $updateArgument
               ),
               ${update}Exception.fromError,
@@ -629,22 +670,23 @@ $listDoc
   ///
   /// [payload] must hold every required column either way. An optional
   /// column it leaves out keeps the value an existing row has; to clear it,
-  /// update the row.
+  /// update the row.$upsertOperatorsDoc
   TaskEither<${upsert}Exception, ${t.document}> ${camel(upsert)}({
     required ${t.idType} $id,
     required ${t.createPayload} payload,
-    $writeParameters
+    $writeParameters$operatorsParameter
   }) =>
-      TaskEither.tryCatch(
+      ${upserted('''
+TaskEither.tryCatch(
         () => _tablesDB.upsertRow(
           databaseId: _databaseId,
           tableId: $tableId,
           rowId: $id.value,
-          data: payload.toData(),
+          data: $upsertData,
           $writeArgument
         ),
         ${upsert}Exception.fromError,
-      ).chainEither(
+      )''')}.chainEither(
         (row) => $toDocument(row).mapLeft(${upsert}MalformedRow.new),
       );
 ''',
@@ -768,34 +810,34 @@ $listDoc
   /// The change of the columns set in [payload] on the ${t.noun} with [$id].
   ///
   /// A change of nothing is refused by `commit` before it sends anything.
-  $updateDoc
+  $updateDoc$operatorsDoc
   RowOperation ${camel(update)}({
     required ${t.idType} $id,
-    $updateParameters
+    $updateParameters$operatorsParameter
   }) => RowOperation.update(
     databaseId: _databaseId,
     tableId: ${t.client}.$tableId,
     rowId: $id.value,
     data: payload.toData(),
     ${policy == null ? 'permissions: permissions,' : ''}
-  );
+${t.hasOperators ? '    operators: operators,\n' : ''}  );
 ''',
     if (offered.contains(Operation.upsert))
       '''
   /// The creation of the ${t.noun} with [$id] from [payload], or the
   /// replacement of its columns when it already exists.
-  $permissionsDoc
+  $permissionsDoc$upsertOperatorsDoc
   RowOperation ${camel(upsert)}({
     required ${t.idType} $id,
     required ${t.createPayload} payload,
-    $operationPermissions
+    $operationPermissions$operatorsParameter
   }) => RowOperation.upsert(
     databaseId: _databaseId,
     tableId: ${t.client}.$tableId,
     rowId: $id.value,
     data: payload.toData(),
     permissions: $operationPermissionsArgument,
-  );
+${t.hasOperators ? '    operators: operators,\n' : ''}  );
 ''',
     for (final (operation, word, bound) in [
       (Operation.increment, 'The addition of [by] to', 'max'),
@@ -880,23 +922,19 @@ ${operationMethods.join('\n')}
   /// [$id].
   ///
   /// The change is applied when the transaction is committed, and the values
-  /// are checked at that moment.
+  /// are checked at that moment.$operatorsDoc
   TaskEither<${update}Exception, Unit> ${camel(update)}({
     required ${t.idType} $id,
-    $updateParameters
+    $updateParameters$operatorsParameter
   }) =>
-      TaskEither<${update}Exception, ${t.updatePayload}>.fromPredicate(
-        payload,
-        (value) => $updateCheck,
-        (_) => const ${update}NothingToUpdate(),
-      ).flatMap(
-        (value) => TaskEither.tryCatch(
-          () async {
+      $updateStart.flatMap(
+        ($updateValue) => TaskEither.tryCatch(
+          () async {${t.hasOperators ? '\n            // The answer is not read: until the commit, the row it holds\n            // carries operators in place of their results.' : ''}
             await _tablesDB.updateRow(
               databaseId: _databaseId,
               tableId: ${t.client}.$tableId,
               rowId: $id.value,
-              data: value.toData(),
+              data: $updateData,
               $updateArgument
               transactionId: _transactionId.value,
             );
@@ -909,25 +947,26 @@ ${operationMethods.join('\n')}
     if (offered.contains(Operation.upsert))
       '''
   /// Stages the creation of the ${t.noun} with [$id] from [payload], or the
-  /// replacement of its columns when it already exists.
+  /// replacement of its columns when it already exists.$upsertOperatorsDoc
   TaskEither<${upsert}Exception, Unit> ${camel(upsert)}({
     required ${t.idType} $id,
     required ${t.createPayload} payload,
-    $writeParameters
-  }) => TaskEither.tryCatch(
+    $writeParameters$operatorsParameter
+  }) => ${upserted('''
+TaskEither.tryCatch(
     () async {
       await _tablesDB.upsertRow(
         databaseId: _databaseId,
         tableId: ${t.client}.$tableId,
         rowId: $id.value,
-        data: payload.toData(),
+        data: $upsertData,
         $writeArgument
         transactionId: _transactionId.value,
       );
       return unit;
     },
     ${upsert}Exception.fromError,
-  );
+  )''')};
 ''',
     for (final (operation, word, bound, sdk) in [
       (Operation.increment, 'adding [by] to', 'max', 'incrementRowColumn'),

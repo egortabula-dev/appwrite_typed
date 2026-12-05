@@ -68,6 +68,44 @@ class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
     opt: true,
     def: const Option.none(),
   );
+  static List<String> _$tags(PostCreatePayload v) => v.tags;
+  static const Field<PostCreatePayload, List<String>> _f$tags = Field(
+    'tags',
+    _$tags,
+    opt: true,
+    def: const [],
+  );
+  static List<int> _$scores(PostCreatePayload v) => v.scores;
+  static const Field<PostCreatePayload, List<int>> _f$scores = Field(
+    'scores',
+    _$scores,
+    opt: true,
+    def: const [],
+  );
+  static Option<bool> _$isPinned(PostCreatePayload v) => v.isPinned;
+  static const Field<PostCreatePayload, Option<bool>> _f$isPinned = Field(
+    'isPinned',
+    _$isPinned,
+    opt: true,
+    def: const Option.none(),
+  );
+  static Option<DateTime> _$publishedAt(PostCreatePayload v) => v.publishedAt;
+  static const Field<PostCreatePayload, Option<DateTime>> _f$publishedAt =
+      Field('publishedAt', _$publishedAt, opt: true, def: const Option.none());
+  static Option<double> _$rating(PostCreatePayload v) => v.rating;
+  static const Field<PostCreatePayload, Option<double>> _f$rating = Field(
+    'rating',
+    _$rating,
+    opt: true,
+    def: const Option.none(),
+  );
+  static Option<String> _$subtitle(PostCreatePayload v) => v.subtitle;
+  static const Field<PostCreatePayload, Option<String>> _f$subtitle = Field(
+    'subtitle',
+    _$subtitle,
+    opt: true,
+    def: const Option.none(),
+  );
 
   @override
   final MappableFields<PostCreatePayload> fields = const {
@@ -79,6 +117,12 @@ class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
     #videoId: _f$videoId,
     #imageId: _f$imageId,
     #user: _f$user,
+    #tags: _f$tags,
+    #scores: _f$scores,
+    #isPinned: _f$isPinned,
+    #publishedAt: _f$publishedAt,
+    #rating: _f$rating,
+    #subtitle: _f$subtitle,
   };
 
   @override
@@ -93,6 +137,12 @@ class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
       videoId: data.dec(_f$videoId),
       imageId: data.dec(_f$imageId),
       user: data.dec(_f$user),
+      tags: data.dec(_f$tags),
+      scores: data.dec(_f$scores),
+      isPinned: data.dec(_f$isPinned),
+      publishedAt: data.dec(_f$publishedAt),
+      rating: data.dec(_f$rating),
+      subtitle: data.dec(_f$subtitle),
     );
   }
 
@@ -159,6 +209,8 @@ abstract class PostCreatePayloadCopyWith<
   $Out
 >
     implements ClassCopyWith<$R, $In, $Out> {
+  ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get tags;
+  ListCopyWith<$R, int, ObjectCopyWith<$R, int, int>> get scores;
   $R call({
     String? title,
     int? views,
@@ -168,6 +220,12 @@ abstract class PostCreatePayloadCopyWith<
     Option<String>? videoId,
     Option<PostImageId>? imageId,
     Option<AuthorId>? user,
+    List<String>? tags,
+    List<int>? scores,
+    Option<bool>? isPinned,
+    Option<DateTime>? publishedAt,
+    Option<double>? rating,
+    Option<String>? subtitle,
   });
   PostCreatePayloadCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(
     Then<$Out2, $R2> t,
@@ -183,6 +241,20 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
   late final ClassMapperBase<PostCreatePayload> $mapper =
       PostCreatePayloadMapper.ensureInitialized();
   @override
+  ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get tags =>
+      ListCopyWith(
+        $value.tags,
+        (v, t) => ObjectCopyWith(v, $identity, t),
+        (v) => call(tags: v),
+      );
+  @override
+  ListCopyWith<$R, int, ObjectCopyWith<$R, int, int>> get scores =>
+      ListCopyWith(
+        $value.scores,
+        (v, t) => ObjectCopyWith(v, $identity, t),
+        (v) => call(scores: v),
+      );
+  @override
   $R call({
     String? title,
     int? views,
@@ -192,6 +264,12 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
     Option<String>? videoId,
     Option<PostImageId>? imageId,
     Option<AuthorId>? user,
+    List<String>? tags,
+    List<int>? scores,
+    Option<bool>? isPinned,
+    Option<DateTime>? publishedAt,
+    Option<double>? rating,
+    Option<String>? subtitle,
   }) => $apply(
     FieldCopyWithData({
       if (title != null) #title: title,
@@ -202,6 +280,12 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
       if (videoId != null) #videoId: videoId,
       if (imageId != null) #imageId: imageId,
       if (user != null) #user: user,
+      if (tags != null) #tags: tags,
+      if (scores != null) #scores: scores,
+      if (isPinned != null) #isPinned: isPinned,
+      if (publishedAt != null) #publishedAt: publishedAt,
+      if (rating != null) #rating: rating,
+      if (subtitle != null) #subtitle: subtitle,
     }),
   );
   @override
@@ -214,6 +298,12 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
     videoId: data.get(#videoId, or: $value.videoId),
     imageId: data.get(#imageId, or: $value.imageId),
     user: data.get(#user, or: $value.user),
+    tags: data.get(#tags, or: $value.tags),
+    scores: data.get(#scores, or: $value.scores),
+    isPinned: data.get(#isPinned, or: $value.isPinned),
+    publishedAt: data.get(#publishedAt, or: $value.publishedAt),
+    rating: data.get(#rating, or: $value.rating),
+    subtitle: data.get(#subtitle, or: $value.subtitle),
   );
 
   @override

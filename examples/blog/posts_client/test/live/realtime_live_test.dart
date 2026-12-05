@@ -101,6 +101,66 @@ void main() {
     await realtime.disconnect();
   });
 
+  test('an update by operators reaches the stream with its results, '
+      'directly, staged and in a commit', () async {
+    // Arrange
+    final id = newId();
+    await create(id, views: 10);
+    final listener = _Listener(
+      posts.watchPosts(where: [PostFields.id.equal(id)]),
+    );
+    await _settle();
+
+    // Act
+    _right(
+      await posts
+          .updatePost(
+            postId: id,
+            operators: [
+              PostOperators.views.increment(by: 5),
+              PostOperators.tags.append(['live']),
+            ],
+          )
+          .run(),
+    );
+    _right(
+      await transactions
+          .run(
+            body: (tx) => posts
+                .staged(tx)
+                .updatePost(
+                  postId: id,
+                  operators: [PostOperators.views.multiply(2)],
+                )
+                .mapLeft<Object>((e) => e),
+            onException: (exception) => exception,
+          )
+          .run(),
+    );
+    _right(
+      await transactions.commit([
+        posts.operations.updatePost(
+          postId: id,
+          operators: [PostOperators.isPinned.toggle()],
+        ),
+      ]).run(),
+    );
+    await _settle();
+    await listener.cancel();
+
+    // Assert
+    final events = listener.events;
+    expect(events, hasLength(3));
+    final rows = [
+      for (final event in events)
+        (event as RowUpdated<PostId, PostEventDocument>).row,
+    ];
+    expect(rows[0].views, 15);
+    expect(rows[0].tags, ['live']);
+    expect(rows[1].views, 30);
+    expect(rows[2].isPinned, const Some(true));
+  });
+
   group('watchPosts', () {
     test(
       'reports a creation, a change, a counter, an upsert and a deletion',

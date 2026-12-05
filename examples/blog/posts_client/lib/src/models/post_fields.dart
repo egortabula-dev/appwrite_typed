@@ -45,5 +45,23 @@ abstract final class PostFields {
   /// `user`
   static const user = RelationColumn<PostDocument, AuthorDocument>('user');
 
+  /// `tags`
+  static const tags = ListColumn<PostDocument, String>('tags');
+
+  /// `scores`
+  static const scores = ListColumn<PostDocument, int>('scores');
+
+  /// `isPinned`
+  static const isPinned = BoolColumn<PostDocument>('isPinned');
+
+  /// `publishedAt`
+  static const publishedAt = DateTimeColumn<PostDocument>('publishedAt');
+
+  /// `rating`
+  static const rating = NumColumn<PostDocument, double>('rating');
+
+  /// `subtitle`
+  static const subtitle = StringColumn<PostDocument>('subtitle');
+
   static String _typeToValue(PostType value) => value.value;
 }

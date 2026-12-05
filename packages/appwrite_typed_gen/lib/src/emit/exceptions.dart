@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 
 /// What a variant carries.
-enum _Payload { none, message, failure, error, statusCode }
+enum _Payload { none, message, failure, error, statusCode, problem }
 
 class _Variant {
   const _Variant(
@@ -96,6 +96,13 @@ const _rejectedData = _Variant(
   'The server rejected the data: a value is out of range or malformed.',
   match: 'AppwriteException(code: 400, :final message)',
   payload: _Payload.message,
+);
+
+const _invalidOperator = _Variant(
+  'InvalidOperator',
+  'An operator of the call has an argument the server would refuse, or two '
+      'changes meet in one column. Nothing was sent.',
+  payload: _Payload.problem,
 );
 
 const _timedOut = _Variant(
@@ -252,11 +259,21 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
     _unexpected,
   ],
   Operation.update => [
-    const _Variant(
+    _Variant(
       'NothingToUpdate',
-      'The call sets no column and no permissions, so there is nothing '
-          'to send.',
+      switch ((t.hasOperators, t.spec.permissions == null)) {
+        (true, true) =>
+          'The call sets no column, has no operator and sets no '
+              'permissions, so there is nothing to send.',
+        (true, false) =>
+          'The call sets no column and has no operator, so there is '
+              'nothing to send.',
+        (false, _) =>
+          'The call sets no column and no permissions, so there is '
+              'nothing to send.',
+      },
     ),
+    if (t.hasOperators) _invalidOperator,
     _notFound(t),
     _uniqueViolation,
     _Variant(
@@ -277,6 +294,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
     _unexpected,
   ],
   Operation.upsert => [
+    if (t.hasOperators) _invalidOperator,
     _uniqueViolation,
     _Variant(
       'Forbidden',
@@ -452,6 +470,10 @@ String emitException(Operation operation, TableIR table) {
         'const $name(this.statusCode);\n\n'
             '${field('The status code of the answer.')}\n'
             'final int statusCode;',
+      _Payload.problem =>
+        'const $name(this.problem);\n\n'
+            '/// What is wrong, and in which column.\n'
+            'final OperatorProblem problem;',
     };
     final shared = v.shared == null ? '' : ' implements ${v.shared}';
     return '''

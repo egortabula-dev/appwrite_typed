@@ -1129,10 +1129,11 @@
               "increment",
               "decrement",
               "delete",
-              "watch"
+              "watch",
+              "operators"
             ]
           },
-          "description": "The operations the client offers. Defaults to get, list, create, update and delete; upsert, increment, decrement and watch are generated only when listed. watch adds realtime streams of row events and makes the client take a Realtime. Named queries are always generated."
+          "description": "The operations the client offers. Defaults to get, list, create, update and delete; upsert, increment, decrement, watch and operators are generated only when listed. watch adds realtime streams of row events and makes the client take a Realtime. operators adds a list of changes the server makes itself (increment, append to an array, toggle, ...) to update and upsert, and needs one of them. Named queries are always generated."
         },
         "columns": {
           "type": "array",
