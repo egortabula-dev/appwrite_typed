@@ -1455,7 +1455,7 @@ auth.updatePrefs((prefs) => prefs.copyWith(onboarded: true));
 |---|---|
 | `GetAuthUserException` | `Blocked`, `MalformedUser`, `RateLimited`, `Unexpected` |
 | `SignUpException` | `AlreadyExists`, `InvalidPassword`, `WeakPassword`, `MethodDisabled`, `UserLimitReached`, `MalformedUser`, `RateLimited`, `Rejected`, `Unexpected` |
-| `SignInException` | `InvalidCredentials`, `InvalidToken`, `Blocked`, `AlreadySignedIn`, `PasswordResetRequired`, `MethodDisabled`, `ProviderDisabled`, `Cancelled`, `ProviderFailed`, `AccountExists`, `MalformedUser`, `RateLimited`, `Rejected`, `Unexpected` |
+| `SignInException` | `InvalidCredentials`, `InvalidToken`, `Blocked`, `AlreadySignedIn`, `PasswordResetRequired`, `MethodDisabled`, `UserLimitReached`, `ProviderDisabled`, `Cancelled`, `ProviderFailed`, `AccountExists`, `MalformedUser`, `RateLimited`, `Rejected`, `Unexpected` |
 | `RequestSignInException` | `MailUnavailable`, `MethodDisabled`, `UserLimitReached`, `RateLimited`, `Rejected`, `Unexpected` |
 | `SignOutException` | `Blocked`, `NotFound`, `NotSignedIn`, `RateLimited`, `Unexpected` |
 | `GetSessionsException` | `Blocked`, `MalformedSession`, `NotSignedIn`, `RateLimited`, `Unexpected` |
@@ -1485,7 +1485,7 @@ Appwrite на 18.11.2026. Какой тип ошибки сервера во ч�
 | `password_recently_used`, `password_personal_data`, `password_pwned` | `WeakPassword` с причиной `PasswordProblem` | нет: проверки выключены в проекте по умолчанию |
 | `user_password_reset_required` | `SignInPasswordResetRequired` | нет |
 | `user_auth_method_unsupported` | `MethodDisabled` | нет |
-| `user_count_exceeded` | `SignUpUserLimitReached` | нет |
+| `user_count_exceeded`: в проекте столько пользователей, сколько разрешено | `UserLimitReached` при регистрации, запросе кода или ссылки и при входе, который создал бы аккаунт: анонимном, через браузер, с токеном Google или Apple. Вход через функцию создаёт аккаунт серверным ключом, и лимит на него не действует | да, кроме браузера и токенов |
 | `general_smtp_disabled` | `MailUnavailable` | нет: на тестовом сервере почта настроена |
 
 `user_oauth2_unauthorized`, `user_oauth2_bad_request`,

@@ -341,6 +341,8 @@ sealed class SignInException implements Exception {
     AppwriteException(type: 'user_invalid_token') => const SignInInvalidToken(),
     AppwriteException(type: 'user_auth_method_unsupported') =>
       const SignInMethodDisabled(),
+    AppwriteException(type: 'user_count_exceeded') =>
+      const SignInUserLimitReached(),
     AppwriteException(type: 'user_password_reset_required') =>
       const SignInPasswordResetRequired(),
     AppwriteException(type: 'user_invalid_credentials') =>
@@ -449,6 +451,16 @@ final class SignInInvalidToken extends SignInException {
 
   @override
   String toString() => 'SignInInvalidToken()';
+}
+
+/// The sign-in would have created an account, and the project has as many
+/// users as it is allowed to have. Those who have an account still sign in.
+final class SignInUserLimitReached extends SignInException {
+  /// Creates a [SignInUserLimitReached].
+  const SignInUserLimitReached();
+
+  @override
+  String toString() => 'SignInUserLimitReached()';
 }
 
 /// Signing in with an email and a password is turned off in the project.
