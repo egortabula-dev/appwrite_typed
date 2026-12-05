@@ -680,6 +680,10 @@ class UsersClient {
     _observer,
     _timeout,
   );
+
+  /// The write operations of this client as values, sent by
+  /// `TransactionsClient.commit` together and in one request.
+  UsersClientOperations get operations => UsersClientOperations._(_databaseId);
 }
 
 /// The write operations of [UsersClient] staged in a transaction.
@@ -808,6 +812,64 @@ class StagedUsersClient {
               itemId: Some(userId.value),
             ),
           );
+}
+
+/// The write operations of [UsersClient] as values: nothing is sent when
+/// one is made.
+///
+/// Obtained from [UsersClient.operations]. `TransactionsClient.commit`
+/// sends them, with those of other clients, in one request, and applies
+/// all of them or none.
+class UsersClientOperations {
+  const UsersClientOperations._(this._databaseId);
+
+  final String _databaseId;
+
+  /// The creation of the user [userId] from [payload].
+  ///
+  /// The id is made by the caller: `commit` answers with no rows, and the
+  /// id is what the row is read by afterwards, and what tells a repeated
+  /// write from a new one.
+  ///
+  /// The row gets [permissions] and no others: unlike a row created by
+  /// itself, it does not get those of its creator. Pass `const []` for a
+  /// table without row security.
+  RowOperation createUser({
+    required UserId userId,
+    required UserCreatePayload payload,
+    required List<String> permissions,
+  }) => RowOperation.create(
+    databaseId: _databaseId,
+    tableId: UsersClient._usersTableId,
+    rowId: userId.value,
+    data: payload.toData(),
+    permissions: permissions,
+  );
+
+  /// The change of the columns set in [payload] on the user with [userId].
+  ///
+  /// A change of nothing is refused by `commit` before it sends anything.
+  ///
+  /// Pass [permissions] to replace the permissions of the row. They can be
+  /// changed on their own, with an empty [payload].
+  RowOperation updateUser({
+    required UserId userId,
+    UserUpdatePayload payload = const UserUpdatePayload(),
+    Option<List<String>> permissions = const Option.none(),
+  }) => RowOperation.update(
+    databaseId: _databaseId,
+    tableId: UsersClient._usersTableId,
+    rowId: userId.value,
+    data: payload.toData(),
+    permissions: permissions,
+  );
+
+  /// The deletion of the user with [userId].
+  RowOperation deleteUser({required UserId userId}) => RowOperation.delete(
+    databaseId: _databaseId,
+    tableId: UsersClient._usersTableId,
+    rowId: userId.value,
+  );
 }
 
 /// The cursors of a page of [UserDocument] rows.

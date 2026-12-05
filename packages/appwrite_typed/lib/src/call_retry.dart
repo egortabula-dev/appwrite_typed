@@ -8,8 +8,9 @@ import 'package:fpdart/fpdart.dart';
 /// the server could not be reached, or a gateway answered that it is away
 /// for a while (502, 503, 504).
 ///
-/// Only reads are repeated. A write whose answer was lost may have gone
-/// through, and repeating it would do it twice.
+/// Only what applies nothing is repeated: reads, and the steps of a
+/// transaction before its commit. A write whose answer was lost may have
+/// gone through, and repeating it would do it twice.
 final class RetryPolicy {
   /// Creates a [RetryPolicy].
   const RetryPolicy({

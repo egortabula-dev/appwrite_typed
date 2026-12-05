@@ -1,5 +1,6 @@
 // Checks transactions against a real Appwrite server: staged writes of the
-// posts client run by `TransactionsClient`.
+// posts client run by `TransactionsClient`, and its operations sent by
+// `commit` in one request.
 //
 // Skipped unless APPWRITE_API_KEY is set. Creates posts of its own and
 // deletes them afterwards.
@@ -248,5 +249,178 @@ void main() {
       _right(await posts.getPost(postId: existingId).run()).title,
       'Existing',
     );
+  });
+
+  group('commit', () {
+    test('applies every operation of one request', () async {
+      final id = newId('batch');
+      final before = _right(await posts.getPost(postId: existingId).run());
+
+      final result = await transactions.commit([
+        posts.operations.createPost(
+          postId: id,
+          payload: _post('Created in a batch'),
+          permissions: const [],
+        ),
+        posts.operations.incrementPost(
+          postId: existingId,
+          column: PostFields.views,
+          by: 2,
+        ),
+      ]).run();
+
+      expect(_right(result), unit);
+      final created = _right(await posts.getPost(postId: id).run());
+      final after = _right(await posts.getPost(postId: existingId).run());
+      expect(created.title, 'Created in a batch');
+      expect(after.views, before.views + 2);
+    });
+
+    test('a repeat with idempotentBy is a success and writes nothing '
+        'twice', () async {
+      final id = newId('repeated');
+      List<RowOperation> write() => [
+        posts.operations.createPost(
+          postId: id,
+          payload: _post('Once'),
+          permissions: const [],
+        ),
+        posts.operations.incrementPost(
+          postId: existingId,
+          column: PostFields.likes,
+        ),
+      ];
+      _right(await transactions.commit(write()).run());
+      final likes = _right(
+        await posts.getPost(postId: existingId).run(),
+      ).likes;
+
+      final operations = write();
+      final repeat = await transactions
+          .commit(operations, idempotentBy: Option.of(operations.first))
+          .run();
+
+      expect(_right(repeat), unit);
+      expect(
+        _right(await posts.getPost(postId: existingId).run()).likes,
+        likes,
+        reason: 'the repeat applied nothing',
+      );
+    });
+
+    test('a repeat of a write that deleted a row is a success with '
+        'idempotentBy', () async {
+      final id = newId('with-delete');
+      final doomed = newId('doomed');
+      _right(
+        await posts
+            .createPost(payload: _post('Doomed'), postId: Option.of(doomed))
+            .run(),
+      );
+      List<RowOperation> write() => [
+        posts.operations.createPost(
+          postId: id,
+          payload: _post('Replaces the doomed one'),
+          permissions: const [],
+        ),
+        posts.operations.deletePost(postId: doomed),
+      ];
+      _right(await transactions.commit(write()).run());
+
+      final operations = write();
+      final repeat = await transactions
+          .commit(operations, idempotentBy: Option.of(operations.first))
+          .run();
+
+      expect(_right(repeat), unit);
+      final withoutMarker = await transactions.commit(write()).run();
+      expect(_left(withoutMarker), isA<TransactionRejected>());
+    });
+
+    test('a taken id without idempotentBy is a conflict', () async {
+      final result = await transactions.commit([
+        posts.operations.createPost(
+          postId: existingId,
+          payload: _post('Duplicate'),
+          permissions: const [],
+        ),
+      ]).run();
+
+      expect(_left(result), isA<TransactionConflict>());
+    });
+
+    test('a conflict is not taken for a repeat when the row of idempotentBy '
+        'is not there', () async {
+      final id = newId('not-there');
+      final create = posts.operations.createPost(
+        postId: id,
+        payload: _post('Never'),
+        permissions: const [],
+      );
+
+      final result = await transactions.commit([
+        create,
+        posts.operations.createPost(
+          postId: existingId,
+          payload: _post('Duplicate'),
+          permissions: const [],
+        ),
+      ], idempotentBy: Option.of(create)).run();
+
+      expect(_left(result), isA<TransactionConflict>());
+      expect(
+        _left(await posts.getPost(postId: id).run()),
+        isA<GetPostNotFound>(),
+      );
+    });
+
+    test('a counter past its bound fails the commit, and nothing is '
+        'applied', () async {
+      final id = newId('bounded');
+
+      final result = await transactions.commit([
+        posts.operations.createPost(
+          postId: id,
+          payload: _post('Bounded'),
+          permissions: const [],
+        ),
+        posts.operations.incrementPost(
+          postId: existingId,
+          column: PostFields.views,
+          by: 1000000,
+          max: const Option.of(5),
+        ),
+      ]).run();
+
+      expect(_left(result), isA<TransactionRejected>());
+      expect(
+        _left(await posts.getPost(postId: id).run()),
+        isA<GetPostNotFound>(),
+      );
+    });
+
+    test('more operations than the plan allows are refused before the '
+        'commit', () async {
+      final result = await transactions.commit([
+        for (var i = 0; i < 101; i++)
+          posts.operations.updatePost(
+            postId: existingId,
+            payload: PostUpdatePayload(views: Option.of(i)),
+          ),
+      ]).run();
+
+      expect(_left(result), isA<TransactionLimitExceeded>());
+    });
+
+    test('an update of a row that is not there is refused', () async {
+      final result = await transactions.commit([
+        posts.operations.updatePost(
+          postId: PostId('tx-$run-missing'),
+          payload: const PostUpdatePayload(views: Option.of(1)),
+        ),
+      ]).run();
+
+      expect(_left(result), isA<TransactionRejected>());
+    });
   });
 }

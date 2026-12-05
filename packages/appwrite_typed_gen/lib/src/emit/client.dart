@@ -721,6 +721,132 @@ $listDoc
       );
 ''');
   }
+  final operations = '${t.client}Operations';
+  if (writes.isNotEmpty) {
+    methods.add('''
+  /// The write operations of this client as values, sent by
+  /// `TransactionsClient.commit` together and in one request.
+  $operations get operations => $operations._(_databaseId);
+''');
+  }
+  // A row created through `commit` gets no permissions from the server, not
+  // even those of its creator, so they are always given.
+  final operationPermissions = policy == null
+      ? 'required List<String> permissions,'
+      : requiredWriteParameters;
+  final operationPermissionsArgument = policy == null
+      ? 'permissions'
+      : policy.expression;
+  final permissionsDoc = policy == null
+      ? '///\n/// The row gets [permissions] and no others: unlike a row created '
+            'by\n/// itself, it does not get those of its creator. Pass '
+            '`const []` for a\n/// table without row security.'
+      : writeDoc;
+  final operationMethods = [
+    if (offered.contains(Operation.create))
+      '''
+  /// The creation of the ${t.noun} [$id] from [payload].
+  ///
+  /// The id is made by the caller: `commit` answers with no rows, and the
+  /// id is what the row is read by afterwards, and what tells a repeated
+  /// write from a new one.
+  $permissionsDoc
+  RowOperation ${camel(create)}({
+    required ${t.idType} $id,
+    required ${t.createPayload} payload,
+    $operationPermissions
+  }) => RowOperation.create(
+    databaseId: _databaseId,
+    tableId: ${t.client}.$tableId,
+    rowId: $id.value,
+    data: payload.toData(),
+    permissions: $operationPermissionsArgument,
+  );
+''',
+    if (offered.contains(Operation.update))
+      '''
+  /// The change of the columns set in [payload] on the ${t.noun} with [$id].
+  ///
+  /// A change of nothing is refused by `commit` before it sends anything.
+  $updateDoc
+  RowOperation ${camel(update)}({
+    required ${t.idType} $id,
+    $updateParameters
+  }) => RowOperation.update(
+    databaseId: _databaseId,
+    tableId: ${t.client}.$tableId,
+    rowId: $id.value,
+    data: payload.toData(),
+    ${policy == null ? 'permissions: permissions,' : ''}
+  );
+''',
+    if (offered.contains(Operation.upsert))
+      '''
+  /// The creation of the ${t.noun} with [$id] from [payload], or the
+  /// replacement of its columns when it already exists.
+  $permissionsDoc
+  RowOperation ${camel(upsert)}({
+    required ${t.idType} $id,
+    required ${t.createPayload} payload,
+    $operationPermissions
+  }) => RowOperation.upsert(
+    databaseId: _databaseId,
+    tableId: ${t.client}.$tableId,
+    rowId: $id.value,
+    data: payload.toData(),
+    permissions: $operationPermissionsArgument,
+  );
+''',
+    for (final (operation, word, bound) in [
+      (Operation.increment, 'The addition of [by] to', 'max'),
+      (Operation.decrement, 'The subtraction of [by] from', 'min'),
+    ])
+      if (offered.contains(operation))
+        '''
+  ${docComment('$word [column] of the ${t.noun} with [$id], in one step on the server.\n\nThe commit fails when the value would go past [$bound] or the bound of the column, and nothing is applied.', indent: 2)}
+  RowOperation ${operation.method(t)}({
+    required ${t.idType} $id,
+    required NumColumn<${t.rowType}, num> column,
+    num by = 1,
+    Option<num> $bound = const Option.none(),
+  }) => RowOperation.${operation.name}(
+    databaseId: _databaseId,
+    tableId: ${t.client}.$tableId,
+    rowId: $id.value,
+    column: column.key,
+    by: by,
+    $bound: $bound,
+  );
+''',
+    if (offered.contains(Operation.delete))
+      '''
+  /// The deletion of the ${t.noun} with [$id].
+  RowOperation ${camel(delete)}({required ${t.idType} $id}) =>
+      RowOperation.delete(
+        databaseId: _databaseId,
+        tableId: ${t.client}.$tableId,
+        rowId: $id.value,
+      );
+''',
+  ];
+  final operationsClass = writes.isEmpty
+      ? ''
+      : '''
+/// The write operations of [${t.client}] as values: nothing is sent when
+/// one is made.
+///
+/// Obtained from [${t.client}.operations]. `TransactionsClient.commit`
+/// sends them, with those of other clients, in one request, and applies
+/// all of them or none.
+class $operations {
+  const $operations._(this._databaseId);
+
+  final String _databaseId;
+
+${operationMethods.join('\n')}
+}
+''';
+
   final stagedMethods = [
     if (offered.contains(Operation.create))
       '''
@@ -927,6 +1053,8 @@ ${methods.join('\n')}
 }
 
 $stagedClass
+
+$operationsClass
 ${Operation.withFailureTypes(t).contains(Operation.list) ? [t.view, ...t.slices.values].map((view) => _cursors(view, t)).join('\n') : ''}
 ${decodesRow ? _mapper(t.view) : ''}
 ${t.slices.values.map(_mapper).join('\n')}

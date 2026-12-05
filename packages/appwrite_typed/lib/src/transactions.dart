@@ -1,4 +1,7 @@
+import 'dart:math';
+
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/call_retry.dart';
 import 'package:appwrite_typed/src/call_timeout.dart';
 import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/failures.dart';
@@ -26,9 +29,11 @@ sealed class TransactionException implements Exception {
           const TransactionLimitExceeded(),
         AppwriteException(code: 401 || 403) => const TransactionForbidden(),
         AppwriteException(code: 429) => const TransactionRateLimited(),
-        AppwriteException(code: 400, :final message) => TransactionRejected(
-          Option.fromNullable(message),
-        ),
+        AppwriteException(code: 400, :final message) ||
+        AppwriteException(
+          type: 'row_not_found',
+          :final message,
+        ) => TransactionRejected(Option.fromNullable(message)),
         AppwriteException(serverErrorCode: final code?) =>
           TransactionServerError(code),
         _ => TransactionUnexpected(error, stackTrace),
@@ -36,8 +41,12 @@ sealed class TransactionException implements Exception {
 }
 
 /// The server could not be reached: no network, a refused or broken
-/// connection, or one that was not made in time. Nothing says whether the
-/// request got through.
+/// connection, or one that was not made in time.
+///
+/// From a commit this means nothing was applied: when the answer to a
+/// commit is lost, the client asks the server how the transaction ended,
+/// and a write that went through is a success. When even that cannot be
+/// known, the failure is [TransactionUnconfirmed].
 final class TransactionNoConnection extends TransactionException
     implements NoConnectionFailure {
   /// Creates a [TransactionNoConnection].
@@ -47,9 +56,10 @@ final class TransactionNoConnection extends TransactionException
   String toString() => 'TransactionNoConnection()';
 }
 
-/// No answer came within the time limit of the client. The connection was
-/// there, so the request has most likely reached the server: a write may
-/// have gone through.
+/// No answer came within the time limit of the client.
+///
+/// From a commit this means nothing was applied, as with
+/// [TransactionNoConnection].
 final class TransactionTimedOut extends TransactionException
     implements TimedOutFailure {
   /// Creates a [TransactionTimedOut].
@@ -108,8 +118,9 @@ final class TransactionRateLimited extends TransactionException
   String toString() => 'TransactionRateLimited()';
 }
 
-/// The server refused a staged operation when it applied it: a value is out
-/// of range or malformed. Nothing was applied.
+/// The server refused an operation: a value is out of range or malformed,
+/// a counter would pass its bound, or a row to change or delete is not
+/// there. Nothing was applied.
 ///
 /// Staged data is checked when the transaction is committed, not when the
 /// operation is staged, so this is where such a mistake surfaces.
@@ -138,6 +149,25 @@ final class TransactionServerError extends TransactionException
   String toString() => 'TransactionServerError(statusCode: $statusCode)';
 }
 
+/// The answer to the commit was lost, and so was every attempt to learn
+/// from the server how the transaction ended. The write may have gone
+/// through or not.
+///
+/// It is safe to repeat a `commit` given `idempotentBy` with the same row
+/// ids: it tells a write that is already there from a new one. Anything
+/// else repeated may be applied twice, so this is not a failure that code
+/// repeating calls on a bad connection would repeat.
+final class TransactionUnconfirmed extends TransactionException {
+  /// Creates a [TransactionUnconfirmed].
+  const TransactionUnconfirmed(this.transactionId);
+
+  /// The transaction whose end is not known.
+  final TransactionId transactionId;
+
+  @override
+  String toString() => 'TransactionUnconfirmed(transactionId: $transactionId)';
+}
+
 /// Unexpected error catch-all.
 final class TransactionUnexpected extends TransactionException
     implements UnexpectedFailure {
@@ -156,11 +186,166 @@ final class TransactionUnexpected extends TransactionException
   String toString() => 'TransactionUnexpected(error: $error)';
 }
 
+/// One write to a row, described and not sent.
+///
+/// The generated clients build them through their `operations`, and
+/// [TransactionsClient.commit] sends a list of them in one request. The
+/// text of an operation names what it does and to which row, without the
+/// values, so it is safe to log.
+final class RowOperation {
+  /// Creates the row [rowId] from [data], with [permissions].
+  ///
+  /// A row created this way gets no permissions but these: the server does
+  /// not give its creator any, as it does for a row created one by one.
+  RowOperation.create({
+    required String databaseId,
+    required String tableId,
+    required String rowId,
+    required Map<String, dynamic> data,
+    required List<String> permissions,
+  }) : this._(
+         'create',
+         databaseId,
+         tableId,
+         rowId,
+         Map.unmodifiable(data),
+         Option.of(permissions),
+       );
+
+  /// Changes the columns in [data] of the row [rowId], and its permissions
+  /// when [permissions] is given. The permissions it already has are kept
+  /// otherwise.
+  RowOperation.update({
+    required String databaseId,
+    required String tableId,
+    required String rowId,
+    required Map<String, dynamic> data,
+    Option<List<String>> permissions = const Option.none(),
+  }) : this._(
+         'update',
+         databaseId,
+         tableId,
+         rowId,
+         Map.unmodifiable(data),
+         permissions,
+       );
+
+  /// Creates the row [rowId] from [data], or replaces its columns when it
+  /// exists. Its permissions become [permissions] either way.
+  RowOperation.upsert({
+    required String databaseId,
+    required String tableId,
+    required String rowId,
+    required Map<String, dynamic> data,
+    required List<String> permissions,
+  }) : this._(
+         'upsert',
+         databaseId,
+         tableId,
+         rowId,
+         Map.unmodifiable(data),
+         Option.of(permissions),
+       );
+
+  /// Adds [by] to [column] of the row [rowId], not past [max].
+  RowOperation.increment({
+    required String databaseId,
+    required String tableId,
+    required String rowId,
+    required String column,
+    required num by,
+    Option<num> max = const Option.none(),
+  }) : this._('increment', databaseId, tableId, rowId, {
+         'column': column,
+         'value': by,
+         if (max case Some(:final value)) 'max': value,
+       }, const Option.none());
+
+  /// Subtracts [by] from [column] of the row [rowId], not below [min].
+  RowOperation.decrement({
+    required String databaseId,
+    required String tableId,
+    required String rowId,
+    required String column,
+    required num by,
+    Option<num> min = const Option.none(),
+  }) : this._('decrement', databaseId, tableId, rowId, {
+         'column': column,
+         'value': by,
+         if (min case Some(:final value)) 'min': value,
+       }, const Option.none());
+
+  /// Deletes the row [rowId].
+  const RowOperation.delete({
+    required String databaseId,
+    required String tableId,
+    required String rowId,
+  }) : this._(
+         'delete',
+         databaseId,
+         tableId,
+         rowId,
+         const {},
+         const Option.none(),
+       );
+
+  const RowOperation._(
+    this.action,
+    this.databaseId,
+    this.tableId,
+    this.rowId,
+    this._data,
+    this._permissions,
+  );
+
+  /// What the operation does: `create`, `update`, `upsert`, `increment`,
+  /// `decrement` or `delete`.
+  final String action;
+
+  /// The database of the row.
+  final String databaseId;
+
+  /// The table of the row.
+  final String tableId;
+
+  /// The id of the row.
+  final String rowId;
+
+  final Map<String, dynamic> _data;
+  final Option<List<String>> _permissions;
+
+  /// Whether the operation changes nothing: an update with no columns and
+  /// no permissions.
+  bool get isEmpty =>
+      action == 'update' && _data.isEmpty && _permissions.isNone();
+
+  /// The operation as the server takes it.
+  Map<String, dynamic> toMap() => {
+    'action': action,
+    'databaseId': databaseId,
+    'tableId': tableId,
+    'rowId': rowId,
+    if (action != 'delete')
+      'data': {
+        ..._data,
+        if (_permissions case Some(:final value)) r'$permissions': value,
+      },
+  };
+
+  @override
+  String toString() => '$action $tableId/$rowId';
+}
+
 /// Runs operations of several clients as one transaction.
 ///
 /// A transaction belongs to the repository layer: it ties together writes
-/// that different clients know nothing about. The clients give the pieces,
-/// their `staged` operations, and this class runs them.
+/// that different clients know nothing about. The clients give the pieces
+/// and this class runs them, in one of two ways:
+///
+/// - [commit] sends the `operations` of the clients in one request. Three
+///   requests make the whole write, however many rows it has.
+/// - [run] lets the `staged` operations of the clients be called one by
+///   one, with a failure of each and any logic between them.
 class TransactionsClient {
   /// Creates a [TransactionsClient].
   ///
@@ -169,15 +354,23 @@ class TransactionsClient {
   /// server before it fails with [TransactionTimedOut]; `None` waits for
   /// ever. The operations staged in between are calls of the clients, with
   /// the observer and the limit of those clients.
+  ///
+  /// `retry` repeats what is safe to repeat when the server cannot be
+  /// reached: opening a transaction, a whole [commit] whose operations were
+  /// not committed, and asking the server how a commit ended. A commit is
+  /// sent again only when the server says the transaction is still open.
+  /// Without a policy, a lost answer to a commit is still checked once.
   const TransactionsClient({
     required this._tablesDB,
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
+    this._retry = const Option.none(),
   });
 
   final TablesDB _tablesDB;
   final Option<ClientObserver> _observer;
   final Option<Duration> _timeout;
+  final Option<RetryPolicy> _retry;
 
   ClientCall _call(String method, String target) => ClientCall(
     client: 'TransactionsClient',
@@ -185,6 +378,76 @@ class TransactionsClient {
     targetKind: CallTargetKind.transaction,
     target: target,
   );
+
+  /// Applies [operations] together, or none of them.
+  ///
+  /// A transaction is opened, the operations are sent to it in one request,
+  /// and it is committed. An empty list is a success with no request. An
+  /// update that changes nothing fails with [TransactionRejected] before
+  /// anything is sent.
+  ///
+  /// [idempotentBy] makes the write safe to repeat. It is one of the
+  /// creations in [operations], of a row whose id the app made for this
+  /// write. When the commit meets a conflict, that row is read: if it is
+  /// there, this write was already applied before and the result is a
+  /// success. Two things make it right: the id is made once per write and
+  /// kept for its repeats, not built from data someone else could use, and
+  /// the user may read that row.
+  ///
+  /// The server checks the values and the permissions of the rows when it
+  /// takes the operations and when it commits; either way nothing is
+  /// applied when it refuses.
+  TaskEither<TransactionException, Unit> commit(
+    List<RowOperation> operations, {
+    Option<RowOperation> idempotentBy = const Option.none(),
+    Option<Duration> timeToLive = const Option.none(),
+  }) {
+    if (idempotentBy case Some(value: final marker)
+        when marker.action != 'create' ||
+            !operations.any(
+              (operation) =>
+                  operation.action == 'create' &&
+                  operation.databaseId == marker.databaseId &&
+                  operation.tableId == marker.tableId &&
+                  operation.rowId == marker.rowId,
+            )) {
+      // A row that is not created by this write could be there without
+      // it, and a conflict would be taken for a success.
+      return TaskEither.left(
+        TransactionRejected(
+          Some('idempotentBy is not a creation of the commit: $marker'),
+        ),
+      );
+    }
+    if (operations.isEmpty) return TaskEither.of(unit);
+    for (final operation in operations) {
+      if (operation.isEmpty) {
+        return TaskEither.left(
+          TransactionRejected(Some('Nothing to update: $operation')),
+        );
+      }
+    }
+    final prepared = _opened(timeToLive).flatMap(
+      (transactionId) => _stage(transactionId, operations)
+          .orElse(
+            (failure) => _rollBack(transactionId)
+                .toTaskEither<TransactionException>()
+                .flatMap(
+                  (_) => TaskEither<TransactionException, Unit>.left(failure),
+                ),
+          )
+          .map((_) => transactionId),
+    );
+    return prepared
+        // Each try is a transaction of its own, told as its own calls; the
+        // observer hears of a new one as a repeat of the opening.
+        .retried(_retry, _observer, _call('open', 'new'))
+        .flatMap(_settle)
+        // A repeat of a write that was applied meets what that write left:
+        // a taken id, a row deleted or a counter moved. Whatever the
+        // server refuses, the row of idempotentBy tells if it was this.
+        .orElse((failure) => _confirm(failure, idempotentBy));
+  }
 
   /// Opens a transaction, runs [body] with its id, and commits when [body]
   /// succeeds.
@@ -202,21 +465,19 @@ class TransactionsClient {
     required L Function(TransactionException exception) onException,
     Option<Duration> timeToLive = const Option.none(),
   }) => _open(timeToLive)
+      .retried(_retry, _observer, _call('open', 'new'))
+      .observed(_observer, _call('open', 'new'))
       .mapLeft(onException)
       .flatMap(
         (transactionId) => body(transactionId)
             .orElse(
-              (failure) => _close(transactionId, commit: false)
-                  // The failure of the body is what the caller needs to see.
-                  // A rollback that fails leaves the transaction to expire.
-                  .match((_) => unit, (_) => unit)
-                  .toTaskEither<L>()
-                  .flatMap((_) => TaskEither<L, A>.left(failure)),
+              (failure) => _rollBack(transactionId).toTaskEither<L>().flatMap(
+                (_) => TaskEither<L, A>.left(failure),
+              ),
             )
             .flatMap(
-              (value) => _close(
+              (value) => _settle(
                 transactionId,
-                commit: true,
               ).mapLeft(onException).map((_) => value),
             ),
       );
@@ -233,27 +494,175 @@ class TransactionsClient {
             TransactionException.fromError,
           )
           .map((transaction) => TransactionId(transaction.$id))
-          .timedOut(_timeout, TransactionTimedOut.new)
-          .observed(_observer, _call('open', 'new'));
+          .timedOut(_timeout, TransactionTimedOut.new);
 
-  TaskEither<TransactionException, Unit> _close(
-    TransactionId transactionId, {
-    required bool commit,
-  }) =>
+  TaskEither<TransactionException, TransactionId> _opened(
+    Option<Duration> timeToLive,
+  ) => _open(timeToLive).observed(_observer, _call('open', 'new'));
+
+  TaskEither<TransactionException, Unit> _stage(
+    TransactionId transactionId,
+    List<RowOperation> operations,
+  ) =>
+      TaskEither.tryCatch(() async {
+            await _tablesDB.createOperations(
+              transactionId: transactionId.value,
+              operations: [
+                for (final operation in operations) operation.toMap(),
+              ],
+            );
+            return unit;
+          }, TransactionException.fromError)
+          .timedOut(_timeout, TransactionTimedOut.new)
+          .observed(_observer, _call('stage', transactionId.value));
+
+  /// Rolls back, as far as it can: a rollback that fails leaves the
+  /// transaction to expire, and the failure before it is what counts.
+  Task<Unit> _rollBack(TransactionId transactionId) =>
+      TaskEither.tryCatch(() async {
+            await _tablesDB.updateTransaction(
+              transactionId: transactionId.value,
+              rollback: true,
+            );
+            return unit;
+          }, TransactionException.fromError)
+          .timedOut(_timeout, TransactionTimedOut.new)
+          .observed(_observer, _call('rollback', transactionId.value))
+          .match((_) => unit, (_) => unit);
+
+  /// Commits, and learns from the server how the commit ended when its
+  /// answer is not clear.
+  ///
+  /// A commit is sent again only when the server says the transaction is
+  /// still open: twice in all without a policy, and as many times as the
+  /// policy tries reads with one.
+  TaskEither<TransactionException, Unit> _settle(
+    TransactionId transactionId,
+  ) => TaskEither(() async {
+    final polls = _retry.match(() => 1, (policy) => policy.attempts);
+    final commits = max(2, polls);
+    Duration pause(int attempt) => _retry
+        .map(
+          (policy) => policy.pauseAfter(attempt, random: _random.nextDouble()),
+        )
+        .getOrElse(() => Duration.zero);
+    for (var attempt = 1; ; attempt++) {
+      var notReady = false;
+      final committed =
+          await TaskEither<TransactionException, Unit>.tryCatch(
+                () async {
+                  await _tablesDB.updateTransaction(
+                    transactionId: transactionId.value,
+                    commit: true,
+                  );
+                  return unit;
+                },
+                (error, stackTrace) {
+                  // The answer to a commit of a transaction that has
+                  // ended, either way: the status tells which.
+                  notReady =
+                      error is AppwriteException &&
+                      error.type == 'transaction_not_ready';
+                  return TransactionException.fromError(error, stackTrace);
+                },
+              )
+              .timedOut(_timeout, TransactionTimedOut.new)
+              .observed(_observer, _call('commit', transactionId.value))
+              .run();
+      switch (committed) {
+        case Right():
+          return committed;
+        case Left(:final value) when !notReady && !_isUnclear(value):
+          return committed;
+        case Left():
+      }
+      for (var poll = 1; ; poll++) {
+        final status = await _status(transactionId).run();
+        switch (status) {
+          case Left():
+            return Left(TransactionUnconfirmed(transactionId));
+          case Right(value: 'committed'):
+            return const Right(unit);
+          case Right(value: 'failed' || 'rolled_back'):
+            return const Left(TransactionRejected(None()));
+          case Right(value: 'pending'):
+            // Still open: the commit has not been applied. A commit that
+            // timed out may still be on its way, so the next one waits;
+            // the server takes only one of them, and answers the other
+            // that the transaction is not ready.
+            if (attempt >= commits) {
+              return Left(TransactionUnconfirmed(transactionId));
+            }
+            await Future<void>.delayed(pause(attempt));
+          case Right():
+            // Committing, or a status this client does not know: asked
+            // again.
+            if (poll >= polls) {
+              return Left(TransactionUnconfirmed(transactionId));
+            }
+            await Future<void>.delayed(pause(poll));
+            continue;
+        }
+        break;
+      }
+    }
+  });
+
+  /// Whether a commit that failed so may still have been applied.
+  static bool _isUnclear(TransactionException failure) => switch (failure) {
+    TransactionNoConnection() ||
+    TransactionTimedOut() ||
+    TransactionServerError() ||
+    TransactionUnexpected() => true,
+    _ => false,
+  };
+
+  /// The status of the transaction, as the server tells it.
+  TaskEither<TransactionException, String> _status(
+    TransactionId transactionId,
+  ) =>
       TaskEither.tryCatch(
-            () async {
-              await _tablesDB.updateTransaction(
-                transactionId: transactionId.value,
-                commit: commit ? true : null,
-                rollback: commit ? null : true,
-              );
-              return unit;
-            },
+            () => _tablesDB.getTransaction(transactionId: transactionId.value),
             TransactionException.fromError,
           )
+          .map((transaction) => transaction.status)
           .timedOut(_timeout, TransactionTimedOut.new)
-          .observed(
-            _observer,
-            _call(commit ? 'commit' : 'rollback', transactionId.value),
-          );
+          .retried(_retry, _observer, _call('status', transactionId.value))
+          .observed(_observer, _call('status', transactionId.value));
+
+  /// Tells a write that was applied before from a refusal, by the row
+  /// [idempotentBy] creates.
+  ///
+  /// When the row cannot be read because the server is away, that is the
+  /// failure: the write may well be there. Any other failure to read it
+  /// leaves [failure] as it was.
+  TaskEither<TransactionException, Unit> _confirm(
+    TransactionException failure,
+    Option<RowOperation> idempotentBy,
+  ) => switch ((failure, idempotentBy)) {
+    (
+      TransactionConflict() || TransactionRejected(),
+      Some(value: final marker),
+    ) =>
+      TaskEither<TransactionException, Unit>.tryCatch(() async {
+            await _tablesDB.getRow(
+              databaseId: marker.databaseId,
+              tableId: marker.tableId,
+              rowId: marker.rowId,
+            );
+            return unit;
+          }, TransactionException.fromError)
+          .timedOut(_timeout, TransactionTimedOut.new)
+          .retried(_retry, _observer, _call('confirm', '$marker'))
+          .observed(_observer, _call('confirm', '$marker'))
+          .mapLeft(
+            (readFailure) => switch (readFailure) {
+              TransactionNoConnection() || TransactionTimedOut() => readFailure,
+              _ => failure,
+            },
+          ),
+    _ => TaskEither.left(failure),
+  };
 }
+
+final _random = Random();

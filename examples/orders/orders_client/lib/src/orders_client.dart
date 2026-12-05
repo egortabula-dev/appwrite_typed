@@ -613,6 +613,11 @@ class OrdersClient {
         _observer,
         _timeout,
       );
+
+  /// The write operations of this client as values, sent by
+  /// `TransactionsClient.commit` together and in one request.
+  OrdersClientOperations get operations =>
+      OrdersClientOperations._(_databaseId);
 }
 
 /// The write operations of [OrdersClient] staged in a transaction.
@@ -741,6 +746,60 @@ class StagedOrdersClient {
               itemId: Some(orderId.value),
             ),
           );
+}
+
+/// The write operations of [OrdersClient] as values: nothing is sent when
+/// one is made.
+///
+/// Obtained from [OrdersClient.operations]. `TransactionsClient.commit`
+/// sends them, with those of other clients, in one request, and applies
+/// all of them or none.
+class OrdersClientOperations {
+  const OrdersClientOperations._(this._databaseId);
+
+  final String _databaseId;
+
+  /// The creation of the order [orderId] from [payload].
+  ///
+  /// The id is made by the caller: `commit` answers with no rows, and the
+  /// id is what the row is read by afterwards, and what tells a repeated
+  /// write from a new one.
+  ///
+  /// The row gets the `usersRead` permissions the spec sets for this table,
+  /// built from [ownerId].
+  RowOperation createOrder({
+    required OrderId orderId,
+    required OrderCreatePayload payload,
+    required String ownerId,
+  }) => RowOperation.create(
+    databaseId: _databaseId,
+    tableId: OrdersClient._ordersTableId,
+    rowId: orderId.value,
+    data: payload.toData(),
+    permissions: RowPermissions.usersRead(ownerId: ownerId),
+  );
+
+  /// The change of the columns set in [payload] on the order with [orderId].
+  ///
+  /// A change of nothing is refused by `commit` before it sends anything.
+  ///
+  /// The permissions of the row are set by the spec and are not changed here.
+  RowOperation updateOrder({
+    required OrderId orderId,
+    required OrderUpdatePayload payload,
+  }) => RowOperation.update(
+    databaseId: _databaseId,
+    tableId: OrdersClient._ordersTableId,
+    rowId: orderId.value,
+    data: payload.toData(),
+  );
+
+  /// The deletion of the order with [orderId].
+  RowOperation deleteOrder({required OrderId orderId}) => RowOperation.delete(
+    databaseId: _databaseId,
+    tableId: OrdersClient._ordersTableId,
+    rowId: orderId.value,
+  );
 }
 
 /// The cursors of a page of [OrderDocument] rows.

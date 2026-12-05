@@ -875,6 +875,10 @@ class PostsClient {
     _observer,
     _timeout,
   );
+
+  /// The write operations of this client as values, sent by
+  /// `TransactionsClient.commit` together and in one request.
+  PostsClientOperations get operations => PostsClientOperations._(_databaseId);
 }
 
 /// The write operations of [PostsClient] staged in a transaction.
@@ -1100,6 +1104,120 @@ class StagedPostsClient {
               itemId: Some(postId.value),
             ),
           );
+}
+
+/// The write operations of [PostsClient] as values: nothing is sent when
+/// one is made.
+///
+/// Obtained from [PostsClient.operations]. `TransactionsClient.commit`
+/// sends them, with those of other clients, in one request, and applies
+/// all of them or none.
+class PostsClientOperations {
+  const PostsClientOperations._(this._databaseId);
+
+  final String _databaseId;
+
+  /// The creation of the post [postId] from [payload].
+  ///
+  /// The id is made by the caller: `commit` answers with no rows, and the
+  /// id is what the row is read by afterwards, and what tells a repeated
+  /// write from a new one.
+  ///
+  /// The row gets [permissions] and no others: unlike a row created by
+  /// itself, it does not get those of its creator. Pass `const []` for a
+  /// table without row security.
+  RowOperation createPost({
+    required PostId postId,
+    required PostCreatePayload payload,
+    required List<String> permissions,
+  }) => RowOperation.create(
+    databaseId: _databaseId,
+    tableId: PostsClient._postsTableId,
+    rowId: postId.value,
+    data: payload.toData(),
+    permissions: permissions,
+  );
+
+  /// The change of the columns set in [payload] on the post with [postId].
+  ///
+  /// A change of nothing is refused by `commit` before it sends anything.
+  ///
+  /// Pass [permissions] to replace the permissions of the row. They can be
+  /// changed on their own, with an empty [payload].
+  RowOperation updatePost({
+    required PostId postId,
+    PostUpdatePayload payload = const PostUpdatePayload(),
+    Option<List<String>> permissions = const Option.none(),
+  }) => RowOperation.update(
+    databaseId: _databaseId,
+    tableId: PostsClient._postsTableId,
+    rowId: postId.value,
+    data: payload.toData(),
+    permissions: permissions,
+  );
+
+  /// The creation of the post with [postId] from [payload], or the
+  /// replacement of its columns when it already exists.
+  ///
+  /// The row gets [permissions] and no others: unlike a row created by
+  /// itself, it does not get those of its creator. Pass `const []` for a
+  /// table without row security.
+  RowOperation upsertPost({
+    required PostId postId,
+    required PostCreatePayload payload,
+    required List<String> permissions,
+  }) => RowOperation.upsert(
+    databaseId: _databaseId,
+    tableId: PostsClient._postsTableId,
+    rowId: postId.value,
+    data: payload.toData(),
+    permissions: permissions,
+  );
+
+  /// The addition of [by] to [column] of the post with [postId], in one step on
+  /// the server.
+  ///
+  /// The commit fails when the value would go past [max] or the bound of the
+  /// column, and nothing is applied.
+  RowOperation incrementPost({
+    required PostId postId,
+    required NumColumn<PostDocument, num> column,
+    num by = 1,
+    Option<num> max = const Option.none(),
+  }) => RowOperation.increment(
+    databaseId: _databaseId,
+    tableId: PostsClient._postsTableId,
+    rowId: postId.value,
+    column: column.key,
+    by: by,
+    max: max,
+  );
+
+  /// The subtraction of [by] from [column] of the post with [postId], in one
+  /// step on the server.
+  ///
+  /// The commit fails when the value would go past [min] or the bound of the
+  /// column, and nothing is applied.
+  RowOperation decrementPost({
+    required PostId postId,
+    required NumColumn<PostDocument, num> column,
+    num by = 1,
+    Option<num> min = const Option.none(),
+  }) => RowOperation.decrement(
+    databaseId: _databaseId,
+    tableId: PostsClient._postsTableId,
+    rowId: postId.value,
+    column: column.key,
+    by: by,
+    min: min,
+  );
+
+  /// The deletion of the post with [postId].
+  RowOperation deletePost({required PostId postId}) => RowOperation.delete(
+    databaseId: _databaseId,
+    tableId: PostsClient._postsTableId,
+    rowId: postId.value,
+  );
 }
 
 /// The cursors of a page of [PostDocument] rows.

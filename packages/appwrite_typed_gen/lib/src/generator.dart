@@ -132,7 +132,7 @@ Map<String, String> generate(
     final operations = Operation.of(table);
     // Every operation, named query and aggregate becomes a method of one
     // class, so their names must differ.
-    final methods = <String>{'staged'};
+    final methods = <String>{'staged', 'operations'};
     for (final name in [
       for (final operation in operations) operation.method(table),
       if (table.watches) ...['watch${table.plural}', 'watch${table.model}'],
