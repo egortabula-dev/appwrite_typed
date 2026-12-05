@@ -103,8 +103,13 @@ abstract class ClientObserver {
   /// first repeat. [failure] is what the try before it ended with.
   ///
   /// Told only by a client that was given a `RetryPolicy`, and only of
-  /// reads. However many tries there are, [onCall] is told once, and so is
-  /// how the call ended.
+  /// what is safe to repeat: reads, and the steps of a transaction that
+  /// apply nothing. However many tries there are, [onCall] is told once,
+  /// and so is how the call ended.
+  ///
+  /// A `TransactionsClient.commit` that starts over in a new transaction
+  /// is told as a repeat of `open`; the steps of each try are calls of
+  /// their own.
   void onRetry(ClientCall call, int attempt, Object failure) {}
 
   /// [call] read a page of which some rows could not be decoded: [failures]

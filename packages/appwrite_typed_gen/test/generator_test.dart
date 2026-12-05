@@ -2523,6 +2523,91 @@ $auth
     });
   });
 
+  group('operations for one request', () {
+    String client(String table) =>
+        _generate(table)['lib/src/authors_client.dart']!;
+
+    test('come with a client that writes, one per write it offers', () {
+      // Act
+      final source = client(
+        '  authors:\n    operations: [get, create, update, delete]',
+      );
+
+      // Assert
+      expect(
+        source,
+        contains('AuthorsClientOperations get operations =>'),
+      );
+      final operations = source.substring(
+        source.indexOf('class AuthorsClientOperations'),
+      );
+      expect(operations, contains('RowOperation createAuthor({'));
+      expect(operations, contains('RowOperation updateAuthor({'));
+      expect(operations, contains('RowOperation deleteAuthor({'));
+      expect(operations, isNot(contains('upsertAuthor')));
+      expect(operations, isNot(contains('getAuthor')));
+      expect(operations, isNot(contains('TaskEither')));
+    });
+
+    test('need the id and the permissions of a new row', () {
+      // Act
+      final source = client('  authors:\n    operations: [create]');
+
+      // Assert
+      final operations = source.substring(
+        source.indexOf('class AuthorsClientOperations'),
+      );
+      expect(
+        operations.replaceAll(RegExp(r'\s+'), ' '),
+        contains(
+          'RowOperation createAuthor({ required AuthorId authorId, '
+          'required AuthorCreatePayload payload, '
+          'required List<String> permissions, })',
+        ),
+      );
+    });
+
+    test('take the permissions of the policy of the table', () {
+      // Act
+      final source = client(
+        '  authors:\n    operations: [create]\n    permissions: publicRead',
+      );
+
+      // Assert
+      final operations = source
+          .substring(source.indexOf('class AuthorsClientOperations'))
+          .replaceAll(RegExp(r'\s+'), ' ');
+      expect(operations, contains('required String ownerId,'));
+      expect(
+        operations,
+        contains('permissions: RowPermissions.publicRead(ownerId: ownerId)'),
+      );
+      expect(operations, isNot(contains('List<String> permissions')));
+    });
+
+    test('are left out of a client that only reads', () {
+      // Act
+      final source = client('  authors:\n    operations: [get, list]');
+
+      // Assert
+      expect(source, isNot(contains('RowOperation')));
+    });
+
+    test('take their name from no query', () {
+      expect(
+        () => _generate(
+          '  authors:\n'
+          '    operations: [get, create]\n'
+          '    queries:\n'
+          '      operations:\n'
+          '        where:\n'
+          '          - name == \$name\n',
+        ),
+        _fails('two methods of the client would be named `operations`'),
+      );
+    });
+  });
+
   group('optional operations and settings', () {
     Map<String, String> files(String operations) =>
         _generate('  authors:\n    operations: $operations');
@@ -2574,8 +2659,8 @@ $auth
       expect(source, contains(' decrementAuthor({'));
       expect(
         'required NumColumn<AuthorDocument, num> column,'.allMatches(source),
-        hasLength(4),
-        reason: 'two methods of the client and two staged ones',
+        hasLength(6),
+        reason: 'two methods of the client, two staged and two operations',
       );
       expect(source, contains('Option<num> max = const Option.none(),'));
       expect(source, contains('Option<num> min = const Option.none(),'));
@@ -2670,7 +2755,7 @@ $auth
       expect(source, isNot(contains('teamId')));
     });
 
-    test('applies to upsert and to the staged writes too', () {
+    test('applies to upsert, the staged writes and the operations', () {
       // Act
       final source = client(
         'private',
@@ -2682,8 +2767,8 @@ $auth
         'permissions: RowPermissions.private(ownerId: ownerId),'.allMatches(
           source,
         ),
-        hasLength(4),
-        reason: 'create and upsert, each also staged',
+        hasLength(6),
+        reason: 'create and upsert, each also staged and as an operation',
       );
     });
 
@@ -2825,7 +2910,7 @@ $auth
       expect(source, isNot(contains('required String')));
     });
 
-    test('applies to upsert and the staged writes too', () {
+    test('applies to upsert, the staged writes and the operations', () {
       // Act
       final source = client(
         '      read: [owner]\n',
@@ -2835,7 +2920,7 @@ $auth
       // Assert
       expect(
         'Permission.read(Role.user(ownerId))'.allMatches(source),
-        hasLength(4),
+        hasLength(6),
       );
     });
 

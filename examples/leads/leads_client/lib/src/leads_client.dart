@@ -430,6 +430,10 @@ class LeadsClient {
     _observer,
     _timeout,
   );
+
+  /// The write operations of this client as values, sent by
+  /// `TransactionsClient.commit` together and in one request.
+  LeadsClientOperations get operations => LeadsClientOperations._(_databaseId);
 }
 
 /// The write operations of [LeadsClient] staged in a transaction.
@@ -558,6 +562,64 @@ class StagedLeadsClient {
               itemId: Some(leadId.value),
             ),
           );
+}
+
+/// The write operations of [LeadsClient] as values: nothing is sent when
+/// one is made.
+///
+/// Obtained from [LeadsClient.operations]. `TransactionsClient.commit`
+/// sends them, with those of other clients, in one request, and applies
+/// all of them or none.
+class LeadsClientOperations {
+  const LeadsClientOperations._(this._databaseId);
+
+  final String _databaseId;
+
+  /// The creation of the lead [leadId] from [payload].
+  ///
+  /// The id is made by the caller: `commit` answers with no rows, and the
+  /// id is what the row is read by afterwards, and what tells a repeated
+  /// write from a new one.
+  ///
+  /// The row gets [permissions] and no others: unlike a row created by
+  /// itself, it does not get those of its creator. Pass `const []` for a
+  /// table without row security.
+  RowOperation createLead({
+    required LeadId leadId,
+    required LeadCreatePayload payload,
+    required List<String> permissions,
+  }) => RowOperation.create(
+    databaseId: _databaseId,
+    tableId: LeadsClient._leadsTableId,
+    rowId: leadId.value,
+    data: payload.toData(),
+    permissions: permissions,
+  );
+
+  /// The change of the columns set in [payload] on the lead with [leadId].
+  ///
+  /// A change of nothing is refused by `commit` before it sends anything.
+  ///
+  /// Pass [permissions] to replace the permissions of the row. They can be
+  /// changed on their own, with an empty [payload].
+  RowOperation updateLead({
+    required LeadId leadId,
+    LeadUpdatePayload payload = const LeadUpdatePayload(),
+    Option<List<String>> permissions = const Option.none(),
+  }) => RowOperation.update(
+    databaseId: _databaseId,
+    tableId: LeadsClient._leadsTableId,
+    rowId: leadId.value,
+    data: payload.toData(),
+    permissions: permissions,
+  );
+
+  /// The deletion of the lead with [leadId].
+  RowOperation deleteLead({required LeadId leadId}) => RowOperation.delete(
+    databaseId: _databaseId,
+    tableId: LeadsClient._leadsTableId,
+    rowId: leadId.value,
+  );
 }
 
 /// The cursors of a page of [LeadDocument] rows.
