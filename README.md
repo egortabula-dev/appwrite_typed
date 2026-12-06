@@ -19,8 +19,9 @@
 Цель — покрыть всю разработку на Appwrite и Dart, а не только клиентский
 дата-слой. По порядку:
 
-1. **Остальные сервисы клиентского SDK:** Locale, Avatars целиком, Teams.
-   Вызов функций сделан, см. [«Функции: вызов с клиента»](#функции-вызов-с-клиента).
+1. **Остальные сервисы клиентского SDK:** Locale, Avatars целиком.
+   Вызов функций сделан, см. [«Функции: вызов с клиента»](#функции-вызов-с-клиента);
+   команды — см. [«Команды»](#команды).
 2. **Каркас облачных функций из спеки.** Функция описывается как в
    OpenAPI: какие адреса и методы принимает, что получает на вход и чем
    отвечает, включая ошибки. Генератор выдаёт каркас функции с разбором
@@ -597,8 +598,16 @@ YAML прочитает её как вложенный объект, и гене
 который выдают позже — например, курьеру после назначения на заказ, — это
 серверная операция: её выполняет функция с API-ключом, а не клиент.
 
-`ownerId`, `teamId` и остальные параметры — строки: это id учётной записи,
-команды и членства Appwrite, а не строки таблицы.
+`ownerId` и id из `user:$x` — строки: это id учётной записи. Id команды из
+`team:$x` и набора `teamRead`/`team` — `TeamId`, id членства из `member:$x` —
+`MembershipId`: их не спутать ни друг с другом, ни с id строки. Роль в
+`team:<id>/$role` — строка. Один параметр не может быть сразу командой и
+членством: генератор остановится.
+
+Если в спеке есть [`teams:`](#команды), постоянная роль в `team:support/agent`
+должна быть в `teams.roles` (или быть `owner`). Опечатка вроде `agnet` дала бы
+права никому, поэтому генератор останавливается и подсказывает ближайшую
+роль.
 
 Политика управляет только правами строк. Права таблицы и защита на уровне
 строк настраиваются в консоли; генератор их не меняет. Если политика задана,
@@ -736,7 +745,7 @@ packages:
             - apple
             - yandex: {clientId: 8cb5a2c7...}
         - customToken
-      features: [emailVerification, phoneVerification, passwordRecovery, mfa, identities, jwt, push, memberships, watch]
+      features: [emailVerification, phoneVerification, passwordRecovery, mfa, identities, jwt, push, watch]
       labels: [admin, premium]
       prefs:
         theme: { type: enum, values: [light, dark], default: light }
@@ -1166,12 +1175,9 @@ await auth.removePushTarget(targetId: target.id).run(); // перед выход
 - **`providerId` сервер не проверяет:** цель с несуществующим провайдером
   создаётся.
 
-**Команды аккаунта.** Возможность `memberships` в `features`.
-
-```dart
-final memberships = await auth.getMemberships().run();
-// AuthUserMembership: teamId, teamName, roles, isConfirmed, invitedAt, joinedAt
-```
+**Команды аккаунта** читает `getMemberships` клиента команд, см.
+[«Команды»](#команды). Возможности `memberships` в `features` больше нет:
+генератор остановится и подскажет объявить `teams:`.
 
 | Что произошло | Результат |
 |---|---|
@@ -1181,8 +1187,7 @@ final memberships = await auth.getMemberships().run();
 | Цели с таким id нет | `PushTargetNotFound` |
 
 Проверено на сервере 2.7.3, тест `account_extras_live_test.dart`: гость;
-чтение текущей сессии и по id, неизвестная сессия; команда с ролями,
-созданная ключом; регистрация, повтор, занятый id, смена токена, удаление и
+чтение текущей сессии и по id, неизвестная сессия; регистрация, повтор, занятый id, смена токена, удаление и
 повторное удаление цели; деактивация — `SignedOut`, вход даёт `SignInBlocked`,
 а `restore` на том же устройстве — «никто не вошёл»: сервер сбрасывает сессию
 устройства вместе с блокировкой.
@@ -1707,6 +1712,199 @@ GitHub.
 Проверено уже сейчас: выключенный нативный вход даёт `SignInProviderDisabled`
 и для Google, и для Apple; вход по своему токену работает, неверный токен —
 `InvalidToken`.
+
+### Команды
+
+Команды Appwrite — группы пользователей с ролями внутри группы. На них дают
+права строкам и файлам (`team:<id>`, `team:<id>/<роль>`). Схемы у команд нет,
+поэтому логика лежит в ядре, а из спеки генерируются роли и настройки
+команды. Секция `teams:` стоит рядом с `auth:` в том же пакете: принять
+приглашение — значит войти в аккаунт, а участники — это учётные записи.
+
+```yaml
+packages:
+  auth_client:
+    auth: { ... }
+    teams:
+      roles: [agent, viewer]          # owner есть всегда, он первый
+      prefs:                          # необязательно; запись как у auth.prefs
+        plan: { type: enum, values: [free, pro], default: free }
+        color: string
+```
+
+`teams: {}` тоже годится: единственная роль тогда — `owner`, настроек нет.
+
+Генерируются:
+
+| Что | Зачем |
+|---|---|
+| `TeamsClient` | команды, участники, роли, приглашения |
+| `enum TeamRole` | роли из спеки, `owner` первым |
+| `TeamPrefs` и enum на каждую настройку с `values` | настройки команды, общие для её участников |
+| `Team`, `TeamMember`, `TeamMembership` | модели команды, участника и членства текущего аккаунта |
+| `acceptTeamInvitation` у `AuthClient` | принять приглашение по ссылке |
+
+```dart
+final auth = AuthClient(
+  account: Account(client),
+  realtime: Realtime(client),
+  teams: Teams(client),             // появляется только с teams:
+);
+final teams = TeamsClient(teams: Teams(client), account: Account(client));
+
+// Команда: создатель становится владельцем.
+final team = await teams.createTeam(name: 'Поддержка').run();
+await teams.renameTeam(teamId: id, name: 'Поддержка EU').run();
+final page = await teams.getTeams(search: const Some('Подд')).run();
+
+// Настройки: читается текущее, пишется только изменённое.
+await teams
+    .updateTeamPrefs(id, (p) => p.copyWith(plan: const KnownValue(TeamPlan.pro)))
+    .run();
+
+// Участники, в том числе ещё не принявшие приглашение.
+final members = await teams.getMembers(teamId: id).run();
+await teams
+    .updateMemberRoles(teamId: id, membershipId: m, roles: {TeamRole.agent})
+    .run();
+await teams.removeMember(teamId: id, membershipId: m).run(); // или отменить приглашение
+await teams.leaveTeam(id).run();
+
+// Команды текущего аккаунта, с приглашениями.
+final mine = await teams.getMemberships().run();
+```
+
+Списки (`getTeams`, `getMembers`, `getMemberships`) возвращают `PartialList`
+по `limit` штук (25 по умолчанию). Следующую страницу просят с
+`after: page.nextCursor`; курсор уже нужного типа — `TeamId` у команд,
+`MembershipId` у участников и членств. Запись, которую не удалось разобрать,
+попадает в `failures` страницы, а не роняет весь список.
+
+**Приглашения.** Три метода — по почте, по id учётной записи и по телефону,
+так что «пригласить никого» не написать:
+
+```dart
+final returnTo = Uri.parse('myapp://join'); // платформа проекта в консоли
+await teams
+    .inviteByEmail(teamId: id, email: 'bo@example.com', roles: {TeamRole.agent}, returnTo: returnTo)
+    .run();
+await teams
+    .inviteUser(teamId: id, userId: userId, roles: {TeamRole.viewer}, returnTo: returnTo)
+    .run();
+
+// Приложение открыли по ссылке из письма:
+switch (TeamInvitation.parse(uri)) {
+  case Some(value: final invitation):
+    await auth.acceptTeamInvitation(invitation).run(); // входит в аккаунт
+  case None():
+    // не приглашение: например, AuthCallback.parse(uri)
+}
+```
+
+- **`returnTo` обязателен** и должен быть платформой проекта, иначе
+  `InviteToTeamUrlNotAllowed`. Относительный адрес отклоняется до запроса.
+- **Почта без аккаунта получает аккаунт:** сервер создаёт его при
+  приглашении, с именем из `name`.
+- **Повторное приглашение** того, кто ещё не принял, отправляет письмо снова и
+  возвращает то же членство со старыми ролями. Роли меняет `updateMemberRoles`
+  — он работает и до принятия.
+- **Отказаться нельзя:** приглашённый не видит команду и не может удалить своё
+  членство, сервер отвечает «нет такой команды». Отменяет приглашение
+  владелец через `removeMember`.
+- **Лимит:** 10 приглашений в час с одного адреса, на всех пользователей
+  вместе. Дальше — `InviteToTeamRateLimited`.
+- **Чужой аккаунт на устройстве:** если вошёл не тот, кого пригласили,
+  `acceptTeamInvitation` отвечает `AcceptTeamInvitationOtherAccount` и ничего
+  не отправляет.
+- **`TeamInvitation`** читает из адреса `teamId`, `membershipId`, `userId` и
+  `secret`; без любого из них — `None`. `toString` секрет не печатает.
+
+**Кого видно.** Сервер показывает учётную запись за членством только её
+владельцу. У чужих участников `userId`, `name` и `email` — `None`, даже для
+владельца команды. Участников различают по `TeamMember.id` (id членства).
+
+**Роли.** `roles` — роли из спеки, `Set<TeamRole>`. Роль, которой в спеке
+нет (её дала новая сборка или сервер), лежит в `unknownRoles` и разбор не
+роняет. `isOwner` считается по ролям с сервера. `updateMemberRoles` заменяет
+роли целиком: незнакомые при этом теряются.
+
+**Последний владелец.** Сервер разрешает владельцу снять с себя `owner` или
+выйти, даже если других владельцев нет. Команда тогда остаётся без
+управления навсегда: ни один клиент её не переименует, не удалит и никого не
+пригласит. Поэтому клиент проверяет это сам:
+
+| Вызов | Когда отказ |
+|---|---|
+| `updateMemberRoles` без `owner` | членство — последний подтверждённый владелец, и это вы |
+| `removeMember` | то же |
+| `leaveTeam` | вы — последний подтверждённый владелец |
+
+Отказ — `…LastOwner`; сначала сделайте владельцем другого участника или
+удалите команду. Проверка стоит запросов: `updateMemberRoles` без `owner` и
+`removeMember` всегда читают членство, а `leaveTeam` — свои членства. Если
+затронут подтверждённый владелец, читается ещё список участников (страницами
+по 100, до второго владельца) и, у `updateMemberRoles` и `removeMember`, свои
+членства — чужого последнего владельца сервер не даст тронуть сам и ответит
+`Forbidden`. Проверка не атомарна: два владельца, одновременно снимающие
+роль друг с друга, всё ещё могут оставить команду без владельца. Владелец,
+который ещё не принял приглашение, не считается.
+
+**Ошибки.** У каждой операции свой sealed-тип, общие варианты — как везде
+(`NoConnection`, `TimedOut`, `NotSignedIn`, `Blocked`, `MfaRequired`,
+`RateLimited`, `ServerError`, `Unexpected`):
+
+| Тип | Особые варианты |
+|---|---|
+| `CreateTeamException` | `AlreadyExists`, `InvalidName` (пустое или длиннее 128, до запроса), `Rejected` |
+| `GetTeamsException` | `Rejected` (сервер не принял запрос, например `limit`) |
+| `GetTeamException` (`getTeam`, `getTeamPrefs`) | `NotFound`: нет команды, вы не участник или ещё не приняли приглашение |
+| `UpdateTeamException` (`renameTeam`, `updateTeamPrefs`) | `NotFound`, `Forbidden` (не владелец), `InvalidName`, `Rejected` |
+| `DeleteTeamException` | `NotFound`, `Forbidden` |
+| `GetTeamMembersException` | `TeamNotFound`, `MemberNotFound`, `Rejected` |
+| `InviteToTeamException` | `Forbidden`, `AlreadyMember`, `UserNotFound`, `TeamNotFound`, `UrlNotAllowed`, `NoRoles`, `EmailUnavailable`, `SmsUnavailable`, `UserLimitReached`, `Rejected` |
+| `UpdateTeamMemberRolesException` | `Forbidden`, `TeamNotFound`, `MemberNotFound`, `NoRoles`, `LastOwner`, `Rejected` |
+| `RemoveTeamMemberException` | `Forbidden`, `TeamNotFound`, `MemberNotFound`, `LastOwner` |
+| `LeaveTeamException` | `NotMember` (и у приглашённого, который ещё не принял), `LastOwner` |
+| `GetMembershipsException` | `Rejected` |
+| `AcceptTeamInvitationException` | `InvalidSecret`, `OtherAccount`, `NotFound`, `AlreadyAccepted`, `MalformedUser` |
+
+**Выход из аккаунта.** Вызовы `TeamsClient` не сообщают `AuthClient`, что
+сессия кончилась: на `…NotSignedIn` приложение само зовёт `auth.restore()`
+или ведёт на вход. `AuthClient.state` меняют только его собственные вызовы.
+
+**Повторы.** Повторяются только чтения: `getTeams`, `getTeam`,
+`getTeamPrefs`, `getMembers`, `getMember`, `getMemberships`. Запись не
+повторяется никогда. Повторить вручную безопасно `renameTeam` и
+`updateMemberRoles`; удаление второй раз ответит `NotFound`; `createTeam` со
+своим `teamId` — `AlreadyExists`; приглашение вернёт то же членство, но
+отправит ещё одно письмо и потратит лимит.
+
+**Права строк.** Id команды в правах — `TeamId`, а не строка:
+
+```dart
+posts.createPost(payload: payload, ownerId: me, teamId: team.id);
+```
+
+Проверено на сервере 2.7.3, тест `teams_live_test.dart`: создание, занятый
+id, пустое имя; участник, добавленный ключом, видит команду и не видит чужих
+учётных записей; список и поиск; посторонний не находит команду и не может
+из неё выйти; не владелец не переименует, не удалит и не поменяет роли;
+переименование; настройки — меняется только изменённое, незнакомый ключ
+остаётся, участник читает то же, не владелец не пишет; последний владелец
+не снимает роль, не выходит и не удаляется; со вторым владельцем выход
+работает. Приглашения (не больше трёх за прогон из-за лимита): приглашённый
+видит приглашение в `getMemberships`, но не команду; повтор возвращает то же
+членство со старыми ролями; адрес не платформы — `UrlNotAllowed`; роли
+меняются до принятия; неверный секрет — `InvalidSecret`, чужой аккаунт —
+`OtherAccount`; отмена приглашения.
+
+Не проверено на сервере: само принятие приглашения — секрет приходит только
+в письме, ключ его не читает. Что принятие создаёт сессию, взято из
+документации SDK; после принятия клиент перечитывает аккаунт и объявляет
+`SignedIn`. `inviteByPhone` (нужен SMS-провайдер),
+`EmailUnavailable`, `SmsUnavailable`, `UserLimitReached`, `AlreadyMember` и
+`UserNotFound` проверены на подставном клиенте; ответы сервера для двух
+последних — из ручной проверки.
 
 ### Messaging: подписка на темы
 
@@ -3693,7 +3891,10 @@ test('экран получает посты', () async {
 **Для чего есть функции.** Строки таблиц (`PostDocument` — `fakePost`), срезы
 (`fakePostPreview`), выбранные колонки связанных строк (`fakePostUser`),
 события Realtime (`fakePostEvent`), структуры JSON (`fakeLeadContact`), файлы
-бакетов (`fakePostImageFile`) и аккаунт (`fakeAuthUser`). Если у структуры то
+бакетов (`fakePostImageFile`), аккаунт (`fakeAuthUser`) и, с `teams:`,
+команда, участник и членство (`fakeTeam`, `fakeTeamMember`,
+`fakeTeamMembership`: подтверждённый владелец; `isOwner` по умолчанию
+следует за `roles`). Если у структуры то
 же имя, что у строки без `Document`, функция строки называется целиком:
 `fakePostDocument`. У результатов агрегатов функций нет.
 
@@ -3955,8 +4156,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 
 ## Покрытие API Appwrite
 
-Генератор работает с клиентским SDK `appwrite` и пока покрывает только
-TablesDB. Остальные сервисы не начаты.
+Генератор работает с клиентским SDK `appwrite`. Состояние по сервисам:
 
 | Сервис | Состояние |
 |---|---|
@@ -3966,7 +4166,8 @@ TablesDB. Остальные сервисы не начаты.
 | Storage | все 8 методов клиентского SDK и события Realtime по файлам, см. раздел «Storage: бакеты и файлы» |
 | Messaging | оба метода клиентского SDK: подписка цели на тему и отписка, см. раздел «Messaging: подписка на темы» |
 | Functions | все 3 метода клиентского SDK: `createExecution` — вызов по маршрутам из спеки, синхронно, асинхронно и в заданное время, со своими заголовками; `getExecution` и `listExecutions` — состояние выполнения и страница выполнений. См. раздел «Функции: вызов с клиента» |
-| Teams, Locale, Avatars | нет |
+| Teams | все методы клиентского SDK, кроме установок приложений (на сервере 2.7 их нет): команды, настройки, участники, роли, приглашения и их принятие. См. раздел «Команды» |
+| Locale, Avatars | нет |
 | Серверное API (`dart_appwrite`), включая bulk-операции | нет |
 
 ### Методы TablesDB клиентского SDK
@@ -4270,9 +4471,10 @@ final posts = PostsClient(
 | Чтение строки, списка, именованные запросы, агрегаты | да |
 | `getAll…` и запросы с `allRows: true` | да, каждая страница отдельно: обход не начинается заново |
 | Чтение файлов: данные, список, скачивание, просмотр, превью | да; скачивание начинается сначала |
-| Чтение аккаунта: `restore`, сессии, личности, факторы, команды, фото | да |
+| Чтение аккаунта: `restore`, сессии, личности, факторы, фото | да |
+| Чтение команд: команды, настройки, участники, членства аккаунта | да |
 | Создание, изменение, удаление, `increment`, `orCreate`, загрузка файла | никогда |
-| Вход, выход, отправка кодов и писем | никогда |
+| Вход, выход, отправка кодов и писем, приглашения | никогда |
 | Транзакции | то, что ничего не применяет: открытие, отправка операций, чтение состояния; коммит — только пока сервер говорит, что транзакция открыта. См. «Транзакции» |
 | Функции, messaging | никогда; параметра `retry` у этих клиентов нет |
 

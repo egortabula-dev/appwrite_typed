@@ -88,6 +88,7 @@ void main() {
   _useRealServer();
   AuthClient device() => AuthClient(
     realtime: Realtime(Client()),
+    teams: Teams(Client()),
     account: Account(Client().setEndpoint(_endpoint).setProject('testproject')),
   );
   final phone = device();

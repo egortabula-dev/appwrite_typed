@@ -26,6 +26,9 @@ enum CallTargetKind {
   /// A transaction. The target is its id, or `new` while it is being
   /// opened.
   transaction,
+
+  /// The teams of the account. The item is the id of the team.
+  team,
 }
 
 /// One call of a method of a generated client, as a [ClientObserver] sees

@@ -44,3 +44,74 @@ AuthUser fakeAuthUser({
   targets: targets,
   registeredAt: registeredAt ?? _moment,
 );
+
+/// A [Team] for a test.
+Team fakeTeam({
+  TeamId id = const TeamId('team'),
+  String name = 'Team',
+  int memberCount = 1,
+  TeamPrefs prefs = const TeamPrefs(),
+  DateTime? createdAt,
+  DateTime? updatedAt,
+}) => Team(
+  id: id,
+  name: name,
+  memberCount: memberCount,
+  prefs: prefs,
+  createdAt: createdAt ?? _moment,
+  updatedAt: updatedAt ?? _moment,
+);
+
+/// A [TeamMember] for a test.
+TeamMember fakeTeamMember({
+  MembershipId id = const MembershipId('membership'),
+  TeamId teamId = const TeamId('team'),
+  Option<AuthUserId> userId = const Option.none(),
+  Option<String> name = const Option.none(),
+  Option<String> email = const Option.none(),
+  Option<String> phone = const Option.none(),
+  Set<TeamRole> roles = const {TeamRole.owner},
+  Set<String> unknownRoles = const {},
+  bool? isOwner,
+  bool isConfirmed = true,
+  DateTime? invitedAt,
+  Option<DateTime>? joinedAt,
+}) => TeamMember(
+  id: id,
+  teamId: teamId,
+  userId: userId,
+  name: name,
+  email: email,
+  phone: phone,
+  roles: roles,
+  unknownRoles: unknownRoles,
+  isOwner: isOwner ?? roles.contains(TeamRole.owner),
+  isConfirmed: isConfirmed,
+  invitedAt: invitedAt ?? _moment,
+  joinedAt: joinedAt ?? Option.of(_moment),
+);
+
+/// A [TeamMembership] for a test.
+TeamMembership fakeTeamMembership({
+  MembershipId id = const MembershipId('membership'),
+  AuthUserId userId = const AuthUserId('user'),
+  TeamId teamId = const TeamId('team'),
+  String teamName = 'Team',
+  Set<TeamRole> roles = const {TeamRole.owner},
+  Set<String> unknownRoles = const {},
+  bool? isOwner,
+  bool isConfirmed = true,
+  DateTime? invitedAt,
+  Option<DateTime>? joinedAt,
+}) => TeamMembership(
+  id: id,
+  userId: userId,
+  teamId: teamId,
+  teamName: teamName,
+  roles: roles,
+  unknownRoles: unknownRoles,
+  isOwner: isOwner ?? roles.contains(TeamRole.owner),
+  isConfirmed: isConfirmed,
+  invitedAt: invitedAt ?? _moment,
+  joinedAt: joinedAt ?? Option.of(_moment),
+);

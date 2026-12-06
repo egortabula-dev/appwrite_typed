@@ -34,7 +34,6 @@ const _byStatus = {
   'user_api_key_and_session_set',
   'user_jwt_and_cookie_set',
   'user_jwt_invalid',
-  'user_unauthorized',
   // 404 is `NotFound` where there is one thing not to find.
   'avatar_not_found', 'user_identity_not_found', 'user_session_not_found',
   // 409 is `AlreadyExists`.
@@ -117,10 +116,10 @@ const _unmet = {
 /// needs no look. The services of the clients are not here on purpose.
 const _unmetServices = {
   'alert', 'column_index', 'graphql', 'health', 'index', 'insight',
-  'installation', 'key', 'log', 'membership', 'message', 'migration',
+  'installation', 'key', 'log', 'message', 'migration',
   'mock_number', 'monitor', 'organization', 'platform', 'presence',
   'provider', 'report', 'repository', 'review', 'rule', 'schedule', 'site',
-  'team', 'transfer', 'variable', 'webhook', //
+  'transfer', 'variable', 'webhook', //
 };
 
 /// What ends a subscription: any refusal of one is `WatchRejected`.

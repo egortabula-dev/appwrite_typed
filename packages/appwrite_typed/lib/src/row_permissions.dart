@@ -1,4 +1,5 @@
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/teams.dart';
 
 /// Ready-made sets of row permissions for the common cases.
 ///
@@ -50,10 +51,10 @@ abstract final class RowPermissions {
   ///
   /// For content shared with a group but edited by its author.
   static List<String> teamRead({
-    required String teamId,
+    required TeamId teamId,
     required String ownerId,
   }) => [
-    Permission.read(Role.team(teamId)),
+    Permission.read(Role.team(teamId.value)),
     ..._write(Role.user(ownerId)),
   ];
 
@@ -61,9 +62,9 @@ abstract final class RowPermissions {
   /// row.
   ///
   /// For data a group works on together.
-  static List<String> team({required String teamId}) => [
-    Permission.read(Role.team(teamId)),
-    ..._write(Role.team(teamId)),
+  static List<String> team({required TeamId teamId}) => [
+    Permission.read(Role.team(teamId.value)),
+    ..._write(Role.team(teamId.value)),
   ];
 
   /// Everyone reads the row, and nobody updates or deletes it through the

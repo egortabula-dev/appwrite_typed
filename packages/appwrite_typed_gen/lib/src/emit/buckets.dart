@@ -120,8 +120,9 @@ abstract final class $fields {
     final nouns = words(plural);
     final policy = spec.permissions;
     final policyParameters = [
-      for (final parameter in policy?.parameters ?? const <String>[])
-        'required String $parameter,',
+      for (final MapEntry(key: parameter, value: type)
+          in policy?.types.entries ?? const <MapEntry<String, String>>[])
+        'required $type $parameter,',
     ].join('\n');
     final uploadPermissions = policy == null
         ? 'Option<List<String>> permissions = const Option.none(),'

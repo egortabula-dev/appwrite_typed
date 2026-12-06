@@ -1924,7 +1924,7 @@ $auth
       final withFeatures = generateWith(
         '  methods: [emailPassword]\n'
         '  features: [emailVerification, phoneVerification, '
-        'passwordRecovery, mfa, identities, jwt, push, memberships, '
+        'passwordRecovery, mfa, identities, jwt, push, '
         'watch]',
       )['lib/src/auth_client.dart']!;
 
@@ -1954,7 +1954,6 @@ $auth
         'registerPushTarget({',
         'updatePushTarget({',
         'removePushTarget({',
-        'getMemberships()',
         'watchAccount()',
         'required Realtime realtime',
         'sendRecoveryCode({',
@@ -2738,7 +2737,7 @@ $auth
 
       // Assert
       expect(source, contains('required String ownerId,'));
-      expect(source, contains('required String teamId,'));
+      expect(source, contains('required TeamId teamId,'));
       expect(
         _squashed(source),
         contains('RowPermissions.teamRead(ownerId:ownerId,teamId:teamId,)'),
@@ -2856,6 +2855,9 @@ $auth
       );
 
       // Assert
+      expect(source, contains('required TeamId teamId,'));
+      expect(source, contains('required String teamRole,'));
+      expect(source, contains('required MembershipId memberId,'));
       for (final role in [
         'Role.any()',
         'Role.guests()',
@@ -2863,10 +2865,10 @@ $auth
         "Role.users('verified')",
         "Role.user('fixed-id')",
         "Role.user(peerId, 'unverified')",
-        'Role.team(teamId)',
-        'Role.team(teamId, teamRole)',
+        'Role.team(teamId.value)',
+        'Role.team(teamId.value, teamRole)',
         "Role.team('support', 'agent')",
-        'Role.member(memberId)',
+        'Role.member(memberId.value)',
         "Role.label('moderator')",
       ]) {
         expect(source, contains('Permission.read($role)'), reason: role);

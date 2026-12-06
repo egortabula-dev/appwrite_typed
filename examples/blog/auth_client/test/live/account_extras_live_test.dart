@@ -1,8 +1,8 @@
-// Checks one session, refreshing it, push targets, memberships and
-// deactivating the account against a real Appwrite server.
+// Checks one session, refreshing it, push targets and deactivating the
+// account against a real Appwrite server.
 //
 // Skipped unless APPWRITE_API_KEY is set. The key creates the test account
-// and a team for it, and deletes both afterwards.
+// and deletes it afterwards.
 
 import 'dart:convert';
 import 'dart:io';
@@ -89,6 +89,7 @@ void main() {
   _useRealServer();
   AuthClient device() => AuthClient(
     realtime: Realtime(Client()),
+    teams: Teams(Client()),
     account: Account(Client().setEndpoint(_endpoint).setProject('testproject')),
   );
   final auth = device();
@@ -96,10 +97,8 @@ void main() {
 
   final run = DateTime.now().millisecondsSinceEpoch;
   final userId = AuthUserId('extras-$run');
-  final teamId = 'extras-team-$run';
   final email = 'test-extras-$run@example.com';
   const password = 'first-Passw0rd';
-  var hasTeam = false;
 
   setUpAll(() async {
     expect(
@@ -111,32 +110,11 @@ void main() {
       ),
       201,
     );
-    // A team with the account in it. The key may lack the scope for teams.
-    final team = await _asServer(
-      'POST',
-      '/teams',
-      apiKey,
-      body: {'teamId': teamId, 'name': 'Extras team'},
-    );
-    if (team == 201) {
-      hasTeam =
-          await _asServer(
-            'POST',
-            '/teams/$teamId/memberships',
-            apiKey,
-            body: {
-              'userId': userId.value,
-              'roles': ['editor', 'reviewer'],
-            },
-          ) ==
-          201;
-    }
   });
 
   tearDownAll(() async {
     await auth.close();
     await guest.close();
-    await _asServer('DELETE', '/teams/$teamId', apiKey);
     await _asServer('DELETE', '/users/${userId.value}', apiKey);
   });
 
@@ -144,10 +122,6 @@ void main() {
     expect(
       _left(await guest.getSession().run()),
       isA<GetSessionNotSignedIn>(),
-    );
-    expect(
-      _left(await guest.getMemberships().run()),
-      isA<GetMembershipsNotSignedIn>(),
     );
     expect(
       _left(await guest.registerPushTarget(token: 'any').run()),
@@ -206,23 +180,6 @@ void main() {
       );
     },
   );
-
-  _scenario('the teams of the account come with its roles', () async {
-    if (!hasTeam) {
-      expect(_right(await auth.getMemberships().run()), isEmpty);
-      markTestSkipped('the key cannot make a team');
-      return;
-    }
-
-    final membership = _right(await auth.getMemberships().run()).single;
-
-    expect(membership.teamId, TeamId(teamId));
-    expect(membership.teamName, 'Extras team');
-    expect(membership.userId, userId);
-    expect(membership.roles, {'editor', 'reviewer'});
-    expect(membership.isConfirmed, isTrue);
-    expect(membership.joinedAt.isSome(), isTrue);
-  });
 
   _scenario(
     'a push target is registered, gets a new token and is removed',

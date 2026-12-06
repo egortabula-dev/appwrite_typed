@@ -67,6 +67,7 @@ void main() {
   final userId = 'prefs-${DateTime.now().millisecondsSinceEpoch}';
   final auth = AuthClient(
     realtime: Realtime(Client()),
+    teams: Teams(Client()),
     account: Account(
       Client().setEndpoint(_endpoint).setProject('testproject'),
     ),

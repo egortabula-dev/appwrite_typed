@@ -16,6 +16,8 @@ import 'package:appwrite_typed/src/jwt.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:appwrite_typed/src/mfa.dart';
 import 'package:appwrite_typed/src/row_events.dart';
+import 'package:appwrite_typed/src/team_exceptions.dart';
+import 'package:appwrite_typed/src/teams.dart';
 import 'package:appwrite_typed/src/unknown_values.dart';
 import 'package:appwrite_typed/src/user_photo.dart';
 import 'package:fpdart/fpdart.dart';
@@ -505,6 +507,7 @@ final class AccountAuth<I extends Object, P, L> {
     required this._toLabel,
     this._store = const Option.none(),
     this._realtime = const Option.none(),
+    this._teams = const Option.none(),
   }) {
     _keeping = _store.map(
       (store) => _state.stream
@@ -522,6 +525,7 @@ final class AccountAuth<I extends Object, P, L> {
   final Option<L> Function(String label) _toLabel;
   final Option<AuthStore> _store;
   final Option<Realtime> _realtime;
+  final Option<Teams> _teams;
 
   /// The accounts as the server described them, to keep them as they came.
   final _described = Expando<models.User>();
@@ -871,6 +875,53 @@ final class AccountAuth<I extends Object, P, L> {
       userId: callback.userId,
       secret: callback.secret,
     ),
+  );
+
+  /// Accepts the [invitation] to a team the user came back with, signs in
+  /// as the invited account and announces it on [state].
+  ///
+  /// When another account is signed in, it fails with
+  /// [AcceptTeamInvitationOtherAccount] and sends nothing. An
+  /// [AccountAuth] created without `teams` fails with
+  /// [AcceptTeamInvitationUnexpected].
+  TaskEither<AcceptTeamInvitationException, AuthAccount<I, P, L>>
+  acceptTeamInvitation(TeamInvitation invitation) => _teams.match(
+    () => TaskEither.left(
+      AcceptTeamInvitationUnexpected(
+        StateError('The AccountAuth was created without teams.'),
+        StackTrace.current,
+      ),
+    ),
+    (teams) => switch (_state.value) {
+      SignedIn(:final user) when user.id != _toId(invitation.userId) =>
+        TaskEither.left(const AcceptTeamInvitationOtherAccount()),
+      _ =>
+        TaskEither.tryCatch(
+              () => teams
+                  .updateMembershipStatus(
+                    teamId: invitation.teamId.value,
+                    membershipId: invitation.membershipId.value,
+                    userId: invitation.userId,
+                    secret: invitation.secret,
+                  )
+                  .then((_) => _account.get()),
+              AcceptTeamInvitationException.fromError,
+            )
+            .orElse<AcceptTeamInvitationException>(
+              (exception) => switch (exception) {
+                AcceptTeamInvitationMfaRequired() => _mfaRequired(
+                  AcceptTeamInvitationMfaRequired.new,
+                ),
+                _ => TaskEither.left(exception),
+              },
+            )
+            .chainEither(
+              (user) => _toAccount(
+                user,
+              ).mapLeft(AcceptTeamInvitationMalformedUser.new),
+            )
+            .map((user) => _announce(user, SignedIn(user))),
+    },
   );
 
   /// Signs in without credentials, as a new account with no email, and
@@ -1490,38 +1541,6 @@ final class AccountAuth<I extends Object, P, L> {
 
   Option<String> _providerOf(models.Target target) =>
       Option.fromNullable(target.providerId).flatMap(_present);
-
-  /// Reads the teams the account is a member of, with its roles in each.
-  TaskEither<GetMembershipsException, List<AuthMembership<I>>>
-  getMemberships() =>
-      _ask(
-        _account.listMemberships,
-        GetMembershipsException.fromError,
-      ).chainEither(
-        (list) => list.memberships
-            .traverseEither(_toMembership)
-            .mapLeft(GetMembershipsMalformed.new),
-      );
-
-  Either<MappingFailure, AuthMembership<I>> _toMembership(
-    models.Membership membership,
-  ) => Either.tryCatch(
-    () => AuthMembership(
-      id: MembershipId(membership.$id),
-      userId: _toId(membership.userId),
-      teamId: TeamId(membership.teamId),
-      teamName: membership.teamName,
-      roles: membership.roles.toSet(),
-      isConfirmed: membership.confirm,
-      invitedAt: DateTime.parse(membership.invited),
-      joinedAt: Option.fromNullable(DateTime.tryParse(membership.joined)),
-    ),
-    (error, stackTrace) => MappingFailure(
-      itemId: membership.$id,
-      error: error,
-      stackTrace: stackTrace,
-    ),
-  );
 
   /// Reads the identities of the account: the accounts at OAuth providers
   /// it is linked to. The server links one when the user signs in through a

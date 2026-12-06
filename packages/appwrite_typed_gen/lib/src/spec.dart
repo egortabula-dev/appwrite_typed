@@ -3,6 +3,7 @@ import 'package:appwrite_typed_gen/src/function_spec.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
 import 'package:appwrite_typed_gen/src/struct_spec.dart';
+import 'package:appwrite_typed_gen/src/taken_names.dart';
 import 'package:source_span/source_span.dart';
 
 export 'package:appwrite_typed_gen/src/function_spec.dart';
@@ -245,7 +246,10 @@ class PermissionPolicy {
     final arguments = parameters.map((p) => '$p: $p').join(', ');
     return PermissionPolicy._(
       label: name.value,
-      parameters: parameters,
+      types: {
+        for (final parameter in parameters)
+          parameter: parameter == 'teamId' ? 'TeamId' : 'String',
+      },
       expression: 'RowPermissions.$name($arguments)',
     );
   }
@@ -259,7 +263,8 @@ class PermissionPolicy {
       'delete': ['delete'],
       'write': ['update', 'delete'],
     };
-    final parameters = <String>[];
+    final types = <String, String>{};
+    final teamRoles = <SpecText>[];
     final grants = <String>[];
     for (final (action, roles) in yaml.entries()) {
       if (action.value == 'create') {
@@ -292,7 +297,8 @@ class PermissionPolicy {
         final expression = _role(
           At('$at, `$action`', role.span),
           role.text(),
-          parameters,
+          types,
+          teamRoles,
         );
         for (final permission in expanded) {
           final grant = 'Permission.$permission($expression)';
@@ -305,14 +311,16 @@ class PermissionPolicy {
     }
     return PermissionPolicy._(
       label: 'custom',
-      parameters: parameters,
+      types: types,
+      teamRoles: teamRoles,
       expression: '[${grants.map((grant) => '$grant,').join()}]',
     );
   }
   const PermissionPolicy._({
     required this.label,
-    required this.parameters,
+    required this.types,
     required this.expression,
+    this.teamRoles = const [],
   });
 
   /// Reads `permissions` of the table or the bucket [owner]: the name of a
@@ -338,7 +346,17 @@ class PermissionPolicy {
 
   /// The names of the values the caller must pass to a create or an upsert,
   /// in order: ids of users, teams and members the permissions depend on.
-  final List<String> parameters;
+  List<String> get parameters => types.keys.toList();
+
+  /// The Dart type of each of [parameters], in their order: `TeamId` for the
+  /// id of a team, `MembershipId` for that of a membership, `String` for
+  /// anything else.
+  final Map<String, String> types;
+
+  /// The roles in a team the description names as they are, such as `agent`
+  /// in `team:support/agent`. The roles a `teams` section declares are
+  /// checked against them.
+  final List<SpecText> teamRoles;
 
   /// The Dart expression that builds the list of permissions from
   /// [parameters].
@@ -348,7 +366,12 @@ class PermissionPolicy {
 
   /// Turns one role of the spec into the `Role` expression of the SDK,
   /// collecting the parameters it mentions.
-  static String _role(At at, String role, List<String> parameters) {
+  static String _role(
+    At at,
+    String role,
+    Map<String, String> types,
+    List<SpecText> teamRoles,
+  ) {
     GenerationException unknown() => GenerationException(
       '$at: cannot read the role `$role`. Known roles: any, guests, users, '
       'users/verified, users/unverified, owner, user:<id>, '
@@ -358,7 +381,8 @@ class PermissionPolicy {
     );
 
     // A value is a literal, or `$name`: a parameter of the generated method.
-    String value(String raw) {
+    // The id of a team and of a membership have types of their own.
+    String value(String raw, {String type = 'String'}) {
       if (!raw.startsWith(r'$')) {
         if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(raw)) throw unknown();
         return literal(raw);
@@ -378,8 +402,20 @@ class PermissionPolicy {
           span: at.span,
         );
       }
-      if (!parameters.contains(name)) parameters.add(name);
-      return name;
+      final known = types.putIfAbsent(name, () => type);
+      if (known != type) {
+        throw GenerationException(
+          '$at: `$raw` is used as a $known and as a $type. A parameter is '
+          'one kind of id: give each its own name.',
+          span: at.span,
+        );
+      }
+      return type == 'String' ? name : '$name.value';
+    }
+
+    String inTeam(String raw) {
+      if (!raw.startsWith(r'$')) teamRoles.add(SpecText(raw, at.span));
+      return value(raw);
     }
 
     String status(String raw) {
@@ -403,10 +439,12 @@ class PermissionPolicy {
       ('user', final String id, null) => 'Role.user(${value(id)})',
       ('user', final String id, final String s) =>
         'Role.user(${value(id)}, ${status(s)})',
-      ('team', final String id, null) => 'Role.team(${value(id)})',
+      ('team', final String id, null) =>
+        'Role.team(${value(id, type: 'TeamId')})',
       ('team', final String id, final String teamRole) =>
-        'Role.team(${value(id)}, ${value(teamRole)})',
-      ('member', final String id, null) => 'Role.member(${value(id)})',
+        'Role.team(${value(id, type: 'TeamId')}, ${inTeam(teamRole)})',
+      ('member', final String id, null) =>
+        'Role.member(${value(id, type: 'MembershipId')})',
       ('label', final String name, null) => 'Role.label(${value(name)})',
       _ => throw unknown(),
     };
@@ -528,9 +566,16 @@ class PrefSpec {
     required this.defaultValue,
   });
 
-  /// Reads the preference [name] of the `auth` section.
-  factory PrefSpec.read(SpecText name, SpecNode node) {
-    final at = '`auth.prefs.$name`';
+  /// Reads the preference [name] of [section]: `auth.prefs` or
+  /// `teams.prefs`.
+  factory PrefSpec.read(
+    SpecText name,
+    SpecNode node, {
+    String section = 'auth.prefs',
+    String prefix = 'Auth',
+    Set<String> taken = const {},
+  }) {
+    final at = '`$section.$name`';
     if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name.value)) {
       throw GenerationException(
         '$at: a preference is named in lowerCamelCase, for example '
@@ -562,6 +607,15 @@ class PrefSpec {
       for (final value in settings?['values']?.list().names() ?? <SpecText>[])
         value.value,
     ];
+    final enumName = '$prefix${pascal(name.value)}';
+    if (type == 'enum' &&
+        (taken.contains(enumName) || runtimeNames.contains(enumName))) {
+      throw GenerationException(
+        '$at: the enum of a preference is named after it, and `$enumName` is '
+        'the name of a class the package has already. Choose another name.',
+        span: name.span,
+      );
+    }
     if ((type == 'enum') != values.isNotEmpty) {
       node.fail(
         '$at: `values` lists the values of an `enum` and goes with no other '
@@ -650,6 +704,14 @@ class AuthSpec {
       final listed = yaml['features']?.list().names() ?? const <SpecText>[];
       for (final feature in listed) {
         if (allFeatures.contains(feature.value)) continue;
+        if (feature.value == 'memberships') {
+          throw GenerationException(
+            '`auth.features`: `memberships` is gone. The teams of the account '
+            'are read by `getMemberships` of the teams client.',
+            span: feature.span,
+            hint: 'Remove it and declare `teams:` next to `auth:`.',
+          );
+        }
         throw GenerationException(
           '`auth.features`: unknown features $feature. Known features: '
           '${allFeatures.join(', ')}.',
@@ -764,7 +826,6 @@ class AuthSpec {
     'identities',
     'jwt',
     'push',
-    'memberships',
     'watch',
   ];
 
@@ -1040,6 +1101,101 @@ class MessagingSpec {
   final SourceSpan? span;
 }
 
+/// The `teams` section of a package: the roles members have in the teams of
+/// the project and the preferences of a team.
+class TeamsSpec {
+  /// Creates a [TeamsSpec].
+  const TeamsSpec({
+    this.roles = const ['owner'],
+    this.prefs = const [],
+    this.span,
+  });
+
+  /// Reads the `teams` section.
+  factory TeamsSpec.read(SpecMap yaml) {
+    yaml.keys(const {'roles', 'prefs'});
+    final problems = yaml.problems;
+    final roles = problems.guard(() {
+      final listed = yaml['roles']?.list().items ?? const <SpecNode>[];
+      final roles = ['owner'];
+      final constants = <String, String>{'owner': 'owner'};
+      for (final item in listed) {
+        final role = SpecText(item.text(), item.span);
+        if (!RegExp(r'^[A-Za-z0-9._-]{1,32}$').hasMatch(role.value)) {
+          throw GenerationException(
+            '`teams.roles`: `$role` is not a role. A role is up to 32 '
+            'letters, digits, dots, hyphens and underscores.',
+            span: role.span,
+          );
+        }
+        // `owner` is always there: listing it changes nothing.
+        if (role.value == 'owner') continue;
+        if (roles.contains(role.value)) {
+          throw GenerationException(
+            '`teams.roles` lists `$role` twice.',
+            span: role.span,
+          );
+        }
+        final constant = enumConstant(role.value, members: enumMembers);
+        if (constants[constant] case final other?) {
+          throw GenerationException(
+            '`teams.roles`: `$other` and `$role` come to one name in Dart, '
+            '`$constant`. The generated enum cannot tell them apart.',
+            span: role.span,
+          );
+        }
+        constants[constant] = role.value;
+        roles.add(role.value);
+      }
+      return roles;
+    });
+    final prefs = [
+      for (final (name, node)
+          in problems.guard<List<(SpecText, SpecNode)>?>(
+                () => yaml['prefs']?.map().entries(),
+              ) ??
+              const <(SpecText, SpecNode)>[])
+        ?problems.guard(
+          () => PrefSpec.read(
+            name,
+            node,
+            section: 'teams.prefs',
+            prefix: 'Team',
+            taken: takenNames,
+          ),
+        ),
+    ];
+    return TeamsSpec(
+      roles: roles ?? const ['owner'],
+      prefs: prefs,
+      span: yaml.span,
+    );
+  }
+
+  /// What the generated enum of the roles declares besides its constants.
+  static const enumMembers = {'value'};
+
+  /// The classes generated for the teams besides the enums of the
+  /// preferences: the enum of a preference cannot take one of their names.
+  static const takenNames = {
+    'TeamRole',
+    'TeamPrefs',
+    'Team',
+    'TeamMember',
+    'TeamMembership',
+    'TeamsClient',
+  };
+
+  /// The roles, `owner` first.
+  final List<String> roles;
+
+  /// The preferences of a team.
+  final List<PrefSpec> prefs;
+
+  /// Where the section is in the spec file.
+  final SourceSpan? span;
+}
+
 /// A storage bucket declared in the spec.
 class BucketSpec {
   /// Creates a [BucketSpec].
@@ -1229,7 +1385,8 @@ class ProjectSpec {
       {
         'appwrite', 'endpoint', 'project', 'database', 'environments',
         'pullFrom', 'snapshot', 'core', 'workspace', 'testing', 'structs', //
-        // `tables`, `buckets`, `auth`, `messaging` and `functions` describe
+        // `tables`, `buckets`, `auth`, `teams`, `messaging` and `functions`
+        // describe
         // the one package of the short form; next to `packages` they would
         // belong to no package.
         if (many)
@@ -1239,13 +1396,14 @@ class ProjectSpec {
           'tables',
           'buckets',
           'auth',
+          'teams',
           'messaging',
           'functions',
         },
       },
       note: many
-          ? ' With `packages`, `tables`, `buckets`, `auth`, `messaging` and '
-                '`functions` go under a package.'
+          ? ' With `packages`, `tables`, `buckets`, `auth`, `teams`, '
+                '`messaging` and `functions` go under a package.'
           : '',
       hints: const {'shapes': 'It is called `structs`.'},
     );
@@ -1377,6 +1535,20 @@ class ProjectSpec {
       final auth = authNode == null
           ? null
           : problems.guard(() => AuthSpec.read(authNode));
+      final teamsNode = holder['teams']?.mapOrEmpty('`teams`');
+      final teams = teamsNode == null
+          ? null
+          : problems.guard(() {
+              if (authNode == null) {
+                throw GenerationException(
+                  '$at: `teams` needs `auth` in the same package. Accepting '
+                  'an invitation signs the user in, and the members are '
+                  'accounts.',
+                  span: teamsNode.span,
+                );
+              }
+              return TeamsSpec.read(teamsNode);
+            });
       final messagingNode = holder['messaging']?.map('`messaging`');
       final messaging = messagingNode == null
           ? null
@@ -1407,6 +1579,7 @@ class ProjectSpec {
       }
       return Spec(
         auth: auth,
+        teams: teams,
         messaging: messaging,
         functions: functions,
         appwrite: appwrite.value,
@@ -1467,7 +1640,8 @@ class ProjectSpec {
             ..keys(
               const {
                 'description', 'directory', 'core', 'workspace', 'testing', //
-                'tables', 'buckets', 'auth', 'messaging', 'functions',
+                'tables', 'buckets', 'auth', 'teams', 'messaging', //
+                'functions',
               },
               hints: const {'output': 'It is called `directory`.'},
             );
@@ -1525,6 +1699,32 @@ class ProjectSpec {
           span: struct.span,
         ),
       );
+    }
+    // A role in a team is the choice of the project, as the spec declares it:
+    // one written wrong in a permission would give the rights to nobody.
+    final teamRoles = {
+      for (final package in packages) ...?package.teams?.roles,
+    };
+    if (teamRoles.isNotEmpty) {
+      for (final package in packages) {
+        for (final policy in [
+          for (final table in package.tables) table.permissions,
+          for (final bucket in package.buckets) bucket.permissions,
+        ].nonNulls) {
+          for (final role in policy.teamRoles) {
+            if (teamRoles.contains(role.value)) continue;
+            problems.add(
+              Problem(
+                'The permissions name the role `$role` in a team, and '
+                '`teams.roles` does not list it. Known roles: '
+                '${teamRoles.join(', ')}.',
+                span: role.span,
+                hint: didYouMean(role.value, teamRoles),
+              ),
+            );
+          }
+        }
+      }
     }
     if (packages.any((package) => package.tables.isNotEmpty)) {
       for (final environment in environments) {
@@ -1649,6 +1849,7 @@ class Spec {
     this.buckets = const [],
     this.structs = const [],
     this.auth,
+    this.teams,
     this.messaging,
     this.functions = const [],
     this.appwriteSpan,
@@ -1725,6 +1926,9 @@ class Spec {
 
   /// The client of the account of the user, when the package has one.
   final AuthSpec? auth;
+
+  /// The client of the teams, when the package has one.
+  final TeamsSpec? teams;
 
   /// The client of the messaging topics, when the package has one.
   final MessagingSpec? messaging;

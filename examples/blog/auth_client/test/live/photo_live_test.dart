@@ -81,6 +81,7 @@ void main() {
       _useRealServer();
       auth = AuthClient(
         realtime: Realtime(Client()),
+        teams: Teams(Client()),
         account: Account(
           Client().setEndpoint(_endpoint).setProject('testproject'),
         ),

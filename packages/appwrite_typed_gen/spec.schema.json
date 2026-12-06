@@ -553,11 +553,73 @@
                     "identities",
                     "jwt",
                     "push",
-                    "memberships",
                     "watch"
                   ]
                 },
-                "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), the teams of the account (memberships), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
+                "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
+              }
+            }
+          },
+          "teams": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The client of the teams of the signed-in account: creating them, the members, the roles and the invitations. Generates `TeamsClient`, the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`, and adds `acceptTeamInvitation` to the auth client. Needs `auth` in the same package. `teams: {}` is enough: the only role is then `owner`.",
+            "properties": {
+              "roles": {
+                "type": "array",
+                "uniqueItems": true,
+                "description": "The roles of the members besides `owner`, which is always there and manages the team. A role a member has and this list lacks is kept apart in `unknownRoles`. Roles written in the `permissions` of tables and buckets, as in `team:support/agent`, must be listed here.",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9._-]{1,32}$"
+                }
+              },
+              "prefs": {
+                "type": "object",
+                "description": "The preferences of a team, shared by its members: the class `TeamPrefs` instead of a map, with the same grammar as `auth.prefs`. A preference without a default is an `Option`. The enum of a preference with `values` is named `Team` and the name, as `TeamPlan`, so it cannot be one the package has already: `role`, `id` and `member` are taken.",
+                "additionalProperties": {
+                  "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "string",
+                        "int",
+                        "double",
+                        "bool"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "string",
+                            "int",
+                            "double",
+                            "bool",
+                            "enum"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The values of an enum."
+                        },
+                        "default": {
+                          "description": "The value for a team that has not set the preference."
+                        }
+                      }
+                    }
+                  ]
+                }
               }
             }
           },
@@ -907,11 +969,73 @@
               "identities",
               "jwt",
               "push",
-              "memberships",
               "watch"
             ]
           },
-          "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), the teams of the account (memberships), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
+          "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
+        }
+      }
+    },
+    "teams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The client of the teams of the signed-in account: creating them, the members, the roles and the invitations. Generates `TeamsClient`, the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`, and adds `acceptTeamInvitation` to the auth client. Needs `auth` in the same package. `teams: {}` is enough: the only role is then `owner`.",
+      "properties": {
+        "roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "The roles of the members besides `owner`, which is always there and manages the team. A role a member has and this list lacks is kept apart in `unknownRoles`. Roles written in the `permissions` of tables and buckets, as in `team:support/agent`, must be listed here.",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,32}$"
+          }
+        },
+        "prefs": {
+          "type": "object",
+          "description": "The preferences of a team, shared by its members: the class `TeamPrefs` instead of a map, with the same grammar as `auth.prefs`. A preference without a default is an `Option`. The enum of a preference with `values` is named `Team` and the name, as `TeamPlan`, so it cannot be one the package has already: `role`, `id` and `member` are taken.",
+          "additionalProperties": {
+            "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+            "oneOf": [
+              {
+                "enum": [
+                  "string",
+                  "int",
+                  "double",
+                  "bool"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "string",
+                      "int",
+                      "double",
+                      "bool",
+                      "enum"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The values of an enum."
+                  },
+                  "default": {
+                    "description": "The value for a team that has not set the preference."
+                  }
+                }
+              }
+            ]
+          }
         }
       }
     },
@@ -1197,12 +1321,20 @@
                 "description": "A column to sort ascending, `<column>: desc` (or `asc`), or `random`.",
                 "items": {
                   "oneOf": [
-                    {"type": "string", "pattern": "^\\S+$"},
+                    {
+                      "type": "string",
+                      "pattern": "^\\S+$"
+                    },
                     {
                       "type": "object",
                       "minProperties": 1,
                       "maxProperties": 1,
-                      "additionalProperties": {"enum": ["asc", "desc"]}
+                      "additionalProperties": {
+                        "enum": [
+                          "asc",
+                          "desc"
+                        ]
+                      }
                     }
                   ]
                 }
@@ -1247,12 +1379,16 @@
               "by": {
                 "description": "Read one row instead of a page of rows. `$id`: by its id, in the query's own model, so it needs `model` unless `orCreate` is set. A column key or a list of them: by the columns of a unique index, as an Option that is None when there is no such row. Cannot have `where`, `orderBy`, `limit` or `allRows`.",
                 "oneOf": [
-                  {"type": "string"},
+                  {
+                    "type": "string"
+                  },
                   {
                     "type": "array",
                     "minItems": 1,
                     "uniqueItems": true,
-                    "items": {"type": "string"}
+                    "items": {
+                      "type": "string"
+                    }
                   }
                 ]
               },
@@ -1268,12 +1404,17 @@
               "allRows": {
                 "description": "Read every row, page after page, as one list that is whole or fails: a row that does not decode fails the call. `true`, or `{pageSize: <rows>}` (100 by default). For tables known to be small. Not with `limit` or `by`.",
                 "oneOf": [
-                  {"type": "boolean"},
+                  {
+                    "type": "boolean"
+                  },
                   {
                     "type": "object",
                     "additionalProperties": false,
                     "properties": {
-                      "pageSize": {"type": "integer", "minimum": 1}
+                      "pageSize": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
                     }
                   }
                 ]
@@ -1389,12 +1530,20 @@
                 "type": "array",
                 "items": {
                   "oneOf": [
-                    {"type": "string", "pattern": "^\\S+$"},
+                    {
+                      "type": "string",
+                      "pattern": "^\\S+$"
+                    },
                     {
                       "type": "object",
                       "minProperties": 1,
                       "maxProperties": 1,
-                      "additionalProperties": {"enum": ["asc", "desc"]}
+                      "additionalProperties": {
+                        "enum": [
+                          "asc",
+                          "desc"
+                        ]
+                      }
                     }
                   ]
                 },

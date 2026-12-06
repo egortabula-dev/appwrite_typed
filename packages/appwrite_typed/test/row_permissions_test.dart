@@ -28,15 +28,18 @@ void main() {
     });
 
     test('teamRead lets the team read and the owner write', () {
-      expect(RowPermissions.teamRead(teamId: 't1', ownerId: 'u1'), [
-        'read("team:t1")',
-        'update("user:u1")',
-        'delete("user:u1")',
-      ]);
+      expect(
+        RowPermissions.teamRead(teamId: const TeamId('t1'), ownerId: 'u1'),
+        [
+          'read("team:t1")',
+          'update("user:u1")',
+          'delete("user:u1")',
+        ],
+      );
     });
 
     test('team gives everything to the team', () {
-      expect(RowPermissions.team(teamId: 't1'), [
+      expect(RowPermissions.team(teamId: const TeamId('t1')), [
         'read("team:t1")',
         'update("team:t1")',
         'delete("team:t1")',
@@ -52,8 +55,8 @@ void main() {
         ...RowPermissions.private(ownerId: 'u'),
         ...RowPermissions.publicRead(ownerId: 'u'),
         ...RowPermissions.usersRead(ownerId: 'u'),
-        ...RowPermissions.teamRead(teamId: 't', ownerId: 'u'),
-        ...RowPermissions.team(teamId: 't'),
+        ...RowPermissions.teamRead(teamId: const TeamId('t'), ownerId: 'u'),
+        ...RowPermissions.team(teamId: const TeamId('t')),
         ...RowPermissions.readOnly(),
       ];
 
