@@ -1,0 +1,318 @@
+import 'package:appwrite_typed_gen/src/emit/prefs.dart';
+import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/observe.dart';
+import 'package:appwrite_typed_gen/src/spec.dart';
+
+const _core = 'package:appwrite_typed/appwrite_typed.dart';
+const _fpdart = 'package:fpdart/fpdart.dart';
+
+/// The `teams` section of a package translated to Dart.
+///
+/// Teams have no schema to read: the spec lists the roles and the
+/// preferences, and the logic is the one of the runtime package. What is
+/// generated is the enum of the roles, the class of the preferences and a
+/// client that fixes the types.
+class TeamsIR {
+  /// Translates [spec].
+  const TeamsIR(this.spec);
+
+  /// The `teams` section of the spec.
+  final TeamsSpec spec;
+
+  /// The preferences of a team.
+  PrefsIR get prefs => PrefsIR(
+    prefs: spec.prefs,
+    prefix: 'Team',
+    holder: 'team',
+    change: 'updateTeamPrefs',
+  );
+
+  /// The names of the methods of the client.
+  List<String> get methods => [
+    'createTeam',
+    'getTeams',
+    'getTeam',
+    'renameTeam',
+    'deleteTeam',
+    if (prefs.isNotEmpty) ...['getTeamPrefs', 'updateTeamPrefs'],
+    'getMembers',
+    'getMember',
+    'updateMemberRoles',
+    'removeMember',
+    'leaveTeam',
+    'getMemberships',
+    'inviteByEmail',
+    'inviteUser',
+    'inviteByPhone',
+  ];
+
+  /// The generated files, path to source.
+  Map<String, String> emit(String package) => {
+    'lib/src/models/team_role.dart': _emitRoles(),
+    ...prefs.emit(package),
+    'lib/src/models/team.dart': _emitModels(package),
+    'lib/src/teams_client.dart': observe(
+      _emitClient(package),
+      clients: const {
+        'TeamsClient': ObservedTarget(
+          kind: 'team',
+          id: 'teams',
+          reads: {'GetTeams', 'GetTeam', 'GetTeamMembers', 'GetMemberships'},
+        ),
+      },
+    ),
+  };
+
+  String _emitRoles() {
+    final constants = enumConstants(
+      spec.roles,
+      members: TeamsSpec.enumMembers,
+    );
+    final values = [
+      for (final role in spec.roles)
+        [
+          if (role == 'owner')
+            '/// `owner`: manages the team. It renames and deletes it, '
+                'invites,\n/// changes the roles and removes members. The '
+                'creator of a team is one.'
+          else
+            '/// `$role`',
+          '${constants[role]}(${literal(role)})',
+        ].join('\n'),
+    ].join(',\n\n');
+    return '''
+${imports({_core})}
+
+/// The roles of the members of the teams of the project, as the spec lists
+/// them.
+///
+/// A member can have roles this build does not know, given by a newer one
+/// or by a server: they are in `unknownRoles` of the member.
+enum TeamRole implements TeamRoleValue {
+$values;
+
+  const TeamRole(this.value);
+
+  /// The role as the server keeps it.
+  @override
+  final String value;
+}
+''';
+  }
+
+  String _emitModels(String package) =>
+      '''
+${imports({_core, if (prefs.isNotEmpty) 'package:$package/src/models/team_prefs.dart' else _fpdart, 'package:$package/src/models/auth_user_id.dart', 'package:$package/src/models/team_role.dart'})}
+
+/// A team the signed-in account is a member of.
+typedef Team = AuthTeam<${prefs.type}>;
+
+/// A member of a team, or somebody invited to it.
+typedef TeamMember = AuthTeamMember<AuthUserId, TeamRole>;
+
+/// The place of the signed-in account in a team, or an invitation to it.
+typedef TeamMembership = AuthMembership<AuthUserId, TeamRole>;
+''';
+
+  String _emitClient(String package) {
+    final prefsMethods = prefs.isNotEmpty
+        ? '''
+  /// Reads the preferences of the team [teamId].
+  TaskEither<GetTeamException, TeamPrefs> getTeamPrefs(TeamId teamId) =>
+      _teams.getTeamPrefs(teamId);
+
+  /// Changes the preferences of the team [teamId]. Only an owner can.
+  ///
+  /// [change] gets the preferences as they are on the server now and returns
+  /// them as they should be, for example with `copyWith`. Only what it
+  /// changes is written: the preferences this build does not know and the
+  /// ones another member has changed since stay as they are. Calls made at
+  /// once for one team are carried out one after another.
+  TaskEither<UpdateTeamException, TeamPrefs> updateTeamPrefs(
+    TeamId teamId,
+    TeamPrefs Function(TeamPrefs current) change,
+  ) => _teams.updateTeamPrefs(teamId, change);
+'''
+        : '';
+    return '''
+${imports({'package:appwrite/appwrite.dart', _core, _fpdart, 'package:$package/src/models/models.dart'})}
+
+/// Client for the teams of the signed-in account: creating them, their
+/// members and the invitations to them.
+///
+/// Accepting an invitation signs the user in, so it is
+/// `acceptTeamInvitation` of the auth client.
+///
+/// The server shows the account behind a membership only to its holder:
+/// [TeamMember.userId], `name` and `email` of another member are `None`,
+/// for an owner too. Tell members apart by their membership id.
+class TeamsClient {
+  /// Creates a [TeamsClient].
+  TeamsClient({required Teams teams, required Account account})
+    : _teams = AccountTeams(
+        teams: teams,
+        account: account,
+        toId: AuthUserId.new,
+        roles: TeamRole.values,
+        toPrefs: ${prefs.isNotEmpty ? 'TeamPrefs.fromMap' : '(_) => unit'},
+        fromPrefs: ${prefs.isNotEmpty ? '(prefs) => prefs.toMap()' : '(_) => const {}'},
+      );
+
+  /// The longest name of a team the server accepts.
+  static const int maximumNameLength = AccountTeams.maximumNameLength;
+
+  final AccountTeams<AuthUserId, TeamRole, ${prefs.type}> _teams;
+
+  /// Creates a team with the signed-in account as its owner.
+  ///
+  /// Without [teamId] the server makes one. The name is checked before
+  /// anything is sent.
+  TaskEither<CreateTeamException, Team> createTeam({
+    required String name,
+    Option<TeamId> teamId = const Option.none(),
+  }) => _teams.createTeam(name: name, teamId: teamId);
+
+  /// Reads the teams the signed-in account is a confirmed member of, [limit]
+  /// at a time, after the team [after] when given. With [search] only those
+  /// whose name matches it.
+  TaskEither<GetTeamsException, PartialList<Team>> getTeams({
+    Option<String> search = const Option.none(),
+    int limit = 25,
+    Option<TeamId> after = const Option.none(),
+  }) => _teams.getTeams(search: search, limit: limit, after: after);
+
+  /// Reads the team [teamId].
+  TaskEither<GetTeamException, Team> getTeam(TeamId teamId) =>
+      _teams.getTeam(teamId);
+
+  /// Renames the team [teamId]. Only an owner can.
+  TaskEither<UpdateTeamException, Team> renameTeam({
+    required TeamId teamId,
+    required String name,
+  }) => _teams.renameTeam(teamId: teamId, name: name);
+
+  /// Deletes the team [teamId] with all its memberships. Only an owner can.
+  TaskEither<DeleteTeamException, Unit> deleteTeam(TeamId teamId) =>
+      _teams.deleteTeam(teamId);
+
+$prefsMethods
+  /// Reads the members of the team [teamId], [limit] at a time, after the
+  /// membership [after] when given. Invitations that are not accepted yet
+  /// are members too, with `isConfirmed` false.
+  TaskEither<GetTeamMembersException, PartialList<TeamMember>> getMembers({
+    required TeamId teamId,
+    int limit = 25,
+    Option<MembershipId> after = const Option.none(),
+  }) => _teams.getMembers(teamId: teamId, limit: limit, after: after);
+
+  /// Reads the membership [membershipId] of the team [teamId].
+  TaskEither<GetTeamMembersException, TeamMember> getMember({
+    required TeamId teamId,
+    required MembershipId membershipId,
+  }) => _teams.getMember(teamId: teamId, membershipId: membershipId);
+
+  /// Gives the member [membershipId] of the team [teamId] the [roles], in
+  /// place of the ones they have. Only an owner can. Roles of the member
+  /// that the spec does not list are lost. It works on an invitation that is
+  /// not accepted yet too.
+  ///
+  /// Taking `owner` from the last confirmed owner fails with
+  /// [UpdateTeamMemberRolesLastOwner]: a team without an owner cannot be
+  /// managed by anybody. The check reads the members first, so two owners
+  /// who take the role from each other at once can still leave the team
+  /// without one.
+  TaskEither<UpdateTeamMemberRolesException, TeamMember> updateMemberRoles({
+    required TeamId teamId,
+    required MembershipId membershipId,
+    required Set<TeamRole> roles,
+  }) => _teams.updateMemberRoles(
+    teamId: teamId,
+    membershipId: membershipId,
+    roles: roles,
+  );
+
+  /// Removes the member [membershipId] from the team [teamId], or cancels
+  /// the invitation when it is not accepted yet. Only an owner can.
+  ///
+  /// Removing the last confirmed owner fails with
+  /// [RemoveTeamMemberLastOwner], as [updateMemberRoles] explains.
+  TaskEither<RemoveTeamMemberException, Unit> removeMember({
+    required TeamId teamId,
+    required MembershipId membershipId,
+  }) => _teams.removeMember(teamId: teamId, membershipId: membershipId);
+
+  /// Takes the signed-in account out of the team [teamId].
+  ///
+  /// The last confirmed owner cannot leave: it fails with
+  /// [LeaveTeamLastOwner]. Make another member an owner first, or delete the
+  /// team. An invitation that is not accepted yet is not a place in the team:
+  /// leaving it fails with [LeaveTeamNotMember].
+  TaskEither<LeaveTeamException, Unit> leaveTeam(TeamId teamId) =>
+      _teams.leaveTeam(teamId);
+
+  /// Reads the teams the signed-in account is a member of or is invited
+  /// to, with its roles in each, [limit] at a time, after the membership
+  /// [after] when given. An invitation cannot be declined: the server does
+  /// not let the invitee touch it.
+  TaskEither<GetMembershipsException, PartialList<TeamMembership>>
+  getMemberships({
+    int limit = 25,
+    Option<MembershipId> after = const Option.none(),
+  }) => _teams.getMemberships(limit: limit, after: after);
+
+  /// Invites [email] to the team [teamId] with [roles]. Only an owner can.
+  ///
+  /// The server sends an email with a link to [returnTo], which must be a
+  /// platform of the project; the link brings back what
+  /// `TeamInvitation.parse` reads. An email that has no account gets one,
+  /// named [name]. Inviting somebody whose invitation is still open sends
+  /// it again and returns the same membership, with the roles it had.
+  ///
+  /// The server allows 10 invitations an hour from one address.
+  TaskEither<InviteToTeamException, TeamMember> inviteByEmail({
+    required TeamId teamId,
+    required String email,
+    required Set<TeamRole> roles,
+    required Uri returnTo,
+    Option<String> name = const Option.none(),
+  }) => _teams.inviteByEmail(
+    teamId: teamId,
+    email: email,
+    roles: roles,
+    returnTo: returnTo,
+    name: name,
+  );
+
+  /// Invites the account [userId] to the team [teamId] with [roles], as
+  /// [inviteByEmail] does: the server sends the email to the account.
+  TaskEither<InviteToTeamException, TeamMember> inviteUser({
+    required TeamId teamId,
+    required AuthUserId userId,
+    required Set<TeamRole> roles,
+    required Uri returnTo,
+  }) => _teams.inviteUser(
+    teamId: teamId,
+    userId: userId,
+    roles: roles,
+    returnTo: returnTo,
+  );
+
+  /// Invites the phone number [phone] to the team [teamId] with [roles], by
+  /// SMS, as [inviteByEmail] does by email.
+  TaskEither<InviteToTeamException, TeamMember> inviteByPhone({
+    required TeamId teamId,
+    required String phone,
+    required Set<TeamRole> roles,
+    required Uri returnTo,
+    Option<String> name = const Option.none(),
+  }) => _teams.inviteByPhone(
+    teamId: teamId,
+    phone: phone,
+    roles: roles,
+    returnTo: returnTo,
+    name: name,
+  );
+}
+''';
+  }
+}

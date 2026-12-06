@@ -23,6 +23,7 @@ class AuthClient {
   AuthClient({
     required Account account,
     required Realtime realtime,
+    required Teams teams,
     Option<AuthStore> store = const Option.none(),
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
@@ -30,6 +31,7 @@ class AuthClient {
   }) : _auth = AccountAuth(
          store: store,
          realtime: Option.of(realtime),
+         teams: Option.of(teams),
          account: account,
          toId: AuthUserId.new,
          toPrefs: AuthPrefs.fromMap,
@@ -261,6 +263,27 @@ class AuthClient {
         const ClientCall(
           client: 'AuthClient',
           method: 'signInWithMagicLink',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
+  /// Accepts the [invitation] to a team the user came back with, signs in
+  /// as the invited account and announces it on [state].
+  ///
+  /// `TeamInvitation.parse` reads the invitation from the address the link
+  /// of the email opened. When another account is signed in, it fails with
+  /// [AcceptTeamInvitationOtherAccount] and sends nothing.
+  TaskEither<AcceptTeamInvitationException, AuthUser> acceptTeamInvitation(
+    TeamInvitation invitation,
+  ) => _auth
+      .acceptTeamInvitation(invitation)
+      .timedOut(_timeout, AcceptTeamInvitationTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'acceptTeamInvitation',
           targetKind: CallTargetKind.account,
           target: 'account',
         ),
@@ -1196,32 +1219,6 @@ class AuthClient {
           targetKind: CallTargetKind.account,
           target: 'account',
           itemId: Some(targetId.value),
-        ),
-      );
-
-  /// Reads the teams the account is a member of, with its roles in each.
-  TaskEither<GetMembershipsException, List<AuthUserMembership>>
-  getMemberships() => _auth
-      .getMemberships()
-      .retried(
-        _retry,
-        _observer,
-        const ClientCall(
-          client: 'AuthClient',
-          method: 'getMemberships',
-          targetKind: CallTargetKind.account,
-          target: 'account',
-        ),
-        within: _timeout,
-      )
-      .timedOut(_timeout, GetMembershipsTimedOut.new)
-      .observed(
-        _observer,
-        const ClientCall(
-          client: 'AuthClient',
-          method: 'getMemberships',
-          targetKind: CallTargetKind.account,
-          target: 'account',
         ),
       );
 

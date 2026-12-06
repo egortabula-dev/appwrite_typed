@@ -30,9 +30,6 @@ typedef AuthUserSmsTarget = AuthSmsTarget<AuthUserId>;
 /// A device the server can send push notifications of the account to.
 typedef AuthUserPushTarget = AuthPushTarget<AuthUserId>;
 
-/// The place of an account in a team.
-typedef AuthUserMembership = AuthMembership<AuthUserId>;
-
 /// Whether somebody is signed in: [AuthUnknown], [SignedOut], [SignedIn] or
 /// [MfaRequired].
 typedef AuthUserState = AuthState<AuthUser>;

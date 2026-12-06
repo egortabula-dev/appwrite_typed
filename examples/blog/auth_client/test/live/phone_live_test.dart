@@ -94,6 +94,7 @@ void main() {
   _useRealServer();
   final auth = AuthClient(
     realtime: Realtime(Client()),
+    teams: Teams(Client()),
     account: Account(Client().setEndpoint(_endpoint).setProject('testproject')),
   );
   final created = <String>{};
@@ -201,6 +202,7 @@ void main() {
   final other = AuthUserId('phone-other-$run');
   final second = AuthClient(
     realtime: Realtime(Client()),
+    teams: Teams(Client()),
     account: Account(Client().setEndpoint(_endpoint).setProject('testproject')),
   );
   PhoneVerificationChallenge<AuthUserId>? pending;

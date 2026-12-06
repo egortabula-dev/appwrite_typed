@@ -9,6 +9,7 @@ import 'package:appwrite_typed_gen/src/emit/functions.dart';
 import 'package:appwrite_typed_gen/src/emit/messaging.dart';
 import 'package:appwrite_typed_gen/src/emit/models.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
+import 'package:appwrite_typed_gen/src/emit/teams.dart';
 import 'package:appwrite_typed_gen/src/emit/testing.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/indexes.dart';
@@ -270,12 +271,28 @@ Map<String, String> generate(
   if (spec.auth case final auth?) {
     for (final MapEntry(key: path, value: source) in AuthIR(
       auth,
+      hasTeams: spec.teams != null,
     ).emit(package).entries) {
       if (dart.containsKey(path)) {
         throw GenerationException(
           '`auth`: its `${p.basename(path)}` has the name of a file '
           'generated for a table or a bucket. Rename the model of that table '
           'or bucket.',
+        );
+      }
+      dart[path] = source;
+    }
+  }
+  if (spec.teams case final teams?) {
+    for (final MapEntry(key: path, value: source) in TeamsIR(
+      teams,
+    ).emit(package).entries) {
+      if (dart.containsKey(path)) {
+        throw GenerationException(
+          '`teams`: its `${p.basename(path)}` has the name of a file '
+          'generated for a table, a bucket or the account. Rename the model '
+          'of that table or bucket, or the preference.',
+          span: teams.span,
         );
       }
       dart[path] = source;
@@ -306,6 +323,27 @@ Map<String, String> generate(
     r'(\w+)',
     multiLine: true,
   );
+  // A class of a table, a bucket, the account or the teams cannot take the
+  // name of one of the runtime package, nor of another of the package: the
+  // barrel exports both, and neither would compile.
+  final owners = <String, String>{};
+  for (final MapEntry(key: path, value: source) in dart.entries) {
+    for (final match in declared.allMatches(source)) {
+      final name = match[1]!;
+      final other = owners[name];
+      if (runtimeNames.contains(name) || (other != null && other != path)) {
+        final where = other == null
+            ? 'the runtime package appwrite_typed declares'
+            : 'is declared in `${p.basename(other)}` too';
+        throw GenerationException(
+          '`${p.basename(path)}` would declare `$name`, which $where. Give '
+          'the table or the bucket another `model`, or the preference another '
+          'name.',
+        );
+      }
+      owners[name] = path;
+    }
+  }
   final taken = {
     ...libraryNames,
     ...runtimeNames,
@@ -396,6 +434,7 @@ Map<String, String> generate(
       for (final table in clients) 'src/${snake(table.client)}.dart',
       for (final bucket in buckets) 'src/${snake(bucket.client)}.dart',
       if (spec.auth != null) 'src/auth_client.dart',
+      if (spec.teams != null) 'src/teams_client.dart',
       if (spec.messaging != null) 'src/messaging_client.dart',
       for (final function in spec.functions)
         'src/${snake(function.client)}.dart',
@@ -411,7 +450,11 @@ Map<String, String> generate(
       buckets: buckets,
       auth: switch (spec.auth) {
         null => null,
-        final auth => AuthIR(auth),
+        final auth => AuthIR(auth, hasTeams: spec.teams != null),
+      },
+      teams: switch (spec.teams) {
+        null => null,
+        final teams => TeamsIR(teams),
       },
     );
     if (testing != null) dart['lib/testing.dart'] = testing;

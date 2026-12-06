@@ -1,5 +1,6 @@
 import 'package:appwrite_typed_gen/src/emit/auth.dart';
 import 'package:appwrite_typed_gen/src/emit/buckets.dart';
+import 'package:appwrite_typed_gen/src/emit/teams.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -36,6 +37,7 @@ String? emitTesting({
   required List<StructIR> structs,
   required List<BucketIR> buckets,
   required AuthIR? auth,
+  TeamsIR? teams,
 }) {
   final views = [
     for (final table in tables) ...[
@@ -50,6 +52,7 @@ String? emitTesting({
     for (final struct in structs) struct.name,
     for (final bucket in buckets) bucket.fileType,
     if (auth != null) 'AuthUser',
+    if (teams != null) ...['Team', 'TeamMember', 'TeamMembership'],
   };
   String ofRow(String document) {
     final short = document.substring(0, document.length - 'Document'.length);
@@ -112,6 +115,34 @@ String? emitTesting({
         const _Field('targets', 'List<AuthTarget<AuthUserId>>', 'const []'),
         const _Field.made('registeredAt', 'DateTime', _moment),
       ]),
+    if (teams != null) ...[
+      _fake('fakeTeam', 'Team', [
+        const _Field('id', 'TeamId', "const TeamId('team')"),
+        const _Field('name', 'String', "'Team'"),
+        const _Field('memberCount', 'int', '1'),
+        _Field(
+          'prefs',
+          teams.prefs.type,
+          teams.prefs.isNotEmpty ? 'const TeamPrefs()' : 'unit',
+        ),
+        ..._dates,
+      ]),
+      _fake('fakeTeamMember', 'TeamMember', [
+        const _Field('id', 'MembershipId', "const MembershipId('membership')"),
+        const _Field('teamId', 'TeamId', "const TeamId('team')"),
+        const _Field('userId', 'Option<AuthUserId>', 'const Option.none()'),
+        for (final name in ['name', 'email', 'phone'])
+          _Field(name, 'Option<String>', 'const Option.none()'),
+        ..._membership,
+      ]),
+      _fake('fakeTeamMembership', 'TeamMembership', [
+        const _Field('id', 'MembershipId', "const MembershipId('membership')"),
+        const _Field('userId', 'AuthUserId', "const AuthUserId('user')"),
+        const _Field('teamId', 'TeamId', "const TeamId('team')"),
+        const _Field('teamName', 'String', "'Team'"),
+        ..._membership,
+      ]),
+    ],
   ].join('\n\n');
   if (fakes.isEmpty) return null;
   return '''
@@ -138,6 +169,17 @@ $model $name({
 }) => $model(
   ${fields.map((field) => '${field.argument},').join('\n')}
 );''';
+
+/// The fields a member of a team and a membership of the account share:
+/// a confirmed owner, and an owner whenever the roles have `owner`.
+const _membership = [
+  _Field('roles', 'Set<TeamRole>', 'const {TeamRole.owner}'),
+  _Field('unknownRoles', 'Set<String>', 'const {}'),
+  _Field.made('isOwner', 'bool', 'roles.contains(TeamRole.owner)'),
+  _Field('isConfirmed', 'bool', 'true'),
+  _Field.made('invitedAt', 'DateTime', _moment),
+  _Field.made('joinedAt', 'Option<DateTime>', 'Option.of($_moment)'),
+];
 
 const _dates = [
   _Field.made('createdAt', 'DateTime', _moment),

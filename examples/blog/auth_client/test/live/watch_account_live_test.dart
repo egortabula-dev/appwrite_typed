@@ -197,5 +197,9 @@ void main() {
 
 AuthClient _device() {
   final client = Client().setEndpoint(_endpoint).setProject('testproject');
-  return AuthClient(account: Account(client), realtime: Realtime(client));
+  return AuthClient(
+    account: Account(client),
+    realtime: Realtime(client),
+    teams: Teams(client),
+  );
 }

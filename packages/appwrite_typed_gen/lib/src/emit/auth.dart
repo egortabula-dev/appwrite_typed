@@ -1,37 +1,48 @@
 import 'package:appwrite_typed_gen/src/deploy.dart';
-import 'package:appwrite_typed_gen/src/emit/models.dart';
+import 'package:appwrite_typed_gen/src/emit/prefs.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 
 const _core = 'package:appwrite_typed/appwrite_typed.dart';
 const _fpdart = 'package:fpdart/fpdart.dart';
-const _mappable = 'package:dart_mappable/dart_mappable.dart';
 
 /// The `auth` section of a package translated to Dart.
 class AuthIR {
-  /// Translates [spec].
-  const AuthIR(this.spec);
+  /// Translates [spec]. With [hasTeams] the package has a `teams` section,
+  /// and the client accepts the invitations to a team.
+  const AuthIR(this.spec, {this.hasTeams = false});
 
   /// The `auth` section of the spec.
   final AuthSpec spec;
 
+  /// Whether the package has a `teams` section.
+  final bool hasTeams;
+
   /// Whether the account has typed labels.
   bool get hasLabels => spec.labels.isNotEmpty;
+
+  /// The preferences of the account.
+  PrefsIR get prefs => PrefsIR(
+    prefs: spec.prefs,
+    prefix: 'Auth',
+    holder: 'account',
+    change: 'updatePrefs',
+  );
 
   /// Whether the account has typed preferences.
   bool get hasPrefs => spec.prefs.isNotEmpty;
 
   /// The type of the preferences: the generated class, or `Unit` when the
   /// spec declares none.
-  String get prefsType => hasPrefs ? 'AuthPrefs' : 'Unit';
+  String get prefsType => prefs.type;
 
   /// The type of a label: the generated enum, or `Never` when the spec
   /// declares none.
   String get labelType => hasLabels ? 'AuthLabel' : 'Never';
 
   /// The name of the enum of the values of [pref].
-  String enumOf(PrefSpec pref) => 'Auth${pascal(pref.name)}';
+  String enumOf(PrefSpec pref) => prefs.enumOf(pref);
 
   /// The names of the methods of the client.
   List<String> get methods => [
@@ -45,6 +56,7 @@ class AuthIR {
     if (_has('emailOtp')) ...['sendSignInCode', 'signInWithEmailCode'],
     if (_has('phoneOtp')) ...['sendPhoneSignInCode', 'signInWithPhoneCode'],
     if (_has('magicUrl')) ...['sendMagicLink', 'signInWithMagicLink'],
+    if (hasTeams) 'acceptTeamInvitation',
     if (_has('anonymous')) 'signInAnonymously',
     if (_has('oauthBrowser')) 'signInWithOAuth',
     if (_native('google')) 'signInWithGoogle',
@@ -101,7 +113,6 @@ class AuthIR {
       'updatePushTarget',
       'removePushTarget',
     ],
-    if (_offers('memberships')) 'getMemberships',
     if (_offers('watch')) 'watchAccount',
     'close',
   ];
@@ -140,26 +151,6 @@ class AuthIR {
       : '  /// This is the native sign-in. For the sign-in through the browser\n'
             '  /// list the provider under `oauthBrowser` in the spec.';
 
-  String _typeOf(PrefSpec pref) => switch (pref.type) {
-    'string' => 'String',
-    'int' => 'int',
-    'double' => 'double',
-    'bool' => 'bool',
-    // Read and written as one: the preferences go back to the server whole,
-    // so a value this build does not know has to survive the way.
-    _ => 'EnumValue<${enumOf(pref)}>',
-  };
-
-  String _defaultOf(PrefSpec pref) => switch (pref.defaultValue) {
-    final String value when pref.type == 'enum' =>
-      'const KnownValue(${enumOf(pref)}.'
-          '${enumConstants(pref.values)[value] ?? enumConstant(value)})',
-    final String value => literal(value),
-    final num value when pref.type == 'double' => '${value.toDouble()}',
-    final Object value => '$value',
-    null => 'const Option.none()',
-  };
-
   /// The generated files, path to source.
   Map<String, String> emit(String package) => {
     'lib/src/models/auth_user_id.dart': '''
@@ -169,10 +160,7 @@ extension type const AuthUserId(String value) implements Object {}
     if (hasLabels) 'lib/src/models/auth_label.dart': _emitLabels(),
     if (_has('oauthBrowser'))
       'lib/src/models/auth_oauth_provider.dart': _emitProviders(),
-    for (final pref in spec.prefs)
-      if (pref.type == 'enum')
-        'lib/src/models/${snake(enumOf(pref))}.dart': _emitEnum(pref),
-    if (hasPrefs) 'lib/src/models/auth_prefs.dart': _emitPrefs(package),
+    ...prefs.emit(package),
     'lib/src/models/auth_user.dart': _emitUser(package),
     'lib/src/auth_client.dart': observe(
       _emitClient(package),
@@ -186,7 +174,6 @@ extension type const AuthUserId(String value) implements Object {}
           reads: {
             'GetAuthUser',
             'GetIdentities',
-            'GetMemberships',
             'GetMfaFactors',
             'GetSession',
             'GetSessions',
@@ -233,74 +220,6 @@ enum AuthLabel {
 }
 ''';
 
-  String _emitEnum(PrefSpec pref) => emitServerEnum(
-    name: enumOf(pref),
-    doc: 'The values of the `${pref.name}` preference of an account.',
-    values: pref.values,
-  );
-
-  String _emitPrefs(String package) {
-    final hasOption = spec.prefs.any((pref) => pref.defaultValue == null);
-    final enums = [
-      for (final pref in spec.prefs)
-        if (pref.type == 'enum') enumOf(pref),
-    ];
-    final unknowns = [
-      for (final pref in spec.prefs)
-        if (pref.type == 'enum')
-          unknownElement(
-            pref.name,
-            optional: pref.defaultValue == null,
-            one: unknownEnum(
-              'account.prefs.${pref.name}',
-              origin: 'preference',
-            ),
-          ),
-    ];
-    final uris = {
-      _mappable,
-      if (hasOption || enums.isNotEmpty) _core,
-      if (hasOption) _fpdart,
-      for (final name in enums)
-        'package:$package/src/models/${snake(name)}.dart',
-    };
-    String fieldType(PrefSpec pref) =>
-        pref.defaultValue == null ? 'Option<${_typeOf(pref)}>' : _typeOf(pref);
-    const changed =
-        'To change some of them, give `updatePrefs` of the client a function '
-        'that copies the current ones with `copyWith`.';
-    const enumValues =
-        'A preference with a set of values is an `EnumValue`: the account '
-        'may hold a value this build does not know, set by a newer one. Such '
-        'a value goes back to the server as it was read. To set a value, '
-        'wrap the constant in a `KnownValue`.';
-    final intro = [
-      'The preferences of an account.',
-      changed,
-      if (enums.isNotEmpty) enumValues,
-    ].join('\n\n');
-    return '''
-${imports(uris)}
-
-part 'auth_prefs.mapper.dart';
-
-${docComment(intro)}
-@MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums)})
-class AuthPrefs with AuthPrefsMappable${reportsClause(unknowns)} {
-  /// Creates an [AuthPrefs].
-  const AuthPrefs({
-    ${spec.prefs.map((pref) => 'this.${pref.name} = ${_defaultOf(pref)},').join('\n')}
-  });
-
-  /// Deserialization factory from [Map].
-  static const AuthPrefs Function(Map<String, dynamic>) fromMap =
-      AuthPrefsMapper.fromMap;
-
-  ${spec.prefs.map((pref) => '/// `${pref.name}`${pref.defaultValue == null ? ', when the account has set it' : '; `${pref.defaultValue}` until the account sets it'}.\nfinal ${fieldType(pref)} ${pref.name};').join('\n\n')}
-${unknownValuesGetter(unknowns, 'these preferences')}}
-''';
-  }
-
   String _emitUser(String package) =>
       '''
 ${imports({_core, if (!hasPrefs) _fpdart, 'package:$package/src/models/auth_user_id.dart', if (hasLabels) 'package:$package/src/models/auth_label.dart', if (hasPrefs) 'package:$package/src/models/auth_prefs.dart'})}
@@ -328,9 +247,6 @@ typedef AuthUserSmsTarget = AuthSmsTarget<AuthUserId>;
 
 /// A device the server can send push notifications of the account to.
 typedef AuthUserPushTarget = AuthPushTarget<AuthUserId>;
-
-/// The place of an account in a team.
-typedef AuthUserMembership = AuthMembership<AuthUserId>;
 
 /// Whether somebody is signed in: [AuthUnknown], [SignedOut], [SignedIn] or
 /// [MfaRequired].
@@ -467,6 +383,18 @@ typedef AuthUserState = AuthState<AuthUser>;
   ) => _auth.signInWithMagicLink(callback);
 ''',
       ],
+      if (hasTeams)
+        '''
+  /// Accepts the [invitation] to a team the user came back with, signs in
+  /// as the invited account and announces it on [state].
+  ///
+  /// `TeamInvitation.parse` reads the invitation from the address the link
+  /// of the email opened. When another account is signed in, it fails with
+  /// [AcceptTeamInvitationOtherAccount] and sends nothing.
+  TaskEither<AcceptTeamInvitationException, AuthUser> acceptTeamInvitation(
+    TeamInvitation invitation,
+  ) => _auth.acceptTeamInvitation(invitation);
+''',
       if (_has('anonymous'))
         '''
   /// Signs in without credentials, as a new account with no email, and
@@ -938,12 +866,6 @@ $_browserHint
   }) => _auth.removePushTarget(targetId: targetId);
 ''',
       ],
-      if (_offers('memberships'))
-        '''
-  /// Reads the teams the account is a member of, with its roles in each.
-  TaskEither<GetMembershipsException, List<AuthUserMembership>>
-  getMemberships() => _auth.getMemberships();
-''',
       if (_offers('watch'))
         '''
   /// While somebody listens, follows the account on the server through
@@ -1042,10 +964,12 @@ class AuthClient {
   AuthClient({
     required Account account,
     ${_offers('watch') ? 'required Realtime realtime,' : ''}
+    ${hasTeams ? 'required Teams teams,' : ''}
     Option<AuthStore> store = const Option.none(),
   }) : _auth = AccountAuth(
         store: store,
         ${_offers('watch') ? 'realtime: Option.of(realtime),' : ''}
+        ${hasTeams ? 'teams: Option.of(teams),' : ''}
         account: account,
         toId: AuthUserId.new,
         toPrefs: ${hasPrefs ? 'AuthPrefs.fromMap' : '(_) => unit'},

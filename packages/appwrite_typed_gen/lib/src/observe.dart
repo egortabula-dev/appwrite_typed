@@ -220,7 +220,7 @@ class _Edits extends RecursiveAstVisitor<void> {
     }
     final expression = body.expression;
     final target = _clients[client]!;
-    final itemId = _itemId(node);
+    final itemId = _itemId(node, target);
     final call = [
       // A call is a constant unless something in it is known only when the
       // method runs.
@@ -299,10 +299,18 @@ class _Edits extends RecursiveAstVisitor<void> {
 
   /// The name of the first parameter of [node] that is an id: one whose
   /// type ends with `Id` and is not optional.
-  String? _itemId(MethodDeclaration node) {
+  ///
+  /// The id of a team or of a membership is the item only of a call about
+  /// teams: elsewhere, such as in a create whose permissions name a team, it
+  /// is one more argument, and the row is the item.
+  String? _itemId(MethodDeclaration node, ObservedTarget target) {
     for (final parameter
         in node.parameters?.parameters ?? const <FormalParameter>[]) {
       final type = parameter.type?.toSource() ?? '';
+      if (target.kind != 'team' &&
+          (type == 'TeamId' || type == 'MembershipId')) {
+        continue;
+      }
       if (RegExp(r'^[A-Z]\w*Id$').hasMatch(type)) {
         return parameter.name?.lexeme;
       }

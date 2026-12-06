@@ -101,6 +101,7 @@ void main() {
   AuthClient launch() {
     final client = AuthClient(
       realtime: Realtime(account.client),
+      teams: Teams(account.client),
       account: account,
       store: Some(store),
     );

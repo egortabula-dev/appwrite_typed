@@ -13,6 +13,8 @@ import 'package:test/test.dart';
 
 class _MockAccount extends Mock implements Account {}
 
+class _MockTeams extends Mock implements Teams {}
+
 extension type const _UserId(String value) implements Object {}
 
 enum _Label { admin, premium }
@@ -647,10 +649,6 @@ void main() {
       'deactivateAccount': (
         () => when(() => account.updateStatus()).thenThrow(ended),
         () => auth.deactivateAccount().run(),
-      ),
-      'getMemberships': (
-        () => when(() => account.listMemberships()).thenThrow(ended),
-        () => auth.getMemberships().run(),
       ),
       'getIdentities': (
         () => when(() => account.listIdentities()).thenThrow(ended),
@@ -3111,62 +3109,122 @@ void main() {
     });
   });
 
-  group('the teams of the account', () {
-    models.Membership membership({String joined = ''}) => models.Membership(
-      $id: 'm1',
-      $createdAt: '2026-01-02T03:04:05.000+00:00',
-      $updatedAt: '2026-01-02T03:04:05.000+00:00',
+  group('an invitation to a team', () {
+    late _MockTeams teams;
+    late AccountAuth<_UserId, _Prefs, _Label> invited;
+
+    const invitation = TeamInvitation(
+      teamId: TeamId('t1'),
+      membershipId: MembershipId('m1'),
       userId: 'u1',
-      userName: 'Ann',
-      userEmail: 'ann@example.com',
-      userPhone: '',
-      teamId: 'editors',
-      teamName: 'Editors',
-      invited: '2026-01-02T03:04:05.000+00:00',
-      joined: joined,
-      confirm: joined.isNotEmpty,
-      mfa: false,
-      userAccessedAt: '',
-      roles: ['owner', 'writer'],
+      secret: 's1',
     );
 
-    test('are listed with the roles in each', () async {
-      // Arrange
-      when(() => account.listMemberships()).thenAnswer(
-        (_) async => models.MembershipList(
-          total: 2,
-          memberships: [
-            membership(joined: '2026-01-03T00:00:00.000+00:00'),
-            membership(),
-          ],
-        ),
+    setUp(() {
+      teams = _MockTeams();
+      invited = AccountAuth(
+        account: account,
+        teams: Option.of(teams),
+        toId: _UserId.new,
+        toPrefs: (prefs) => (theme: prefs['theme'] as String),
+        fromPrefs: (prefs) => {'theme': prefs.theme},
+        toLabel: (label) => const Option.none(),
       );
-
-      // Act
-      final memberships = _right(await auth.getMemberships().run());
-
-      // Assert
-      expect(memberships.first.id, const MembershipId('m1'));
-      expect(memberships.first.teamId, const TeamId('editors'));
-      expect(memberships.first.teamName, 'Editors');
-      expect(memberships.first.roles, {'owner', 'writer'});
-      expect(memberships.first.isConfirmed, isTrue);
-      expect(memberships.first.joinedAt, Some(DateTime.utc(2026, 1, 3)));
-      expect(memberships.last.isConfirmed, isFalse);
-      expect(memberships.last.joinedAt, const Option<DateTime>.none());
     });
 
-    test('a guest is told nobody is signed in', () async {
+    tearDown(() => invited.close());
+
+    test('accepted signs in as the invited account', () async {
       // Arrange
       when(
-        () => account.listMemberships(),
-      ).thenThrow(AppwriteException('no', 401, 'general_unauthorized_scope'));
+        () => teams.updateMembershipStatus(
+          teamId: 't1',
+          membershipId: 'm1',
+          userId: 'u1',
+          secret: 's1',
+        ),
+      ).thenAnswer(
+        (_) async =>
+            models.Membership.fromMap({r'$id': 'm1', 'roles': <String>[]}),
+      );
+      when(() => account.get()).thenAnswer((_) async => _user());
 
       // Act
-      final failure = _left(await auth.getMemberships().run());
+      final user = _right(
+        await invited.acceptTeamInvitation(invitation).run(),
+      );
 
       // Assert
-      expect(failure, isA<GetMembershipsNotSignedIn>());
+      expect(user.id, const _UserId('u1'));
+      expect(
+        invited.state.value,
+        isA<SignedIn<_User>>().having((s) => s.user.id, 'id', user.id),
+      );
+    });
+
+    test('for another account than the signed-in one sends nothing', () async {
+      // Arrange
+      when(() => account.get()).thenAnswer((_) async => _user());
+      await invited.restore().run();
+
+      // Act
+      final failure = _left(
+        await invited
+            .acceptTeamInvitation(
+              const TeamInvitation(
+                teamId: TeamId('t1'),
+                membershipId: MembershipId('m1'),
+                userId: 'u2',
+                secret: 's1',
+              ),
+            )
+            .run(),
+      );
+
+      // Assert
+      expect(failure, isA<AcceptTeamInvitationOtherAccount>());
+      verifyZeroInteractions(teams);
+    });
+
+    test('with a wrong secret is told apart', () async {
+      for (final (type, code, matcher) in [
+        ('team_invalid_secret', 401, isA<AcceptTeamInvitationInvalidSecret>()),
+        ('team_invite_mismatch', 401, isA<AcceptTeamInvitationOtherAccount>()),
+        ('team_invite_not_found', 404, isA<AcceptTeamInvitationNotFound>()),
+        (
+          'membership_already_confirmed',
+          409,
+          isA<AcceptTeamInvitationAlreadyAccepted>(),
+        ),
+      ]) {
+        // Arrange
+        when(
+          () => teams.updateMembershipStatus(
+            teamId: any(named: 'teamId'),
+            membershipId: any(named: 'membershipId'),
+            userId: any(named: 'userId'),
+            secret: any(named: 'secret'),
+          ),
+        ).thenThrow(AppwriteException('no', code, type));
+
+        // Act
+        final failure = _left(
+          await invited.acceptTeamInvitation(invitation).run(),
+        );
+
+        // Assert
+        expect(failure, matcher, reason: type);
+        expect(invited.state.value, isA<AuthUnknown<_User>>());
+      }
+    });
+
+    test('without teams fails and sends nothing', () async {
+      // Act
+      final failure = _left(await auth.acceptTeamInvitation(invitation).run());
+
+      // Assert
+      expect(failure, isA<AcceptTeamInvitationUnexpected>());
+      verifyZeroInteractions(account);
     });
   });
 }

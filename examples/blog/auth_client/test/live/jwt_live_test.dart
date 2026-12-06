@@ -106,6 +106,7 @@ void main() {
   _useRealServer();
   final auth = AuthClient(
     realtime: Realtime(Client()),
+    teams: Teams(Client()),
     account: Account(Client().setEndpoint(_endpoint).setProject('testproject')),
   );
 

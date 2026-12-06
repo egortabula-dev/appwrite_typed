@@ -93,7 +93,11 @@ void main() {
   // One client for the whole file: it keeps the session cookie, as the
   // application does.
   final client = Client().setEndpoint(_endpoint).setProject('testproject');
-  final auth = AuthClient(realtime: Realtime(client), account: Account(client));
+  final auth = AuthClient(
+    realtime: Realtime(client),
+    teams: Teams(client),
+    account: Account(client),
+  );
 
   final run = DateTime.now().millisecondsSinceEpoch;
   final userId = AuthUserId('auth-$run');
@@ -249,6 +253,7 @@ void main() {
       'screen', () async {
     final later = AuthClient(
       realtime: Realtime(client),
+      teams: Teams(client),
       account: Account(client),
     );
 

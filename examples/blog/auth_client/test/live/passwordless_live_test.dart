@@ -124,6 +124,7 @@ void main() {
   _useRealServer();
   AuthClient newClient() => AuthClient(
     realtime: Realtime(Client()),
+    teams: Teams(Client()),
     account: Account(
       Client().setEndpoint(_endpoint).setProject('testproject'),
     ),

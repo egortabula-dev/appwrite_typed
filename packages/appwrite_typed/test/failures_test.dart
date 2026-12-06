@@ -45,6 +45,17 @@ const _families =
       'SubscribeToTopic': SubscribeToTopicException.fromError,
       'UnsubscribeFromTopic': UnsubscribeFromTopicException.fromError,
       'Transaction': TransactionException.fromError,
+      'CreateTeam': CreateTeamException.fromError,
+      'GetTeams': GetTeamsException.fromError,
+      'GetTeam': GetTeamException.fromError,
+      'UpdateTeam': UpdateTeamException.fromError,
+      'DeleteTeam': DeleteTeamException.fromError,
+      'GetTeamMembers': GetTeamMembersException.fromError,
+      'InviteToTeam': InviteToTeamException.fromError,
+      'UpdateTeamMemberRoles': UpdateTeamMemberRolesException.fromError,
+      'RemoveTeamMember': RemoveTeamMemberException.fromError,
+      'LeaveTeam': LeaveTeamException.fromError,
+      'AcceptTeamInvitation': AcceptTeamInvitationException.fromError,
     };
 
 /// The variants that mean the same in every operation, by the end of their

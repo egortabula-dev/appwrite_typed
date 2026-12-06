@@ -10,7 +10,11 @@ void main() {
       .setProject('testproject');
   runApp(
     AuthCheckApp(
-      auth: AuthClient(realtime: Realtime(client), account: Account(client)),
+      auth: AuthClient(
+        realtime: Realtime(client),
+        teams: Teams(client),
+        account: Account(client),
+      ),
     ),
   );
 }

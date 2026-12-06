@@ -165,5 +165,6 @@ void main() {
 
 AuthClient _device() => AuthClient(
   realtime: Realtime(Client()),
+  teams: Teams(Client()),
   account: Account(Client().setEndpoint(_endpoint).setProject('testproject')),
 );
