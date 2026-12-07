@@ -1,0 +1,41 @@
+name: appwrite_functions
+
+# Checks the packages for Appwrite Cloud Functions. They stay loadable by
+# Appwrite's older Dart runtimes, so they are checked on their SDK floor, 3.8,
+# as well as on the latest stable SDK.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/appwrite_functions_*/**"
+      - ".github/workflows/appwrite_functions.yml"
+  pull_request:
+    paths:
+      - "packages/appwrite_functions_*/**"
+      - ".github/workflows/appwrite_functions.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["3.8", stable]
+        package: [appwrite_functions_context]
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed .
+        if: matrix.sdk == 'stable'
+      - run: dart analyze --fatal-infos
+      - run: dart test
