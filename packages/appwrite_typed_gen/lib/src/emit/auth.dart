@@ -878,9 +878,12 @@ $_browserHint
   /// screen; signing in and out meanwhile is taken care of. The server is asked
   /// about the account when the watching starts and when an event comes.
   ///
-  /// What happens while the connection is lost is not noticed: the server does
-  /// not send it again. The next request about the account, or [restore],
-  /// tells. The connection is shared by the streams of one [Realtime] and stays
+  /// When the connection is lost the stream gives [WatchNoConnection]. The
+  /// server does not send again what happened meanwhile, so it is asked about
+  /// the account once the connection is back. A question that fails gives
+  /// [WatchReadFailed], and is asked again only after the next event or
+  /// reconnect. The connection is shared by
+  /// the streams of one [Realtime] and stays
   /// with the one it was opened for: when the application has streams before
   /// signing in, give this client a [Realtime] of its own.
   Stream<WatchException> watchAccount() => _auth.watch(timeout: _timeout);

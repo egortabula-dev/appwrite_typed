@@ -69,9 +69,6 @@ abstract interface class MalformedFailure implements Exception {
 
 /// Nothing the operation knows about: the catch-all of its failures. This
 /// is the one a crash reporter wants.
-///
-/// The catch-all of a stream of row events, `WatchUnexpected`, is not this:
-/// it is also how a lost realtime connection arrives.
 abstract interface class UnexpectedFailure implements Exception {
   /// The original error object.
   Object get error;

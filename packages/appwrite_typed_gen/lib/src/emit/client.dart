@@ -582,7 +582,9 @@ $listDoc
   ///$hiddenDoc
   /// The subscription opens when the stream is listened to and closes when
   /// the listener cancels. Failures arrive as values: the stream itself
-  /// never emits an error.
+  /// never emits an error. When the connection is lost the stream gives
+  /// [WatchNoConnection] and goes on; once it is back it gives
+  /// [RowEventsMissed]: read again what the screen shows.
   Stream<RowEventResult<${t.idType}, ${events.name}>> watch${t.plural}({
     List<EventFilter<${t.rowType}>> where = const [],
   }) => watchRows(
@@ -600,7 +602,9 @@ $listDoc
   ///$hiddenDoc
   /// The subscription opens when the stream is listened to and closes when
   /// the listener cancels. Failures arrive as values: the stream itself
-  /// never emits an error.
+  /// never emits an error. When the connection is lost the stream gives
+  /// [WatchNoConnection] and goes on; once it is back it gives
+  /// [RowEventsMissed]: read again what the screen shows.
   Stream<RowEventResult<${t.idType}, ${events.name}>> watch${t.model}({
     required ${t.idType} $id,
   }) => watchRows(

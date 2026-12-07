@@ -293,7 +293,9 @@ abstract final class $fields {
   ///
   /// The subscription opens when the stream is listened to and closes when
   /// the listener cancels. Failures arrive as values: the stream itself
-  /// never emits an error.
+  /// never emits an error. When the connection is lost the stream gives
+  /// [WatchNoConnection] and goes on; once it is back it gives
+  /// [FileEventsMissed]: read again what the screen shows.
   Stream<FileEventResult<$idType>> watch$plural({
     List<EventFilter<$fileType>> where = const [],
   }) => _files.watch(realtime: _realtime, where: where);
@@ -304,7 +306,9 @@ abstract final class $fields {
   ///
   /// The subscription opens when the stream is listened to and closes when
   /// the listener cancels. Failures arrive as values: the stream itself
-  /// never emits an error.
+  /// never emits an error. When the connection is lost the stream gives
+  /// [WatchNoConnection] and goes on; once it is back it gives
+  /// [FileEventsMissed]: read again what the screen shows.
   Stream<FileEventResult<$idType>> watch$model({
     required $idType $idParameter,
   }) => _files.watch(realtime: _realtime, fileId: Option.of($idParameter));

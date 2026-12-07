@@ -13,10 +13,22 @@ class RealtimeServer {
       socket
         ..listen((message) {
           final frame = jsonDecode(message as String) as Map<String, dynamic>;
-          if (frame['type'] == 'subscribe') {
-            subscribed.add(
-              (frame['data'] as List).cast<Map<String, dynamic>>(),
-            );
+          switch (frame['type']) {
+            case 'subscribe':
+              final rows = (frame['data'] as List).cast<Map<String, dynamic>>();
+              subscribed.add(rows);
+              socket.add(
+                jsonEncode({
+                  'type': 'response',
+                  'data': {
+                    'to': 'subscribe',
+                    'success': true,
+                    'subscriptions': rows,
+                  },
+                }),
+              );
+            case 'ping':
+              socket.add(jsonEncode({'type': 'pong'}));
           }
         })
         ..add(
@@ -66,6 +78,9 @@ class RealtimeServer {
           },
         }),
       );
+
+  /// Ends the last connection, as a server going away does.
+  Future<void> drop() => sockets.last.close(WebSocketStatus.goingAway);
 
   /// Stops the server.
   Future<void> stop() => _http.close(force: true);

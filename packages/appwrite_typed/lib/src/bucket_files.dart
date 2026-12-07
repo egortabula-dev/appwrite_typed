@@ -96,6 +96,18 @@ final class FileDeleted<I> extends FileEvent<I> {
   String toString() => 'FileDeleted($id)';
 }
 
+/// The connection was lost for a while and is back. What happened to the
+/// files meanwhile was not sent and will not be: read them again.
+///
+/// Comes after `WatchNoConnection`, once the subscription is in place again.
+final class FileEventsMissed<I> extends FileEvent<I> {
+  /// Creates a [FileEventsMissed].
+  const FileEventsMissed();
+
+  @override
+  String toString() => 'FileEventsMissed()';
+}
+
 /// One value of a stream of file events: an event or the reason there is
 /// none.
 typedef FileEventResult<I> = Either<WatchException, FileEvent<I>>;
@@ -295,6 +307,8 @@ final class BucketFiles<I extends Object> {
   /// [where] narrows the events on the server. The subscription opens when
   /// the stream is listened to and closes when the listener cancels.
   /// Failures arrive as values: the stream itself never emits an error.
+  /// When the connection is lost the stream gives `WatchNoConnection`, and
+  /// when it is back [FileEventsMissed]; it goes on in between.
   Stream<FileEventResult<I>> watch({
     required Realtime realtime,
     List<EventFilter<StoredFile<I>>> where = const [],
@@ -307,6 +321,7 @@ final class BucketFiles<I extends Object> {
       ),
     ],
     queries: filterQueries(where),
+    missed: FileEventsMissed.new,
     toEvent: (kind, payload) => switch (kind) {
       EventKind.delete => FileDeleted(_toId(payload[r'$id'] as String)),
       EventKind.create => FileCreated(_decoded(payload)),

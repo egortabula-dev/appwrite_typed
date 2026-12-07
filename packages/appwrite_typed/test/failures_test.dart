@@ -91,7 +91,9 @@ void main() {
       // Arrange
       final families = {
         for (final variant in _variants())
-          if (variant.name.endsWith('NoConnection'))
+          // A stream is not a request: it is checked on its own below.
+          if (variant.name.endsWith('NoConnection') &&
+              variant.family != 'WatchException')
             variant.family.replaceFirst(RegExp(r'Exception$'), ''),
       };
 
@@ -148,7 +150,6 @@ void main() {
     test('that means the same in every operation implements the interface '
         'of that meaning', () {
       for (final variant in _variants()) {
-        if (variant.family == 'WatchException') continue;
         for (final MapEntry(key: ending, value: interface) in _shared.entries) {
           if (variant.name.endsWith(ending)) {
             expect(variant.interface, interface, reason: variant.name);
@@ -234,17 +235,23 @@ void main() {
     });
   });
 
-  test('a stream of events shares what did not decode, and not its '
-      'catch-all: a lost connection arrives in it', () {
+  test('a stream of events shares a lost connection, what did not decode '
+      'and its catch-all', () {
     // Arrange
     final bug = StateError('bug');
+    final trace = StackTrace.current;
 
     // Act
-    final unknown = WatchException.fromError(bug, StackTrace.empty);
+    final unknown = WatchException.fromError(bug, trace);
 
     // Assert
-    expect(unknown, isA<WatchUnexpected>());
-    expect(unknown, isNot(isA<UnexpectedFailure>()));
+    expect(
+      unknown,
+      isA<UnexpectedFailure>()
+          .having((it) => it.error, 'error', same(bug))
+          .having((it) => it.stackTrace, 'stackTrace', same(trace)),
+    );
+    expect(const WatchNoConnection(), isA<NoConnectionFailure>());
     expect(
       WatchMalformed(
         MappingFailure(itemId: 'r1', error: bug, stackTrace: StackTrace.empty),
