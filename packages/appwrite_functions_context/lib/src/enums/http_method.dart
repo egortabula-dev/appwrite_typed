@@ -36,19 +36,21 @@ extension HttpMethodExtension on HttpMethod {
   };
 
   /// Parse a string into HttpMethod
-  /// Returns GET by default if method is not recognized
-  static HttpMethod parse(String? method) {
-    if (method == null) return HttpMethod.get;
+  /// Returns GET by default if method is not recognized; [tryParse] tells an
+  /// unknown method apart.
+  static HttpMethod parse(String? method) => tryParse(method) ?? HttpMethod.get;
 
-    return switch (method.toUpperCase()) {
-      'GET' => HttpMethod.get,
-      'POST' => HttpMethod.post,
-      'PUT' => HttpMethod.put,
-      'PATCH' => HttpMethod.patch,
-      'DELETE' => HttpMethod.delete,
-      'OPTIONS' => HttpMethod.options,
-      'HEAD' => HttpMethod.head,
-      _ => HttpMethod.get, // Default to GET
-    };
-  }
+  /// The method named [method], whatever its case, or null when it is none
+  /// of [HttpMethod].
+  static HttpMethod? tryParse(String? method) =>
+      switch (method?.toUpperCase()) {
+        'GET' => HttpMethod.get,
+        'POST' => HttpMethod.post,
+        'PUT' => HttpMethod.put,
+        'PATCH' => HttpMethod.patch,
+        'DELETE' => HttpMethod.delete,
+        'OPTIONS' => HttpMethod.options,
+        'HEAD' => HttpMethod.head,
+        _ => null,
+      };
 }

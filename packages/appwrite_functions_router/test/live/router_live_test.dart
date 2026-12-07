@@ -1,0 +1,374 @@
+// Deploys a function built on the router to the test server and calls it.
+//
+// Skipped unless APPWRITE_API_KEY is set. The test creates a temporary
+// function and a temporary user, and deletes both at the end.
+@Timeout(Duration(minutes: 8))
+library;
+
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:test/test.dart';
+
+final _endpoint =
+    Platform.environment['APPWRITE_ENDPOINT'] ??
+    'https://appwrite.egortabula.dev/v1';
+final _project = Platform.environment['APPWRITE_PROJECT'] ?? 'testproject';
+
+final _key = Platform.environment['APPWRITE_API_KEY'];
+
+void main() {
+  final functionId = 'router-live-${DateTime.now().millisecondsSinceEpoch}';
+  String? userId;
+
+  setUpAll(() async {
+    if (_key == null) return;
+    await _call('POST', '/functions', {
+      'functionId': functionId,
+      'name': 'appwrite_functions_router live test',
+      'runtime': 'dart-3.11',
+      'execute': <String>[],
+      'events': ['users.*'],
+      'schedule': '* * * * *',
+      'timeout': 15,
+      'logging': true,
+      'entrypoint': 'lib/main.dart',
+      'commands': 'dart pub get',
+    });
+    final deployment = await _deploy(functionId, await _bundle());
+    await _waitForBuild(functionId, deployment);
+  });
+
+  tearDownAll(() async {
+    if (_key == null) return;
+    if (userId != null) await _call('DELETE', '/users/$userId');
+    await _call('DELETE', '/functions/$functionId');
+  });
+
+  Future<Map<String, dynamic>> execute(
+    String method,
+    String path, {
+    Object? body,
+    Map<String, String> headers = const {},
+  }) async {
+    final execution = await _call('POST', '/functions/$functionId/executions', {
+      'async': false,
+      'method': method,
+      'path': path,
+      'body': ?body == null ? null : jsonEncode(body),
+      'headers': {
+        if (body != null) 'content-type': 'application/json',
+        ...headers,
+      },
+    });
+    return execution as Map<String, dynamic>;
+  }
+
+  Object? json(Map<String, dynamic> execution) =>
+      jsonDecode(execution['responseBody'] as String);
+
+  String? header(Map<String, dynamic> execution, String name) {
+    for (final header in execution['responseHeaders'] as List<dynamic>) {
+      final map = header as Map<String, dynamic>;
+      if ('${map['name']}'.toLowerCase() == name) return '${map['value']}';
+    }
+    return null;
+  }
+
+  group('live', skip: _key == null ? 'APPWRITE_API_KEY is not set' : null, () {
+    test('routes by method and path, with parameters', () async {
+      final got = await execute('GET', '/items/i1');
+      expect(got['status'], 'completed');
+      expect(got['responseStatusCode'], 200);
+      expect(json(got), {'id': 'i1', 'path': '/items/i1'});
+      expect(got['logs'], matches(RegExp(r'GET /items/:id → 200 in \d+ ms')));
+    });
+
+    test('an encoded slash stays inside one parameter', () async {
+      final got = await execute('GET', '/items/${Uri.encodeComponent('a/b')}');
+      printOnFailure('$got');
+      expect(got['responseStatusCode'], 200);
+      expect(json(got), {'id': 'a/b', 'path': '/items/a%2Fb'});
+    });
+
+    test('a JSON body, 201, 204 and a list', () async {
+      final created = await execute(
+        'POST',
+        '/items',
+        body: {'name': 'отчёт ✓'},
+      );
+      expect(created['responseStatusCode'], 201);
+      expect(json(created), {'name': 'отчёт ✓'});
+
+      final deleted = await execute('DELETE', '/items/i1');
+      expect(deleted['responseStatusCode'], 204);
+      expect(deleted['responseBody'], '');
+
+      final list = await execute('GET', '/list');
+      expect(json(list), ['a', 'b']);
+      expect(header(list, 'content-type'), startsWith('application/json'));
+    });
+
+    test('headers, query and the trigger reach the handler', () async {
+      final got = await execute(
+        'GET',
+        '/echo?limit=5',
+        headers: {'x-custom': 'yes'},
+      );
+      expect(json(got), {
+        'custom': 'yes',
+        'query': {'limit': '5'},
+        'method': 'GET',
+        'trigger': 'http',
+        'user': null,
+      });
+    });
+
+    test('the API refuses the headers Appwrite sets itself', () async {
+      for (final name in ['x-appwrite-trigger', 'x-appwrite-user-id']) {
+        await expectLater(
+          execute('GET', '/echo', headers: {name: 'spoof'}),
+          throwsA(
+            isA<HttpException>().having(
+              (e) => e.message,
+              'message',
+              allOf(contains('→ 400'), contains('general_argument_invalid')),
+            ),
+          ),
+        );
+      }
+    });
+
+    test('404 and 405 come from the router', () async {
+      final missing = await execute('GET', '/nothing');
+      expect(missing['responseStatusCode'], 404);
+      expect(json(missing), containsPair('type', 'route_not_found'));
+
+      final wrong = await execute('PUT', '/items/i1');
+      expect(wrong['responseStatusCode'], 405);
+      expect(header(wrong, 'allow'), 'GET, DELETE');
+    });
+
+    test('a declared 4xx is completed with its body and headers', () async {
+      final got = await execute('GET', '/quota');
+      expect(got['status'], 'completed');
+      expect(got['responseStatusCode'], 429);
+      expect(json(got), {'limit': 10});
+      expect(header(got, 'retry-after'), '60');
+    });
+
+    test(
+      'a 5xx marks the execution failed, its answer still arrives',
+      () async {
+        final failed = await execute('GET', '/fail');
+        expect(failed['status'], 'failed');
+        expect(failed['responseStatusCode'], 500);
+        expect(json(failed), {
+          'type': 'internal_error',
+          'message': 'Internal error',
+        });
+        expect(failed['errors'], contains('Unhandled error in GET /fail'));
+
+        final unavailable = await execute('GET', '/unavailable');
+        expect(unavailable['status'], 'failed');
+        expect(unavailable['responseStatusCode'], 503);
+        expect(json(unavailable), {'retry': 1});
+        expect(
+          unavailable['errors'],
+          contains('GET /unavailable refused with RouteError(503'),
+        );
+      },
+    );
+
+    test('a redirect', () async {
+      final got = await execute('GET', '/redirect');
+      expect(got['responseStatusCode'], 302);
+      expect(header(got, 'location'), 'https://x.test');
+    });
+
+    test('events go to the most specific onEvent, by prefix', () async {
+      final user = await _call('POST', '/users', {
+        'userId': 'unique()',
+        'email': '$functionId@example.com',
+      });
+      userId = (user as Map<String, dynamic>)[r'$id'] as String;
+
+      final created = await _waitForExecution(
+        functionId,
+        'event',
+        (logs) => logs.contains('user created'),
+      );
+      expect(created['responseStatusCode'], 204);
+      expect(created['logs'], contains('user created $userId'));
+      expect(created['logs'], contains('event users.*.create → 204'));
+
+      await _call('PATCH', '/users/$userId/name', {'name': 'Router'});
+      final updated = await _waitForExecution(
+        functionId,
+        'event',
+        (logs) => logs.contains('user event'),
+      );
+      printOnFailure('$updated');
+      expect(updated['logs'], contains('user event users.$userId.update.name'));
+      expect(updated['logs'], contains('event users.* → 204'));
+    });
+
+    test('a schedule goes to onSchedule', () async {
+      final execution = await _waitForExecution(
+        functionId,
+        'schedule',
+        (_) => true,
+      );
+      expect(execution['responseStatusCode'], 204);
+      expect(execution['logs'], contains('scheduled'));
+      expect(execution['logs'], contains('schedule → 204'));
+    });
+  });
+}
+
+/// Calls the Appwrite API with the key; throws on a status that is not 2xx.
+Future<Object?> _call(String method, String path, [Object? body]) async {
+  final client = HttpClient();
+  try {
+    final request = await client.openUrl(method, Uri.parse('$_endpoint$path'));
+    request.headers
+      ..set('x-appwrite-project', _project)
+      ..set('x-appwrite-key', _key!)
+      ..contentType = ContentType.json;
+    if (body != null) request.write(jsonEncode(body));
+    final response = await request.close();
+    final text = await utf8.decodeStream(response);
+    if (response.statusCode >= 300) {
+      throw HttpException('$method $path → ${response.statusCode}: $text');
+    }
+    return text.isEmpty ? null : jsonDecode(text);
+  } finally {
+    client.close();
+  }
+}
+
+/// Packs the function with the two packages next to it, as `vendor/`.
+Future<File> _bundle() async {
+  final root = Directory.current.path;
+  final dir = await Directory.systemTemp.createTemp('router-live-');
+  Future<void> copy(String from, String to) async {
+    final result = await Process.run('cp', ['-R', from, to]);
+    if (result.exitCode != 0) throw StateError('${result.stderr}');
+  }
+
+  await copy('$root/test/live/function/lib', '${dir.path}/lib');
+  await Directory('${dir.path}/vendor').create();
+  for (final package in [
+    'appwrite_functions_context',
+    'appwrite_functions_router',
+  ]) {
+    final target = '${dir.path}/vendor/$package';
+    await Directory(target).create();
+    await copy('$root/../$package/lib', '$target/lib');
+    await copy('$root/../$package/pubspec.yaml', '$target/pubspec.yaml');
+  }
+  await File('${dir.path}/pubspec.yaml').writeAsString('''
+name: router_live
+publish_to: none
+environment:
+  sdk: ^3.8.0
+dependencies:
+  appwrite_functions_router:
+    path: vendor/appwrite_functions_router
+''');
+  final archive = File('${dir.path}.tar.gz');
+  final tar = await Process.run('tar', [
+    '-czf',
+    archive.path,
+    '-C',
+    dir.path,
+    '.',
+  ]);
+  if (tar.exitCode != 0) throw StateError('${tar.stderr}');
+  await dir.delete(recursive: true);
+  return archive;
+}
+
+/// Uploads [archive] as an active deployment; returns its id.
+Future<String> _deploy(String functionId, File archive) async {
+  const boundary = 'router-live-boundary';
+  final bytes = await archive.readAsBytes();
+  await archive.delete();
+  final body = BytesBuilder()
+    ..add(
+      utf8.encode(
+        '--$boundary\r\n'
+        'Content-Disposition: form-data; name="activate"\r\n\r\ntrue\r\n'
+        '--$boundary\r\n'
+        'Content-Disposition: form-data; name="code"; '
+        'filename="code.tar.gz"\r\n'
+        'Content-Type: application/gzip\r\n\r\n',
+      ),
+    )
+    ..add(bytes)
+    ..add(utf8.encode('\r\n--$boundary--\r\n'));
+
+  final client = HttpClient();
+  try {
+    final request = await client.postUrl(
+      Uri.parse('$_endpoint/functions/$functionId/deployments'),
+    );
+    request.headers
+      ..set('x-appwrite-project', _project)
+      ..set('x-appwrite-key', _key!)
+      ..set('content-type', 'multipart/form-data; boundary=$boundary');
+    request.add(body.takeBytes());
+    final response = await request.close();
+    final text = await utf8.decodeStream(response);
+    if (response.statusCode >= 300) {
+      throw HttpException('deploy → ${response.statusCode}: $text');
+    }
+    return (jsonDecode(text) as Map<String, dynamic>)[r'$id'] as String;
+  } finally {
+    client.close();
+  }
+}
+
+Future<void> _waitForBuild(String functionId, String deployment) async {
+  for (var i = 0; i < 120; i++) {
+    final got =
+        await _call('GET', '/functions/$functionId/deployments/$deployment')
+            as Map<String, dynamic>;
+    switch (got['status']) {
+      case 'ready':
+        // The new deployment takes a moment to become the active one.
+        await Future<void>.delayed(const Duration(seconds: 3));
+        return;
+      case 'failed' || 'canceled':
+        throw StateError('Build ${got['status']}: ${got['buildLogs']}');
+    }
+    await Future<void>.delayed(const Duration(seconds: 3));
+  }
+  throw StateError('The build did not finish in 6 minutes.');
+}
+
+/// The first finished execution started by [trigger] whose logs pass
+/// [where], waiting up to 2 minutes.
+Future<Map<String, dynamic>> _waitForExecution(
+  String functionId,
+  String trigger,
+  bool Function(String logs) where,
+) async {
+  for (var i = 0; i < 40; i++) {
+    final list =
+        await _call('GET', '/functions/$functionId/executions')
+            as Map<String, dynamic>;
+    for (final execution in list['executions'] as List<dynamic>) {
+      final map = execution as Map<String, dynamic>;
+      if (map['trigger'] == trigger &&
+          map['status'] != 'processing' &&
+          map['status'] != 'waiting' &&
+          where('${map['logs']}')) {
+        return map;
+      }
+    }
+    await Future<void>.delayed(const Duration(seconds: 3));
+  }
+  throw StateError('No $trigger execution in 2 minutes.');
+}

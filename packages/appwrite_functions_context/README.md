@@ -90,10 +90,11 @@ that run at the same time. See [Logging](#logging).
 | Member | Type | Description |
 |--------|------|-------------|
 | `bodyText` | `String` | Raw body, empty when there is none |
-| `bodyJson` | `Map<String, dynamic>` | Parsed body, empty map when unparseable |
+| `bodyJson` | `Map<String, dynamic>` | Parsed body, empty map when it is not a JSON object |
 | `bodyBinary` | `Uint8List` | Raw bytes, for uploads |
 | `headers` | `AppwriteHeaders` | See below |
-| `method` | `HttpMethod` | `get`, `post`, `put`, `patch`, `delete`, `options`, `head` |
+| `method` | `HttpMethod` | `get`, `post`, `put`, `patch`, `delete`, `options`, `head`; `get` for an unknown method |
+| `methodName` | `String` | The method as it arrived, upper case, e.g. `PROPFIND` |
 | `scheme` | `HttpScheme` | `http` or `https` |
 | `url` | `Uri` | Full request URL |
 | `host` / `port` / `path` | `String` / `int` / `String` | URL parts |
@@ -120,6 +121,8 @@ different mistakes, and the caller deserves to know which one it made.
 | `clientIp` | `String` | Caller's address |
 | `countryCode` / `continentCode` / `isInEU` | `String?` / `String?` / `bool` | Geography, as Appwrite resolved it |
 | `contentType` / `contentLength` / `accept` / `authorization` | | Standard HTTP headers |
+| `all` | `Map<String, String>` | Every header, by lowercase name |
+| `value(name)` | `String?` | Any header, whatever its case |
 
 The `apiKey` is worth knowing about: Appwrite issues a key scoped to what the
 function declared, alive only for this execution. Use it instead of storing
@@ -131,12 +134,12 @@ a key in a variable.
 
 | Method | Status | Description |
 |--------|--------|-------------|
-| `json(data, {statusCode})` | 200 | JSON body |
-| `text(body, {statusCode})` | 200 | Plain text |
+| `json(data, {statusCode, headers})` | 200 | Any JSON value: an object, a list, a scalar |
+| `text(body, {statusCode, headers})` | 200 | Plain text |
 | `html(body, {statusCode})` | 200 | HTML |
 | `binary(bytes, {statusCode, headers})` | 200 | Raw bytes |
-| `redirect(url, {statusCode})` | 302 | Redirect |
-| `empty()` | 204 | No content |
+| `redirect(url, {statusCode, headers})` | 302 | Redirect |
+| `empty({headers})` | 204 | No content |
 
 And the named ones, which say the status out loud at the call site:
 
@@ -215,13 +218,48 @@ to migrate step by step.
 
 ## Testing
 
-```sh
-dart test
+`FunctionTester`, from `package:appwrite_functions_context/testing.dart`,
+runs a function the way Appwrite runs it, with no server. It builds the
+context the Dart runtime builds, calls the function's `main` with it, and
+returns what the function answered and logged:
+
+```dart
+import 'package:appwrite_functions_context/testing.dart';
+import 'package:test/test.dart';
+
+import 'package:delete_account/main.dart' as function;
+
+void main() {
+  const tester = FunctionTester(function.main);
+
+  test('deletes an account', () async {
+    final response = await tester.post(
+      '/',
+      json: {'accountId': 'a1'},
+      userId: 'u1',
+    );
+
+    expect(response.status, 200);
+    expect(response.json, {'deleted': 'a1'});
+    expect(response.logs, ['Deleting account a1']);
+  });
+}
 ```
 
-The context is built from a plain dynamic object, so tests need no Appwrite:
-pass a stub with `req`, `res` and `headers` and assert on what the wrapper
-made of it.
+- `get`, `post`, `put`, `patch` and `delete` send a request; `request` takes
+  the method as a value, and `send` takes it by name, even one `HttpMethod`
+  does not know.
+- A body is `json:`, `text:` or `bytes:` (not on `get` and `delete`);
+  `headers:`, `query:`, `userId:` and `userJwt:` fill in the rest. `request`
+  and `send` also take `trigger:` and `event:`. The path is given percent-encoded, as it
+  arrives, and may carry a query string.
+- `schedule()` and `event('users.u1.create', payload: {...})` run the
+  function as a schedule or an event does: a POST to `/` with the trigger
+  headers.
+- The answer has `status`, `headers`, `bytes`, `text`, `json`, and the lines
+  written with `ctx.log` and `ctx.error` as `logs` and `errors`.
+
+What the function throws reaches the test as it is.
 
 <!-- Badge references -->
 [lints_badge]: https://img.shields.io/badge/style-lints-40C4FF.svg

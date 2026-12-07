@@ -15,7 +15,7 @@ so that a mistake does not compile.
 | [`appwrite_typed`](packages/appwrite_typed) | Core of the generated Flutter clients: typed filters, errors, realtime, auth | — |
 | [`appwrite_typed_gen`](packages/appwrite_typed_gen) | The generator and its CLI, `awgen` | — |
 | [`appwrite_functions_context`](packages/appwrite_functions_context) | Typed context of an Appwrite cloud function, with no dependencies | yes |
-| `appwrite_functions_router` | Router for cloud functions (in progress) | yes |
+| [`appwrite_functions_router`](packages/appwrite_functions_router) | Router for cloud functions: routes, typed refusals, middleware, guards, schedules and events | yes |
 | `appwrite_typed_server` | Typed server SDK on `dart_appwrite` (in progress) | — |
 
 None of them is on pub.dev yet.

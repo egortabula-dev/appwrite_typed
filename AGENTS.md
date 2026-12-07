@@ -10,16 +10,17 @@ packages/
   appwrite_typed/               core of the generated Flutter clients
   appwrite_typed_gen/           the generator, CLI `awgen`
   appwrite_functions_context/   context of a cloud function
+  appwrite_functions_router/    router for cloud functions
 examples/                       example projects: spec, snapshot, generated packages, live tests
 agents/skills/                  skills for AI coding agents
 .github/workflows/              CI, one workflow per part, filtered by path
 ```
 
-Planned, each added by its own project: `packages/appwrite_functions_router`,
-`packages/appwrite_typed_server`, `site/` (documentation site, Astro),
-`agents/knowledge/` (reference for agents), `mcp/` (MCP server, TypeScript,
-reads only `agents/`), `tools/translate/`, `infra/`. Do not create empty
-folders for them ahead of time.
+Planned, each added by its own project: `packages/appwrite_typed_server`,
+`site/` (documentation site, Astro), `agents/knowledge/` (reference for
+agents), `mcp/` (MCP server, TypeScript, reads only `agents/`),
+`tools/translate/`, `infra/`. Do not create empty folders for them ahead of
+time.
 
 ## Packages
 
