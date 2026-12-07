@@ -1,0 +1,115 @@
+name: dart_packages
+
+# Checks appwrite_typed, the generator and the examples.
+#
+# Each package is checked on its SDK floor, Dart 3.12 (Flutter 3.44.0), and on
+# the latest stable SDK. The generated packages under examples/ are not run
+# through `dart format`: the generator formats them itself, and
+# `generate --check` is what says whether they match their spec.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/appwrite_typed/**"
+      - "packages/appwrite_typed_gen/**"
+      - "examples/**"
+      - ".github/workflows/dart_packages.yml"
+  pull_request:
+    paths:
+      - "packages/appwrite_typed/**"
+      - "packages/appwrite_typed_gen/**"
+      - "examples/**"
+      - ".github/workflows/dart_packages.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dart_packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    name: appwrite_typed (Flutter ${{ matrix.flutter }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter: ["3.44.0", stable]
+    defaults:
+      run:
+        working-directory: packages/appwrite_typed
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.flutter == 'stable' && '' || matrix.flutter }}
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart format --output=none --set-exit-if-changed .
+        if: matrix.flutter != 'stable'
+      - run: flutter analyze --fatal-infos
+      - run: flutter test
+
+  generator:
+    name: appwrite_typed_gen (Dart ${{ matrix.sdk }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["3.12.0", stable]
+    defaults:
+      run:
+        working-directory: packages/appwrite_typed_gen
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed .
+        if: matrix.sdk != 'stable'
+      - run: dart analyze --fatal-infos
+      - run: dart test
+      - name: Every example matches its spec
+        run: |
+          status=0
+          for spec in ../../examples/*/appwrite_typed.yaml; do
+            echo "::group::$spec"
+            dart run bin/appwrite_typed_gen.dart generate --check --spec "$spec" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
+
+  examples:
+    name: examples (Flutter ${{ matrix.flutter }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        flutter: ["3.44.0", stable]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ matrix.flutter == 'stable' && '' || matrix.flutter }}
+          channel: stable
+          cache: true
+      # Live tests skip themselves: APPWRITE_API_KEY is not set here.
+      - name: Analyze and test every example package
+        run: |
+          status=0
+          for pubspec in $(find examples -name pubspec.yaml -not -path '*/.dart_tool/*' | sort); do
+            dir=$(dirname "$pubspec")
+            echo "::group::$dir"
+            (
+              cd "$dir"
+              flutter pub get
+              flutter analyze --fatal-infos
+              if [ -d test ]; then flutter test; fi
+            ) || status=1
+            echo "::endgroup::"
+          done
+          exit $status

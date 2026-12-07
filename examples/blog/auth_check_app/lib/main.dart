@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appwrite/appwrite.dart';
 import 'package:auth_client/auth_client.dart' hide Column;
 import 'package:flutter/material.dart';
@@ -37,7 +39,7 @@ class _AuthCheckAppState extends State<AuthCheckApp> {
   @override
   void initState() {
     super.initState();
-    _run('restore', widget.auth.restore());
+    unawaited(_run('restore', widget.auth.restore()));
   }
 
   Future<void> _run<L, R>(String name, TaskEither<L, R> task) async {
