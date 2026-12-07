@@ -11,12 +11,13 @@ import 'package:appwrite_functions_context/src/models/appwrite_headers.dart';
 class AppwriteRequest with PrettyToStringMixin {
   /// Private constructor that extracts data from dynamic context
   AppwriteRequest._(dynamic context)
-    : bodyText = context?.req?.bodyText as String? ?? '',
+    : bodyText = _parseBodyText(context),
       bodyJson = _parseBodyJson(context),
       bodyBinary = _parseBodyBinary(context),
       headers = AppwriteHeaders.fromHeaders(_parseHeaders(context)),
       scheme = HttpSchemeExtension.parse(context?.req?.scheme as String?),
       method = HttpMethodExtension.parse(context?.req?.method as String?),
+      methodName = (context?.req?.method as String? ?? '').toUpperCase(),
       url = _parseUri(context?.req?.url as String?),
       host = context?.req?.host as String? ?? '',
       port = _parsePort(context?.req?.port),
@@ -53,8 +54,12 @@ class AppwriteRequest with PrettyToStringMixin {
   final HttpScheme scheme;
 
   /// HTTP request method (GET, POST, PUT, DELETE, PATCH, etc.).
-  /// Defaults to GET if not specified.
+  /// Defaults to GET if not specified, or if the method is not one of
+  /// [HttpMethod]: check [methodName] when that matters.
   final HttpMethod method;
+
+  /// The method as it arrived, in upper case, e.g. `GET` or `PROPFIND`.
+  final String methodName;
 
   /// Full URL of the request as Uri.
   /// Example: http://awesome.appwrite.io:8000/v1/hooks?limit=12&offset=50
@@ -93,6 +98,16 @@ class AppwriteRequest with PrettyToStringMixin {
     }
 
     return Uri.tryParse(urlString) ?? Uri();
+  }
+
+  /// The body as text; empty when it is not valid UTF-8, which the runtime
+  /// reports by throwing.
+  static String _parseBodyText(dynamic context) {
+    try {
+      return context?.req?.bodyText as String? ?? '';
+    } catch (_) {
+      return '';
+    }
   }
 
   /// Helper method to safely parse bodyJson

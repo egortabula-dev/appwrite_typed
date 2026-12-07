@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.5.0 (2026-12-07)
+
+A stub context in tests must follow the runtime more closely: `ctx.res.json`
+now calls the runtime's `text(body, statusCode, headers)`, and
+`ctx.res.redirect` always passes headers as a third argument. Appwrite's own
+runtime takes both.
+
+- `FunctionTester` in `package:appwrite_functions_context/testing.dart` runs
+  a function as Appwrite does, with no server, and returns its answer and
+  logs.
+- `ctx.res.json` sends any JSON value, a list or a scalar too, and takes
+  headers; a `content-type` given in them is kept.
+- `ctx.res.empty` and `ctx.res.redirect` take headers.
+- `headers.all` holds every header by lowercase name, and `headers.value`
+  reads any header whatever its case.
+- `req.methodName` is the method as it arrived; `HttpMethodExtension.tryParse`
+  gives null for an unknown method.
+- A body that is not UTF-8 no longer breaks the context: `bodyText` is
+  empty.
+
 ## 0.4.0 (2026-10-30)
 
 <!-- Release notes generated using configuration in .github/release.yml at main -->

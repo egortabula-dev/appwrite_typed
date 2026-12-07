@@ -43,8 +43,9 @@ class AppwriteResponse {
   /// ```
   ///
   /// See: https://appwrite.io/docs/products/functions/develop#empty
-  AppwriteResponseResult empty() {
-    return _context.res.empty();
+  AppwriteResponseResult empty({Map<String, String>? headers}) {
+    if (headers == null || headers.isEmpty) return _context.res.empty();
+    return _context.res.text('', 204, headers);
   }
 
   /// Send a JSON response with the specified data.
@@ -53,8 +54,9 @@ class AppwriteResponse {
   /// set automatically.
   ///
   /// - [data]: The data to serialize as JSON. Can be a Map, List,
-  ///   or any JSON-serializable object.
+  ///   or any JSON-serializable value.
   /// - [statusCode]: HTTP status code (default: 200)
+  /// - [headers]: Optional additional HTTP headers
   ///
   /// Example:
   /// ```dart
@@ -66,10 +68,19 @@ class AppwriteResponse {
   ///
   /// See: https://appwrite.io/docs/products/functions/develop#json
   AppwriteResponseResult json(
-    Map<String, dynamic> data, {
+    Object? data, {
     int statusCode = 200,
+    Map<String, String>? headers,
   }) {
-    return _context.res.json(data, statusCode);
+    // The runtime's own json() takes only a Map, so the value is encoded
+    // here. A content type given in [headers] wins over the default one.
+    final typed =
+        headers?.keys.any((name) => name.toLowerCase() == 'content-type') ??
+        false;
+    return _context.res.text(jsonEncode(data), statusCode, {
+      if (!typed) 'content-type': 'application/json',
+      ...?headers,
+    });
   }
 
   /// Send a binary response with the specified bytes.
@@ -125,8 +136,16 @@ class AppwriteResponse {
   /// ```
   ///
   /// See: https://appwrite.io/docs/products/functions/develop#redirect
-  AppwriteResponseResult redirect(String url, {int statusCode = 302}) {
-    return _context.res.redirect(url, statusCode);
+  AppwriteResponseResult redirect(
+    String url, {
+    int statusCode = 302,
+    Map<String, String>? headers,
+  }) {
+    return _context.res.redirect(
+      url,
+      statusCode,
+      headers ?? <String, String>{},
+    );
   }
 
   /// Send a plain text response.

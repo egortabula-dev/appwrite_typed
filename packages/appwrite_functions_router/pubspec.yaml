@@ -1,0 +1,27 @@
+name: appwrite_functions_router
+description: Router for Appwrite cloud functions in Dart, with path parameters, typed errors, middleware, guards, schedule and event handlers.
+version: 0.1.0
+repository: https://github.com/egortabula/appwrite_typed/tree/main/packages/appwrite_functions_router
+issue_tracker: https://github.com/egortabula/appwrite_typed/issues
+
+# Kept off pub.dev until the first public release is deliberate.
+publish_to: none
+
+topics:
+  - appwrite
+  - functions
+  - serverless
+  - router
+
+# The floor follows appwrite_functions_context: Appwrite's older Dart
+# runtimes must be able to load a function built on the router.
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  appwrite_functions_context:
+    path: ../appwrite_functions_context
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

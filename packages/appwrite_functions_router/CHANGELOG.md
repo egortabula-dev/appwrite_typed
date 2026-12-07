@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.0 (2026-12-07)
+
+First release.
+
+- `FunctionRouter`: routes by method and path, with `:name` parameters,
+  404 and 405 with `Allow`.
+- `RouteRequest` with a JSON body that answers 400 when malformed, headers,
+  query, the caller and the trigger; `RouteResponse` as a value.
+- `RouteError` for typed refusals; any other exception is logged and
+  answered 500 without detail.
+- Middleware with `use`, per route, `onRequest` and `onResponse`.
+- Guards `requireUser` and `requireSecret`.
+- `group` and `mount`, for prefixes and API versions.
+- `onSchedule` and `onEvent`, with event patterns that match the events
+  they begin; a trigger with no handler is a 404, never routed by path.
+- `beforeSend` hooks run on every answer, refusals included.
+- One log line per execution with `logRequests`.

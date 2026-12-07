@@ -51,7 +51,11 @@ class AppwriteHeaders with PrettyToStringMixin {
           : headers['user-agent'],
       referer = headers['referer']?.isEmpty ?? true ? null : headers['referer'],
       origin = headers['origin']?.isEmpty ?? true ? null : headers['origin'],
-      customHeaders = _extractCustomHeaders(headers);
+      customHeaders = _extractCustomHeaders(headers),
+      all = Map.unmodifiable({
+        for (final MapEntry(:key, :value) in headers.entries)
+          key.toLowerCase(): value,
+      });
 
   /// Factory method to create AppwriteHeaders from headers map
   factory AppwriteHeaders.fromHeaders(Map<String, String> headers) {
@@ -239,6 +243,16 @@ class AppwriteHeaders with PrettyToStringMixin {
   /// These are any headers that are not Appwrite-specific or standard HTTP
   /// headers.
   final Map<String, String> customHeaders;
+
+  /// Every header of the request, the typed ones included, by lowercase name.
+  final Map<String, String> all;
+
+  /// The header [name], whatever its case, or null when it was not sent.
+  ///
+  /// ```dart
+  /// final key = ctx.req.headers.value('Idempotency-Key');
+  /// ```
+  String? value(String name) => all[name.toLowerCase()];
 
   /// Returns true if the function was triggered by an HTTP request.
   bool get isHttpTrigger => trigger == AppwriteTrigger.http;

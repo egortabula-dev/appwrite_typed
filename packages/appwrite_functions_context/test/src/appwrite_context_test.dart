@@ -1,5 +1,6 @@
 // The deprecated logging API is tested on purpose.
 // ignore_for_file: deprecated_member_use_from_same_package
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
@@ -1249,29 +1250,28 @@ class _MockReq {
 
 class _MockRes {
   int? lastStatusCode;
-  Map<String, String>? lastHeaders;
-
-  dynamic json(Map<String, dynamic> data, int statusCode) {
-    lastStatusCode = statusCode;
-    return data;
-  }
+  Map<String, dynamic>? lastHeaders;
 
   dynamic empty() => null;
 
-  dynamic text(String body, int statusCode, Map<String, String> headers) {
+  /// Decodes JSON bodies back, so tests read what `json()` sent.
+  dynamic text(String body, int statusCode, Map<String, dynamic> headers) {
     lastStatusCode = statusCode;
     lastHeaders = headers;
-    return body;
+    return headers['content-type'] == 'application/json'
+        ? jsonDecode(body)
+        : body;
   }
 
-  dynamic binary(Uint8List data, int statusCode, Map<String, String> headers) {
+  dynamic binary(Uint8List data, int statusCode, Map<String, dynamic> headers) {
     lastStatusCode = statusCode;
     lastHeaders = headers;
     return data;
   }
 
-  dynamic redirect(String url, int statusCode) {
+  dynamic redirect(String url, int statusCode, Map<String, dynamic> headers) {
     lastStatusCode = statusCode;
+    lastHeaders = headers;
     return url;
   }
 }
