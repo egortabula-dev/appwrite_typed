@@ -11,6 +11,7 @@ import 'package:appwrite_typed/src/auth_exceptions.dart';
 import 'package:appwrite_typed/src/auth_store.dart';
 import 'package:appwrite_typed/src/auth_token_exceptions.dart';
 import 'package:appwrite_typed/src/call_timeout.dart';
+import 'package:appwrite_typed/src/country_code.dart';
 import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/identities.dart';
 import 'package:appwrite_typed/src/jwt.dart';
@@ -162,6 +163,7 @@ final class AuthSession<I> {
     required this.osName,
     required this.deviceName,
     required this.countryCode,
+    required this.browser,
     required this.ip,
   });
 
@@ -199,8 +201,12 @@ final class AuthSession<I> {
   /// The name of the device, when the server recognised it.
   final Option<String> deviceName;
 
-  /// The two-letter code of the country the session was started from.
-  final Option<String> countryCode;
+  /// The country the session was started from.
+  final Option<CountryCode> countryCode;
+
+  /// The browser the session was started in, when it was one the server
+  /// knows. Its icon is a `BrowserImage`.
+  final Option<Browser> browser;
 
   /// The address the session was started from.
   final String ip;
@@ -1605,6 +1611,43 @@ final class AccountAuth<I extends Object, P, L> {
   Uri photoUrl({required I userId, UserPhoto photo = const UserPhoto()}) =>
       userPhotoUrl(client: _account.client, userId: '$userId', photo: photo);
 
+  /// Puts [file] as the photo of the signed-in account: a PNG, JPEG or WebP
+  /// image of up to [maximumPhotoBytes].
+  ///
+  /// It comes before every other photo the server could pick, and replaces
+  /// one put before. The server keeps it rendered anew, 256 by 256 pixels
+  /// unless asked otherwise, and gives it to anyone by the id of the user.
+  /// A file whose bytes are at hand and are too many fails without a
+  /// request.
+  ///
+  /// [onProgress] hears how much is sent.
+  TaskEither<UpdatePhotoException, Unit> updatePhoto({
+    required InputFile file,
+    Option<void Function(UploadProgress progress)> onProgress =
+        const Option.none(),
+  }) => switch (file.bytes) {
+    final bytes? when bytes.length > maximumPhotoBytes => TaskEither.left(
+      const UpdatePhotoTooLarge(),
+    ),
+    _ => TaskEither.tryCatch(() async {
+      await Avatars(
+        _account.client,
+      ).updatePhoto(file: file, onProgress: onProgress.toNullable());
+      return unit;
+    }, UpdatePhotoException.fromError),
+  };
+
+  /// Removes the photo of the signed-in account.
+  ///
+  /// The photo does not go back to what the server picked before, such as
+  /// the photo of a provider or the initials: from then on it is a grey
+  /// placeholder, until another photo is put with [updatePhoto].
+  TaskEither<DeletePhotoException, Unit> deletePhoto() =>
+      TaskEither.tryCatch(() async {
+        await Avatars(_account.client).deletePhoto();
+        return unit;
+      }, DeletePhotoException.fromError);
+
   /// Changes the name of the account and announces it on [state].
   TaskEither<UpdateAuthUserException, AuthAccount<I, P, L>> updateName({
     required String name,
@@ -2093,7 +2136,14 @@ final class AccountAuth<I extends Object, P, L> {
           clientName: _present(session.clientName),
           osName: _present(session.osName),
           deviceName: _present(session.deviceName),
-          countryCode: _present(session.countryCode),
+          countryCode: CountryCode.parse(session.countryCode),
+          browser: Option.of(session.clientCode)
+              .filter((_) => session.clientType == 'browser')
+              .flatMap(
+                (code) => Browser.values
+                    .where((browser) => browser.value == code.toLowerCase())
+                    .firstOption,
+              ),
           ip: session.ip,
         ),
         (error, stackTrace) => MappingFailure(

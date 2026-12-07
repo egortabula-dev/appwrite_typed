@@ -22,7 +22,7 @@ const _byStatus = {
   'row_invalid_structure', 'row_missing_data', 'row_missing_payload',
   'storage_device_not_found', 'storage_file_empty',
   'storage_image_resolution_exceeded', 'storage_invalid_appwrite_id',
-  'storage_invalid_content_range', 'target_provider_invalid_type',
+  'target_provider_invalid_type',
   'transaction_failed', 'transaction_invalid', 'transaction_not_ready',
   'user_email_disposable', 'user_email_free', 'user_email_not_canonical',
   'user_email_not_corporate', 'user_email_not_found', 'user_phone_not_verified',

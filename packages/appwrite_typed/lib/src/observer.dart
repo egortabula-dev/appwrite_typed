@@ -29,6 +29,14 @@ enum CallTargetKind {
 
   /// The teams of the account. The item is the id of the team.
   team,
+
+  /// The images the server makes. The target is their kind, such as `flag`;
+  /// the item is the code of a flag, a browser or a card.
+  avatars,
+
+  /// What the server knows of countries and languages. The target is the
+  /// list, such as `countries`, or `location`.
+  locale,
 }
 
 /// One call of a method of a generated client, as a [ClientObserver] sees
