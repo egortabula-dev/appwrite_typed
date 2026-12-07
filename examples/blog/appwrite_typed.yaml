@@ -146,6 +146,33 @@ packages:
         relations:
           user: [name, gender]
 
+        # Именованные потоки Realtime: метод клиента с фильтрами из спеки.
+        # Параметры — как в queries. Realtime понимает меньше, чем чтение:
+        # сравнения и проверки на null по колонкам самой строки, группы or
+        # и and. Остальное генератор отклоняет.
+        streams:
+          watchPopularPosts:
+            doc: >-
+              Watches the posts viewed at least [minViews] times, of the
+              [type] when it is given.
+            where:
+              - views >= $minViews
+              - type == $?type
+
+          watchPinnedOrRatedPosts:
+            doc: Watches the posts that are pinned or rated at least [minRating].
+            where:
+              - or:
+                  - isPinned == true
+                  - rating >= $minRating
+
+          # Realtime считает пустую колонку меньше любого значения; генератор
+          # добавляет `rating isNotNull`, как в чтении из базы.
+          watchLowRatedPosts:
+            doc: Watches the posts rated below [maxRating].
+            where:
+              - rating < $maxRating
+
         queries:
           # Срезы: у запроса своя модель с меньшим набором колонок. Лента
           # постов не тянет текст поста, только заголовок, счётчики и имя

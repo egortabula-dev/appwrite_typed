@@ -164,6 +164,22 @@ String _related(QueryIR query) => query.related.isEmpty
     ? ''
     : 'related: [${query.related.map((e) => '$e,').join()}],';
 
+/// A named stream: the stream of all the rows of the table, narrowed by the
+/// filters of the spec.
+String _stream(QueryIR stream, TableIR t, ViewIR events) {
+  final doc = stream.spec.doc.isEmpty
+      ? 'Watches the ${t.nouns} selected by `${stream.spec.name}`.'
+      : stream.spec.doc;
+  final parameters = stream.declarations.isEmpty
+      ? ''
+      : '{${stream.declarations.join('\n')}}';
+  return '''
+  ${docComment('$doc\n\nThe server checks the filters before it sends an event: a row that stops matching after a change sends none. Otherwise it is [watch${t.plural}].', indent: 2)}
+  Stream<RowEventResult<${t.idType}, ${events.name}>> ${stream.spec.name}($parameters) =>
+      _watch${t.plural}(where: [${stream.where.map((e) => '$e,').join()}]);
+''';
+}
+
 /// A named query that reads one row by its id in a shape of its own.
 String _rowQuery(
   QueryIR query,
@@ -274,10 +290,25 @@ String emitClient(
   String package, {
   required List<QueryIR> queries,
   required List<AggregateIR> aggregates,
+  List<QueryIR> streams = const [],
   QueryIR? filter,
 }) {
   final id = '${camel(t.model)}Id';
   final tableId = '_${camel(t.plural)}TableId';
+  // Watches every row of the table, through the filters `where`.
+  final watchAll = switch (t.eventView) {
+    null => '',
+    final events =>
+      '''
+watchRows(
+    realtime: _realtime,
+    channels: [Channel.tablesdb(_databaseId).table($tableId).row()],
+    queries: filterQueries(where),
+    toId: ${t.idType}.new,
+    fromMap: ${events.name}.fromMap,
+    ${filter == null ? '' : 'matches: _matchesWhere,'}
+  )''',
+  };
   final toDocument = '_to${t.document}';
   final select = t.view.select.map(literal).join(', ');
   final get = Operation.get.prefix(t);
@@ -632,15 +663,17 @@ $listDoc
   /// [RowEventsMissed]: read again what the screen shows.
   Stream<RowEventResult<${t.idType}, ${events.name}>> watch${t.plural}({
     List<EventFilter<${t.rowType}>> where = const [],
-  }) => watchRows(
-    realtime: _realtime,
-    channels: [Channel.tablesdb(_databaseId).table($tableId).row()],
-    queries: filterQueries(where),
-    toId: ${t.idType}.new,
-    fromMap: ${events.name}.fromMap,
-    ${filter == null ? '' : 'matches: _matchesWhere,'}
-  );
+  }) => ${streams.isEmpty ? watchAll : '_watch${t.plural}(where: where)'};
 ''',
+      if (streams.isNotEmpty)
+        '''
+  // The named streams watch through this one: each public method is
+  // reported to the observer once.
+  Stream<RowEventResult<${t.idType}, ${events.name}>> _watch${t.plural}({
+    required List<EventFilter<${t.rowType}>> where,
+  }) => $watchAll;
+''',
+      for (final stream in streams) _stream(stream, t, events),
       '''
   /// Watches the ${t.noun} with [$id]: emits an event every time it is
   /// changed, upserted or deleted.

@@ -490,6 +490,7 @@ class TableSpec {
     this.permissions,
     this.where = const [],
     this.aggregates = const [],
+    this.streams = const [],
     this.files = const {},
     this.json = const {},
     this.conversions = const {},
@@ -579,6 +580,34 @@ class TableSpec {
 
   /// The named queries of the client.
   final List<QuerySpec> queries;
+
+  /// The named streams of row events of the client: the `streams` key.
+  final List<StreamSpec> streams;
+}
+
+/// A named stream of row events, declared under `streams` of a table: a
+/// method that watches the rows matching its filters.
+class StreamSpec {
+  /// Creates a [StreamSpec].
+  const StreamSpec({
+    required this.name,
+    required this.doc,
+    required this.where,
+    this.span,
+  });
+
+  /// The method name.
+  final String name;
+
+  /// Where the stream is declared in the spec file.
+  final SourceSpan? span;
+
+  /// The doc comment of the method.
+  final String doc;
+
+  /// Filters, all of which must hold. The server checks them before it
+  /// sends an event.
+  final List<Condition> where;
 }
 
 /// One preference of an account, declared under `auth.prefs`.
@@ -1967,7 +1996,7 @@ class Spec {
       const {
         'model', 'plural', 'client', 'operations', 'columns', 'relations',
         'permissions', 'aggregates', 'files', 'json', 'convert', //
-        'queries', 'where',
+        'queries', 'where', 'streams',
       },
       hints: const {
         'filter': 'It is called `where`.',
@@ -1981,6 +2010,7 @@ class Spec {
     // does not hide the mistakes in the others, or in the queries.
     final problems = yaml.problems;
     final queries = problems.guard(() => yaml['queries']?.map());
+    final streams = problems.guard(() => yaml['streams']?.map());
     final aggregates = problems.guard(() => yaml['aggregates']?.map());
     final hasClient = problems.guard(() => yaml['client']?.boolean()) ?? true;
     final operations = problems.guard(
@@ -1992,33 +2022,46 @@ class Spec {
       ),
     );
     final permissions = yaml['permissions'];
-    problems.guard(() {
-      if (hasClient) return;
-      if (permissions != null) {
-        permissions.fail(
-          '$at: `client: false` generates no write methods, so `permissions` '
-          'has nothing to apply to.',
-        );
-      }
-      if (yaml['where'] case final where?) {
-        where.fail(
-          '$at: `client: false` generates no read methods, so `where` has '
-          'nothing to apply to.',
-        );
-      }
-      if (aggregates != null) {
-        aggregates.fail(
-          '$at: `client: false` generates the models only, it cannot be '
-          'combined with `aggregates`.',
-        );
-      }
-      if (yaml['operations'] != null || !(queries?.isEmpty ?? true)) {
-        yaml['client']!.fail(
-          '$at: `client: false` generates the models only, it cannot be '
-          'combined with `operations` or `queries`.',
-        );
-      }
-    });
+    problems
+      ..guard(() {
+        if (hasClient) return;
+        if (permissions != null) {
+          permissions.fail(
+            '$at: `client: false` generates no write methods, so `permissions` '
+            'has nothing to apply to.',
+          );
+        }
+        if (yaml['where'] case final where?) {
+          where.fail(
+            '$at: `client: false` generates no read methods, so `where` has '
+            'nothing to apply to.',
+          );
+        }
+        if (aggregates != null) {
+          aggregates.fail(
+            '$at: `client: false` generates the models only, it cannot be '
+            'combined with `aggregates`.',
+          );
+        }
+        if (yaml['operations'] != null ||
+            !(queries?.isEmpty ?? true) ||
+            !(streams?.isEmpty ?? true)) {
+          yaml['client']!.fail(
+            '$at: `client: false` generates the models only, it cannot be '
+            'combined with `operations`, `queries` or `streams`.',
+          );
+        }
+      })
+      ..guard(() {
+        if (streams == null || streams.isEmpty || !hasClient) return;
+        if (!(operations ?? const <String>{}).contains('watch')) {
+          yaml['streams']!.fail(
+            '$at: `streams` watch rows through Realtime, so they need `watch` '
+            'in `operations`: it gives the client the `Realtime` the streams '
+            'use.',
+          );
+        }
+      });
     final table = TableSpec(
       id: id.value,
       span: id.span,
@@ -2082,6 +2125,14 @@ class Spec {
                 ) ??
                 const <(SpecText, SpecNode)>[])
           ?problems.guard(() => _query(id.value, name, node)),
+      ],
+      streams: [
+        for (final (name, node)
+            in problems.guard<List<(SpecText, SpecNode)>?>(
+                  () => streams?.entries(),
+                ) ??
+                const <(SpecText, SpecNode)>[])
+          ?problems.guard(() => _stream(id.value, name, node)),
       ],
     );
     problems.guard(() {
@@ -2256,6 +2307,39 @@ class Spec {
       relations: relations,
     );
     return query;
+  }
+
+  static StreamSpec _stream(String table, SpecText name, SpecNode node) {
+    final at = 'Stream `$table.$name`';
+    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name.value)) {
+      throw GenerationException(
+        '$at: a stream is a method of the client, named in lowerCamelCase, '
+        'for example `watchUnpaidOrders`.',
+        span: name.span,
+      );
+    }
+    final yaml = node.map(at)
+      ..keys(
+        const {'doc', 'where'},
+        hints: const {
+          'orderBy': 'Events come as rows change: a stream has no order.',
+          'limit': 'Events come as rows change: a stream has no limit.',
+          'filter': 'It is called `where`.',
+        },
+      );
+    final where = _where(yaml, at);
+    if (where.isEmpty) {
+      (yaml['where'] ?? yaml).fail(
+        '$at needs `where`: without filters it would watch every row, as '
+        'the `watch` operation of the client already does.',
+      );
+    }
+    return StreamSpec(
+      name: name.value,
+      span: name.span,
+      doc: (yaml['doc']?.text() ?? '').trim(),
+      where: where,
+    );
   }
 
   static SpecNode? _pageSize(SpecMap all) =>

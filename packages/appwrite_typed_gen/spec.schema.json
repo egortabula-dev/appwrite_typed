@@ -1279,23 +1279,7 @@
           "type": "object",
           "description": "How much of the related row the read methods load, by relationship column key. Default: id for one related row, none for many.",
           "additionalProperties": {
-            "oneOf": [
-              {
-                "enum": [
-                  "none",
-                  "id",
-                  "all"
-                ]
-              },
-              {
-                "type": "array",
-                "minItems": 1,
-                "items": {
-                  "type": "string"
-                },
-                "description": "Column keys of the related table to load."
-              }
-            ]
+            "$ref": "#/$defs/relationLoad"
           }
         },
         "queries": {
@@ -1357,23 +1341,7 @@
                 "type": "object",
                 "description": "How the query's own model loads relationships.",
                 "additionalProperties": {
-                  "oneOf": [
-                    {
-                      "enum": [
-                        "none",
-                        "id",
-                        "all"
-                      ]
-                    },
-                    {
-                      "type": "array",
-                      "minItems": 1,
-                      "items": {
-                        "type": "string"
-                      },
-                      "description": "Column keys of the related table to load."
-                    }
-                  ]
+                  "$ref": "#/$defs/relationLoad"
                 }
               },
               "by": {
@@ -1418,6 +1386,31 @@
                     }
                   }
                 ]
+              }
+            }
+          }
+        },
+        "streams": {
+          "type": "object",
+          "description": "Named streams of row events, by method name: a method that watches the rows matching `where`, with $parameters as in queries. Needs `watch` in operations. Realtime takes only ==, !=, in, notIn, isNull, isNotNull, >, >=, <, <= on columns of the row itself that hold one value, and groups `or` and `and` of those.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "where"
+            ],
+            "properties": {
+              "doc": {
+                "type": "string",
+                "description": "The doc comment of the method."
+              },
+              "where": {
+                "type": "array",
+                "minItems": 1,
+                "description": "Filters, all of which must hold: the server checks them before it sends an event.",
+                "items": {
+                  "$ref": "#/$defs/condition"
+                }
               }
             }
           }
@@ -1776,6 +1769,104 @@
           }
         }
       }
+    },
+    "relationLoad": {
+      "description": "How much of the related row to load: `none`, `id`, `all`, a list of its column keys, or a map that also loads its relationships (two levels at most) and, in a named query with a model, narrows the related rows of a relationship to many rows.",
+      "oneOf": [
+        {
+          "enum": [
+            "none",
+            "id",
+            "all"
+          ]
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          },
+          "description": "Column keys of the related table to load."
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "columns"
+              ]
+            },
+            {
+              "required": [
+                "relations"
+              ]
+            }
+          ],
+          "properties": {
+            "columns": {
+              "description": "`id`, `all`, or the column keys of the related table to load. Without it the map reads the columns of `relations` only.",
+              "oneOf": [
+                {
+                  "enum": [
+                    "id",
+                    "all"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "relations": {
+              "type": "object",
+              "description": "The relationships of the related row to load: the second level. Not with `columns: id` or `all`.",
+              "additionalProperties": {
+                "$ref": "#/$defs/relationLoad"
+              }
+            },
+            "where": {
+              "type": "array",
+              "description": "Only in a named query with a model, on a relationship to many rows of the row read: which related rows to load. Columns of the related table, and of the rows it links to; no search.",
+              "items": {
+                "$ref": "#/$defs/condition"
+              }
+            },
+            "orderBy": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "pattern": "^\\S+$"
+                  },
+                  {
+                    "type": "object",
+                    "minProperties": 1,
+                    "maxProperties": 1,
+                    "additionalProperties": {
+                      "enum": [
+                        "asc",
+                        "desc"
+                      ]
+                    }
+                  }
+                ]
+              },
+              "description": "Only in a named query with a model, on a relationship to many rows: the order of the related rows, by their own columns; not `random`."
+            },
+            "limit": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Only in a named query with a model, on a relationship to many rows: at most this many related rows for each row read."
+            }
+          }
+        }
+      ]
     }
   },
   "allOf": [

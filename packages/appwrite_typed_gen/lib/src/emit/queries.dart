@@ -45,6 +45,12 @@ const Set<String> _ordering = {'>', '>=', '<', '<=', ..._ranges};
 /// Operators on the elements of an array.
 const _elements = {'contains', 'notContains', 'containsAny', 'containsAll'};
 
+/// The operators Realtime takes.
+const Set<String> _realtime = {..._equality, '>', '>=', '<', '<=', ..._unary};
+
+/// Every operator of a filter.
+final Set<String> _known = {..._binary.keys, ..._ranges, ..._unary};
+
 const _listValued = {'in', 'notIn', 'containsAny', 'containsAll'};
 
 /// What a filter path points at.
@@ -99,7 +105,7 @@ class _Target {
 /// A named query translated to Dart.
 class QueryIR {
   /// Translates [spec] for [table].
-  QueryIR(this.spec, TableIR table) : _isOfTable = false {
+  QueryIR(this.spec, TableIR table) : _isOfTable = false, _isStream = false {
     final at = At('Query `${table.id}.${spec.name}`', spec.span);
     where = spec.by.isEmpty
         ? [for (final e in spec.where) _condition(e, table, at)]
@@ -151,6 +157,7 @@ class QueryIR {
   /// server does are accepted, and only with values written in the spec.
   QueryIR.ofTable(TableIR table)
     : _isOfTable = true,
+      _isStream = false,
       spec = const QuerySpec(name: 'where', doc: '', where: [], orderBy: []) {
     final at = At('Table `${table.id}`, `where`', table.spec.span);
     final problems = Problems();
@@ -162,8 +169,32 @@ class QueryIR {
     orderBy = const [];
   }
 
+  /// Translates the `where` of a named stream: filters the server checks
+  /// on a row before it sends its event.
+  ///
+  /// Realtime takes fewer filters than a read: comparisons with a value and
+  /// checks for null over the columns of the row itself.
+  QueryIR.ofStream(StreamSpec stream, TableIR table)
+    : _isOfTable = false,
+      _isStream = true,
+      spec = QuerySpec(
+        name: stream.name,
+        doc: stream.doc,
+        where: stream.where,
+        orderBy: const [],
+        span: stream.span,
+      ) {
+    final at = At('Stream `${table.id}.${stream.name}`', stream.span);
+    where = [for (final e in stream.where) _condition(e, table, at)];
+    orderBy = const [];
+    related = const [];
+  }
+
   /// Whether these are the filters of the table itself, not of one query.
   final bool _isOfTable;
+
+  /// Whether these are the filters of a named stream.
+  final bool _isStream;
 
   /// The keys of the columns the filters use, when they are of the table.
   final Set<String> columns = {};
@@ -374,6 +405,7 @@ class QueryIR {
   }) => switch (condition) {
     Comparison(:final expression, :final span)
         when group != null &&
+            !_isStream &&
             expression.trim().split(' ').first.contains('.') =>
       throw GenerationException(
         span: span ?? at.span,
@@ -426,7 +458,7 @@ class QueryIR {
       for (final condition in conditions)
         '${_condition(condition, table, at, group: kind)},',
     ];
-    return _isOfTable
+    return _isOfTable || _isStream
         ? 'EventFilter.$kind([${filters.join()}])'
         : 'Filter.$kind<${table.rowType}>([${filters.join()}])';
   }
@@ -484,6 +516,47 @@ class QueryIR {
     }
   }
 
+  /// Fails when [tokens] are a filter Realtime does not take.
+  void _checkOfStream(List<String> tokens, TableIR table, At at) {
+    final [path, operator, ...] = tokens;
+    if (path.contains('.')) {
+      throw GenerationException(
+        '$at: `${tokens.join(' ')}` filters by a column of a related row. '
+        'The server takes such a subscription, but an event carries only '
+        'the columns of the row itself, so it never matches.',
+        span: at.span,
+      );
+    }
+    final target = _target(path, table, at);
+    if (target.kind == Kind.relation || (target.column?.isArray ?? false)) {
+      throw GenerationException(
+        '$at: `$path` is ${target.operators.$1}, and a stream filters by '
+        'columns that hold one value: an event carries no related rows, and '
+        'filters over arrays were not checked with Realtime.',
+        span: at.span,
+      );
+    }
+    if (target.kind == Kind.string && _ordering.contains(operator)) {
+      throw GenerationException(
+        '$at: `$operator` compares `$path` as text, and Realtime orders text '
+        'byte by byte (`B` before `a`), unlike the database. A stream '
+        'compares text with `==`, `!=`, `in` and `notIn`.',
+        span: at.span,
+      );
+    }
+    if (!_realtime.contains(operator) && _known.contains(operator)) {
+      throw GenerationException(
+        '$at: Realtime does not take `$operator`: the server refuses the '
+        'subscription. A stream takes '
+        '${[..._realtime].map((o) => '`$o`').join(', ')}.',
+        span: at.span,
+        hint: _ranges.contains(operator)
+            ? 'Write the ends of the range as two filters.'
+            : null,
+      );
+    }
+  }
+
   String _filter(String expression, TableIR table, At at) {
     final tokens = expression.trim().split(RegExp(r'\s+'));
     if (tokens.length < 2) {
@@ -493,6 +566,7 @@ class QueryIR {
       );
     }
     if (_isOfTable) _checkOfTable(tokens, table, at);
+    if (_isStream) _checkOfStream(tokens, table, at);
     final path = tokens.first;
     final dot = path.indexOf('.');
     if (dot > 0) {
@@ -579,8 +653,10 @@ class QueryIR {
     // Databases disagree on whether a column without a value differs from
     // one: PostgreSQL leaves such a row out, MongoDB does not.
     final isNegative = operator == '!=' || operator == 'notIn';
-    return _isOfTable &&
-            isNegative &&
+    // Realtime takes a column without a value for one below any value, and
+    // for one unequal to it; the database does not.
+    final isBelow = operator == '<' || operator == '<=';
+    return (_isOfTable && isNegative || _isStream && (isNegative || isBelow)) &&
             !(target.column?.schema.isRequired ?? true)
         ? 'EventFilter.and([$filter, ${target.reference}.isNotNull(),])'
         : filter;

@@ -751,18 +751,95 @@ class PostsClient {
   /// [RowEventsMissed]: read again what the screen shows.
   Stream<RowEventResult<PostId, PostEventDocument>> watchPosts({
     List<EventFilter<PostDocument>> where = const [],
+  }) => _watchPosts(where: where).observed(
+    _observer,
+    const ClientCall(
+      client: 'PostsClient',
+      method: 'watchPosts',
+      targetKind: CallTargetKind.table,
+      target: 'posts',
+    ),
+  );
+
+  // The named streams watch through this one: each public method is
+  // reported to the observer once.
+  Stream<RowEventResult<PostId, PostEventDocument>> _watchPosts({
+    required List<EventFilter<PostDocument>> where,
+  }) => watchRows(
+    realtime: _realtime,
+    channels: [Channel.tablesdb(_databaseId).table(_postsTableId).row()],
+    queries: filterQueries(where),
+    toId: PostId.new,
+    fromMap: PostEventDocument.fromMap,
+  );
+
+  /// Watches the posts viewed at least [minViews] times, of the [type] when it
+  /// is given.
+  ///
+  /// The server checks the filters before it sends an event: a row that stops
+  /// matching after a change sends none. Otherwise it is [watchPosts].
+  Stream<RowEventResult<PostId, PostEventDocument>> watchPopularPosts({
+    required int minViews,
+    Option<PostType> type = const Option.none(),
   }) =>
-      watchRows(
-        realtime: _realtime,
-        channels: [Channel.tablesdb(_databaseId).table(_postsTableId).row()],
-        queries: filterQueries(where),
-        toId: PostId.new,
-        fromMap: PostEventDocument.fromMap,
+      _watchPosts(
+        where: [
+          PostFields.views.greaterThanEqual(minViews),
+          if (type case Some(value: final type)) PostFields.type.equal(type),
+        ],
       ).observed(
         _observer,
         const ClientCall(
           client: 'PostsClient',
-          method: 'watchPosts',
+          method: 'watchPopularPosts',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+        ),
+      );
+
+  /// Watches the posts that are pinned or rated at least [minRating].
+  ///
+  /// The server checks the filters before it sends an event: a row that stops
+  /// matching after a change sends none. Otherwise it is [watchPosts].
+  Stream<RowEventResult<PostId, PostEventDocument>> watchPinnedOrRatedPosts({
+    required double minRating,
+  }) =>
+      _watchPosts(
+        where: [
+          EventFilter.or([
+            PostFields.isPinned.equal(true),
+            PostFields.rating.greaterThanEqual(minRating),
+          ]),
+        ],
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'PostsClient',
+          method: 'watchPinnedOrRatedPosts',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+        ),
+      );
+
+  /// Watches the posts rated below [maxRating].
+  ///
+  /// The server checks the filters before it sends an event: a row that stops
+  /// matching after a change sends none. Otherwise it is [watchPosts].
+  Stream<RowEventResult<PostId, PostEventDocument>> watchLowRatedPosts({
+    required double maxRating,
+  }) =>
+      _watchPosts(
+        where: [
+          EventFilter.and([
+            PostFields.rating.lessThan(maxRating),
+            PostFields.rating.isNotNull(),
+          ]),
+        ],
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'PostsClient',
+          method: 'watchLowRatedPosts',
           targetKind: CallTargetKind.table,
           target: 'posts',
         ),
