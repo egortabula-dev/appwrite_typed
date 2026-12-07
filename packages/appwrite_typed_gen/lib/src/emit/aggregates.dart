@@ -434,9 +434,10 @@ ${unknownValuesGetter(unknowns, 'this result')}}
             .mapLeft(${failure}MalformedRow.new),''';
     final named = [
       for (final MapEntry(key: name, value: type) in parameters.entries)
-        optional.contains(name)
-            ? 'Option<$type> $name = const Option.none(),'
-            : 'required $type $name,',
+        if (optional.contains(name))
+          'Option<$type> $name = const Option.none(),'
+        else
+          'required $type $name,',
       if (isGrouped) 'int limit = 25,',
     ];
     // A method without parameters has no braces at all: `{}` is not valid.

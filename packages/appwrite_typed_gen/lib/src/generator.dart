@@ -502,7 +502,10 @@ Problem _withoutIndex(IndexNeed need, TableIR table) {
   final columns = need.ideal.columns.map((key) => '`$key`').join(' and ');
   final known = [
     for (final IndexSchema(:columns) in table.schema.uniqueIndexes)
-      columns.length == 1 ? '`${columns.single}`' : '`[${columns.join(', ')}]`',
+      if (columns.length == 1)
+        '`${columns.single}`'
+      else
+        '`[${columns.join(', ')}]`',
   ];
   final others = known.isEmpty
       ? 'The snapshot has no unique index of the table.'

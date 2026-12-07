@@ -112,7 +112,8 @@ final class IndexSchema {
 
   /// The direction of each of [columns], as the server takes it.
   List<String> get orders => [
-    for (final column in columns) descending.contains(column) ? 'desc' : 'asc',
+    for (final column in columns)
+      if (descending.contains(column)) 'desc' else 'asc',
   ];
 
   /// `unique index on userId, kind`.
@@ -122,7 +123,7 @@ final class IndexSchema {
     'index on ',
     [
       for (final column in columns)
-        descending.contains(column) ? '$column desc' : column,
+        if (descending.contains(column)) '$column desc' else column,
     ].join(', '),
   ].join();
 }
