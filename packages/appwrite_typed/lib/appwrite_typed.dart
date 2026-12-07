@@ -33,6 +33,8 @@ export 'src/observer.dart' hide safely;
 export 'src/option_mapper.dart';
 export 'src/pages.dart';
 export 'src/partial_list.dart';
+export 'src/presence.dart';
+export 'src/presence_exceptions.dart';
 export 'src/query.dart';
 export 'src/related_id_hook.dart';
 export 'src/row_events.dart' hide EventKind, watchEvents;

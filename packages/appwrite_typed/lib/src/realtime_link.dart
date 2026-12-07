@@ -93,17 +93,54 @@ final class RealtimeLink {
   Timer? _confirm;
   Timer? _stall;
 
+  /// The sockets being opened, which the SDK does not listen to yet.
+  int _opening = 0;
+  Completer<void>? _settled;
+
+  /// Whether the SDK is opening a socket. `Realtime.disconnect` does not
+  /// close one it is still opening: it opens, and stays open.
+  bool get isOpening => _opening > 0;
+
+  /// Completes once no socket is being opened: the SDK listens to each,
+  /// or failed to open it.
+  Future<void> settled() => _opening == 0
+      ? Future<void>.value()
+      : (_settled ??= Completer<void>()).future;
+
+  void _openingDone() {
+    if (_opening == 0) return;
+    _opening--;
+    if (_opening > 0) return;
+    _settled?.complete();
+    _settled = null;
+  }
+
   /// Starts telling [onLost] when the connection is lost and [onBack] when
   /// it is back, until the watch is left. [revive] makes the SDK try to
   /// connect again.
+  ///
+  /// [onAnswer] gets every answer of the server that is not about a
+  /// subscription: a `response` to something else, such as a presence, and
+  /// an `error`, as the decoded frame. [onConfirmed] is told once, when the
+  /// server has confirmed a subscription sent after the watch joined: the
+  /// confirmations of the subscriptions sent before do not count.
   ///
   /// Joining while the connection is lost calls [onLost] at once.
   LinkWatch join({
     required void Function() onLost,
     required void Function() onBack,
     required void Function() revive,
+    void Function(Map<String, dynamic> frame)? onAnswer,
+    void Function()? onConfirmed,
   }) {
-    final watch = LinkWatch._(this, onLost, onBack, revive);
+    final watch = LinkWatch._(
+      this,
+      onLost,
+      onBack,
+      revive,
+      onAnswer,
+      onConfirmed,
+    );
     _watches.add(watch);
     // The SDK opens a socket for the new subscription by itself.
     if (_isLost) onLost();
@@ -117,25 +154,69 @@ final class RealtimeLink {
   Future<WebSocketChannel> _open(Uri uri) async {
     // The SDK is connecting; if this fails, it tries again by itself.
     _stall?.cancel();
+    _opening++;
     final WebSocketChannel inner;
     try {
       inner = await _inner(uri);
     } on Object {
+      _openingDone();
       _lost();
       rethrow;
     }
     return _current = _TappedChannel(inner, this);
   }
 
+  /// A subscribe frame went out on [from]: the watches waiting for a
+  /// confirmation wait for the answer to it.
+  void _subscribing(_TappedChannel from) {
+    if (!identical(from, _current)) return;
+    from.subscribesSent++;
+    for (final watch in _watches) {
+      if (watch._onConfirmed == null || watch._isConfirmed) continue;
+      if (identical(watch._awaitsOn, from)) continue;
+      watch
+        .._awaitsOn = from
+        .._awaitsAnswer = from.subscribesSent;
+    }
+  }
+
   void _frame(_TappedChannel from, String frame) {
-    if (!identical(from, _current) || !_isLost) return;
-    switch (_typeOf(frame)) {
+    if (!identical(from, _current)) return;
+    final decoded = _maybeAnswer(frame) ? _decoded(frame) : null;
+    final type = switch (decoded) {
+      {'type': final String type} => type,
+      _ => null,
+    };
+    final confirms =
+        type == 'response' &&
+        decoded is Map &&
+        decoded['data'] is Map &&
+        (decoded['data'] as Map)['to'] == 'subscribe';
+    if (confirms) {
+      // The server answers the subscribe frames of a socket in order.
+      final answered = ++from.subscribesAnswered;
+      for (final watch in _watches.toList()) {
+        if (watch._isConfirmed || !identical(watch._awaitsOn, from)) continue;
+        if (answered < watch._awaitsAnswer) continue;
+        watch._isConfirmed = true;
+        watch._onConfirmed?.call();
+      }
+    }
+    if (type == 'error' || (type == 'response' && !confirms)) {
+      if (decoded case final Map<String, dynamic> answer) {
+        for (final watch in _watches.toList()) {
+          watch._onAnswer?.call(answer);
+        }
+      }
+    }
+    if (!_isLost) return;
+    switch (type) {
       case 'connected':
         // The SDK has sent the subscriptions again; they count once the
         // server confirms them.
         _confirm?.cancel();
         _confirm = Timer(_confirmDeadline, _back);
-      case 'response' when _confirmsSubscribe(frame):
+      case 'response' when confirms:
         _back();
     }
   }
@@ -220,31 +301,38 @@ final class RealtimeLink {
 ///
 /// Part of the machinery of the streams; not exported from the package.
 final class LinkWatch {
-  LinkWatch._(this._link, this._onLost, this._onBack, this._revive);
+  LinkWatch._(
+    this._link,
+    this._onLost,
+    this._onBack,
+    this._revive,
+    this._onAnswer,
+    this._onConfirmed,
+  );
 
   final RealtimeLink _link;
   final void Function() _onLost;
   final void Function() _onBack;
   final void Function() _revive;
+  final void Function(Map<String, dynamic> frame)? _onAnswer;
+  final void Function()? _onConfirmed;
+
+  /// The socket whose answer to a subscribe frame confirms this watch, and
+  /// the number of that answer.
+  _TappedChannel? _awaitsOn;
+  int _awaitsAnswer = 0;
+  bool _isConfirmed = false;
 
   /// Stops telling this watch anything.
   void leave() => _link._leave(this);
 }
 
-String? _typeOf(String frame) {
-  if (!frame.contains('"connected"') && !frame.contains('"response"')) {
-    return null;
-  }
-  return switch (_decoded(frame)) {
-    {'type': final String type} => type,
-    _ => null,
-  };
-}
-
-bool _confirmsSubscribe(String frame) => switch (_decoded(frame)) {
-  {'data': {'to': 'subscribe'}} => true,
-  _ => false,
-};
+/// Whether [frame] may be one the link reads: events, the most of the
+/// frames, are not decoded twice.
+bool _maybeAnswer(String frame) =>
+    frame.contains('"connected"') ||
+    frame.contains('"response"') ||
+    frame.contains('"error"');
 
 Object? _decoded(String frame) {
   try {
@@ -271,6 +359,10 @@ final class _TappedChannel
   late final StreamController<dynamic> _out;
   StreamSubscription<dynamic>? _frames;
   Timer? _answer;
+
+  /// The subscribe frames sent on this socket, and the ones answered.
+  int subscribesSent = 0;
+  int subscribesAnswered = 0;
   bool _isEnded = false;
 
   @override
@@ -295,6 +387,7 @@ final class _TappedChannel
   Future<void> get ready => _inner.ready;
 
   void _listen() {
+    _link._openingDone();
     // A new connection says `connected` first; one that says nothing is
     // dead too.
     _awaitAnswer();
@@ -353,6 +446,9 @@ final class _TappedSink implements WebSocketSink {
   @override
   void add(dynamic data) {
     if (data == _ping) _channel._awaitAnswer();
+    if (data is String && data.startsWith('{"type":"subscribe"')) {
+      _channel._link._subscribing(_channel);
+    }
     _inner.add(data);
   }
 
