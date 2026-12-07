@@ -643,9 +643,10 @@ $listDoc
       );
 ''',
     for (final query in queries)
-      query.spec.orCreate
-          ? readOrCreate(query)
-          : _namedQuery(query, t, listMethod, tableId, filter),
+      if (query.spec.orCreate)
+        readOrCreate(query)
+      else
+        _namedQuery(query, t, listMethod, tableId, filter),
     for (final aggregate in aggregates) aggregate.emitMethod(tableId),
     if (t.eventView case final events?) ...[
       '''

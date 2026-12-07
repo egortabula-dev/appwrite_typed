@@ -215,9 +215,10 @@ class QueryIR {
   /// The parameters of the method as Dart declarations inside `{}`.
   List<String> get declarations => [
     for (final MapEntry(key: name, value: type) in parameters.entries)
-      optional.contains(name)
-          ? 'Option<$type> $name = const Option.none(),'
-          : 'required $type $name,',
+      if (optional.contains(name))
+        'Option<$type> $name = const Option.none(),'
+      else
+        'required $type $name,',
   ];
 
   /// The optional parameters the filter being read uses, and whether it
