@@ -79,6 +79,13 @@ Map<String, String> generate(
       if (table.spec.where.isNotEmpty)
         table: ?problems.guard(() => QueryIR.ofTable(table)),
   };
+  final streams = {
+    for (final table in clients)
+      table: [
+        for (final stream in table.spec.streams)
+          ?problems.guard(() => QueryIR.ofStream(stream, table)),
+      ],
+  };
   final aggregates = {
     for (final table in clients)
       table: [
@@ -135,17 +142,31 @@ Map<String, String> generate(
     // Every operation, named query and aggregate becomes a method of one
     // class, so their names must differ.
     final methods = <String>{'staged', 'operations'};
-    for (final name in [
-      for (final operation in operations) operation.method(table),
-      if (table.watches) ...['watch${table.plural}', 'watch${table.model}'],
-      for (final query in table.spec.queries) query.name,
-      for (final aggregate in table.spec.aggregates) aggregate.name,
+    for (final (name, span) in [
+      for (final operation in operations) (operation.method(table), null),
+      if (operations.contains(Operation.list)) ('getAll${table.plural}', null),
+      if (table.watches) ...[
+        ('watch${table.plural}', null),
+        ('watch${table.model}', null),
+      ],
+      for (final query in table.spec.queries) (query.name, query.span),
+      for (final aggregate in table.spec.aggregates)
+        (aggregate.name, aggregate.span),
+      for (final stream in table.spec.streams) (stream.name, stream.span),
     ]) {
+      if (dartKeywords.contains(name) || objectMembers.contains(name)) {
+        throw GenerationException(
+          'Table `${table.id}`: `$name` is a word of Dart and cannot name a '
+          'method. Rename the query, the aggregate or the stream in the spec.',
+          span: span ?? table.spec.span,
+        );
+      }
       if (!methods.add(name)) {
         throw GenerationException(
           'Table `${table.id}`: two methods of the client would be named '
-          '`$name`. Rename the query or the aggregate in the spec.',
-          span: table.spec.span,
+          '`$name`. Rename the query, the aggregate or the stream in the '
+          'spec.',
+          span: span ?? table.spec.span,
         );
       }
     }
@@ -194,6 +215,7 @@ Map<String, String> generate(
         package,
         queries: queries[table]!,
         aggregates: aggregates[table]!,
+        streams: streams[table]!,
         filter: filters[table],
       ),
       clients: {
