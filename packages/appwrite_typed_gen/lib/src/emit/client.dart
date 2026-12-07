@@ -59,6 +59,7 @@ String _namedQuery(
       ? ''
       : 'orderBy: [${query.orderBy.map((e) => '$e,').join()}],';
   final isOwn = view != t.view;
+  final related = _related(query);
   // A shape of its own cannot go through the list method, which returns the
   // row model of the table: the query asks the server itself.
   String page({
@@ -79,6 +80,7 @@ String _namedQuery(
             ${isPaged ? 'offset: offset,' : ''}
             ${cursorAfter == null ? '' : 'cursorAfter: $cursorAfter,'}
             ${isPaged ? 'cursorBefore: cursorBefore,' : ''}
+            $related
           ),
           total: ${isPaged ? 'countTotal' : 'false'},
           ${isPaged ? 'ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),' : ''}
@@ -157,6 +159,11 @@ String _namedQuery(
 ''';
 }
 
+/// The `related` argument of `rowQueries` for [query], or nothing.
+String _related(QueryIR query) => query.related.isEmpty
+    ? ''
+    : 'related: [${query.related.map((e) => '$e,').join()}],';
+
 /// A named query that reads one row by its id in a shape of its own.
 String _rowQuery(
   QueryIR query,
@@ -171,6 +178,44 @@ String _rowQuery(
       ? 'Reads the ${t.noun} with [$id] as ${article(view.name)} '
             '[${view.name}].'
       : query.spec.doc;
+  if (query.related.isNotEmpty) {
+    // The server narrows related rows in lists only: the row is looked for
+    // in one.
+    final where = [
+      if (filter != null) '..._where,',
+      '${t.fields}.id.equal($id),',
+    ];
+    return '''
+  ${docComment('$doc\n\nThe row is read through a list: `getRow` does not narrow related rows as the spec says.', indent: 2)}
+  TaskEither<${get}Exception, ${view.name}> ${query.spec.name}({
+    required ${t.idType} $id,
+    ${query.declarations.join('\n')}
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.listRows(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          queries: rowQueries<${t.rowType}, ${t.idType}>(
+            select: _${_stem(view)}Select,
+            where: [${where.join()}],
+            limit: const Option.of(1),
+            ${_related(query)}
+          ),
+          total: false,
+        ),
+        ${get}Exception.fromError,
+      ).flatMap(
+        (rowList) => switch (rowList.rows) {
+          [final row, ...] => TaskEither<${get}Exception, ${view.name}>.fromEither(
+            _to${view.name}(row).mapLeft(${get}MalformedRow.new),
+          ),
+          _ => TaskEither<${get}Exception, ${view.name}>.left(
+            const ${get}NotFound(),
+          ),
+        },
+      );
+''';
+  }
   return '''
   ${docComment(doc, indent: 2)}
   TaskEither<${get}Exception, ${view.name}> ${query.spec.name}({

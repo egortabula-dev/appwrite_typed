@@ -114,6 +114,33 @@ class QueryIR {
     orderBy = [
       for (final e in spec.orderBy) _sort(e.value, table, at.at(e.span)),
     ];
+    related = [
+      for (final MapEntry(:key, value: load) in spec.relations.entries)
+        if (load.hasOptions) _related(key, load, table),
+    ];
+    // The method declares these itself: a parameter of the spec of the same
+    // name would be declared twice.
+    final own = spec.byId
+        ? ['${camel(table.model)}Id']
+        : spec.isUnique || spec.isAll || spec.orCreate
+        ? const <String>[]
+        : const [
+            'limit',
+            'offset',
+            'cursorAfter',
+            'cursorBefore',
+            'countTotal',
+            'cacheFor',
+          ];
+    for (final name in own) {
+      if (parameters.containsKey(name)) {
+        throw GenerationException(
+          '$at: parameter `\$$name` has the name of a parameter the method '
+          'takes anyway. Name it otherwise.',
+          span: at.span,
+        );
+      }
+    }
   }
 
   /// Translates the `where` of [table] itself: the filters every read of its
@@ -172,6 +199,85 @@ class QueryIR {
 
   /// The sort expressions.
   late final List<String> orderBy;
+
+  /// The expressions that narrow which related rows a read loads: one for
+  /// each relationship with `where`, `orderBy` or `limit` in the spec.
+  List<String> related = const [];
+
+  /// Which of the rows the relationship [key] relates a read loads, as
+  /// [load] narrows them: an expression of `RelatedRows`.
+  String _related(String key, RelationLoad load, TableIR table) {
+    final at = At('Relationship `${table.id}.$key`', load.span);
+    final relation = table.relations.firstWhere((r) => r.key == key);
+    if (!relation.isArray) {
+      throw GenerationException(
+        '$at holds one row at most, so it takes no `where`, `orderBy` or '
+        '`limit`.',
+        span: at.span,
+      );
+    }
+    if (load.mode == RelationLoadMode.none) {
+      throw GenerationException(
+        '$at: nothing is read through it, so there is nothing to narrow.',
+        span: at.span,
+      );
+    }
+    final related = relation.related!;
+    void plain(Condition condition) {
+      switch (condition) {
+        case ConditionGroup(:final conditions):
+          conditions.forEach(plain);
+        case Comparison(:final expression, :final span):
+          final [path, operator, ...] = '$expression x x'.trim().split(
+            RegExp(r'\s+'),
+          );
+          if (operator == 'search' || operator == 'notSearch') {
+            throw GenerationException(
+              '$at, `where`: `$expression` searches, and the server has no '
+              'full-text search inside the related rows of a read.',
+              span: span ?? at.span,
+            );
+          }
+          if ('.'.allMatches(path).length > 1) {
+            throw GenerationException(
+              '$at, `where`: `$expression` filters by a column two '
+              'relationships away from `${related.id}`. Here a filter takes '
+              'the columns of the related rows and of the rows they link to, '
+              'one step away: only these were checked on the server.',
+              span: span ?? at.span,
+            );
+          }
+      }
+    }
+
+    load.where.forEach(plain);
+    final where = [
+      for (final condition in load.where) _condition(condition, related, at),
+    ];
+    final orderBy = [
+      for (final sort in load.orderBy)
+        if (sort.value == 'random')
+          throw GenerationException(
+            '$at: related rows cannot be sorted at `random`.',
+            span: sort.span ?? at.span,
+          )
+        else if (sort.value.split(' ').first.contains('.'))
+          throw GenerationException(
+            '$at: related rows are sorted by their own columns, and '
+            '`${sort.value.split(' ').first}` is a column of another row.',
+            span: sort.span ?? at.span,
+          )
+        else
+          _sort(sort.value, related, at.at(sort.span)),
+    ];
+    String list(List<String> items) => '[${items.map((e) => '$e,').join()}]';
+    final arguments = [
+      if (where.isNotEmpty) 'where: ${list(where)},',
+      if (orderBy.isNotEmpty) 'orderBy: ${list(orderBy)},',
+      if (load.limit case final limit?) 'limit: const Some($limit),',
+    ];
+    return '${table.fields}.${relation.name}.rows(${arguments.join()})';
+  }
 
   /// The filters that find the one row with the values of the columns of
   /// `by`: parameters of the method, or what the payload holds when the query

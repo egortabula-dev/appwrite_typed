@@ -117,10 +117,11 @@ Map<String, String> generate(
       if (table.eventView case final events? when events != table.view) events,
     ]) {
       dart['lib/src/models/${view.file}.dart'] = emitDocument(view, package);
-      for (final relation in table.relations) {
-        if (view.loadOf(relation).mode != RelationLoadMode.columns) continue;
-        dart['lib/src/models/${snake(view.projection(relation))}.dart'] =
-            emitProjection(view, relation, package);
+      for (final projection in view.projections) {
+        dart['lib/src/models/${projection.file}.dart'] = emitProjection(
+          projection,
+          package,
+        );
       }
     }
     dart['${models}_fields.dart'] = emitFields(table, package);

@@ -106,6 +106,13 @@ class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
     opt: true,
     def: const Option.none(),
   );
+  static List<CommentId> _$comments(PostCreatePayload v) => v.comments;
+  static const Field<PostCreatePayload, List<CommentId>> _f$comments = Field(
+    'comments',
+    _$comments,
+    opt: true,
+    def: const [],
+  );
 
   @override
   final MappableFields<PostCreatePayload> fields = const {
@@ -123,6 +130,7 @@ class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
     #publishedAt: _f$publishedAt,
     #rating: _f$rating,
     #subtitle: _f$subtitle,
+    #comments: _f$comments,
   };
 
   @override
@@ -143,6 +151,7 @@ class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
       publishedAt: data.dec(_f$publishedAt),
       rating: data.dec(_f$rating),
       subtitle: data.dec(_f$subtitle),
+      comments: data.dec(_f$comments),
     );
   }
 
@@ -211,6 +220,8 @@ abstract class PostCreatePayloadCopyWith<
     implements ClassCopyWith<$R, $In, $Out> {
   ListCopyWith<$R, String, ObjectCopyWith<$R, String, String>> get tags;
   ListCopyWith<$R, int, ObjectCopyWith<$R, int, int>> get scores;
+  ListCopyWith<$R, CommentId, ObjectCopyWith<$R, CommentId, CommentId>>
+  get comments;
   $R call({
     String? title,
     int? views,
@@ -226,6 +237,7 @@ abstract class PostCreatePayloadCopyWith<
     Option<DateTime>? publishedAt,
     Option<double>? rating,
     Option<String>? subtitle,
+    List<CommentId>? comments,
   });
   PostCreatePayloadCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(
     Then<$Out2, $R2> t,
@@ -255,6 +267,13 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
         (v) => call(scores: v),
       );
   @override
+  ListCopyWith<$R, CommentId, ObjectCopyWith<$R, CommentId, CommentId>>
+  get comments => ListCopyWith(
+    $value.comments,
+    (v, t) => ObjectCopyWith(v, $identity, t),
+    (v) => call(comments: v),
+  );
+  @override
   $R call({
     String? title,
     int? views,
@@ -270,6 +289,7 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
     Option<DateTime>? publishedAt,
     Option<double>? rating,
     Option<String>? subtitle,
+    List<CommentId>? comments,
   }) => $apply(
     FieldCopyWithData({
       if (title != null) #title: title,
@@ -286,6 +306,7 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
       if (publishedAt != null) #publishedAt: publishedAt,
       if (rating != null) #rating: rating,
       if (subtitle != null) #subtitle: subtitle,
+      if (comments != null) #comments: comments,
     }),
   );
   @override
@@ -304,6 +325,7 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
     publishedAt: data.get(#publishedAt, or: $value.publishedAt),
     rating: data.get(#rating, or: $value.rating),
     subtitle: data.get(#subtitle, or: $value.subtitle),
+    comments: data.get(#comments, or: $value.comments),
   );
 
   @override

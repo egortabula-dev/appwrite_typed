@@ -3,6 +3,7 @@
 
 import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:posts_client/src/models/author_document.dart';
+import 'package:posts_client/src/models/comment_document.dart';
 import 'package:posts_client/src/models/post_document.dart';
 import 'package:posts_client/src/models/post_id.dart';
 import 'package:posts_client/src/models/post_image_id.dart';
@@ -62,6 +63,11 @@ abstract final class PostFields {
 
   /// `subtitle`
   static const subtitle = StringColumn<PostDocument>('subtitle');
+
+  /// `comments`
+  static const comments = RelationColumn<PostDocument, CommentDocument>(
+    'comments',
+  );
 
   static String _typeToValue(PostType value) => value.value;
 }

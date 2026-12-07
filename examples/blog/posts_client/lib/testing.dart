@@ -116,6 +116,43 @@ PostCardUserDocument fakePostCardUser({
   Option<String> bio = const Option.none(),
 }) => PostCardUserDocument(id: id, name: name, gender: gender, bio: bio);
 
+/// A [PostFeedDocument] for a test.
+PostFeedDocument fakePostFeed({
+  PostId id = const PostId('post'),
+  DateTime? createdAt,
+  DateTime? updatedAt,
+  String title = 'title',
+  Option<PostFeedUserDocument> user = const Option.none(),
+  List<PostFeedCommentsDocument> comments = const [],
+}) => PostFeedDocument(
+  id: id,
+  createdAt: createdAt ?? _moment,
+  updatedAt: updatedAt ?? _moment,
+  title: title,
+  user: user,
+  comments: comments,
+);
+
+/// A [PostFeedUserDocument] for a test.
+PostFeedUserDocument fakePostFeedUser({
+  AuthorId id = const AuthorId('author'),
+  String name = 'name',
+}) => PostFeedUserDocument(id: id, name: name);
+
+/// A [PostFeedCommentsDocument] for a test.
+PostFeedCommentsDocument fakePostFeedComments({
+  CommentId id = const CommentId('comment'),
+  String text = 'text',
+  Option<int> rating = const Option.none(),
+  Option<PostFeedCommentsUserDocument> user = const Option.none(),
+}) => PostFeedCommentsDocument(id: id, text: text, rating: rating, user: user);
+
+/// A [PostFeedCommentsUserDocument] for a test.
+PostFeedCommentsUserDocument fakePostFeedCommentsUser({
+  AuthorId id = const AuthorId('author'),
+  String name = 'name',
+}) => PostFeedCommentsUserDocument(id: id, name: name);
+
 /// A [PostEventDocument] for a test.
 PostEventDocument fakePostEvent({
   PostId id = const PostId('post'),
@@ -152,6 +189,31 @@ PostEventDocument fakePostEvent({
   rating: rating,
   subtitle: subtitle,
 );
+
+/// A [CommentDocument] for a test.
+CommentDocument fakeComment({
+  CommentId id = const CommentId('comment'),
+  DateTime? createdAt,
+  DateTime? updatedAt,
+  String text = 'text',
+  Option<int> rating = const Option.none(),
+  Option<PostId> post = const Option.none(),
+  Option<CommentUserDocument> user = const Option.none(),
+}) => CommentDocument(
+  id: id,
+  createdAt: createdAt ?? _moment,
+  updatedAt: updatedAt ?? _moment,
+  text: text,
+  rating: rating,
+  post: post,
+  user: user,
+);
+
+/// A [CommentUserDocument] for a test.
+CommentUserDocument fakeCommentUser({
+  AuthorId id = const AuthorId('author'),
+  String name = 'name',
+}) => CommentUserDocument(id: id, name: name);
 
 /// An [AuthorDocument] for a test.
 AuthorDocument fakeAuthor({

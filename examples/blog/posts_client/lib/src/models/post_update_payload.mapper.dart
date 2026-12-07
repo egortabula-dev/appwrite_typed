@@ -103,6 +103,9 @@ class PostUpdatePayloadMapper extends ClassMapperBase<PostUpdatePayload> {
   static Option<Option<String>> _$subtitle(PostUpdatePayload v) => v.subtitle;
   static const Field<PostUpdatePayload, Option<Option<String>>> _f$subtitle =
       Field('subtitle', _$subtitle, opt: true, def: const Option.none());
+  static Option<List<CommentId>> _$comments(PostUpdatePayload v) => v.comments;
+  static const Field<PostUpdatePayload, Option<List<CommentId>>> _f$comments =
+      Field('comments', _$comments, opt: true, def: const Option.none());
 
   @override
   final MappableFields<PostUpdatePayload> fields = const {
@@ -120,6 +123,7 @@ class PostUpdatePayloadMapper extends ClassMapperBase<PostUpdatePayload> {
     #publishedAt: _f$publishedAt,
     #rating: _f$rating,
     #subtitle: _f$subtitle,
+    #comments: _f$comments,
   };
 
   @override
@@ -140,6 +144,7 @@ class PostUpdatePayloadMapper extends ClassMapperBase<PostUpdatePayload> {
       publishedAt: data.dec(_f$publishedAt),
       rating: data.dec(_f$rating),
       subtitle: data.dec(_f$subtitle),
+      comments: data.dec(_f$comments),
     );
   }
 
@@ -221,6 +226,7 @@ abstract class PostUpdatePayloadCopyWith<
     Option<Option<DateTime>>? publishedAt,
     Option<Option<double>>? rating,
     Option<Option<String>>? subtitle,
+    Option<List<CommentId>>? comments,
   });
   PostUpdatePayloadCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(
     Then<$Out2, $R2> t,
@@ -251,6 +257,7 @@ class _PostUpdatePayloadCopyWithImpl<$R, $Out>
     Option<Option<DateTime>>? publishedAt,
     Option<Option<double>>? rating,
     Option<Option<String>>? subtitle,
+    Option<List<CommentId>>? comments,
   }) => $apply(
     FieldCopyWithData({
       if (title != null) #title: title,
@@ -267,6 +274,7 @@ class _PostUpdatePayloadCopyWithImpl<$R, $Out>
       if (publishedAt != null) #publishedAt: publishedAt,
       if (rating != null) #rating: rating,
       if (subtitle != null) #subtitle: subtitle,
+      if (comments != null) #comments: comments,
     }),
   );
   @override
@@ -285,6 +293,7 @@ class _PostUpdatePayloadCopyWithImpl<$R, $Out>
     publishedAt: data.get(#publishedAt, or: $value.publishedAt),
     rating: data.get(#rating, or: $value.rating),
     subtitle: data.get(#subtitle, or: $value.subtitle),
+    comments: data.get(#comments, or: $value.comments),
   );
 
   @override

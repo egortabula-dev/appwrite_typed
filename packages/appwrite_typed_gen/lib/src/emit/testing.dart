@@ -3,7 +3,6 @@ import 'package:appwrite_typed_gen/src/emit/buckets.dart';
 import 'package:appwrite_typed_gen/src/emit/teams.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
-import 'package:appwrite_typed_gen/src/spec.dart';
 
 /// One parameter of a fake: the field it fills, and what with when the test
 /// does not say.
@@ -66,14 +65,12 @@ String? emitTesting({
         ..._dates,
         for (final column in view.readColumns) _column(column, view),
       ]),
-      for (final relation in view.table.relations)
-        if (view.isChosen(relation) &&
-            view.loadOf(relation).mode == RelationLoadMode.columns)
-          _fake(ofRow(view.projection(relation)), view.projection(relation), [
-            _id(relation.related!.idType, relation.related!),
-            for (final column in view.loadOf(relation).columns)
-              _column(column, view),
-          ]),
+      for (final projection in view.projections)
+        _fake(ofRow(projection.name), projection.name, [
+          _id(projection.table.idType, projection.table),
+          for (final column in projection.readColumns)
+            _column(column, projection),
+        ]),
     ],
     for (final struct in structs)
       _fake('fake${struct.name}', struct.name, struct.fields.map(_structField)),
@@ -189,8 +186,8 @@ const _dates = [
 _Field _id(String type, TableIR table) =>
     _Field('id', type, 'const $type(${literal(table.file)})');
 
-/// The field of [column] in a model of [view], or in the part of a related
-/// row it loads, which holds no relationships.
+/// The field of [column] in a model of [view], which may be the part of a
+/// related row a relationship loads.
 _Field _column(ColumnIR column, ViewIR view) {
   final name = column.name;
   final type = column.kind == Kind.relation

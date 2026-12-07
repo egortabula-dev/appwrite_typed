@@ -285,6 +285,19 @@
           "required": false,
           "size": 20,
           "type": "varchar"
+        },
+        {
+          "array": false,
+          "description": "",
+          "key": "comments",
+          "onDelete": "cascade",
+          "relatedTable": "comments",
+          "relationType": "manyToOne",
+          "required": false,
+          "side": "child",
+          "twoWay": true,
+          "twoWayKey": "post",
+          "type": "relationship"
         }
       ],
       "indexes": [
@@ -302,6 +315,57 @@
             "desc"
           ],
           "type": "key"
+        }
+      ]
+    },
+    {
+      "$id": "comments",
+      "columns": [
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "encrypt": false,
+          "key": "text",
+          "required": true,
+          "size": 500,
+          "type": "varchar"
+        },
+        {
+          "array": false,
+          "default": null,
+          "description": "",
+          "key": "rating",
+          "max": 5,
+          "min": 0,
+          "required": false,
+          "type": "integer"
+        },
+        {
+          "array": false,
+          "description": "",
+          "key": "post",
+          "onDelete": "cascade",
+          "relatedTable": "posts",
+          "relationType": "manyToOne",
+          "required": false,
+          "side": "parent",
+          "twoWay": true,
+          "twoWayKey": "comments",
+          "type": "relationship"
+        },
+        {
+          "array": false,
+          "description": "",
+          "key": "user",
+          "onDelete": "setNull",
+          "relatedTable": "users",
+          "relationType": "manyToOne",
+          "required": false,
+          "side": "parent",
+          "twoWay": false,
+          "twoWayKey": "comments",
+          "type": "relationship"
         }
       ]
     }

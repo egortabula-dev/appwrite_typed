@@ -178,6 +178,50 @@ packages:
             relations:
               user: [name, gender, bio]
 
+          # Два уровня связей и ограничение связанных строк. У каждого
+          # комментария — имя его автора (второй уровень, map с
+          # `relations`). `where`, `orderBy` и `limit` у связи ко многим
+          # строкам сервер применяет к каждому посту отдельно: здесь — три
+          # последних комментария с оценкой не ниже [minRating].
+          getPostFeed:
+            doc: >-
+              Reads the posts with the three latest comments rated at least
+              [minRating], the most viewed first.
+            model: PostFeed
+            columns: [title, user, comments]
+            relations:
+              user: [name]
+              comments:
+                columns: [text, rating]
+                relations:
+                  user: [name]
+                where:
+                  - rating >= $minRating
+                orderBy:
+                  - $createdAt: desc
+                limit: 3
+            orderBy:
+              - views: desc
+
+          # Тот же срез по id. getRow не принимает ограничение связанных
+          # строк, поэтому клиент читает пост списком из одной строки.
+          getPostFeedItem:
+            doc: Reads the post with [postId] with its three latest comments.
+            by: $id
+            model: PostFeed
+            columns: [title, user, comments]
+            relations:
+              user: [name]
+              comments:
+                columns: [text, rating]
+                relations:
+                  user: [name]
+                where:
+                  - rating >= $minRating
+                orderBy:
+                  - $createdAt: desc
+                limit: 3
+
           getPostsByUser:
             doc: Reads the posts of the user with [userId], the most viewed first.
             where:
@@ -228,6 +272,14 @@ packages:
               - user.name == $?authorName
             orderBy:
               - views: desc
+
+      # Комментарии к постам: связь `post` двусторонняя, у поста она видна
+      # как `comments`. Удаление поста удаляет его комментарии.
+      comments:
+        model: Comment
+        operations: [get, list, create, delete]
+        relations:
+          user: [name]
 
       # Та же таблица users, что и в users_client, но для блога это «автор»:
       # три колонки и только чтение. Полный клиент пользователей живёт в

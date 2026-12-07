@@ -2,6 +2,7 @@ import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
+import 'package:source_span/source_span.dart';
 
 /// What a column holds, as far as code generation is concerned.
 enum Kind {
@@ -450,13 +451,25 @@ class ColumnIR {
 /// How one view loads one relationship.
 class RelationLoadIR {
   /// Creates a [RelationLoadIR].
-  const RelationLoadIR(this.mode, [this.columns = const []]);
+  const RelationLoadIR(this.mode, {this.view, this.spec});
 
   /// How much of the related row is loaded.
   final RelationLoadMode mode;
 
-  /// The columns of the related row to load, for [RelationLoadMode.columns].
-  final List<ColumnIR> columns;
+  /// The shape the related row is read in, for [RelationLoadMode.columns]:
+  /// its chosen columns, and what it loads through relationships of its
+  /// own.
+  final ViewIR? view;
+
+  /// The declaration in the spec, or null for a relationship the spec does
+  /// not list.
+  final RelationLoad? spec;
+
+  /// The columns of the related row to load that are not relationships,
+  /// for [RelationLoadMode.columns].
+  List<ColumnIR> get columns => [
+    ...?view?.readColumns.where((column) => column.kind != Kind.relation),
+  ];
 }
 
 /// One shape in which rows of a table are read: which columns it holds and
@@ -471,6 +484,8 @@ class ViewIR {
     required this.name,
     required this.chosen,
     required this.loads,
+    this.path,
+    this.parent,
   });
 
   /// The table whose rows are read.
@@ -485,6 +500,17 @@ class ViewIR {
   /// How each relationship of the table is loaded, by column key.
   final Map<String, RelationLoadIR> loads;
 
+  /// For the part of a related row a relationship loads, the relationship,
+  /// such as `posts.author.company`; null for a row read itself.
+  final String? path;
+
+  /// For the part of a related row a relationship loads, the name of the
+  /// model it is loaded into.
+  final String? parent;
+
+  /// Whether this is the part of a related row a relationship loads.
+  bool get isProjection => path != null;
+
   /// The file name stem of the model.
   String get file => snake(name);
 
@@ -497,13 +523,20 @@ class ViewIR {
   /// How [relation] is loaded.
   RelationLoadIR loadOf(ColumnIR relation) => loads[relation.key]!;
 
-  /// The columns the model has a field for.
-  Iterable<ColumnIR> get readColumns => table.columns.where(
-    (column) =>
-        isChosen(column) &&
-        (column.kind != Kind.relation ||
-            loadOf(column).mode != RelationLoadMode.none),
-  );
+  /// The columns the model has a field for: in the order of the table, or
+  /// for the part of a related row, in the order the spec lists them.
+  Iterable<ColumnIR> get readColumns =>
+      [
+        if (isProjection)
+          for (final key in chosen!)
+            table.columns.firstWhere((c) => c.key == key)
+        else
+          ...table.columns.where(isChosen),
+      ].where(
+        (column) =>
+            column.kind != Kind.relation ||
+            loadOf(column).mode != RelationLoadMode.none,
+      );
 
   /// Whether the model of the shape can hold a value of an enum: in a
   /// column of its own or in what a relationship loads.
@@ -523,8 +556,8 @@ class ViewIR {
       column.kind != Kind.relation
       ? column.carriesEnums
       : switch (loadOf(column)) {
-          RelationLoadIR(mode: RelationLoadMode.columns, :final columns) =>
-            columns.any((related) => related.carriesEnums),
+          RelationLoadIR(mode: RelationLoadMode.columns, :final view?) =>
+            view._reaches(seen),
           RelationLoadIR(mode: RelationLoadMode.all) =>
             column.related!.view._reaches(seen),
           _ => false,
@@ -532,9 +565,18 @@ class ViewIR {
 
   /// The name of the class holding the chosen columns of the row
   /// [relation] points at, such as `PostUserDocument`.
-  String projection(ColumnIR relation) =>
-      '${name.substring(0, name.length - 'Document'.length)}'
-      '${pascal(relation.key)}Document';
+  String projection(ColumnIR relation) => loadOf(relation).view!.name;
+
+  /// The shapes of the related rows this one loads with chosen columns, and
+  /// the ones those load, deepest last.
+  Iterable<ViewIR> get projections sync* {
+    for (final relation in table.relations) {
+      if (loadOf(relation).view case final view?) {
+        yield view;
+        yield* view.projections;
+      }
+    }
+  }
 
   /// The Dart type of one value of [column] in the model.
   String readType(ColumnIR column) => column.kind != Kind.relation
@@ -548,32 +590,49 @@ class ViewIR {
 
   /// The `select` list of a read: the own columns, plus what each
   /// relationship loads.
-  List<String> get select => [
+  List<String> get select => _select('');
+
+  /// The `select` entries of this shape read under [prefix]: the path of
+  /// the relationship it is loaded through, such as `author.`.
+  List<String> _select(String prefix) => [
     if (hasChosenColumns)
       // The system fields come with any selection, so a shape whose chosen
       // columns are all relationships still asks for something of its own.
       ...switch ([
         for (final column in readColumns)
-          if (column.kind != Kind.relation) column.key,
+          if (column.kind != Kind.relation) '$prefix${column.key}',
       ]) {
-        [] => const [r'$id'],
+        [] => ['$prefix\$id'],
         final keys => keys,
       }
     else
-      '*',
+      '$prefix*',
+    ..._relationSelect(prefix, isWhole: !hasChosenColumns),
+  ];
+
+  /// The `select` entries of what the relationships of this shape load,
+  /// under [prefix]; [isWhole] when the row itself is read with `*`.
+  List<String> _relationSelect(String prefix, {required bool isWhole}) => [
     for (final relation in table.relations)
       ...switch (loadOf(relation)) {
         RelationLoadIR(mode: RelationLoadMode.none) => const <String>[],
         // One related row: with `*` the server sends its id without being
         // asked. With chosen columns it has to be asked for.
         RelationLoadIR(mode: RelationLoadMode.id) =>
-          relation.isArray || hasChosenColumns
-              ? ['${relation.key}.\$id']
+          relation.isArray || !isWhole
+              ? ['$prefix${relation.key}.\$id']
               : const <String>[],
-        RelationLoadIR(mode: RelationLoadMode.all) => ['${relation.key}.*'],
-        RelationLoadIR(:final columns) => [
-          for (final column in columns) '${relation.key}.${column.key}',
+        // The row model of the related table, with what it loads itself.
+        RelationLoadIR(mode: RelationLoadMode.all) => [
+          '$prefix${relation.key}.*',
+          ...relation.related!.view._relationSelect(
+            '$prefix${relation.key}.',
+            isWhole: true,
+          ),
         ],
+        RelationLoadIR(:final view) => view!._select(
+          '$prefix${relation.key}.',
+        ),
       },
   ];
 
@@ -581,7 +640,7 @@ class ViewIR {
   String get signature => [
     chosen?.join(',') ?? '*',
     for (final MapEntry(:key, :value) in loads.entries)
-      '$key=${value.mode.name}:${value.columns.map((c) => c.key).join(',')}',
+      '$key=${value.mode.name}(${value.view?.signature ?? ''})',
   ].join(';');
 }
 
@@ -955,17 +1014,68 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
     }
   }
   for (final table in tables.values) {
-    table.hasDocument =
-        table.spec.hasClient ||
-        tables.values.any(
-          (other) => other.views.any(
-            (view) => other.relations.any(
-              (relation) =>
-                  relation.related == table &&
-                  view.loadOf(relation).mode == RelationLoadMode.all,
-            ),
-          ),
+    problems.guard(
+      () => _checkDepth(table.view, At('Table `${table.id}`', table.spec.span)),
+    );
+    for (final query in table.spec.queries) {
+      if (query.model == null) continue;
+      problems.guard(
+        () => _checkDepth(
+          table.viewOf(query),
+          At('Query `${table.id}.${query.name}`', query.span),
+        ),
+      );
+    }
+  }
+  problems.throwIfAny();
+  final owners = <String, String>{};
+  void claim(String name, String what, SourceSpan? span) {
+    final known = owners[name];
+    if (known != null && known != what) {
+      throw GenerationException(
+        'The model `$name` of $what has the name of the model of $known. '
+        'Rename the `model` of the table or of a query.',
+        span: span,
+      );
+    }
+    owners[name] = what;
+  }
+
+  for (final table in tables.values) {
+    claim(table.document, 'table `${table.id}`', table.spec.span);
+    for (final view in table.views) {
+      if (view != table.view) {
+        claim(
+          view.name,
+          view == table.eventView
+              ? 'the events of table `${table.id}`'
+              : 'queries of table `${table.id}`',
+          table.spec.span,
         );
+      }
+    }
+  }
+  for (final table in tables.values) {
+    for (final view in table.views) {
+      for (final projection in view.projections) {
+        claim(
+          projection.name,
+          'what `${projection.path}` loads',
+          table.spec.span,
+        );
+      }
+    }
+  }
+  final wholes = {
+    for (final table in tables.values)
+      for (final view in table.views)
+        for (final shape in [view, ...view.projections])
+          for (final relation in shape.table.relations)
+            if (shape.loadOf(relation).mode == RelationLoadMode.all)
+              relation.related!,
+  };
+  for (final table in tables.values) {
+    table.hasDocument = table.spec.hasClient || wholes.contains(table);
   }
   return tables.values.toList();
 }
@@ -1078,9 +1188,12 @@ ViewIR _view(
               '$at: relationship `${relation.key}` is configured under '
               '`relations`, but is not listed under `columns`.',
             ),
-          final RelationLoad load => RelationLoadIR(load.mode, [
-            for (final key in load.columns) _loadedColumn(relation, key),
-          ]),
+          final RelationLoad load => _load(
+            relation,
+            load,
+            parent: name,
+            path: '${table.id}.${relation.key}',
+          ),
           null when chosen != null && !chosen.contains(relation.key) =>
             const RelationLoadIR(RelationLoadMode.none),
           null => RelationLoadIR(
@@ -1091,26 +1204,153 @@ ViewIR _view(
   );
 }
 
-ColumnIR _loadedColumn(ColumnIR relation, SpecText key) {
-  final where = 'Relationship `${relation.owner.id}.${relation.key}`';
+/// How [relation] is loaded as [load] declares, in a shape named [parent].
+/// [path] names the relationship in messages.
+RelationLoadIR _load(
+  ColumnIR relation,
+  RelationLoad load, {
+  required String parent,
+  required String path,
+}) => switch (load.mode) {
+  RelationLoadMode.columns => RelationLoadIR(
+    load.mode,
+    view: _projection(relation, load, parent: parent, path: path),
+    spec: load,
+  ),
+  _ => RelationLoadIR(load.mode, spec: load),
+};
+
+/// The shape of the rows [relation] relates, as [load] chooses it: a class
+/// of its own, named after [parent] and the relationship.
+ViewIR _projection(
+  ColumnIR relation,
+  RelationLoad load, {
+  required String parent,
+  required String path,
+}) {
+  final at = 'Relationship `$path`';
+  final related = relation.related!;
+  final columns = [
+    for (final key in load.columns) _loadedColumn(relation, key, at),
+  ];
+  for (final key in load.relations.keys) {
+    final child = related.relations.where((r) => r.key == key).firstOrNull;
+    if (child == null) {
+      throw GenerationException(
+        '$at: table `${related.id}` has no relationship `$key`.',
+        span: load.relations[key]!.span ?? load.span,
+        hint: didYouMean(key, related.relations.map((r) => r.key)),
+      );
+    }
+  }
+  final name =
+      '${parent.substring(0, parent.length - 'Document'.length)}'
+      '${pascal(relation.key)}Document';
+  return ViewIR(
+    table: related,
+    name: name,
+    path: path,
+    parent: parent,
+    chosen: {
+      for (final column in columns) column.key,
+      ...load.relations.keys,
+    },
+    loads: {
+      for (final child in related.relations)
+        child.key: switch (load.relations[child.key]) {
+          null => const RelationLoadIR(RelationLoadMode.none),
+          final nested => _load(
+            child,
+            nested,
+            parent: name,
+            path: '$path.${child.key}',
+          ),
+        },
+    },
+  );
+}
+
+ColumnIR _loadedColumn(ColumnIR relation, SpecText key, String at) {
   final column = relation.related!.columns
       .where((column) => column.key == key.value)
       .firstOrNull;
   if (column == null) {
     throw GenerationException(
-      '$where: table `${relation.related!.id}` has no column `$key`.',
+      '$at: table `${relation.related!.id}` has no column `$key`.',
       span: key.span,
+      hint: didYouMean(
+        key.value,
+        relation.related!.columns.map((column) => column.key),
+      ),
     );
   }
   if (column.kind == Kind.relation) {
     throw GenerationException(
-      '$where: `$key` is itself a relationship. Only plain columns of the '
-      'related row can be loaded.',
+      '$at: `$key` is itself a relationship. Write the relationship as a '
+      'map and put `$key` under its `relations`: '
+      '`{columns: [...], relations: {$key: id}}`.',
       span: key.span,
     );
   }
   return column;
 }
+
+/// Checks that the server sends everything [view] loads: the related rows
+/// of two levels, and nothing further. [at] names the shape in messages.
+void _checkDepth(ViewIR view, At at) =>
+    _fits(view, at, depth: 1, path: view.table.id);
+
+void _fits(
+  ViewIR view,
+  At at, {
+  required int depth,
+  required String path,
+  ColumnIR? via,
+  String? whole,
+}) {
+  for (final relation in view.table.relations) {
+    final load = view.loadOf(relation);
+    if (load.mode == RelationLoadMode.none) continue;
+    final here = '$path.${relation.key}';
+    if (via != null &&
+        via.schema.isTwoWay &&
+        via.schema.twoWayKey == relation.key &&
+        relation.related == via.owner) {
+      throw GenerationException(
+        '$at: `$here` leads back to the row it is read from, which the server '
+        'does not send.${whole == null ? '' : _wholeNote(whole, relation)}',
+        span: load.spec?.span ?? at.span,
+      );
+    }
+    if (depth > 2) {
+      throw GenerationException(
+        '$at: `$here` would be the third level of related rows, and the '
+        'server loads two: it leaves the third out of the row without a '
+        'word.${whole == null ? '' : _wholeNote(whole, relation)}',
+        span: load.spec?.span ?? at.span,
+      );
+    }
+    switch (load) {
+      case RelationLoadIR(mode: RelationLoadMode.columns, :final view?):
+        _fits(view, at, depth: depth + 1, path: here, via: relation);
+      case RelationLoadIR(mode: RelationLoadMode.all):
+        _fits(
+          relation.related!.view,
+          at,
+          depth: depth + 1,
+          path: here,
+          via: relation,
+          whole: here,
+        );
+      case _:
+        break;
+    }
+  }
+}
+
+String _wholeNote(String whole, ColumnIR relation) =>
+    ' `$whole` is read with `all`, as the row model of its table, which has '
+    'a field for `${relation.key}`. List the columns of `$whole` instead.';
 
 const _supportedTypes = {
   'varchar', 'text', 'mediumtext', 'longtext', 'string', 'integer', 'bigint',
