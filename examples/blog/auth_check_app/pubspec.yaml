@@ -8,11 +8,11 @@ environment:
 
 dependencies:
   appwrite: 28.4.0
-  fpdart: ^1.2.0
   auth_client:
     path: ../auth_client
   flutter:
     sdk: flutter
+  fpdart: ^1.2.0
   yandex_login_sdk: ^1.0.2
 
 dev_dependencies:
