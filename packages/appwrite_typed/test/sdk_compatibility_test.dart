@@ -121,7 +121,7 @@ void main() {
 
     test('every unsupported Query method is listed in the README', () {
       // Arrange
-      final readme = File('../../README.md').readAsStringSync();
+      final readme = File('README.md').readAsStringSync();
 
       // Act
       final missing = _unsupported.where((m) => !readme.contains('`$m`'));

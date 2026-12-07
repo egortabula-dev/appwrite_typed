@@ -228,7 +228,7 @@ void main() {
     });
 
     test('that are left to `Unexpected` are listed in the README', () {
-      final readme = File('../../README.md').readAsStringSync();
+      final readme = File('README.md').readAsStringSync();
       final section = readme.substring(
         readme.indexOf('### Уходит в `Unexpected`'),
       );

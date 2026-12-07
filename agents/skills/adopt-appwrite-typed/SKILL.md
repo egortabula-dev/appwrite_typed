@@ -17,11 +17,11 @@ its own checkout, called `<AWT>` below.
 ## Ground rules
 
 - **The README of the tool is the source of truth, and it is in Russian.**
-  `<AWT>/README.md` says what is supported, what is not, and how every
+  `<AWT>/packages/appwrite_typed/README.md` says what is supported, what is not, and how every
   generated piece behaves. This skill says how to act and where to look; it
   does not repeat the README. Before acting on a topic, read its section.
   Section names are quoted here exactly, in «», so you can find them:
-  `grep -n '^#' <AWT>/README.md` lists all headings with line numbers; read
+  `grep -n '^#' <AWT>/packages/appwrite_typed/README.md` lists all headings with line numbers; read
   from that line.
 - **Do not guess what the tool supports.** If the README and the examples do
   not answer, read the source under `<AWT>/packages/`, and if that does not
@@ -42,8 +42,8 @@ its own checkout, called `<AWT>` below.
 
 ## Locate the tool
 
-1. This file is `<AWT>/skills/adopt-appwrite-typed/SKILL.md`. Resolve the real
-   path of its directory (it may be reached through a symlink) and go two
+1. This file is `<AWT>/agents/skills/adopt-appwrite-typed/SKILL.md`. Resolve the real
+   path of its directory (it may be reached through a symlink) and go three
    levels up.
 2. Confirm: `<AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart`
    and `<AWT>/packages/appwrite_typed/pubspec.yaml` exist.

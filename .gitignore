@@ -25,3 +25,8 @@ DerivedData/
 
 # Tools
 .impeccable/
+
+# Node: the documentation site and the MCP server
+node_modules/
+dist/
+.astro/

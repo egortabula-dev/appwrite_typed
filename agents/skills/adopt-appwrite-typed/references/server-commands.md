@@ -4,7 +4,7 @@ How to run `pull`, `sync`, `check`, `indexes` and `deploy`, what they need, what
 print, and which of them an agent may run without asking.
 
 `<AWT>` is the path of the appwrite_typed checkout (see SKILL.md, "Locate the
-tool"). The source of truth is `<AWT>/README.md`, in Russian: read section
+tool"). The source of truth is `<AWT>/packages/appwrite_typed/README.md`, in Russian: read section
 «Как пользоваться» before running anything here.
 
 Messages in `code quotes` marked *(seen)* were observed while this skill was
