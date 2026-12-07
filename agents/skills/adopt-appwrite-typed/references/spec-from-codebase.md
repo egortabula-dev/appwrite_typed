@@ -22,10 +22,10 @@ correct spec. `<AWT>` is the appwrite_typed checkout, as in
 
 ## 1. Sources of truth
 
-- `<AWT>/README.md` is the only authority on what is supported. **It is in
+- `<AWT>/packages/appwrite_typed/README.md` is the only authority on what is supported. **It is in
   Russian.** Before writing a part of the spec, read its section for that
   part; this file names the section by its heading so you can grep it
-  (`grep -n "Именованные запросы" <AWT>/README.md`). The lists of operations,
+  (`grep -n "Именованные запросы" <AWT>/packages/appwrite_typed/README.md`). The lists of operations,
   operators, sign-in methods and features live there and change; do not write
   them from memory.
 - `<AWT>/examples/blog/appwrite_typed.yaml` is the fullest spec; `orders` and
