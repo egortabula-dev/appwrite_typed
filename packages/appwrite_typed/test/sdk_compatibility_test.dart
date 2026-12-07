@@ -175,4 +175,42 @@ void main() {
       expect(known.toSet(), OAuthProvider.values.map((p) => p.value).toSet());
     });
   });
+
+  group('presence over a connection', () {
+    test('the SDK keeps the last presence, sends it again on every '
+        'connection, forgets it on disconnect, and goes again after an '
+        'error that is not a refusal', () {
+      // Arrange
+      final source = _sdkSource('src/realtime_mixin.dart');
+
+      // Assert: PresenceClient relies on each of these.
+      expect(source, contains('_pendingPresence = data;'));
+      expect(
+        RegExp(
+          r'_appConnected = true;\s*_sendPendingSubscribes\(\);\s*'
+          r'_flushPendingPresence\(\);',
+        ).hasMatch(source),
+        isTrue,
+      );
+      expect(
+        RegExp(
+          r'_pendingPresence = null;\s*await _closeConnection\(\);',
+        ).hasMatch(source),
+        isTrue,
+      );
+      expect(
+        RegExp(
+          r"jsonEncode\(\{'type': 'presence', 'data': data\}\)",
+        ).hasMatch(source),
+        isTrue,
+      );
+      expect(
+        RegExp(
+          r'status\.policyViolation\) \{[^}]*\}[^}]*\} else \{\s*'
+          r'_retry\(\);',
+        ).hasMatch(source),
+        isTrue,
+      );
+    });
+  });
 }

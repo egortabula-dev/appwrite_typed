@@ -37,6 +37,11 @@ enum CallTargetKind {
   /// What the server knows of countries and languages. The target is the
   /// list, such as `countries`, or `location`.
   locale,
+
+  /// Who is online. The target is `presences`; the item of `getOf` is the
+  /// user. The connection of `goOnline` is reported as a stream named
+  /// `online`.
+  presence,
 }
 
 /// One call of a method of a generated client, as a [ClientObserver] sees

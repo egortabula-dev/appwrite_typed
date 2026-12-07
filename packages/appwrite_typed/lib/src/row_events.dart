@@ -257,6 +257,10 @@ enum EventKind {
 /// A lost connection gives [WatchNoConnection], and the connection back
 /// gives the event [missed] makes.
 ///
+/// [onSubscribed] is told once, when the server has confirmed the
+/// subscription: from then on no event is missed. On a [Realtime] whose
+/// connection cannot be watched, such as a mock, it is told at once.
+///
 /// Part of the machinery of the streams; not exported from the package.
 Stream<Either<WatchException, E>> watchEvents<E>({
   required Realtime realtime,
@@ -266,6 +270,7 @@ Stream<Either<WatchException, E>> watchEvents<E>({
   List<String> queries = const [],
   bool Function(EventKind kind, Map<String, dynamic> payload) isSkipped =
       _nothing,
+  void Function()? onSubscribed,
 }) => Stream.multi(
   (controller) =>
       Either<WatchException, RealtimeSubscription>.tryCatch(
@@ -281,6 +286,7 @@ Stream<Either<WatchException, E>> watchEvents<E>({
           RealtimeLink.of(realtime),
           (message) => _decode(message, toEvent),
           missed: missed,
+          onSubscribed: onSubscribed,
           isSkipped: (message) => _kindOf(message.events).match(
             () => false,
             (kind) => isSkipped(kind, message.payload),
@@ -296,14 +302,24 @@ void _forward<E>(
   Either<WatchException, E> Function(RealtimeMessage message) decode, {
   required E Function() missed,
   required bool Function(RealtimeMessage message) isSkipped,
+  void Function()? onSubscribed,
 }) {
+  var isSubscribed = false;
+  void subscribed() {
+    if (isSubscribed) return;
+    isSubscribed = true;
+    onSubscribed?.call();
+  }
+
   final watch = link.map(
     (link) => link.join(
       onLost: () => controller.add(const Left(WatchNoConnection())),
       onBack: () => controller.add(Right(missed())),
       revive: () => unawaited(subscription.update()),
+      onConfirmed: subscribed,
     ),
   );
+  if (link.isNone()) subscribed();
   void leave() => watch.map((watch) => watch.leave());
   var isEnded = false;
   final messages = subscription.stream.listen(

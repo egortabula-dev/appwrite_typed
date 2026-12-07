@@ -117,7 +117,7 @@ const _unmet = {
 const _unmetServices = {
   'alert', 'column_index', 'graphql', 'health', 'index', 'insight',
   'installation', 'key', 'log', 'message', 'migration',
-  'mock_number', 'monitor', 'organization', 'platform', 'presence',
+  'mock_number', 'monitor', 'organization', 'platform',
   'provider', 'report', 'repository', 'review', 'rule', 'schedule', 'site',
   'transfer', 'variable', 'webhook', //
 };

@@ -17,18 +17,49 @@ class RealtimeServer {
             case 'subscribe':
               final rows = (frame['data'] as List).cast<Map<String, dynamic>>();
               subscribed.add(rows);
-              socket.add(
-                jsonEncode({
-                  'type': 'response',
-                  'data': {
-                    'to': 'subscribe',
-                    'success': true,
-                    'subscriptions': rows,
-                  },
-                }),
-              );
+              final confirmation = jsonEncode({
+                'type': 'response',
+                'data': {
+                  'to': 'subscribe',
+                  'success': true,
+                  'subscriptions': rows,
+                },
+              });
+              if (holdsConfirmations) {
+                _held.add((socket: socket, frame: confirmation));
+              } else {
+                socket.add(confirmation);
+              }
             case 'ping':
               socket.add(jsonEncode({'type': 'pong'}));
+            case 'presence':
+              final data = frame['data'] as Map<String, dynamic>;
+              presences.add((socket: socket, data: data));
+              if (!answersPresence) return;
+              socket.add(
+                jsonEncode(
+                  switch (refusePresence) {
+                    final refusal? => {'type': 'error', 'data': refusal},
+                    null => {
+                      'type': 'response',
+                      'data': {
+                        'to': 'presence',
+                        'presence': {
+                          r'$id': 'p1',
+                          r'$createdAt': '2026-01-01T00:00:00.000+00:00',
+                          r'$updatedAt': '2026-01-01T00:00:00.000+00:00',
+                          r'$permissions': data['permissions'] ?? <String>[],
+                          'userId': 'u1',
+                          'status': data['status'],
+                          'source': 'realtime',
+                          'expiresAt': '2026-01-31T00:00:00.000+00:00',
+                          'metadata': data['metadata'] ?? <Object>[],
+                        },
+                      },
+                    },
+                  },
+                ),
+              );
           }
         })
         ..add(
@@ -54,6 +85,26 @@ class RealtimeServer {
 
   /// What each `subscribe` asked for.
   final subscribed = <List<Map<String, dynamic>>>[];
+
+  /// Each presence sent, and the connection it came on.
+  final presences = <({WebSocket socket, Map<String, dynamic> data})>[];
+
+  /// Whether the server answers a presence at all.
+  bool answersPresence = true;
+
+  /// Whether the confirmations of subscriptions wait for
+  /// [releaseConfirmation].
+  bool holdsConfirmations = false;
+  final _held = <({WebSocket socket, String frame})>[];
+
+  /// Sends the oldest confirmation held.
+  void releaseConfirmation() {
+    final held = _held.removeAt(0);
+    held.socket.add(held.frame);
+  }
+
+  /// What the server answers a presence with, as an error; null accepts it.
+  Map<String, dynamic>? refusePresence;
 
   /// A client of this server.
   Client get client => Client()
