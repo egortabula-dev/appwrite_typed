@@ -20,15 +20,16 @@ PageFetch<String, int> _table(
   return TaskEither.right(
     [
       for (final id in ids)
-        broken.contains(id)
-            ? Either<MappingFailure, int>.left(
-                MappingFailure(
-                  itemId: '$id',
-                  error: 'broken',
-                  stackTrace: StackTrace.empty,
-                ),
-              )
-            : Either<MappingFailure, int>.right(id),
+        if (broken.contains(id))
+          Either<MappingFailure, int>.left(
+            MappingFailure(
+              itemId: '$id',
+              error: 'broken',
+              stackTrace: StackTrace.empty,
+            ),
+          )
+        else
+          Either<MappingFailure, int>.right(id),
     ].toPartialList(
       total: const Option.none(),
       ids: [for (final id in ids) '$id'],
