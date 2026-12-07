@@ -74,6 +74,8 @@ class AuthIR {
     'deactivateAccount',
     'getPhoto',
     'photoUrl',
+    'updatePhoto',
+    'deletePhoto',
     'updateName',
     if (hasPrefs) 'updatePrefs',
     if (_offers('emailVerification')) ...[
@@ -169,8 +171,8 @@ extension type const AuthUserId(String value) implements Object {}
           kind: 'account',
           id: 'account',
           // The user is in the browser of the provider for as long as it
-          // takes.
-          untimed: {'signInWithOAuth'},
+          // takes; a photo of 5 MiB on a slow network takes minutes.
+          untimed: {'signInWithOAuth', 'updatePhoto'},
           reads: {
             'GetAuthUser',
             'GetIdentities',
@@ -583,6 +585,29 @@ $_browserHint
     required AuthUserId userId,
     UserPhoto photo = const UserPhoto(),
   }) => _auth.photoUrl(userId: userId, photo: photo);
+''',
+      '''
+  /// Puts [file] as the photo of the signed-in account: a PNG, JPEG or WebP
+  /// image of up to [maximumPhotoBytes].
+  ///
+  /// It comes before every other photo the server could pick, and replaces
+  /// one put before. Anyone gets it by the id of the user, see [photoUrl].
+  ///
+  /// There is no time limit: on a slow network a photo takes minutes.
+  /// [onProgress] hears how much is sent.
+  TaskEither<UpdatePhotoException, Unit> updatePhoto({
+    required InputFile file,
+    Option<void Function(UploadProgress progress)> onProgress =
+        const Option.none(),
+  }) => _auth.updatePhoto(file: file, onProgress: onProgress);
+''',
+      '''
+  /// Removes the photo of the signed-in account.
+  ///
+  /// The photo does not go back to what the server picked before: from then
+  /// on it is a grey placeholder, until another photo is put with
+  /// [updatePhoto].
+  TaskEither<DeletePhotoException, Unit> deletePhoto() => _auth.deletePhoto();
 ''',
       '''
   /// Changes the name of the account and announces it on [state].

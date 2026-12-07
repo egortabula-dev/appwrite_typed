@@ -1,7 +1,7 @@
 // Checks the photo of a user against a real Appwrite server.
 //
-// Skipped unless APPWRITE_API_KEY is set. The key creates the test account
-// and deletes it afterwards.
+// Skipped unless APPWRITE_API_KEY is set. The key creates the test accounts
+// and deletes them afterwards.
 
 import 'dart:convert';
 import 'dart:io';
@@ -169,6 +169,157 @@ void main() {
       expect(status, 200);
       expect(type, 'image/jpeg');
       expect(bytes, isNotEmpty);
+    });
+  });
+
+  group('the photo of the signed-in account', skip: skip, () {
+    final userId = 'photo-own-${DateTime.now().millisecondsSinceEpoch}';
+    const password = 'photo-check-password-1';
+    late AuthClient auth;
+
+    Future<List<int>> photo() async {
+      final (status, _, bytes) = await _open(
+        auth.photoUrl(userId: AuthUserId(userId)),
+      );
+      expect(status, 200);
+      return bytes;
+    }
+
+    Future<Uint8List> flag() async {
+      final (_, _, bytes) = await _open(
+        Uri.parse('$_endpoint/avatars/flags/ru?project=testproject&width=64'),
+      );
+      return Uint8List.fromList(bytes);
+    }
+
+    setUpAll(() async {
+      _useRealServer();
+      auth = AuthClient(
+        realtime: Realtime(Client()),
+        teams: Teams(Client()),
+        account: Account(
+          Client().setEndpoint(_endpoint).setProject('testproject'),
+        ),
+      );
+      expect(
+        await _asServer(
+          'POST',
+          '/users',
+          apiKey!,
+          body: {
+            'userId': userId,
+            'email': '$userId@example.com',
+            'password': password,
+            'name': 'Own Photo',
+          },
+        ),
+        201,
+      );
+    });
+
+    tearDownAll(() async {
+      await _asServer('DELETE', '/users/$userId', apiKey!);
+      await auth.close();
+    });
+
+    test('cannot be put by a guest', () async {
+      final result = await auth
+          .updatePhoto(
+            file: InputFile.fromBytes(bytes: await flag(), filename: 'ru.png'),
+          )
+          .run();
+
+      expect(result.getLeft().toNullable(), isA<UpdatePhotoNotSignedIn>());
+    });
+
+    test('is put, replaces what the server picked, and is open to all; '
+        'removed, it is a placeholder, not the initials', () async {
+      // Arrange
+      expect(
+        (await auth
+                .signInWithEmailPassword(
+                  email: '$userId@example.com',
+                  password: password,
+                )
+                .run())
+            .isRight(),
+        isTrue,
+      );
+      final initials = await photo();
+
+      // Act
+      final put = await auth
+          .updatePhoto(
+            file: InputFile.fromBytes(bytes: await flag(), filename: 'ru.png'),
+          )
+          .run();
+      final own = await photo();
+      final deleted = await auth.deletePhoto().run();
+      final placeholder = await photo();
+
+      // Assert
+      expect(put.isRight(), isTrue);
+      expect(own, isNot(initials));
+      expect(deleted.isRight(), isTrue);
+      expect(placeholder, isNot(initials));
+      expect(placeholder, isNot(own));
+    });
+
+    test('that is not an image is refused', () async {
+      final byName = await auth
+          .updatePhoto(
+            file: InputFile.fromBytes(
+              bytes: Uint8List.fromList(utf8.encode('hello')),
+              filename: 'note.txt',
+            ),
+          )
+          .run();
+      final byContent = await auth
+          .updatePhoto(
+            file: InputFile.fromBytes(
+              bytes: Uint8List.fromList(List.filled(1000, 7)),
+              filename: 'fake.png',
+            ),
+          )
+          .run();
+
+      expect(
+        byName.getLeft().toNullable(),
+        isA<UpdatePhotoUnsupportedType>(),
+      );
+      expect(
+        byContent.getLeft().toNullable(),
+        isA<UpdatePhotoUnsupportedType>(),
+      );
+    });
+
+    test('of the largest size is taken to the server; one byte more is '
+        'not', () async {
+      final largest = await auth
+          .updatePhoto(
+            file: InputFile.fromBytes(
+              bytes: Uint8List(maximumPhotoBytes),
+              filename: 'largest.png',
+            ),
+          )
+          .run();
+      // From a path: the client does not know the size, the server tells.
+      final file = File(
+        '${Directory.systemTemp.createTempSync('photo').path}/larger.png',
+      )..writeAsBytesSync(Uint8List(maximumPhotoBytes + 1));
+      final larger = await auth
+          .updatePhoto(
+            file: InputFile.fromPath(path: file.path, filename: 'larger.png'),
+          )
+          .run();
+
+      // The server reads the size first: a file of zeros of the largest
+      // size is refused for what it holds, not for its size.
+      expect(
+        largest.getLeft().toNullable(),
+        isA<UpdatePhotoUnsupportedType>(),
+      );
+      expect(larger.getLeft().toNullable(), isA<UpdatePhotoTooLarge>());
     });
   });
 }

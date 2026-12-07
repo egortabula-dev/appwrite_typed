@@ -655,6 +655,48 @@ class AuthClient {
     UserPhoto photo = const UserPhoto(),
   }) => _auth.photoUrl(userId: userId, photo: photo);
 
+  /// Puts [file] as the photo of the signed-in account: a PNG, JPEG or WebP
+  /// image of up to [maximumPhotoBytes].
+  ///
+  /// It comes before every other photo the server could pick, and replaces
+  /// one put before. Anyone gets it by the id of the user, see [photoUrl].
+  ///
+  /// There is no time limit: on a slow network a photo takes minutes.
+  /// [onProgress] hears how much is sent.
+  TaskEither<UpdatePhotoException, Unit> updatePhoto({
+    required InputFile file,
+    Option<void Function(UploadProgress progress)> onProgress =
+        const Option.none(),
+  }) => _auth
+      .updatePhoto(file: file, onProgress: onProgress)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'updatePhoto',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
+  /// Removes the photo of the signed-in account.
+  ///
+  /// The photo does not go back to what the server picked before: from then
+  /// on it is a grey placeholder, until another photo is put with
+  /// [updatePhoto].
+  TaskEither<DeletePhotoException, Unit> deletePhoto() => _auth
+      .deletePhoto()
+      .timedOut(_timeout, DeletePhotoTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'deletePhoto',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
   /// Changes the name of the account and announces it on [state].
   TaskEither<UpdateAuthUserException, AuthUser> updateName({
     required String name,

@@ -172,4 +172,193 @@ void main() {
       });
     }
   });
+
+  group('updatePhoto', () {
+    void answerUpload(Object Function() respond) => when(
+      () => client.chunkedUpload(
+        path: any(named: 'path'),
+        params: any(named: 'params'),
+        paramName: any(named: 'paramName'),
+        idParamName: any(named: 'idParamName'),
+        headers: any(named: 'headers'),
+        onProgress: any(named: 'onProgress'),
+        responseType: any(named: 'responseType'),
+        method: any(named: 'method'),
+      ),
+    ).thenAnswer((_) async => respond() as Response<dynamic>);
+
+    final photo = InputFile.fromBytes(
+      bytes: Uint8List.fromList([1, 2, 3]),
+      filename: 'me.png',
+    );
+
+    test('puts the file with PUT on the photo of the account', () async {
+      // Arrange
+      answerUpload(() => Response<dynamic>(data: _account()));
+
+      // Act
+      final result = await auth.updatePhoto(file: photo).run();
+
+      // Assert
+      expect(result, Either<UpdatePhotoException, Unit>.right(unit));
+      final captured = verify(
+        () => client.chunkedUpload(
+          path: '/avatars/photo',
+          params: captureAny(named: 'params'),
+          paramName: 'file',
+          idParamName: any(named: 'idParamName'),
+          headers: any(named: 'headers'),
+          onProgress: any(named: 'onProgress'),
+          responseType: any(named: 'responseType'),
+          method: HttpMethod.put,
+        ),
+      ).captured;
+      expect((captured.single as Map)['file'], same(photo));
+    });
+
+    test('fails without a request for bytes over the limit', () async {
+      // Act
+      final result = await auth
+          .updatePhoto(
+            file: InputFile.fromBytes(
+              bytes: Uint8List(maximumPhotoBytes + 1),
+              filename: 'big.png',
+            ),
+          )
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<UpdatePhotoTooLarge>());
+      verifyNever(
+        () => client.chunkedUpload(
+          path: any(named: 'path'),
+          params: any(named: 'params'),
+          paramName: any(named: 'paramName'),
+          idParamName: any(named: 'idParamName'),
+          headers: any(named: 'headers'),
+          onProgress: any(named: 'onProgress'),
+          responseType: any(named: 'responseType'),
+          method: any(named: 'method'),
+        ),
+      );
+    });
+
+    for (final (error, matcher) in <(Object, Matcher)>[
+      (
+        AppwriteException(
+          'Photo must be at most 5MB',
+          400,
+          'storage_invalid_file_size',
+        ),
+        isA<UpdatePhotoTooLarge>(),
+      ),
+      (
+        AppwriteException(
+          'File extension not allowed',
+          400,
+          'storage_file_type_unsupported',
+        ),
+        isA<UpdatePhotoUnsupportedType>(),
+      ),
+      (
+        AppwriteException('missing scopes', 401, 'general_unauthorized_scope'),
+        isA<UpdatePhotoNotSignedIn>(),
+      ),
+      (AppwriteException('', 401, 'user_blocked'), isA<UpdatePhotoBlocked>()),
+      (AppwriteException('', 429), isA<UpdatePhotoRateLimited>()),
+      (AppwriteException('bad', 400), isA<UpdatePhotoRejected>()),
+      (
+        AppwriteException('', 500, 'general_unknown', '{}'),
+        isA<UpdatePhotoServerError>(),
+      ),
+      (
+        AppwriteException('SocketException: Connection refused'),
+        isA<UpdatePhotoNoConnection>(),
+      ),
+      (StateError('bug'), isA<UpdatePhotoUnexpected>()),
+    ]) {
+      test('turns $error into its variant', () async {
+        // Arrange
+        answerUpload(
+          () => Error.throwWithStackTrace(error, StackTrace.current),
+        );
+
+        // Act
+        final result = await auth.updatePhoto(file: photo).run();
+
+        // Assert
+        expect(result.getLeft().toNullable(), matcher);
+      });
+    }
+  });
+
+  group('deletePhoto', () {
+    test('deletes the photo of the account', () async {
+      // Arrange
+      when(
+        () => client.call(
+          any(),
+          path: any(named: 'path'),
+          params: any(named: 'params'),
+          headers: any(named: 'headers'),
+          responseType: any(named: 'responseType'),
+        ),
+      ).thenAnswer((_) async => Response<dynamic>(data: ''));
+
+      // Act
+      final result = await auth.deletePhoto().run();
+
+      // Assert
+      expect(result, Either<DeletePhotoException, Unit>.right(unit));
+      verify(
+        () => client.call(
+          HttpMethod.delete,
+          path: '/avatars/photo',
+          params: any(named: 'params'),
+          headers: any(named: 'headers'),
+          responseType: any(named: 'responseType'),
+        ),
+      ).called(1);
+    });
+
+    test('says when nobody is signed in', () async {
+      // Arrange
+      when(
+        () => client.call(
+          any(),
+          path: any(named: 'path'),
+          params: any(named: 'params'),
+          headers: any(named: 'headers'),
+          responseType: any(named: 'responseType'),
+        ),
+      ).thenThrow(
+        AppwriteException('missing scopes', 401, 'general_unauthorized_scope'),
+      );
+
+      // Act
+      final result = await auth.deletePhoto().run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<DeletePhotoNotSignedIn>());
+    });
+  });
 }
+
+Map<String, dynamic> _account() => {
+  r'$id': 'u1',
+  r'$createdAt': '2026-01-01T00:00:00.000+00:00',
+  r'$updatedAt': '2026-01-01T00:00:00.000+00:00',
+  'name': 'Ann',
+  'registration': '2026-01-01T00:00:00.000+00:00',
+  'status': true,
+  'labels': <String>[],
+  'passwordUpdate': '',
+  'email': '',
+  'phone': '',
+  'emailVerification': false,
+  'phoneVerification': false,
+  'mfa': false,
+  'prefs': <String, dynamic>{},
+  'targets': <Map<String, dynamic>>[],
+  'accessedAt': '',
+};

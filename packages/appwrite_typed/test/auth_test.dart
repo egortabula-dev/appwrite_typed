@@ -3,7 +3,7 @@ import 'dart:convert';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/enums.dart'
-    show AuthenticationFactor, AuthenticatorType, IdTokenProvider;
+    show AuthenticationFactor, AuthenticatorType, Browser, IdTokenProvider;
 import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:flutter/services.dart';
@@ -65,8 +65,8 @@ models.Session _session({String id = 's1', String provider = 'email'}) =>
       'osCode': '',
       'osName': 'iOS',
       'osVersion': '',
-      'clientType': '',
-      'clientCode': '',
+      'clientType': id == 's1' ? 'browser' : 'library',
+      'clientCode': id == 's1' ? 'ch' : 'CH',
       'clientName': '',
       'clientVersion': '',
       'clientEngine': '',
@@ -74,7 +74,7 @@ models.Session _session({String id = 's1', String provider = 'email'}) =>
       'deviceName': '',
       'deviceBrand': '',
       'deviceModel': '',
-      'countryCode': 'de',
+      'countryCode': id == 's1' ? 'de' : '--',
       'countryName': 'Germany',
       'current': id == 's1',
       'factors': ['password'],
@@ -804,6 +804,12 @@ void main() {
       expect(sessions.first.factors, {'password'});
       expect(sessions.first.osName, const Option.of('iOS'));
       expect(sessions.first.clientName, const Option<String>.none());
+      expect(sessions.first.countryCode, const Some(CountryCode('DE')));
+      expect(sessions.first.browser, const Some(Browser.googleChrome));
+      // Not a browser: the code is not read as one.
+      expect(sessions.last.browser, const Option<Browser>.none());
+      // `--` is how the server writes an address it does not know.
+      expect(sessions.last.countryCode, const Option<CountryCode>.none());
       expect(sessions.first.expiresAt, DateTime.utc(2027, 1, 2, 3, 4, 5));
       expect(sessions.last.kind, SessionKind.other);
       expect(sessions.last.provider, 'google');
