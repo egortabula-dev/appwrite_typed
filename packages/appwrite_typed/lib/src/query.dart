@@ -487,12 +487,47 @@ final class RelationColumn<R, T> {
 
   /// The select expression that loads the related row with all its columns.
   String get selectAll => '$key.*';
+
+  /// Which of the related rows a read loads: those that match every filter
+  /// of [where], sorted by [orderBy], at most [limit] of them. The server
+  /// applies them to the rows of each row read, in lists only.
+  ///
+  /// The read has to load the relationship too, by its `select`: these say
+  /// which rows, not which columns.
+  ///
+  /// For a relationship to many rows only. When no row of a relationship to
+  /// one passes, the server 2.7.3 sends an object without an id in its place.
+  RelatedRows<R> rows({
+    List<Filter<T>> where = const [],
+    List<Sort<T>> orderBy = const [],
+    Option<int> limit = const Option.none(),
+  }) {
+    final queries = [
+      ...filterQueries(where),
+      for (final sort in orderBy) sort.toQuery(),
+      if (limit case Some(:final value)) Query.limit(value),
+    ];
+    // The server refuses a relationship query without queries in it.
+    return RelatedRows._(
+      queries.isEmpty ? null : Query.relationship(key, queries),
+    );
+  }
+}
+
+/// Which of the rows a relationship relates a read loads: see
+/// [RelationColumn.rows].
+final class RelatedRows<R> {
+  const RelatedRows._(this._query);
+
+  /// The query sent, or null when nothing narrows the rows.
+  final String? _query;
 }
 
 /// Builds the `queries` argument of a read call.
 ///
-/// [select] lists the columns and related rows to load. The id type [I] must
-/// be an extension type over [String].
+/// [select] lists the columns and related rows to load, and [related] which
+/// of the related rows. The id type [I] must be an extension type over
+/// [String].
 List<String> rowQueries<R, I extends Object>({
   required List<String> select,
   List<Filter<R>> where = const [],
@@ -501,8 +536,10 @@ List<String> rowQueries<R, I extends Object>({
   Option<int> offset = const Option.none(),
   Option<I> cursorAfter = const Option.none(),
   Option<I> cursorBefore = const Option.none(),
+  List<RelatedRows<R>> related = const [],
 }) => [
   Query.select(select),
+  for (final rows in related) ?rows._query,
   ...filterQueries(where),
   for (final sort in orderBy) sort.toQuery(),
   if (limit case Some(:final value)) Query.limit(value),

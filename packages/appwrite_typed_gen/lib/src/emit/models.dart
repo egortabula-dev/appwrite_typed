@@ -338,49 +338,28 @@ ${unknownValuesGetter(unknowns, 'this row and the rows it loads')}}
 ''';
 }
 
-/// `post_user_document.dart`: the part of a related row a relationship of
-/// [view] loads.
-String emitProjection(ViewIR view, ColumnIR relation, String package) {
-  final related = relation.related!;
-  // A related row is read without relationships of its own, so its columns
-  // need no view: none of them is a relationship.
-  final columns = _readOrder(view.loadOf(relation).columns);
+/// `post_user_document.dart`: the part of a related row a relationship
+/// loads, [view], with the columns the spec chooses and what it loads
+/// through relationships of its own.
+String emitProjection(ViewIR view, String package) {
+  final related = view.table;
+  final columns = _readOrder(view.readColumns);
   final hasOption = columns.any((column) => !column.isPresent);
   final uris = {
     _mappable,
     if (hasOption) ...{_core, _fpdart},
     _model(package, '${related.file}_id'),
-    for (final column in columns)
-      if (column.kind == Kind.enumeration) ...[
-        _core,
-        _model(package, snake(column.enumName)),
-      ] else if (column.bucket case final bucket?)
-        _model(package, bucket.idFile)
-      else
-        ..._convertedUris(column, package),
+    for (final column in columns) ..._readUris(view, column, package),
   };
-  final unknowns = [
-    for (final column in columns) ?_columnUnknowns(column),
-  ];
+  final unknowns = _viewUnknowns(view, columns);
   if (unknowns.isNotEmpty) uris.add(_core);
-  String type(ColumnIR column) => column.isArray
-      ? 'List<${column.readType}>'
-      : column.isPresent
-      ? column.readType
-      : 'Option<${column.readType}>';
-  String field(ColumnIR column) =>
-      '${docComment(column.doc(), indent: 2)}\n'
-      '${fieldAnnotation(column)}'
-      'final ${type(column)} ${column.name};';
-  final name = view.projection(relation);
-  final where = '`${relation.owner.id}.${relation.key}`';
+  final name = view.name;
   return '''
 ${imports(uris)}
 
 part '${snake(name)}.mapper.dart';
 
-/// The columns of a row of the `${related.id}` table that $where loads into
-/// `${view.name}`.
+${docComment('The columns of a row of the `${related.id}` table that `${view.path}` loads into `${view.parent}`.')}
 ///
 /// The spec lists them under `relations`. The other columns of the related
 /// row are not requested from the server.
@@ -403,8 +382,8 @@ class $name with ${name}Mappable${reportsClause(unknowns)} {
   @MappableField(key: r'\$id')
   final ${related.idType} id;
 
-  ${columns.map(field).join('\n\n')}
-${unknownValuesGetter(unknowns, 'this related row')}}
+  ${columns.map((c) => _readField(view, c)).join('\n\n')}
+${unknownValuesGetter(unknowns, view.projections.isEmpty ? 'this related row' : 'this related row and the rows it loads')}}
 ''';
 }
 

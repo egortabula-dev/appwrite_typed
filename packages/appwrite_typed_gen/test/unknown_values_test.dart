@@ -164,10 +164,8 @@ void main() {
      "relationType": "manyToOne", "side": "child"}
   ]}
  ]}''';
-    late Map<String, String> files;
-    setUpAll(
-      () => files = generate(
-        Spec.fromYaml('''
+    Map<String, String> generateWith(String rich) => generate(
+      Spec.fromYaml('''
 appwrite: "2.7"
 package: {name: x}
 tables:
@@ -178,33 +176,37 @@ tables:
   rich:
     operations: [get]
     relations:
-      back: all
-      parent: all
+$rich
 '''),
-        Snapshot.fromJson(snapshot),
-      ),
+      Snapshot.fromJson(snapshot),
     );
-    String model(String file) => _squashed(files['lib/src/models/$file.dart']!);
 
-    test('come to an end and forward both ways', () {
+    test('forward from the row model of the other', () {
+      final files = generateWith('      back: id\n      parent: id');
+
       expect(
-        model('plain_document'),
+        _squashed(files['lib/src/models/plain_document.dart']!),
         contains('...otherValue.unknownValues'),
-      );
-      expect(
-        model('rich_document'),
-        allOf(
-          contains(_column('rich.kind')),
-          contains('...backValue.unknownValues'),
-        ),
       );
     });
 
-    test('a table that loads itself forwards to its own row', () {
-      expect(
-        model('rich_document'),
-        contains('for(finalparentIteminparent)...parentItem.unknownValues'),
-      );
+    test('both ways, or a table that loads itself whole, are refused: the '
+        'server sends two levels of related rows', () {
+      for (final rich in [
+        '      back: all\n      parent: id',
+        '      back: id\n      parent: all',
+      ]) {
+        expect(
+          () => generateWith(rich),
+          throwsA(
+            isA<GenerationException>().having(
+              (e) => e.message,
+              'message',
+              contains('would be the third level of related rows'),
+            ),
+          ),
+        );
+      }
     });
   });
 

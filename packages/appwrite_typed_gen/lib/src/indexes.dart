@@ -202,9 +202,22 @@ List<IndexNeed> needsOfQuery(QuerySpec query, TableIR table) {
       ),
     ];
   }
-  return reader.read(query.where, table, [
-    for (final sort in query.orderBy) sort.value,
-  ]);
+  return [
+    ...reader.read(query.where, table, [
+      for (final sort in query.orderBy) sort.value,
+    ]),
+    // The related rows a relationship loads are found by filters of their
+    // own, in the related table.
+    for (final MapEntry(:key, value: load) in query.relations.entries)
+      if (load.where.isNotEmpty || load.orderBy.isNotEmpty)
+        ..._Reader('${table.id}.${query.name}', load.span ?? query.span).read(
+          load.where,
+          table.relations
+              .firstWhere((relation) => relation.key == key)
+              .related!,
+          [for (final sort in load.orderBy) sort.value],
+        ),
+  ];
 }
 
 /// What [aggregate] of [table] needs: the rows it counts are found by its

@@ -49,6 +49,13 @@ class ColumnSchema {
   /// parent side of the relationship.
   String? get relationType => raw['relationType'] as String?;
 
+  /// Whether the related table has a column for the relationship too.
+  bool get isTwoWay => raw['twoWay'] as bool? ?? false;
+
+  /// The key of the column of the related table that is the other side of
+  /// a two-way relationship.
+  String? get twoWayKey => raw['twoWayKey'] as String?;
+
   /// `parent` or `child`: which side of the relationship this column is.
   String get side => raw['side'] as String? ?? 'parent';
 

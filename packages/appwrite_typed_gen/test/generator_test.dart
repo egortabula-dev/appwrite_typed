@@ -691,7 +691,7 @@ packages:
     test('an unknown mode is rejected', () {
       expect(
         () => generateWith('manyToOne', 'some'),
-        _fails('expected `none`, `id`, `all` or a list'),
+        _fails('expected `none`, `id`, `all`, a list of column keys'),
       );
     });
 

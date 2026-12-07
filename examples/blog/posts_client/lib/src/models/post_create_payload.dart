@@ -5,6 +5,7 @@ import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/author_id.dart';
+import 'package:posts_client/src/models/comment_id.dart';
 import 'package:posts_client/src/models/post_image_id.dart';
 import 'package:posts_client/src/models/post_type.dart';
 
@@ -40,6 +41,7 @@ class PostCreatePayload with PostCreatePayloadMappable {
     this.publishedAt = const Option.none(),
     this.rating = const Option.none(),
     this.subtitle = const Option.none(),
+    this.comments = const [],
   });
 
   /// `title` — varchar(255), required.
@@ -83,6 +85,9 @@ class PostCreatePayload with PostCreatePayloadMappable {
 
   /// `subtitle` — varchar(20), optional.
   final Option<String> subtitle;
+
+  /// `comments` — the ids of the related rows of `comments`.
+  final List<CommentId> comments;
 
   /// The `data` argument of the SDK call.
   Map<String, dynamic> toData() => toMap();

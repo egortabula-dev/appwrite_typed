@@ -7,6 +7,7 @@ library;
 export 'package:appwrite_typed/appwrite_typed.dart';
 
 export 'src/authors_client.dart';
+export 'src/comments_client.dart';
 export 'src/exceptions/exceptions.dart';
 export 'src/models/models.dart';
 export 'src/post_images_client.dart';

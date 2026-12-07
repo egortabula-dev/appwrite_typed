@@ -540,6 +540,7 @@ const Set<String> runtimeNames = {
   'RefreshSessionTimedOut',
   'RefreshSessionUnexpected',
   'RelatedIdHook',
+  'RelatedRows',
   'RelationColumn',
   'RemoteImage',
   'RemoveIdentityBlocked',

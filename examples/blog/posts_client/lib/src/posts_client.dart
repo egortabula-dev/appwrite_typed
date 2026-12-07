@@ -52,6 +52,15 @@ class PostsClient {
     'user.bio',
   ];
 
+  /// What the queries returning [PostFeedDocument] ask the server for.
+  static const _postFeedSelect = [
+    'title',
+    'user.name',
+    'comments.text',
+    'comments.rating',
+    'comments.user.name',
+  ];
+
   final TablesDB _tablesDB;
   final String _databaseId;
   final Realtime _realtime;
@@ -392,6 +401,138 @@ class PostsClient {
             ClientCall(
               client: 'PostsClient',
               method: 'getPostCard',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+          );
+
+  /// Reads the posts with the three latest comments rated at least [minRating],
+  /// the most viewed first.
+  TaskEither<GetPostsException, PartialList<PostFeedDocument>> getPostFeed({
+    required int minRating,
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<PostId> cursorAfter = const Option.none(),
+    Option<PostId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              queries: rowQueries<PostDocument, PostId>(
+                select: _postFeedSelect,
+
+                orderBy: [PostFields.views.desc],
+                limit: Option.of(limit),
+                offset: offset,
+                cursorAfter: cursorAfter,
+                cursorBefore: cursorBefore,
+                related: [
+                  PostFields.comments.rows(
+                    where: [CommentFields.rating.greaterThanEqual(minRating)],
+                    orderBy: [CommentFields.createdAt.desc],
+                    limit: const Some(3),
+                  ),
+                ],
+              ),
+              total: countTotal,
+              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+            ),
+            GetPostsException.fromError,
+          )
+          .map(
+            (rowList) => rowList.rows
+                .map(_toPostFeedDocument)
+                .toPartialList(
+                  total: countTotal
+                      ? Option.of(rowList.total)
+                      : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
+                ),
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostFeed',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
+          )
+          .timedOut(_timeout, GetPostsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostFeed',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
+
+  /// Reads the post with [postId] with its three latest comments.
+  ///
+  /// The row is read through a list: `getRow` does not narrow related rows as
+  /// the spec says.
+  TaskEither<GetPostException, PostFeedDocument> getPostFeedItem({
+    required PostId postId,
+    required int minRating,
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              queries: rowQueries<PostDocument, PostId>(
+                select: _postFeedSelect,
+                where: [PostFields.id.equal(postId)],
+                limit: const Option.of(1),
+                related: [
+                  PostFields.comments.rows(
+                    where: [CommentFields.rating.greaterThanEqual(minRating)],
+                    orderBy: [CommentFields.createdAt.desc],
+                    limit: const Some(3),
+                  ),
+                ],
+              ),
+              total: false,
+            ),
+            GetPostException.fromError,
+          )
+          .flatMap(
+            (rowList) => switch (rowList.rows) {
+              [final row, ...] =>
+                TaskEither<GetPostException, PostFeedDocument>.fromEither(
+                  _toPostFeedDocument(row).mapLeft(GetPostMalformedRow.new),
+                ),
+              _ => TaskEither<GetPostException, PostFeedDocument>.left(
+                const GetPostNotFound(),
+              ),
+            },
+          )
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'getPostFeedItem',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+              itemId: Some(postId.value),
+            ),
+            within: _timeout,
+          )
+          .timedOut(_timeout, GetPostTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'PostsClient',
+              method: 'getPostFeedItem',
               targetKind: CallTargetKind.table,
               target: 'posts',
               itemId: Some(postId.value),
@@ -1326,6 +1467,19 @@ extension PostCardDocumentPageCursors on PartialList<PostCardDocument> {
   Option<PostId> get previousCursor => previousRowId.map(PostId.new);
 }
 
+/// The cursors of a page of [PostFeedDocument] rows.
+extension PostFeedDocumentPageCursors on PartialList<PostFeedDocument> {
+  /// What to pass as `cursorAfter` for the page after this one, or `None`
+  /// when this page came shorter than the limit: nothing follows it.
+  ///
+  /// It points at the last row the server sent, decoded or not.
+  Option<PostId> get nextCursor => nextRowId.map(PostId.new);
+
+  /// What to pass as `cursorBefore` for the page before this one, while
+  /// paging backwards.
+  Option<PostId> get previousCursor => previousRowId.map(PostId.new);
+}
+
 Either<MappingFailure, PostDocument> _toPostDocument(Row row) =>
     Either.tryCatch(
       () => PostDocument.fromMap(row.toModelMap()),
@@ -1343,6 +1497,13 @@ Either<MappingFailure, PostPreviewDocument> _toPostPreviewDocument(Row row) =>
 Either<MappingFailure, PostCardDocument> _toPostCardDocument(Row row) =>
     Either.tryCatch(
       () => PostCardDocument.fromMap(row.toModelMap()),
+      (error, stackTrace) =>
+          MappingFailure(itemId: row.$id, error: error, stackTrace: stackTrace),
+    );
+
+Either<MappingFailure, PostFeedDocument> _toPostFeedDocument(Row row) =>
+    Either.tryCatch(
+      () => PostFeedDocument.fromMap(row.toModelMap()),
       (error, stackTrace) =>
           MappingFailure(itemId: row.$id, error: error, stackTrace: stackTrace),
     );

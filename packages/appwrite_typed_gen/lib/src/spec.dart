@@ -206,13 +206,38 @@ enum RelationLoadMode {
 /// The loading of one relationship, as declared in the spec.
 class RelationLoad {
   /// Creates a [RelationLoad].
-  const RelationLoad(this.mode, {this.columns = const [], this.span});
+  const RelationLoad(
+    this.mode, {
+    this.columns = const [],
+    this.relations = const {},
+    this.where = const [],
+    this.orderBy = const [],
+    this.limit,
+    this.span,
+  });
 
   /// How much is loaded.
   final RelationLoadMode mode;
 
   /// The keys of the columns to load, for [RelationLoadMode.columns].
   final List<SpecText> columns;
+
+  /// How the relationships of the related row are loaded, for
+  /// [RelationLoadMode.columns]: only those listed are.
+  final Map<String, RelationLoad> relations;
+
+  /// The filters the related rows are to match.
+  final List<Condition> where;
+
+  /// How the related rows are sorted, as `_orderBy` of a query reads it.
+  final List<SpecText> orderBy;
+
+  /// How many related rows are loaded at most.
+  final int? limit;
+
+  /// Whether the spec narrows which related rows are loaded.
+  bool get hasOptions =>
+      where.isNotEmpty || orderBy.isNotEmpty || limit != null;
 
   /// Where the relationship is configured in the spec file.
   final SourceSpan? span;
@@ -2047,7 +2072,9 @@ class Spec {
                 const <(SpecText, SpecNode)>[])
           ?problems.guard(() => _aggregate(id.value, name, node)),
       ],
-      relations: problems.guard(() => _relations(id.value, yaml)) ?? const {},
+      relations:
+          problems.guard(() => _relations(id.value, yaml, isQuery: false)) ??
+          const {},
       queries: [
         for (final (name, node)
             in problems.guard<List<(SpecText, SpecNode)>?>(
@@ -2127,7 +2154,7 @@ class Spec {
       );
     final model = yaml['model']?.text();
     final columns = _columns(yaml);
-    final relations = _relations(table, yaml);
+    final relations = _relations(table, yaml, isQuery: true);
     final shaped = columns != null || yaml['relations'] != null;
     if (shaped && model == null) {
       yaml.fail(
@@ -2247,33 +2274,137 @@ class Spec {
     ),
   };
 
-  static Map<String, RelationLoad> _relations(String table, SpecMap yaml) => {
-    for (final (key, node)
-        in yaml['relations']?.map().entries() ?? const <(SpecText, SpecNode)>[])
-      key.value: switch (node) {
-        SpecScalar(value: 'none') => RelationLoad(
-          RelationLoadMode.none,
-          span: key.span,
-        ),
-        SpecScalar(value: 'id') => RelationLoad(
-          RelationLoadMode.id,
-          span: key.span,
-        ),
-        SpecScalar(value: 'all') => RelationLoad(
-          RelationLoadMode.all,
-          span: key.span,
-        ),
-        final SpecList columns when !columns.isEmpty => RelationLoad(
+  static Map<String, RelationLoad> _relations(
+    String table,
+    SpecMap yaml, {
+    required bool isQuery,
+  }) => switch (yaml['relations']) {
+    null => const {},
+    final node => _relationsOf(table, node, depth: 1, isQuery: isQuery),
+  };
+
+  /// The relationships under [node], which are [depth] levels away from
+  /// the row read. [path] names the relationship [node] is under.
+  static Map<String, RelationLoad> _relationsOf(
+    String path,
+    SpecNode node, {
+    required int depth,
+    required bool isQuery,
+  }) => {
+    for (final (key, value) in node.map().entries())
+      key.value: _relation(
+        '$path.$key',
+        key,
+        value,
+        depth: depth,
+        isQuery: isQuery,
+      ),
+  };
+
+  static RelationLoad _relation(
+    String path,
+    SpecText key,
+    SpecNode node, {
+    required int depth,
+    required bool isQuery,
+  }) {
+    final at = 'Relationship `$path`';
+    RelationLoad short(RelationLoadMode mode) =>
+        RelationLoad(mode, span: key.span);
+    switch (node) {
+      case SpecScalar(value: 'none'):
+        return short(RelationLoadMode.none);
+      case SpecScalar(value: 'id'):
+        return short(RelationLoadMode.id);
+      case SpecScalar(value: 'all'):
+        return short(RelationLoadMode.all);
+      case final SpecList columns when !columns.isEmpty:
+        return RelationLoad(
           RelationLoadMode.columns,
           columns: columns.names(),
           span: key.span,
-        ),
-        _ => node.fail(
-          'Relationship `$table.$key`: expected `none`, `id`, `all` or a list '
-          'of column keys of the related table.',
-        ),
-      },
-  };
+        );
+      case final SpecMap yaml:
+        yaml.keys(const {'columns', 'relations', 'where', 'orderBy', 'limit'});
+        final columnsNode = yaml['columns'];
+        final relationsNode = yaml['relations'];
+        if (columnsNode == null && relationsNode == null) {
+          yaml.fail(
+            '$at: say what to read: `columns`, `relations` or both.',
+          );
+        }
+        final mode = switch (columnsNode) {
+          null => RelationLoadMode.columns,
+          SpecScalar(value: 'all') => RelationLoadMode.all,
+          SpecScalar(value: 'id') => RelationLoadMode.id,
+          final SpecList list when !list.isEmpty => RelationLoadMode.columns,
+          final other => other.fail(
+            '$at: `columns` is `all`, `id` or a non-empty list of column '
+            'keys of the related table.',
+          ),
+        };
+        if (relationsNode != null && mode != RelationLoadMode.columns) {
+          relationsNode.fail(
+            '$at: `all` reads the related row as its own model and `id` '
+            'reads no row, so neither takes `relations`. List the columns '
+            'instead.',
+          );
+        }
+        if (relationsNode != null && depth >= 2) {
+          relationsNode.fail(
+            '$at: the server loads two levels of related rows, and what is '
+            'under `relations` here would be the third.',
+          );
+        }
+        final where = _where(yaml, at);
+        final orderBy = _orderBy(yaml, at);
+        final limit = switch (yaml['limit']) {
+          null => null,
+          SpecScalar(:final int value) when value > 0 => value,
+          final other => other.fail(
+            '$at: `limit` is a whole number above zero.',
+          ),
+        };
+        final hasOptions =
+            where.isNotEmpty || orderBy.isNotEmpty || limit != null;
+        if (hasOptions && depth > 1) {
+          yaml.fail(
+            '$at: `where`, `orderBy` and `limit` work on a relationship of '
+            'the row being read only: the server refuses them deeper.',
+          );
+        }
+        if (hasOptions && !isQuery) {
+          yaml.fail(
+            '$at: `where`, `orderBy` and `limit` belong to a named query: '
+            'the row model of the table is also what `get` and the writes '
+            'return, and the server applies them to lists only. Move them '
+            'to a query with a `model`.',
+          );
+        }
+        return RelationLoad(
+          mode,
+          columns: columnsNode is SpecList ? columnsNode.names() : const [],
+          relations: relationsNode == null
+              ? const {}
+              : _relationsOf(
+                  path,
+                  relationsNode,
+                  depth: depth + 1,
+                  isQuery: isQuery,
+                ),
+          where: where,
+          orderBy: orderBy,
+          limit: limit,
+          span: key.span,
+        );
+      case _:
+        node.fail(
+          '$at: expected `none`, `id`, `all`, a list of column keys of the '
+          'related table, or a map with `columns`, `relations`, `where`, '
+          '`orderBy` and `limit`.',
+        );
+    }
+  }
 
   /// The sorts under `orderBy`, each as `<name> asc` or `<name> desc`, or
   /// `random`.

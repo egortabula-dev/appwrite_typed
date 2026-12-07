@@ -301,4 +301,44 @@ void main() {
       );
     });
   });
+
+  group('the related rows a read loads', () {
+    test('are narrowed by one relationship query, after the select', () {
+      expect(
+        rowQueries<_Post, String>(
+          select: const ['title', 'author.name'],
+          where: [_title.equal('a')],
+          related: [
+            _author.rows(
+              where: [_name.startsWith('A')],
+              orderBy: [const StringColumn<_Author>('name').desc],
+              limit: const Some(3),
+            ),
+          ],
+        ),
+        [
+          Query.select(['title', 'author.name']),
+          Query.relationship('author', [
+            Query.startsWith('name', 'A'),
+            Query.orderDesc('name'),
+            Query.limit(3),
+          ]),
+          Query.equal('title', 'a'),
+        ],
+      );
+    });
+
+    test('send nothing when nothing narrows them: the server refuses an '
+        'empty relationship query', () {
+      expect(
+        rowQueries<_Post, String>(
+          select: const ['*'],
+          related: [_author.rows()],
+        ),
+        [
+          Query.select(['*']),
+        ],
+      );
+    });
+  });
 }
