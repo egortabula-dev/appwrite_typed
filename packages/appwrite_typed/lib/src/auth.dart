@@ -11,6 +11,7 @@ import 'package:appwrite_typed/src/auth_exceptions.dart';
 import 'package:appwrite_typed/src/auth_store.dart';
 import 'package:appwrite_typed/src/auth_token_exceptions.dart';
 import 'package:appwrite_typed/src/call_timeout.dart';
+import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/identities.dart';
 import 'package:appwrite_typed/src/jwt.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
@@ -625,9 +626,12 @@ final class AccountAuth<I extends Object, P, L> {
   /// screen; signing in and out meanwhile is taken care of. The server is asked
   /// about the account when the watching starts and when an event comes.
   ///
-  /// What happens while the connection is lost is not noticed: the server does
-  /// not send it again. The next request about the account, or [restore],
-  /// tells. The connection is shared by the streams of one [Realtime] and stays
+  /// When the connection is lost the stream gives [WatchNoConnection]. The
+  /// server does not send again what happened meanwhile, so it is asked about
+  /// the account once the connection is back. A question that fails gives
+  /// [WatchReadFailed], and is asked again only after the next event or
+  /// reconnect. The connection is shared by
+  /// the streams of one [Realtime] and stays
   /// with the one it was opened for: when the application has streams before
   /// signing in, give this client a [Realtime] of its own.
   ///
@@ -683,7 +687,9 @@ final class AccountAuth<I extends Object, P, L> {
               GetAuthUserMalformedUser(:final failure) => WatchMalformed(
                 failure,
               ),
-              _ => WatchUnexpected(exception, StackTrace.current),
+              UnexpectedFailure(:final error, :final stackTrace) =>
+                WatchUnexpected(error, stackTrace),
+              _ => WatchReadFailed(exception),
             })
           : const Option.none(),
       (user) {

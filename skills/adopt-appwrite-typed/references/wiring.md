@@ -167,7 +167,8 @@ text lines: `observer: Some(LineObserver(logger.d))` does for plain logging.
   could not read, which may be personal data. Written as text, a
   `MappingFailure` holds the row id and the kind of the error only.
 - **Stream failures.** `onStreamFailure` gets every `WatchException`,
-  including `WatchUnknownEvent` (an event kind this build does not know).
+  including `WatchUnknownEvent` (an event kind this build does not know) and
+  `WatchNoConnection` on every dropped connection.
   Before forwarding it to a crash reporter, leave that one out or count it
   apart: after a server upgrade there can be one per event.
 - Calls staged in a transaction are reported like any other call of their
@@ -178,8 +179,8 @@ text lines: `observer: Some(LineObserver(logger.d))` does for plain logging.
   nothing reaches a crash reporter unless you send it. Send only `…Unexpected`
   (it carries `error` and `stackTrace`); log the rest. Every `…Unexpected` of
   an operation implements `UnexpectedFailure` of the core, so one check covers
-  every client. `WatchUnexpected` of a stream does not: a dropped realtime
-  connection arrives in it. README «Общее у ошибок разных операций» lists the other shared
+  every client, `WatchUnexpected` of a stream included: a dropped realtime
+  connection is `WatchNoConnection`, a `NoConnectionFailure`. README «Общее у ошибок разных операций» lists the other shared
   interfaces (`NoConnectionFailure`, `TimedOutFailure`, `RateLimitedFailure`,
   `ServerErrorFailure`, `ForbiddenFailure`, `NotSignedInFailure`, `BlockedFailure`,
   `MalformedFailure`).
@@ -555,9 +556,11 @@ No generated type appears in a repository's public API.
 
 - **`watch` streams** are `Stream<Either<WatchException, RowEvent<Id, Model>>>`
   and never emit errors: `stream.map((result) => result.bimap(toFailure,
-  toDomain))`, with a `switch` over the four sealed `RowEvent` cases (three
+  toDomain))`, with a `switch` over the five sealed `RowEvent` cases (four
   for files). No `try`, no `onError`. Each listener opens its own
-  subscription; streams have no `NoConnection`. README
+  subscription. A lost connection gives `WatchNoConnection`; when it is back
+  the stream gives `RowEventsMissed` (`FileEventsMissed`): map it to a domain
+  "reload" signal so the repository or bloc reads the data again. README
   «Realtime: события строк».
 - **Transactions** live in the repository that spans the clients:
   `transactions.run(onException: …, body: (tx) => client.staged(tx)…)`, with

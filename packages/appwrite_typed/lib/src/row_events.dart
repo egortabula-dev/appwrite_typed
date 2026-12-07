@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/failures.dart';
 import 'package:appwrite_typed/src/mapping_failure.dart';
+import 'package:appwrite_typed/src/realtime_link.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// What happened to a row of a table, as reported by Appwrite Realtime.
@@ -65,6 +67,19 @@ final class RowDeleted<I, D> extends RowEvent<I, D> {
   String toString() => 'RowDeleted($id)';
 }
 
+/// The connection was lost for a while and is back. What happened to the
+/// rows meanwhile was not sent and will not be: read them again.
+///
+/// Comes after [WatchNoConnection], once the subscription is in place again,
+/// so a read made now misses nothing.
+final class RowEventsMissed<I, D> extends RowEvent<I, D> {
+  /// Creates a [RowEventsMissed].
+  const RowEventsMissed();
+
+  @override
+  String toString() => 'RowEventsMissed()';
+}
+
 /// The ways watching rows can go wrong.
 ///
 /// These arrive as values of the stream: the stream itself never emits an
@@ -75,11 +90,46 @@ sealed class WatchException implements Exception {
   /// Classifies an error of the realtime connection.
   static WatchException fromError(Object error, StackTrace stackTrace) =>
       switch (error) {
+        AppwriteException() when isNoConnection(error) =>
+          const WatchNoConnection(),
         AppwriteException(:final message) => WatchRejected(
           Option.fromNullable(message),
         ),
+        _ when isLostConnection(error) => const WatchNoConnection(),
         _ => WatchUnexpected(error, stackTrace),
       };
+}
+
+/// The realtime connection is lost, or could not be made. Events do not
+/// arrive until it is back; the client keeps trying, and the stream goes on.
+///
+/// When it is back, a stream of rows gives [RowEventsMissed], one of files
+/// `FileEventsMissed`: what happened meanwhile has to be read again.
+final class WatchNoConnection extends WatchException
+    implements NoConnectionFailure {
+  /// Creates a [WatchNoConnection].
+  const WatchNoConnection();
+
+  @override
+  String toString() => 'WatchNoConnection()';
+}
+
+/// Something was read from the server for the stream, and that failed: the
+/// account, which a stream of the account reads again after an event or a
+/// reconnect. Streams of rows and files never give it.
+///
+/// The read is not repeated by itself: the next event or reconnect reads
+/// again. A read without network gives this too, with the read's own
+/// failure; [WatchNoConnection] is only about the realtime connection.
+final class WatchReadFailed extends WatchException {
+  /// Creates a [WatchReadFailed].
+  const WatchReadFailed(this.cause);
+
+  /// The failure of the read.
+  final Exception cause;
+
+  @override
+  String toString() => 'WatchReadFailed($cause)';
 }
 
 /// An event arrived, but the row or the file it carries could not be decoded.
@@ -121,20 +171,18 @@ final class WatchRejected extends WatchException {
   String toString() => 'WatchRejected($message)';
 }
 
-/// Anything else, including a lost connection.
-///
-/// Not an `UnexpectedFailure`: that one is what goes to a crash reporter,
-/// and a connection that dropped is not a crash.
-final class WatchUnexpected extends WatchException {
+/// Anything else.
+final class WatchUnexpected extends WatchException
+    implements UnexpectedFailure {
   /// Creates a [WatchUnexpected].
   const WatchUnexpected(this.error, this.stackTrace);
 
-  /// The original error.
   /// The original error object.
+  @override
   final Object error;
 
-  /// The stack trace of the original error.
   /// The stack trace of the error.
+  @override
   final StackTrace stackTrace;
 
   @override
@@ -152,6 +200,9 @@ typedef RowEventResult<I, D> = Either<WatchException, RowEvent<I, D>>;
 /// [queries] narrow the events on the server. [toId] wraps the id of a row,
 /// [fromMap] decodes a row into its model.
 ///
+/// When the connection is lost the stream gives [WatchNoConnection], and when
+/// it is back [RowEventsMissed]; it goes on in between.
+///
 /// [matches] says whether the client shows a row. One it does not show is
 /// never decoded: its creation gives no event, and a change or an upsert of it
 /// gives [RowDeleted], because the row may have been shown before.
@@ -166,6 +217,7 @@ Stream<RowEventResult<I, D>> watchRows<I, D>({
   realtime: realtime,
   channels: channels,
   queries: queries,
+  missed: RowEventsMissed.new,
   isSkipped: (kind, payload) => kind == EventKind.create && !matches(payload),
   toEvent: (kind, payload) => switch (kind) {
     EventKind.create => RowCreated(fromMap(payload)),
@@ -202,11 +254,15 @@ enum EventKind {
 /// [toEvent], which may throw: what it throws becomes a [WatchMalformed].
 /// The messages [isSkipped] picks give nothing.
 ///
+/// A lost connection gives [WatchNoConnection], and the connection back
+/// gives the event [missed] makes.
+///
 /// Part of the machinery of the streams; not exported from the package.
 Stream<Either<WatchException, E>> watchEvents<E>({
   required Realtime realtime,
   required List<Object> channels,
   required E Function(EventKind kind, Map<String, dynamic> payload) toEvent,
+  required E Function() missed,
   List<String> queries = const [],
   bool Function(EventKind kind, Map<String, dynamic> payload) isSkipped =
       _nothing,
@@ -222,7 +278,9 @@ Stream<Either<WatchException, E>> watchEvents<E>({
         (subscription) => _forward(
           subscription,
           controller,
+          RealtimeLink.of(realtime),
           (message) => _decode(message, toEvent),
+          missed: missed,
           isSkipped: (message) => _kindOf(message.events).match(
             () => false,
             (kind) => isSkipped(kind, message.payload),
@@ -234,20 +292,46 @@ Stream<Either<WatchException, E>> watchEvents<E>({
 void _forward<E>(
   RealtimeSubscription subscription,
   MultiStreamController<Either<WatchException, E>> controller,
+  Option<RealtimeLink> link,
   Either<WatchException, E> Function(RealtimeMessage message) decode, {
+  required E Function() missed,
   required bool Function(RealtimeMessage message) isSkipped,
 }) {
+  final watch = link.map(
+    (link) => link.join(
+      onLost: () => controller.add(const Left(WatchNoConnection())),
+      onBack: () => controller.add(Right(missed())),
+      revive: () => unawaited(subscription.update()),
+    ),
+  );
+  void leave() => watch.map((watch) => watch.leave());
+  var isEnded = false;
   final messages = subscription.stream.listen(
     (message) {
       if (!isSkipped(message)) controller.add(decode(message));
     },
-    onError: (Object error, StackTrace stackTrace) =>
-        controller.add(Left(WatchException.fromError(error, stackTrace))),
-    onDone: controller.close,
+    onError: (Object error, StackTrace stackTrace) {
+      // The link has told the listener about the socket that ended with it.
+      if (link case Some(value: final link) when link.isSocketError(error)) {
+        return;
+      }
+      controller.add(Left(WatchException.fromError(error, stackTrace)));
+    },
+    onDone: () {
+      isEnded = true;
+      leave();
+      unawaited(controller.close());
+    },
   );
-  controller.onCancel = () => messages.cancel().then(
-    (_) => subscription.close(),
-  );
+  controller.onCancel = () async {
+    leave();
+    // The SDK ended the subscription itself, as `disconnect` does, and
+    // is going through its subscriptions: leave them alone.
+    if (isEnded) return;
+    // Closing the subscription does not wait for the messages to stop.
+    unawaited(messages.cancel());
+    await subscription.close();
+  };
 }
 
 Option<EventKind> _kindOf(List<String> events) => Option.fromNullable(

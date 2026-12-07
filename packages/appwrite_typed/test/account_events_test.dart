@@ -256,7 +256,9 @@ void main() {
   test('gives a failure to learn and leaves the state alone', () async {
     // Arrange
     await watched();
-    when(() => account.get()).thenThrow(AppwriteException('down', 503));
+    when(
+      () => account.get(),
+    ).thenThrow(AppwriteException('down', 503, '', '{}'));
 
     // Act
     server.send(
@@ -268,13 +270,73 @@ void main() {
     // Assert
     expect(
       problems.single,
-      isA<WatchUnexpected>().having(
-        (problem) => problem.error,
-        'error',
-        isA<GetAuthUserException>(),
+      isA<WatchReadFailed>().having(
+        (problem) => problem.cause,
+        'cause',
+        isA<GetAuthUserServerError>(),
       ),
     );
     expect(states, isEmpty);
+  });
+
+  test('gives a read without network and a bug as what they are', () async {
+    // Arrange
+    await watched();
+    final bug = StateError('bug');
+    var calls = 0;
+    when(() => account.get()).thenAnswer(
+      (_) async => calls++ == 0
+          ? throw AppwriteException('SocketException: Connection refused')
+          : throw bug,
+    );
+
+    // Act
+    for (final id in ['s2', 's3']) {
+      server.send(
+        ['users.u1.sessions.$id.delete', 'users.*.sessions.*.delete'],
+        {r'$id': id},
+      );
+      await until(() => problems.length == (id == 's2' ? 1 : 2));
+    }
+
+    // Assert
+    // Not a lost realtime connection: the read failed, and says why.
+    expect(
+      problems.first,
+      isA<WatchReadFailed>().having(
+        (problem) => problem.cause,
+        'cause',
+        isA<NoConnectionFailure>(),
+      ),
+    );
+    expect(
+      problems.last,
+      isA<WatchUnexpected>().having((problem) => problem.error, 'error', bug),
+    );
+  });
+
+  test('says the connection is lost, and asks again once it is back', () async {
+    // Arrange
+    await watched();
+    answer(() => _user(name: 'Bo'));
+
+    // Act
+    await server.drop();
+    await until(() => problems.isNotEmpty);
+    await until(() => server.subscribed.length == 2);
+    await until(() => states.isNotEmpty);
+
+    // Assert
+    expect(problems, [isA<WatchNoConnection>()]);
+    expect(asked(), 1);
+    expect(
+      states.single,
+      isA<SignedIn<_User>>().having(
+        (state) => state.user.name,
+        'name',
+        const Some('Bo'),
+      ),
+    );
   });
 
   test('follows the next one to sign in, over a connection of their '

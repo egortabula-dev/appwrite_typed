@@ -349,7 +349,9 @@ class PostImagesClient {
   ///
   /// The subscription opens when the stream is listened to and closes when
   /// the listener cancels. Failures arrive as values: the stream itself
-  /// never emits an error.
+  /// never emits an error. When the connection is lost the stream gives
+  /// [WatchNoConnection] and goes on; once it is back it gives
+  /// [FileEventsMissed]: read again what the screen shows.
   Stream<FileEventResult<PostImageId>> watchPostImages({
     List<EventFilter<PostImageFile>> where = const [],
   }) => _files
@@ -369,7 +371,9 @@ class PostImagesClient {
   ///
   /// The subscription opens when the stream is listened to and closes when
   /// the listener cancels. Failures arrive as values: the stream itself
-  /// never emits an error.
+  /// never emits an error. When the connection is lost the stream gives
+  /// [WatchNoConnection] and goes on; once it is back it gives
+  /// [FileEventsMissed]: read again what the screen shows.
   Stream<FileEventResult<PostImageId>> watchPostImage({
     required PostImageId postImageId,
   }) => _files
