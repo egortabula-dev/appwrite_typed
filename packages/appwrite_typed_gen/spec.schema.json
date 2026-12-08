@@ -177,6 +177,45 @@
       },
       "description": "The runtime package for every package of a multi-package spec."
     },
+    "router": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "The path of a local checkout of appwrite_functions_router, relative to the spec. Use this or `git`, not both."
+        },
+        "git": {
+          "description": "The git repository to take appwrite_functions_router from: its address, or a map.",
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "url"
+              ],
+              "properties": {
+                "url": {
+                  "type": "string"
+                },
+                "ref": {
+                  "type": "string",
+                  "description": "A branch, a tag or a commit. The default branch when absent."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "The directory of the package in the repository. Defaults to packages/appwrite_functions_router."
+                }
+              }
+            }
+          ]
+        }
+      },
+      "description": "Where the package of every function takes appwrite_functions_router from, unless its `package` says. Without it, the dependency is `^0.2.0` from pub.dev."
+    },
     "packages": {
       "type": "object",
       "minProperties": 1,
@@ -1766,6 +1805,123 @@
                 }
               }
             }
+          },
+          "package": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "description": "Generate the package of the function itself, on appwrite_functions_router: a class of routes to implement, the router, the models, the refusals and the variables. `{}` or empty takes the defaults. The keys `env` and `logRequests` need it.",
+            "properties": {
+              "name": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "description": "The name of the package. Defaults to the id of the function in snake_case with `_function`: `reports_function`."
+              },
+              "description": {
+                "type": "string",
+                "description": "The description in pubspec.yaml, written once."
+              },
+              "directory": {
+                "type": "string",
+                "description": "The directory of the package, relative to the spec. Defaults to the package name."
+              },
+              "router": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "type": "string",
+                    "description": "The path of a local checkout of appwrite_functions_router, relative to the spec. Use this or `git`, not both."
+                  },
+                  "git": {
+                    "description": "The git repository to take appwrite_functions_router from: its address, or a map.",
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "url"
+                        ],
+                        "properties": {
+                          "url": {
+                            "type": "string"
+                          },
+                          "ref": {
+                            "type": "string",
+                            "description": "A branch, a tag or a commit. The default branch when absent."
+                          },
+                          "path": {
+                            "type": "string",
+                            "description": "The directory of the package in the repository. Defaults to packages/appwrite_functions_router."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "description": "Where this package takes appwrite_functions_router from. Overrides `router` at the top of the spec."
+              }
+            }
+          },
+          "env": {
+            "type": "object",
+            "minProperties": 1,
+            "description": "The variables of the environment the function reads, by key. They become fields of `<Name>Env`, read once per execution; a required one that is missing, or a value of the wrong type, answers 500 on every route. Needs `package`.",
+            "propertyNames": {
+              "pattern": "^(?!APPWRITE_)[A-Z][A-Z0-9_]*$"
+            },
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^(string|int|double|bool)!?$",
+                  "description": "The type, with `!` when the function cannot run without it: `string!`."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "string",
+                        "int",
+                        "double",
+                        "bool"
+                      ]
+                    },
+                    "required": {
+                      "type": "boolean",
+                      "description": "The function cannot run without it. Not with `default`."
+                    },
+                    "default": {
+                      "type": [
+                        "string",
+                        "number",
+                        "boolean"
+                      ],
+                      "description": "The value when the variable is not set."
+                    },
+                    "name": {
+                      "type": "string",
+                      "pattern": "^[a-z][A-Za-z0-9]*$",
+                      "description": "The name of the field. Defaults to the key in lowerCamelCase."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "logRequests": {
+            "type": "boolean",
+            "description": "The router logs a line per execution: `GET /tags → 200 in 3 ms`. Needs `package`."
           }
         }
       }

@@ -13,6 +13,10 @@ package:
   core:
     path: ../../packages/appwrite_typed
 
+# Где пакет функции берёт роутер. Как и `core`: `path` или `git`.
+router:
+  path: ../../packages/appwrite_functions_router
+
 # Тела запросов и ответов. Имя структуры — имя сгенерированного класса.
 structs:
   ReportRequest:
@@ -33,6 +37,12 @@ structs:
 
 functions:
   reports:                       # id функции на сервере
+    package:                     # пакет самой функции: reports_function
+      description: The reports function.
+    logRequests: true            # строка лога роутера на каждый запрос
+    env:                         # переменные окружения функции
+      REPORTS_REGION: string!
+      REPORTS_MAX_LINES: {type: int, default: 100}
     routes:                      # имя маршрута — имя метода клиента
       createReport:
         doc: Builds a report for the period and, when asked, sends it by email.

@@ -165,11 +165,23 @@ String docComment(String text, {int indent = 0}) {
 
 /// A Dart string literal for [value].
 String literal(String value) {
-  if (value.contains(r'$') && !value.contains("'")) return "r'$value'";
+  final hasControl = value.codeUnits.any((unit) => unit < 0x20 || unit == 0x7f);
+  if (value.contains(r'$') && !value.contains("'") && !hasControl) {
+    return "r'$value'";
+  }
   final escaped = value
       .replaceAll(r'\', r'\\')
       .replaceAll("'", r"\'")
-      .replaceAll(r'$', r'\$');
+      .replaceAll(r'$', r'\$')
+      .replaceAllMapped(
+        RegExp('[\x00-\x1f\x7f]'),
+        (match) => switch (match[0]) {
+          '\n' => r'\n',
+          '\r' => r'\r',
+          '\t' => r'\t',
+          final control => '\\u{${control!.codeUnitAt(0).toRadixString(16)}}',
+        },
+      );
   return "'$escaped'";
 }
 

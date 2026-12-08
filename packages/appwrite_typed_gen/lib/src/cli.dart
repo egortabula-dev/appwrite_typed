@@ -301,16 +301,13 @@ abstract class _SpecCommand extends Command<int> {
   /// Writes the packages and, with `--build`, builds each. Returns the exit
   /// code.
   Future<int> generatePackages() async {
-    for (final output in generateToDisk(
+    for (final MapEntry(key: output, value: package) in generateToDisk(
       specPath,
       onMissingIndexes: tellMissingIndexes,
-    )) {
+    ).entries) {
       io.out.writeln('Generated $output');
       if (!argResults!.flag('build')) continue;
-      for (final command in [
-        ['flutter', 'pub', 'get'],
-        ['dart', 'run', 'build_runner', 'build'],
-      ]) {
+      for (final command in package.build) {
         io.out.writeln('Running ${command.join(' ')}');
         final ProcessResult result;
         try {
@@ -1018,13 +1015,15 @@ final class _Generate extends _SpecCommand {
   int _preview({required bool isCheck}) {
     final root = p.dirname(p.absolute(specPath));
     final changes = {
-      for (final MapEntry(key: output, value: files) in generateProject(
+      for (final MapEntry(key: output, value: package) in generateProject(
         specPath,
         onMissingIndexes: tellMissingIndexes,
       ).entries)
         p.posix.joinAll(p.split(p.relative(output, from: root))): changesOf(
           output,
-          files,
+          package.files,
+          scaffold: package.scaffold,
+          owned: package.owned,
         ),
     }..removeWhere((_, changes) => changes.isEmpty);
     if (changes.isEmpty) {

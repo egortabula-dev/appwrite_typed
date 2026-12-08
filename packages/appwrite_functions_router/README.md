@@ -302,10 +302,11 @@ paths stay out of the logs. Unhandled exceptions are always logged, with
 ## Testing
 
 `FunctionTester` from `appwrite_functions_context` runs a function the way
-Appwrite does, through the real context, with no server:
+Appwrite does, through the real context, with no server. The router exports
+it from its own `testing.dart`, so the function needs no other dependency:
 
 ```dart
-import 'package:appwrite_functions_context/testing.dart';
+import 'package:appwrite_functions_router/testing.dart';
 import 'package:test/test.dart';
 
 void main() {

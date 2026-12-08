@@ -1,18 +1,21 @@
 name: appwrite_functions
 
-# Checks the packages for Appwrite Cloud Functions. They stay loadable by
-# Appwrite's older Dart runtimes, so they are checked on their SDK floor, 3.8,
-# as well as on the latest stable SDK.
+# Checks the packages for Appwrite Cloud Functions, and the function packages
+# the generator writes into the examples. They stay loadable by Appwrite's
+# older Dart runtimes, so they are checked on their SDK floor, 3.8, on 3.11,
+# the newest runtime of Appwrite 2.7, and on the latest stable SDK.
 
 on:
   push:
     branches: [main]
     paths:
       - "packages/appwrite_functions_*/**"
+      - "examples/*/*_function/**"
       - ".github/workflows/appwrite_functions.yml"
   pull_request:
     paths:
       - "packages/appwrite_functions_*/**"
+      - "examples/*/*_function/**"
       - ".github/workflows/appwrite_functions.yml"
 
 permissions:
@@ -37,5 +40,26 @@ jobs:
       - run: dart pub get
       - run: dart format --output=none --set-exit-if-changed .
         if: matrix.sdk == 'stable'
+      - run: dart analyze --fatal-infos
+      - run: dart test
+
+  # A generated function package: what Appwrite builds is `dart pub get` and
+  # the sources as they are committed, mappers included.
+  example:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["3.8", "3.11", stable]
+        package: [examples/reports/reports_function]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - run: dart pub get
       - run: dart analyze --fatal-infos
       - run: dart test

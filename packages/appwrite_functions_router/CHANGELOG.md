@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (2026-12-08)
+
+- `package:appwrite_functions_router/testing.dart` exports `FunctionTester`
+  and the rest of `package:appwrite_functions_context/testing.dart`, so a
+  function that depends on the router alone can be tested.
+
 ## 0.1.0 (2026-12-07)
 
 First release.
