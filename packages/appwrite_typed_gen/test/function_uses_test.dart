@@ -1,0 +1,540 @@
+import 'dart:io';
+
+import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+const _snapshot = r'''
+{"appwrite": "2.7",
+ "tables": [
+  {"$id": "orders", "columns": [
+    {"key": "title", "type": "varchar", "size": 255, "required": true},
+    {"key": "total", "type": "integer", "required": true}
+  ]},
+  {"$id": "users", "columns": [
+    {"key": "name", "type": "varchar", "size": 255, "required": true}
+  ]},
+  {"$id": "posts", "columns": [
+    {"key": "title", "type": "varchar", "size": 255, "required": true},
+    {"key": "user", "type": "relationship", "required": false, "relatedTable": "users", "relationType": "manyToOne", "twoWay": false, "side": "parent"}
+  ]}
+ ]}''';
+
+/// A spec of one client package with the function `reports`, whose
+/// settings are [function], and `database: [database]` when it is given.
+String _spec(
+  String function, {
+  String? database = 'production',
+  String structs = '',
+}) =>
+    '''
+appwrite: "2.7"
+${database == null ? '' : 'database: $database\n'}package: {name: reports_client}
+${structs.isEmpty ? '' : 'structs:\n$structs'}functions:
+  reports:
+    package: {}
+    routes:
+      getTags:
+        method: GET
+        path: /tags
+        output: {list: string}
+$function''';
+
+Matcher _fails(String fragment) => throwsA(
+  isA<GenerationException>().having(
+    (error) => error.toString(),
+    'message',
+    contains(fragment),
+  ),
+);
+
+/// [source] without whitespace, so a check does not depend on how the
+/// formatter breaks lines.
+String _squashed(String source) => source.replaceAll(RegExp(r'\s+'), '');
+
+void main() {
+  late Directory directory;
+
+  setUp(() {
+    directory = Directory.systemTemp.createTempSync('function_uses_');
+    File(
+      p.join(directory.path, 'schema.snapshot.json'),
+    ).writeAsStringSync(_snapshot);
+  });
+
+  tearDown(() => directory.deleteSync(recursive: true));
+
+  /// The path of the spec [source], written to the temporary directory.
+  String specFile(String source) {
+    final file = File(p.join(directory.path, 'appwrite_typed.yaml'))
+      ..writeAsStringSync(source);
+    return file.path;
+  }
+
+  /// The package of the function `reports` a run makes of [source].
+  GeneratedPackage functionPackage(String source) =>
+      generateProject(specFile(source))[p.join(
+        directory.path,
+        'reports_function',
+      )]!;
+
+  const orders =
+      '    uses:\n'
+      '      tables:\n'
+      '        orders: [get, list, create]\n';
+
+  group('`uses` of a function', () {
+    test('puts server clients of its tables into the package of the '
+        'function', () {
+      // Act
+      final files = functionPackage(_spec(orders)).files;
+
+      // Assert
+      expect(
+        files.keys,
+        containsAll([
+          'lib/src/generated/tables/orders_client.dart',
+          'lib/src/generated/tables/models/order_document.dart',
+          'lib/src/generated/tables/exceptions/get_order_exception.dart',
+          'lib/src/generated/tables.dart',
+        ]),
+      );
+      final client = files['lib/src/generated/tables/orders_client.dart']!;
+      expect(
+        client,
+        contains("import 'package:dart_appwrite/dart_appwrite.dart';"),
+      );
+      expect(
+        client,
+        contains("/src/generated/tables/models/models.dart';"),
+      );
+      expect(client, isNot(contains('deleteOrder')));
+      expect(
+        files['lib/reports_function.dart'],
+        allOf(
+          contains(
+            "export 'package:appwrite_typed_server/appwrite_typed_server.dart';",
+          ),
+          contains("export 'src/generated/tables.dart';"),
+          contains("export 'src/generated/tables/orders_client.dart';"),
+          contains("export 'src/generated/tables/models/models.dart';"),
+          isNot(contains('order_document.dart')),
+        ),
+      );
+    });
+
+    test('gives the routes the clients of each execution, which a test may '
+        'give in their place', () {
+      // Act
+      final package = functionPackage(_spec(orders));
+
+      // Assert
+      final routes = _squashed(
+        package.files['lib/src/generated/routes.dart']!,
+      );
+      expect(
+        routes,
+        contains(
+          'ReportsRoutes({ReportsTablesFunction(RouteRequestrequest)?tables})'
+          ':_tables=tables??ReportsTables.forExecution;',
+        ),
+      );
+      expect(
+        routes,
+        contains(
+          'ReportsTablestables(RouteRequestrequest)=>request.attributes'
+          ".putIfAbsent('ReportsTables',()=>_tables(request))asReportsTables;",
+        ),
+      );
+      expect(
+        package.scaffold['lib/routes.dart'],
+        contains('ReportsRoutesImpl({super.tables});'),
+      );
+      final tables = _squashed(package.files['lib/src/generated/tables.dart']!);
+      expect(tables, contains("constreportsDatabaseId='production';"));
+      expect(
+        tables,
+        contains(
+          "env['APPWRITE_TYPED_DATABASE_ID']){finalid?whenid.isNotEmpty=>id,"
+          '_=>reportsDatabaseId,}',
+        ),
+      );
+      expect(tables, contains('latefinalOrdersClientorders=OrdersClient('));
+      expect(tables, contains('retry:_retry,'));
+    });
+
+    test('names the scopes its operations need, and no more', () {
+      // Act
+      final files = functionPackage(
+        _spec(
+          '    uses:\n'
+          '      tables:\n'
+          '        orders: [get, list]\n',
+        ),
+      ).files;
+
+      // Assert
+      expect(
+        files['lib/src/generated/tables.dart'],
+        contains("const reportsScopes = ['rows.read'];"),
+      );
+    });
+
+    test('adds the server core to a new pubspec, and asks for it in one '
+        'that is there', () {
+      // Arrange
+      final spec = specFile(_spec(orders));
+      final output = p.join(directory.path, 'reports_function');
+
+      // Act
+      final pubspec = generateProject(
+        spec,
+      )[output]!.scaffold['pubspec.yaml']!;
+
+      // Assert
+      expect(pubspec, contains('appwrite_typed_server:'));
+      expect(pubspec, contains('dart_appwrite: $dartAppwriteSdkVersion'));
+      expect(pubspec, contains('fpdart:'));
+      expect(pubspec, contains('sdk: ^3.8.0'));
+      Directory(output).createSync();
+      File(p.join(output, 'pubspec.yaml')).writeAsStringSync(
+        pubspec.replaceFirst(RegExp('  appwrite_typed_server: .*\n'), ''),
+      );
+      expect(
+        () => generateProject(spec),
+        _fails('`appwrite_typed_server` is not a dependency'),
+      );
+    });
+
+    test('takes the settings of a table of a server package', () {
+      // Act
+      final files = functionPackage(
+        _spec(r'''
+    uses:
+      tables:
+        orders:
+          model: Purchase
+          operations: [get, createRows, permissions]
+          where: [total > 0]
+          queries:
+            getBigPurchases:
+              where: [total >= $min]
+'''),
+      ).files;
+
+      // Assert
+      final client = files['lib/src/generated/tables/orders_client.dart']!;
+      expect(client, contains('getBigPurchases('));
+      expect(client, contains('createOrders('));
+      expect(client, contains('setPurchasePermissions('));
+      expect(
+        files['lib/src/generated/tables.dart'],
+        contains("const reportsScopes = ['rows.read', 'rows.write'];"),
+      );
+    });
+
+    for (final (what, function, message) in [
+      (
+        'a table without operations',
+        '    uses:\n      tables:\n        orders: {model: Order}\n',
+        '`uses.tables.orders` needs `operations`',
+      ),
+      (
+        'an empty list of operations',
+        '    uses:\n      tables:\n        orders: []\n',
+        '`uses.tables.orders` lists no operation',
+      ),
+      (
+        'an operation it does not know',
+        '    uses:\n      tables:\n        orders: [get, remove]\n',
+        'unknown operations remove',
+      ),
+      (
+        'Realtime',
+        '    uses:\n      tables:\n        orders: [get, watch]\n',
+        'table `orders` cannot `watch` rows',
+      ),
+      (
+        '`uses` without tables',
+        '    uses: {}\n',
+        '`uses` needs `tables`',
+      ),
+    ]) {
+      test('refuses $what', () {
+        expect(() => Spec.fromYaml(_spec(function)), _fails(message));
+      });
+    }
+
+    test('takes a related table for its models alone', () {
+      // Act
+      final files = functionPackage(
+        _spec(
+          '    uses:\n      tables:\n'
+          '        users: {client: false}\n'
+          '        posts: [get]\n',
+        ),
+      ).files;
+
+      // Assert
+      expect(files, contains('lib/src/generated/tables/posts_client.dart'));
+      expect(
+        files,
+        isNot(contains('lib/src/generated/tables/users_client.dart')),
+      );
+      expect(
+        files['lib/src/generated/tables.dart'],
+        allOf(contains('PostsClient posts'), isNot(contains('UsersClient'))),
+      );
+    });
+
+    test('belongs to a function with its own package', () {
+      expect(
+        () => Spec.fromYaml(
+          _spec(orders).replaceFirst('    package: {}\n', ''),
+        ),
+        _fails('`uses` describes the function itself'),
+      );
+    });
+
+    test('refuses a table the snapshot does not have', () {
+      expect(
+        () => functionPackage(
+          _spec('    uses:\n      tables:\n        payments: [get]\n'),
+        ),
+        _fails('payments'),
+      );
+    });
+
+    test('refuses the operations on many rows of a table with a '
+        'relationship', () {
+      expect(
+        () => functionPackage(
+          _spec(
+            '    uses:\n      tables:\n'
+            '        users: {client: false}\n'
+            '        posts: [get, deleteRows]\n',
+          ),
+        ),
+        _fails('`deleteRows` cannot be offered'),
+      );
+    });
+
+    test('needs the database of the tables', () {
+      expect(
+        () => functionPackage(_spec(orders, database: null)),
+        _fails('names no `database`'),
+      );
+    });
+
+    test('refuses a model of a table named as a struct of the function', () {
+      expect(
+        () => functionPackage(
+          _spec(
+            orders,
+            structs: '  OrderDocument:\n    name: string!\n',
+          ).replaceFirst('{list: string}', 'OrderDocument'),
+        ),
+        _fails('or give the table of `uses` another `model`'),
+      );
+    });
+
+    test('takes the name `tables` from the routes', () {
+      expect(
+        () => Spec.fromYaml(
+          _spec(orders).replaceFirst('      getTags:', '      tables:'),
+        ),
+        _fails('every routes class of a function has `tables` already'),
+      );
+      expect(
+        () => Spec.fromYaml(
+          _spec('').replaceFirst('      getTags:', '      tables:'),
+        ),
+        returnsNormally,
+      );
+    });
+  });
+
+  group('`uses` with the rest of the spec', () {
+    test('generates a struct of a `json` column with the tables', () {
+      // Act
+      final files = functionPackage(
+        _spec(
+          '    uses:\n      tables:\n'
+          '        orders: {operations: [get], json: {title: Meta}}\n',
+          structs: '  Meta:\n    note: string!\n',
+        ),
+      ).files;
+
+      // Assert
+      expect(files, contains('lib/src/generated/tables/models/meta.dart'));
+      expect(files, isNot(contains('lib/src/generated/models/meta.dart')));
+      expect(
+        files['lib/src/generated/tables/models/order_document.dart'],
+        contains(
+          '/src/generated/tables/models/meta.dart',
+        ),
+      );
+    });
+
+    test('refuses a `json` column of a struct the spec does not have', () {
+      expect(
+        () => Spec.fromYaml(
+          _spec(
+            '    uses:\n      tables:\n'
+            '        orders: {operations: [get], json: {title: Nope}}\n',
+          ),
+        ),
+        _fails('There is no struct `Nope`'),
+      );
+    });
+
+    test('refuses a struct used by a route and by a table', () {
+      expect(
+        () => functionPackage(
+          _spec(
+            '    uses:\n      tables:\n'
+            '        orders: {operations: [get], json: {title: Meta}}\n',
+            structs: '  Meta:\n    note: string!\n',
+          ).replaceFirst('{list: string}', 'Meta'),
+        ),
+        _fails('struct `Meta` is used by a route and by a table of `uses`'),
+      );
+    });
+
+    test('reports the indexes its named queries need', () {
+      // Arrange
+      final missing = <MissingIndex>[];
+
+      // Act
+      generateProject(
+        specFile(
+          _spec(r'''
+    uses:
+      tables:
+        orders:
+          operations: [get]
+          queries:
+            getByTitle:
+              where: [title == $title]
+'''),
+        ),
+        onMissingIndexes: missing.addAll,
+      );
+
+      // Assert
+      expect(missing.map((index) => index.tableId), ['orders']);
+    });
+
+    test('keeps the place of each problem of its tables', () {
+      // Act
+      final error = (() {
+        try {
+          functionPackage(
+            _spec('''
+    uses:
+      tables:
+        orders:
+          operations: [get]
+          queries:
+            getA: {where: [nope == 1]}
+            getB: {where: [gone == 2]}
+'''),
+          );
+        } on GenerationErrors catch (error) {
+          return error;
+        }
+        return null;
+      })();
+
+      // Assert
+      expect(error, isNotNull);
+      expect(error!.problems, hasLength(2));
+      for (final problem in error.problems) {
+        expect(problem.message, startsWith('Function `reports`, `uses`: '));
+        expect(problem.span, isNotNull);
+      }
+      expect(
+        error.problems.map((problem) => problem.span!.start.line).toSet(),
+        hasLength(2),
+      );
+    });
+
+    test('refuses a struct named as the id type of a table', () {
+      expect(
+        () => functionPackage(
+          _spec(
+            orders,
+            structs: '  OrderId:\n    name: string!\n',
+          ).replaceFirst('{list: string}', 'OrderId'),
+        ),
+        _fails('or give the table of `uses` another `model`'),
+      );
+    });
+
+    test('lets two functions use one table', () {
+      // Arrange
+      final spec =
+          '${_spec(orders)}'
+          '  audit:\n'
+          '    package: {}\n'
+          '    routes:\n'
+          '      getCount:\n'
+          '        method: GET\n'
+          '        path: /count\n'
+          '        output: {list: string}\n'
+          '$orders';
+
+      // Act
+      final packages = generateProject(specFile(spec));
+
+      // Assert
+      for (final name in ['reports_function', 'audit_function']) {
+        expect(
+          packages[p.join(directory.path, name)]!.files,
+          contains('lib/src/generated/tables/orders_client.dart'),
+        );
+      }
+    });
+
+    test('takes the database of the environment the schema is pulled '
+        'from', () {
+      // Act
+      final files = functionPackage(
+        _spec(orders, database: null).replaceFirst(
+          'package: {name: reports_client}',
+          'environments:\n'
+              '  dev: {endpoint: https://dev.example.com/v1, project: demo, '
+              'database: main}\n'
+              'pullFrom: dev\n'
+              'package: {name: reports_client}',
+        ),
+      ).files;
+
+      // Assert
+      expect(
+        files['lib/src/generated/tables.dart'],
+        contains("const reportsDatabaseId = 'main';"),
+      );
+    });
+  });
+
+  group('the scopes of an operation', () {
+    test('are known for every operation of a table', () {
+      expect(
+        FunctionSpec.operationScopes.keys.toSet(),
+        TableSpec.allOperations.toSet(),
+      );
+    });
+
+    test('read or write rows, never the schema', () {
+      for (final scopes in FunctionSpec.operationScopes.values) {
+        expect(scopes.toSet().difference({'rows.read', 'rows.write'}), isEmpty);
+      }
+      expect(FunctionSpec.operationScopes['permissions'], [
+        'rows.read',
+        'rows.write',
+      ]);
+      expect(FunctionSpec.operationScopes['operators'], isEmpty);
+    });
+  });
+}

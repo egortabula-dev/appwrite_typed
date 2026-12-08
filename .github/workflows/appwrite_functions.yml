@@ -10,11 +10,17 @@ on:
     branches: [main]
     paths:
       - "packages/appwrite_functions_*/**"
+      # The function of an example reads its tables through the server core.
+      - "packages/appwrite_typed_core/**"
+      - "packages/appwrite_typed_server/**"
       - "examples/*/*_function/**"
       - ".github/workflows/appwrite_functions.yml"
   pull_request:
     paths:
       - "packages/appwrite_functions_*/**"
+      # The function of an example reads its tables through the server core.
+      - "packages/appwrite_typed_core/**"
+      - "packages/appwrite_typed_server/**"
       - "examples/*/*_function/**"
       - ".github/workflows/appwrite_functions.yml"
 

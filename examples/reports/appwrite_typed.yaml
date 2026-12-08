@@ -2,9 +2,11 @@
 # Спека пакета reports_client: клиент функции `reports`.
 #
 # У функций нет схемы на сервере: что маршрут принимает, чем отвечает и чем
-# отказывает, сказано здесь. Снимок схемы не нужен.
+# отказывает, сказано здесь. Снимок схемы нужен для таблицы, которую функция
+# пишет сама: `uses`.
 
 appwrite: "2.7"
+database: reports                # база таблиц функции; живой тест задаёт свою
 
 package:
   name: reports_client
@@ -28,12 +30,17 @@ structs:
     used: int!
   ViewEvent:
     reportId: string!
+  ViewCount:
+    count: int!
 
 functions:
   reports:                       # id функции на сервере
     package:                     # пакет самой функции: reports_function
       description: The reports function.
     logRequests: true            # строка лога роутера на каждый запрос
+    uses:                        # таблицы, которые функция читает и пишет
+      tables:                    # с ключом своего выполнения
+        report_views: [create, list]
     env:                         # переменные окружения функции
       REPORTS_REGION: string!
       REPORTS_MAX_LINES: {type: int, default: 100}
@@ -70,3 +77,7 @@ functions:
         path: /views
         input: ViewEvent
         async: true
+      getViews:                  # сколько раз отчёт открывали: из таблицы
+        method: GET
+        path: /reports/$reportId/views
+        output: ViewCount

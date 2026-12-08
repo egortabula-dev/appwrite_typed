@@ -148,6 +148,28 @@ class ReportsFunctionClient {
         ),
       );
 
+  /// Calls `GET /reports/$reportId/views` of the function `reports` and waits
+  /// for its answer.
+  TaskEither<GetViewsException, ViewCount> getViews({
+    required String reportId,
+  }) => _executions
+      .call(
+        method: 'GET',
+        path: '/reports/${Uri.encodeComponent(reportId)}/views',
+      )
+      .mapLeft(GetViewsException.fromFailure)
+      .chainEither(GetViewsException.fromResponse)
+      .timedOut(_timeout, GetViewsTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'ReportsFunctionClient',
+          method: 'getViews',
+          targetKind: CallTargetKind.function,
+          target: 'reports',
+        ),
+      );
+
   /// Reads the execution [executionId] of the function: whether it has run
   /// and the status the function answered with. The answer itself is not
   /// kept by the server.

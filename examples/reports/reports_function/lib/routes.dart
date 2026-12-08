@@ -1,16 +1,20 @@
 // Created by appwrite_typed_gen. This file is yours: the generator does not write it again.
 import 'dart:async';
 
+import 'package:fpdart/fpdart.dart';
 import 'package:reports_function/reports_function.dart';
 
 /// The routes of the function `reports`: what each route does.
 ///
-/// The example keeps no state: what a route answers depends on what it is
-/// given, so the same calls give the same answers here, in the tests and on
-/// the server.
+/// The reports themselves keep no state: what those routes answer depends
+/// on what they are given, so the same calls give the same answers here, in
+/// the tests and on the server. The views are rows of the table
+/// `report_views`, written and counted through [tables].
 class ReportsRoutesImpl extends ReportsRoutes {
-  /// Routes that read the environment from [env], or from the process.
-  ReportsRoutesImpl({super.env});
+  /// Routes that read the environment from [env], or from the process, with
+  /// the clients of the tables from [tables], or from the key of each
+  /// execution.
+  ReportsRoutesImpl({super.env, super.tables});
 
   @override
   void configure(FunctionRouter router) {
@@ -71,7 +75,36 @@ class ReportsRoutesImpl extends ReportsRoutes {
       ['daily', 'weekly', 'monthly'].take(env.reportsMaxLines).toList();
 
   @override
-  FutureOr<void> countView(RouteRequest request, {required ViewEvent input}) {
+  Future<void> countView(
+    RouteRequest request, {
+    required ViewEvent input,
+  }) async {
     request.context.log('Viewed ${input.reportId}');
+    (await tables(request).reportViews
+            .createReportView(
+              payload: ReportViewCreatePayload(reportId: input.reportId),
+            )
+            .run())
+        .getOrElse((failure) => throw failure);
+  }
+
+  @override
+  Future<ViewCount> getViews(
+    RouteRequest request, {
+    required String reportId,
+  }) async {
+    final page =
+        (await tables(request).reportViews
+                .getReportViews(
+                  where: [ReportViewFields.reportId.equal(reportId)],
+                  limit: 1,
+                )
+                .run())
+            .getOrElse((failure) => throw failure);
+    return ViewCount(
+      count: page.total.getOrElse(
+        () => throw StateError('The server did not count the rows.'),
+      ),
+    );
   }
 }

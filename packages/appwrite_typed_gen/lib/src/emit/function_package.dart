@@ -16,14 +16,49 @@ const scaffoldHeader =
     '// Created by appwrite_typed_gen. This file is yours: the generator does '
     'not write it again.\n';
 
+/// The clients of the tables a function uses, generated as for a package
+/// with `target: server`.
+final class UsedTables {
+  /// Creates the [UsedTables].
+  const UsedTables({
+    required this.files,
+    required this.clients,
+    required this.database,
+    required this.dependencies,
+  });
+
+  /// The files of the clients and their models, formatted: path in the
+  /// package of the function to content.
+  final Map<String, String> files;
+
+  /// A client of each table: the field of the holder, its class, its file
+  /// and whether it takes a policy of repeats.
+  final List<
+    ({String id, String field, String client, String path, bool retries})
+  >
+  clients;
+
+  /// The id of the database the clients default to.
+  final String database;
+
+  /// The lines of `dependencies` of the pubspec the clients need.
+  final String dependencies;
+}
+
+/// The variable of the environment of a function that names the database of
+/// its tables, when it is not the one of the spec.
+const databaseVariable = 'APPWRITE_TYPED_DATABASE_ID';
+
 /// The package of [function] itself: what the generator writes every time,
 /// and what it creates once for the user.
 ///
-/// [structs] are the structs of the spec by name.
+/// [structs] are the structs of the spec by name. [tables] are the clients
+/// of the tables of `uses`, when it has any.
 ({Map<String, String> files, Map<String, String> scaffold}) emitFunctionPackage(
   FunctionSpec function,
-  Map<String, StructIR> structs,
-) {
+  Map<String, StructIR> structs, {
+  UsedTables? tables,
+}) {
   final served = function.package!;
   final package = served.name;
   final generated = 'package:$package/src/generated';
@@ -63,25 +98,43 @@ const scaffoldHeader =
   if (function.env.isNotEmpty) {
     files['$functionGeneratedDir/env.dart'] = _emitEnv(function);
   }
+  if (tables != null) {
+    files['$functionGeneratedDir/tables.dart'] = _emitTables(
+      function,
+      tables,
+      package,
+    );
+  }
   files['$functionGeneratedDir/routes.dart'] = _emitRoutes(
     function,
     generated,
     hasModels: models.isNotEmpty,
+    hasTables: tables != null,
   );
   files['$functionGeneratedDir/router.dart'] = _emitRouter(
     function,
     generated,
     hasModels: models.isNotEmpty,
   );
-  _checkNames(function, files);
+  _checkNames(function, {
+    ...files,
+    ...?tables?.files,
+  }, usesTables: tables != null);
+  const tablesDir = '$functionGeneratedDir/tables/';
   files['lib/$package.dart'] = [
     docComment(served.description),
     'library;',
     '',
     "export 'package:appwrite_functions_router/appwrite_functions_router.dart';",
+    if (tables != null)
+      "export 'package:appwrite_typed_server/appwrite_typed_server.dart';",
     for (final path in [
-      for (final path in files.keys)
-        if (!path.contains('/models/') || path.endsWith('/models.dart'))
+      for (final path in [...files.keys, ...?tables?.files.keys])
+        if (!path.startsWith(tablesDir)
+            ? !path.contains('/models/') || path.endsWith('/models.dart')
+            : !path.substring(tablesDir.length).contains('/') ||
+                  path.endsWith('/models.dart') ||
+                  path.endsWith('/exceptions.dart'))
           path.substring('lib/'.length),
     ]..sort())
       "export '$path';",
@@ -100,7 +153,7 @@ Future<dynamic> main(dynamic context) => _router.handle(context);
     files: files,
     scaffold: {
       'lib/routes.dart': scaffoldHeader + _emitImpl(function),
-      'pubspec.yaml': _pubspec(served),
+      'pubspec.yaml': _pubspec(served, tables?.dependencies ?? ''),
       'analysis_options.yaml': _analysisOptions,
     },
   );
@@ -108,9 +161,14 @@ Future<dynamic> main(dynamic context) => _router.handle(context);
 
 /// Fails when two classes of the package, or one of the package and one of
 /// the router, would have one name: the barrel exports them all.
-void _checkNames(FunctionSpec function, Map<String, String> files) {
+void _checkNames(
+  FunctionSpec function,
+  Map<String, String> files, {
+  required bool usesTables,
+}) {
   final declared = RegExp(
-    '^(?:abstract |final |sealed |base )*(?:class|enum|typedef) '
+    '^(?:abstract |final |sealed |base )*'
+    '(?:class|enum|mixin|extension type const|extension type|typedef) '
     r'(\w+)',
     multiLine: true,
   );
@@ -118,21 +176,33 @@ void _checkNames(FunctionSpec function, Map<String, String> files) {
   for (final MapEntry(key: path, value: source) in files.entries) {
     for (final match in declared.allMatches(source)) {
       final name = match[1]!;
-      final clash = [
-        name,
-        '${name}Mapper',
-      ].where(functionRuntimeNames.contains).firstOrNull;
+      final clash = [name, '${name}Mapper']
+          .where(
+            functionRuntimeNames.contains,
+          )
+          .firstOrNull;
+      final serverClash = usesTables
+          ? [
+              name,
+              '${name}Mapper',
+            ].where(serverRuntimeNames.contains).firstOrNull
+          : null;
       final other = owners[name];
-      if (clash == null && (other == null || other == path)) {
+      if (clash == null &&
+          serverClash == null &&
+          (other == null || other == path)) {
         owners[name] = path;
         continue;
       }
-      final where = clash == null
-          ? 'twice'
-          : 'next to `$clash` of appwrite_functions_router';
+      final where = switch ((clash, serverClash)) {
+        (final clash?, _) => 'next to `$clash` of appwrite_functions_router',
+        (_, final clash?) => 'next to `$clash` of appwrite_typed_server',
+        _ => 'twice',
+      };
       throw GenerationException(
         'Function `${function.id}`: its package would declare `$name` '
-        '$where. Rename the struct, or give the function another `name`.',
+        '$where. Rename the struct, give the function another `name`'
+        '${usesTables ? ', or give the table of `uses` another `model`' : ''}.',
         span: function.span,
       );
     }
@@ -209,8 +279,10 @@ String _emitRoutes(
   FunctionSpec function,
   String generated, {
   required bool hasModels,
+  required bool hasTables,
 }) {
   final hasEnv = function.env.isNotEmpty;
+  final tablesClass = function.tablesClass;
   final uris = {
     'dart:async',
     'package:appwrite_functions_router/appwrite_functions_router.dart',
@@ -221,13 +293,49 @@ String _emitRoutes(
         ))
       '$generated/models/models.dart',
     if (hasEnv) '$generated/env.dart',
+    if (hasTables) '$generated/tables.dart',
   };
+  final constructorDoc = switch ((hasEnv, hasTables)) {
+    (true, true) =>
+      'Routes that read the environment from [env], or from the process '
+          'when it is null, and make the clients of the tables with '
+          '[tables], or with the key of each execution when it is null.',
+    (true, false) =>
+      'Routes that read the environment from [env], or from the process '
+          'when it is null.',
+    _ =>
+      'Routes that make the clients of the tables with [tables], or with '
+          'the key of each execution when it is null.',
+  };
+  final constructor = hasEnv || hasTables
+      ? '''
+  ${docComment(constructorDoc, indent: 2)}
+  ${function.routesClass}({${[if (hasEnv) '${function.envClass}? env', if (hasTables) '$tablesClass Function(RouteRequest request)? tables'].join(', ')}})
+      : ${[if (hasEnv) '_env = env', if (hasTables) '_tables = tables ?? $tablesClass.forExecution'].join(', ')};
+
+'''
+      : '';
+  final tablesMembers = hasTables
+      ? '''
+  final $tablesClass Function(RouteRequest request) _tables;
+
+  /// The clients of the tables the function uses, made once for the
+  /// execution of [request], with the key Appwrite gave it.
+  ///
+  /// Throws [ServerSetupFailure] when the execution has no key, or the
+  /// environment is not that of a function of Appwrite; the router answers
+  /// it with 500.
+  $tablesClass tables(RouteRequest request) =>
+      request.attributes.putIfAbsent(
+            '$tablesClass',
+            () => _tables(request),
+          )
+          as $tablesClass;
+
+'''
+      : '';
   final env = hasEnv
       ? '''
-  /// Routes that read the environment from [env], or from the process when
-  /// it is null.
-  ${function.routesClass}({${function.envClass}? env}) : _env = env;
-
   ${function.envClass}? _env;
 
   /// The variables of the environment the spec lists, read once. Throws
@@ -246,7 +354,7 @@ ${imports(uris)}
 /// Implement it in `lib/routes.dart`. A route of the spec that is not
 /// implemented there stops the package from compiling.
 abstract class ${function.routesClass} {
-$env  /// Called once with the router, after the routes are added: add
+$constructor$env$tablesMembers  /// Called once with the router, after the routes are added: add
   /// middleware with `use`, `beforeSend`, `onSchedule` and `onEvent` here.
   void configure(FunctionRouter router) {}
 
@@ -257,10 +365,14 @@ ${[for (final route in function.routes) '${_routeDoc(route)}\n  ${_signature(rou
 
 String _emitImpl(FunctionSpec function) {
   final package = function.package!.name;
-  final constructor = function.env.isEmpty
+  final parameters = [
+    if (function.env.isNotEmpty) 'super.env',
+    if (function.uses.isNotEmpty) 'super.tables',
+  ];
+  final constructor = parameters.isEmpty
       ? ''
-      : '  /// Routes that read the environment from [env], or from the '
-            'process.\n  ${function.routesImpl}({super.env});\n\n';
+      : '  /// Routes ${[if (function.env.isNotEmpty) 'that read the environment from [env], or from the process', if (function.uses.isNotEmpty) 'with the clients of the tables from [tables], or from the key of each execution'].join(', and ')}.\n'
+            '  ${function.routesImpl}({${parameters.join(', ')}});\n\n';
   return '''
 import 'dart:async';
 
@@ -654,7 +766,7 @@ enum ${field.enumName} {
 /// for.
 const routerConstraint = '^0.2.0';
 
-String _pubspec(FunctionPackageSpec package) =>
+String _pubspec(FunctionPackageSpec package, String dependencies) =>
     '''
 name: ${package.name}
 description: ${jsonEncode(package.description)}
@@ -668,7 +780,7 @@ environment:
 
 dependencies:
   appwrite_functions_router: $routerConstraint
-  dart_mappable: ^4.10.0
+$dependencies  dart_mappable: ^4.10.0
 
 # The build on the server runs `dart pub get`, which resolves these too, on
 # the SDK of the runtime: their floors let it pick versions for Dart 3.8.
@@ -689,3 +801,91 @@ analyzer:
     strict-casts: true
     strict-raw-types: true
 ''';
+
+String _emitTables(FunctionSpec function, UsedTables tables, String package) {
+  final name = function.tablesClass;
+  final prefix = camel(function.name);
+  final retries = tables.clients.any((client) => client.retries);
+  final scopes = function.scopes.map((scope) => "'$scope'").join(', ');
+  final uris = {
+    'dart:io',
+    'package:appwrite_functions_router/appwrite_functions_router.dart',
+    'package:appwrite_typed_server/appwrite_typed_server.dart',
+    'package:dart_appwrite/dart_appwrite.dart',
+    'package:fpdart/fpdart.dart',
+    for (final client in tables.clients)
+      'package:$package/${client.path.substring('lib/'.length)}',
+  };
+  return '''
+${imports(uris)}
+
+/// The scopes the key of the function `${function.id}` needs for the tables
+/// it uses, and no more: what the operations of `uses` read and write.
+const ${prefix}Scopes = [$scopes];
+
+/// The id of the database of the tables, when the variable
+/// `$databaseVariable` of the function does not name another.
+const ${prefix}DatabaseId = ${literal(tables.database)};
+
+/// The clients of the tables the function `${function.id}` uses: `uses` of
+/// its spec, each with the operations it lists.
+final class $name {
+  /// The clients over [tablesDB], in the database [databaseId].
+  $name({
+    required TablesDB tablesDB,
+    required this.databaseId,
+    Option<ClientObserver> observer = const Option.none(),
+    Option<Duration> timeout = const Some(defaultCallTimeout),
+    ${retries ? 'Option<RetryPolicy> retry = const Option.none(),' : ''}
+  }) : _tablesDB = tablesDB,
+       _observer = observer,
+       _timeout = timeout${retries ? ',\n       _retry = retry' : ''};
+
+  /// The clients of the execution of [request]: with the key Appwrite gave
+  /// it, in the database `$databaseVariable` names, or in
+  /// [${prefix}DatabaseId]. [environment] is that of the process unless it
+  /// is given.
+  ///
+  /// Throws [ServerSetupFailure] when the execution has no key, or the
+  /// environment has no endpoint or project of a function.
+  factory $name.forExecution(
+    RouteRequest request, {
+    Map<String, String>? environment,
+  }) {
+    final env = environment ?? Platform.environment;
+    final server = AppwriteServer.forExecution(
+      apiKey: request.context.req.headers.apiKey,
+      environment: env,
+    ).fold((failure) => throw failure, (server) => server);
+    return $name(
+      tablesDB: TablesDB(server.client),
+      databaseId: switch (env['$databaseVariable']) {
+        final id? when id.isNotEmpty => id,
+        _ => ${prefix}DatabaseId,
+      },
+    );
+  }
+
+  final TablesDB _tablesDB;
+
+  /// The id of the database the clients work in.
+  final String databaseId;
+
+  final Option<ClientObserver> _observer;
+  final Option<Duration> _timeout;
+  ${retries ? 'final Option<RetryPolicy> _retry;' : ''}
+
+${[
+    for (final client in tables.clients) '''
+  /// The client of the table `${client.id}`.
+  late final ${client.client} ${client.field} = ${client.client}(
+    tablesDB: _tablesDB,
+    databaseId: databaseId,
+    observer: _observer,
+    timeout: _timeout,
+    ${client.retries ? 'retry: _retry,' : ''}
+  );''',
+  ].join('\n\n')}
+}
+''';
+}

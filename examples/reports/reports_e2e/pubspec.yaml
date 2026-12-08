@@ -16,6 +16,7 @@ dependencies:
     path: ../../../packages/appwrite_functions_router
   appwrite_typed:
     path: ../../../packages/appwrite_typed
+  dart_appwrite: 31.3.0
   flutter:
     sdk: flutter
   fpdart: ^1.2.0

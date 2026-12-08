@@ -6,4 +6,5 @@ export 'report.dart';
 export 'report_line.dart';
 export 'report_request.dart';
 export 'report_request_period.dart';
+export 'view_count.dart';
 export 'view_event.dart';

@@ -11,9 +11,15 @@ import 'scenarios.dart';
 
 const _env = function.ReportsEnv(reportsRegion: 'eu');
 
+/// The tables of the function, in memory.
+function.ReportsTables _tables(function.RouteRequest request) =>
+    function.ReportsTables(tablesDB: _memory, databaseId: 'in-process');
+
+final _memory = MemoryTablesDB();
+
 /// Routes whose `getTags` is not written yet.
 final class _Unfinished extends ReportsRoutesImpl {
-  _Unfinished() : super(env: _env);
+  _Unfinished() : super(env: _env, tables: _tables);
 
   @override
   FutureOr<List<String>> getTags(function.RouteRequest request) =>
@@ -28,7 +34,11 @@ void main() {
     reportsScenarios(
       () => _client(
         reportsInProcess(
-          function.buildReportsRouter(ReportsRoutesImpl(env: _env)).handle,
+          function
+              .buildReportsRouter(
+                ReportsRoutesImpl(env: _env, tables: _tables),
+              )
+              .handle,
         ),
       ),
       region: 'eu',
@@ -91,7 +101,11 @@ void main() {
     // Arrange: the client of another build sends a period the function does
     // not know.
     final functions = reportsInProcess(
-      function.buildReportsRouter(ReportsRoutesImpl(env: _env)).handle,
+      function
+          .buildReportsRouter(
+            ReportsRoutesImpl(env: _env, tables: _tables),
+          )
+          .handle,
     );
 
     // Act
