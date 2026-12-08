@@ -160,6 +160,30 @@ void main() {
       expect(failure, isA<MalformedFailure>());
     });
 
+    test('a refusal of 500 and above the spec names, though the server '
+        'marks the execution failed', () async {
+      answer(() => _execution(status: 'failed', code: 503, body: '{}'));
+
+      final result = await create().run();
+
+      expect(result.getLeft().toNullable(), isA<CreateReportBusy>());
+    });
+
+    test('an answer of 500 and above the spec does not name is an unknown '
+        'status, not an execution that did not finish', () async {
+      const body = '{"type":"internal_error","message":"Internal error"}';
+      answer(() => _execution(status: 'failed', code: 500, body: body));
+
+      final result = await create().run();
+
+      expect(
+        result.getLeft().toNullable(),
+        isA<CreateReportUnknownStatus>()
+            .having((failure) => failure.statusCode, 'statusCode', 500)
+            .having((failure) => failure.body, 'body', body),
+      );
+    });
+
     test('a function that did not finish names the execution', () async {
       answer(() => _execution(status: 'failed', code: 500));
 
@@ -251,6 +275,21 @@ void main() {
       final result = await reports.getReport(reportId: 'r1').run();
 
       expect(result.getLeft().toNullable(), isA<GetReportNotFound>());
+    });
+
+    test('the 404 of the router for a route the function does not have is '
+        'no refusal of the route', () async {
+      const body = '{"type":"route_not_found","message":"No route"}';
+      answer(() => _execution(code: 404, body: body));
+
+      final result = await reports.getReport(reportId: 'r1').run();
+
+      expect(
+        result.getLeft().toNullable(),
+        isA<GetReportUnknownStatus>()
+            .having((failure) => failure.statusCode, 'statusCode', 404)
+            .having((failure) => failure.body, 'body', body),
+      );
     });
   });
 

@@ -48,6 +48,7 @@ sealed class CreateReportException implements Exception {
     FunctionResponse(statusCode: 422) => const Left(
       CreateReportInvalidPeriod(),
     ),
+    FunctionResponse(statusCode: 503) => const Left(CreateReportBusy()),
     FunctionResponse(:final statusCode) => Left(
       CreateReportUnknownStatus(statusCode, response.body),
     ),
@@ -78,6 +79,15 @@ final class CreateReportInvalidPeriod extends CreateReportException {
 
   @override
   String toString() => 'CreateReportInvalidPeriod()';
+}
+
+/// The function refused with the status 503.
+final class CreateReportBusy extends CreateReportException {
+  /// Creates a [CreateReportBusy].
+  const CreateReportBusy();
+
+  @override
+  String toString() => 'CreateReportBusy()';
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -177,7 +187,10 @@ final class CreateReportDidNotFinish extends CreateReportException {
 }
 
 /// The function answered with a status the spec does not name: neither a
-/// success nor one of the refusals of the route.
+/// success nor one of the refusals of the route. A 404 of
+/// `appwrite_functions_router` for a path it has no route for comes here too,
+/// whatever the spec says of 404: the deployed function does not have the
+/// route.
 final class CreateReportUnknownStatus extends CreateReportException {
   /// Creates a [CreateReportUnknownStatus].
   const CreateReportUnknownStatus(this.statusCode, this.body);

@@ -146,6 +146,45 @@ void main() {
       expect(family, contains('CreateReportMalformed'));
     });
 
+    test('the 404 of the router for a missing route is no refusal of the '
+        'spec, and is checked after an execution that did not finish', () {
+      final family = _squashed(
+        _generate('''
+  reports:
+    routes:
+      createReport:
+        errors:
+          404: Missing
+''')['lib/src/exceptions/create_report_exception.dart']!,
+      );
+
+      const guard =
+          'FunctionResponse(routeNotFound:true)=>Left('
+          'CreateReportUnknownStatus(response.statusCode,response.body),),';
+      expect(family, contains(guard));
+      expect(
+        family.indexOf('FunctionResponse(finished:false)'),
+        lessThan(family.indexOf(guard)),
+      );
+      expect(
+        family.indexOf(guard),
+        lessThan(family.indexOf('FunctionResponse(statusCode:404)')),
+      );
+    });
+
+    test('a route without a 404 in the spec leaves it to the unknown '
+        'status', () {
+      final family = _generate('''
+  reports:
+    routes:
+      createReport:
+        errors:
+          409: Taken
+''')['lib/src/exceptions/create_report_exception.dart']!;
+
+      expect(family, isNot(contains('routeNotFound')));
+    });
+
     test('an async route returns the id of the execution and the client '
         'reads executions', () {
       final files = _generate('''

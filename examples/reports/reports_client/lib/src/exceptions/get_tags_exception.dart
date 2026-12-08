@@ -143,7 +143,10 @@ final class GetTagsDidNotFinish extends GetTagsException {
 }
 
 /// The function answered with a status the spec does not name: neither a
-/// success nor one of the refusals of the route.
+/// success nor one of the refusals of the route. A 404 of
+/// `appwrite_functions_router` for a path it has no route for comes here too,
+/// whatever the spec says of 404: the deployed function does not have the
+/// route.
 final class GetTagsUnknownStatus extends GetTagsException {
   /// Creates a [GetTagsUnknownStatus].
   const GetTagsUnknownStatus(this.statusCode, this.body);

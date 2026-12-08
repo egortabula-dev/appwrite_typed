@@ -33,7 +33,9 @@ enum ExecutionState {
   /// status code.
   completed,
 
-  /// The function did not answer: it threw, or it ran out of its time.
+  /// The function did not answer, as when it threw or ran out of its
+  /// time, or it answered with a status of 500 or above: the status code
+  /// tells which.
   failed,
 
   /// Waits for the time it was scheduled at.
@@ -165,6 +167,17 @@ final class FunctionResponse {
   /// time, it did not: the status code and the body are then the server's,
   /// not the function's.
   final bool finished;
+
+  /// Whether this is the refusal `appwrite_functions_router` gives a path
+  /// none of the routes of the function takes: a 404 whose body has
+  /// `"type": "route_not_found"`. The deployed function does not have the
+  /// route, which is not the refusal of a route that it has.
+  bool get routeNotFound =>
+      statusCode == 404 &&
+      switch (Either.tryCatch(() => jsonDecode(body), (_, _) => null)) {
+        Right(value: {'type': 'route_not_found'}) => true,
+        _ => false,
+      };
 
   /// The status code of the answer.
   final int statusCode;
@@ -533,9 +546,26 @@ final class FunctionExecutions {
           executionId: ExecutionId(execution.$id),
           statusCode: execution.responseStatusCode,
           body: execution.responseBody,
-          finished: execution.status != ExecutionStatus.failed,
+          finished: _answered(execution),
         ),
       );
+
+  /// Whether the function answered [execution].
+  ///
+  /// The server marks an execution failed both when the function did not
+  /// answer and when it answered with a status of 500 or above. In the
+  /// first case it gives the execution its own 500 with an empty body
+  /// (checked on Appwrite 2.7.3: the function threw, ran out of its time,
+  /// exited, or returned nothing), in the second the answer of the
+  /// function as it was. A function that itself answers 500 with an empty
+  /// body cannot be told from one that did not answer.
+  static bool _answered(models.Execution execution) =>
+      execution.status != ExecutionStatus.failed ||
+      switch (execution.responseStatusCode) {
+        0 => false,
+        500 => execution.responseBody.isNotEmpty,
+        _ => true,
+      };
 
   /// Queues a run of the function and returns at once, with the id of the
   /// execution: a request with [method] to [path], with [body] as JSON. With
