@@ -1,0 +1,27 @@
+{
+  "appwrite": "2.7",
+  "tables": [
+    {
+      "$id": "report_views",
+      "indexes": [
+        {
+          "columns": [
+            "report_id"
+          ],
+          "type": "key"
+        }
+      ],
+      "columns": [
+        {
+          "key": "report_id",
+          "type": "varchar",
+          "size": 64,
+          "required": true,
+          "array": false,
+          "default": null,
+          "description": "The report that was viewed."
+        }
+      ]
+    }
+  ]
+}

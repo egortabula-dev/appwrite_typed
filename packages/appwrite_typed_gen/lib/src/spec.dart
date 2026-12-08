@@ -1801,7 +1801,10 @@ class ProjectSpec {
     final jsonColumns = [
       for (final package in packages) ...[
         for (final table in package.tables) ...table.json.values,
-        for (final function in package.functions) ...function.values,
+        for (final function in package.functions) ...[
+          ...function.values,
+          for (final table in function.uses) ...table.json.values,
+        ],
       ],
     ];
     for (final column in jsonColumns) {
@@ -1856,7 +1859,29 @@ class ProjectSpec {
         }
       }
     }
-    if (packages.any((package) => package.tables.isNotEmpty)) {
+    final usesTables = [
+      for (final package in packages)
+        for (final function in package.functions)
+          if (function.uses.isNotEmpty) function,
+    ];
+    final pulledDatabase = environments
+        .where((environment) => environment.name == pullFrom)
+        .firstOrNull
+        ?.database;
+    if (database == null && pulledDatabase == null) {
+      for (final function in usesTables) {
+        problems.add(
+          Problem(
+            'Function `${function.id}` uses tables, and the spec names no '
+            '`database`: the clients need the id of the database of the '
+            'tables.',
+            span: function.span,
+          ),
+        );
+      }
+    }
+    if (usesTables.isNotEmpty ||
+        packages.any((package) => package.tables.isNotEmpty)) {
       for (final environment in environments) {
         if (environment.database != null) continue;
         problems.add(
@@ -1908,11 +1933,33 @@ class ProjectSpec {
   /// packages are generated for. Null when there are none.
   final String? pullFrom;
 
+  /// The id of the database of the tables of the server the packages are
+  /// generated for: `database`, or that of the environment of `pullFrom`.
+  String? get generatedDatabase =>
+      database ??
+      environments
+          .where((environment) => environment.name == pullFrom)
+          .firstOrNull
+          ?.database;
+
+  /// The packages, and for each function with `uses` the server package
+  /// of its tables: everything whose queries run against the tables.
+  List<Spec> get querySpecs => [
+    for (final package in packages) package,
+    for (final package in packages)
+      for (final function in package.functions)
+        if (function.uses.isNotEmpty)
+          Spec.ofUses(package, function, generatedDatabase ?? ''),
+  ];
+
   /// The ids of the tables of every package, each once, in order of first
   /// mention.
   List<String> get tableIds => {
-    for (final package in packages)
+    for (final package in packages) ...[
       for (final table in package.tables) table.id,
+      for (final function in package.functions)
+        for (final table in function.uses) table.id,
+    ],
   }.toList();
 
   /// The ids of the buckets of every package, each once, in order of first
@@ -1981,6 +2028,12 @@ void _checkServer(
       );
     }
   }
+  checkServerTables(at, tables, problems);
+}
+
+/// What a table that runs on a server cannot have: the parts that point at
+/// bucket clients or at Realtime. [at] says where the tables are.
+void checkServerTables(String at, List<TableSpec> tables, Problems problems) {
   for (final table in tables) {
     if (table.files.isNotEmpty) {
       problems.add(
@@ -2064,6 +2117,46 @@ class Spec {
     this.span,
   });
 
+  /// The package with `target: server` of the tables [function] of [owner]
+  /// uses, in the database [database]: what the package of the function
+  /// takes its table clients from.
+  ///
+  /// A table takes a struct as a server package does, with `Option`, and a
+  /// route as a function does, so a struct used by both is refused.
+  factory Spec.ofUses(Spec owner, FunctionSpec function, String database) {
+    final ofRoutes = reachableStructs([
+      for (final value in function.values) ?value.struct,
+    ], owner.structs);
+    final ofTables = reachableStructs([
+      for (final table in function.uses)
+        for (final json in table.json.values) ?json.struct,
+    ], owner.structs);
+    for (final name in ofRoutes.intersection(ofTables)) {
+      throw GenerationException(
+        'Function `${function.id}`: struct `$name` is used by a route and by '
+        'a table of `uses`, which the function would take in two forms. '
+        'Describe the column with a struct of its own.',
+        span: function.span,
+      );
+    }
+    return Spec(
+      appwrite: owner.appwrite,
+      endpoint: owner.endpoint,
+      project: owner.project,
+      database: database,
+      snapshot: owner.snapshot,
+      packageName: function.package!.name,
+      packageDescription: '',
+      directory: '',
+      tables: function.uses,
+      structs: [
+        for (final struct in owner.structs)
+          if (ofTables.contains(struct.name)) struct,
+      ],
+      target: Target.server,
+    );
+  }
+
   /// Parses a spec that describes exactly one package.
   factory Spec.fromYaml(String source, {Uri? sourceUrl}) {
     final packages = ProjectSpec.fromYaml(
@@ -2139,6 +2232,55 @@ class Spec {
 
   /// The functions of the project the package calls.
   final List<FunctionSpec> functions;
+
+  /// Reads the table [id] of `uses.tables` of the function [function]:
+  /// the list of its operations, or the settings of a table of a package
+  /// with `target: server`, which must list `operations` unless they say
+  /// `client: false`.
+  static TableSpec readUsedTable(
+    String function,
+    SpecText id,
+    SpecNode node,
+  ) {
+    final at = 'Function `$function`, `uses.tables.$id`';
+    final TableSpec table;
+    if (node case final SpecList list) {
+      table = TableSpec(
+        id: id.value,
+        span: id.span,
+        model: null,
+        plural: null,
+        operations: _operationNames(
+          list,
+          at,
+          all: TableSpec.allOperations,
+        ),
+        columns: null,
+        relations: const {},
+        queries: const [],
+      );
+    } else {
+      final yaml = node.map(at);
+      table = _table(id, yaml);
+      // A table only related to another has its models alone.
+      if (!table.hasClient) return table;
+      if (!yaml.contains('operations')) {
+        yaml.fail(
+          '$at needs `operations`: what the function does with the table. '
+          'They give the key of the function its scopes, so none are '
+          'assumed.',
+        );
+      }
+    }
+    if (table.operations.isEmpty) {
+      throw GenerationException(
+        '$at lists no operation. List what the function does with the '
+        'table, or leave the table out of `uses`.',
+        span: id.span,
+      );
+    }
+    return table;
+  }
 
   static TableSpec _table(SpecText id, SpecMap yaml) {
     final at = 'Table `$id`';
@@ -2690,9 +2832,17 @@ Set<String> _operations(
   String at, {
   required List<String> all,
   required List<String> byDefault,
+}) => switch (yaml['operations']) {
+  null => byDefault.toSet(),
+  final node => _operationNames(node, at, all: all),
+};
+
+/// The operations [node] lists, each one of [all].
+Set<String> _operationNames(
+  SpecNode node,
+  String at, {
+  required List<String> all,
 }) {
-  final node = yaml['operations'];
-  if (node == null) return byDefault.toSet();
   final operations = {for (final name in node.list().names()) name.value};
   final unknown = operations.difference(all.toSet());
   if (unknown.isNotEmpty) {

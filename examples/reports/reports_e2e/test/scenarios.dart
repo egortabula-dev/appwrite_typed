@@ -10,9 +10,12 @@ L failureOf<L, T>(Either<L, T> result) =>
 
 /// What the client of reports gets from the function, the same in one
 /// process and on the server. [region] is `REPORTS_REGION` of the function.
+/// [describeExecution] tells what is known of an execution that did not end
+/// as expected, such as its logs.
 void reportsScenarios(
   ReportsFunctionClient Function() reports, {
   required String region,
+  Future<String> Function(ExecutionId id)? describeExecution,
 }) {
   group('createReport', () {
     test('answers a typed report', () async {
@@ -135,28 +138,37 @@ void reportsScenarios(
     expect(tags, ['daily', 'weekly', 'monthly']);
   });
 
-  test('countView starts the function and its execution completes', () async {
-    // Arrange
+  test('countView starts the function, which writes the view to its table, '
+      'and getViews counts it', () async {
+    // Arrange: a report of its own, so the count starts at nothing.
     final client = reports();
+    final reportId = 'r-${DateTime.now().microsecondsSinceEpoch}';
 
     // Act
     final id = success(
-      await client.countView(input: const ViewEvent(reportId: 'r1')).run(),
+      await client.countView(input: ViewEvent(reportId: reportId)).run(),
     );
     var execution = success(
       await client.getExecution(executionId: id).run(),
     );
-    for (
-      var i = 0;
-      i < 30 && execution.state != ExecutionState.completed;
-      i++
-    ) {
+    final deadline = DateTime.now().add(const Duration(seconds: 60));
+    while (execution.state != ExecutionState.completed &&
+        execution.state != ExecutionState.failed &&
+        DateTime.now().isBefore(deadline)) {
       await Future<void>.delayed(const Duration(seconds: 1));
       execution = success(await client.getExecution(executionId: id).run());
     }
+    final details = describeExecution == null
+        ? ''
+        : ': ${await describeExecution(id)}';
+    final ended =
+        'the execution ended ${execution.state} with '
+        '${execution.statusCode}$details';
+    expect(execution.state, ExecutionState.completed, reason: ended);
+    expect(execution.statusCode, const Some(204), reason: ended);
+    final views = success(await client.getViews(reportId: reportId).run());
 
     // Assert
-    expect(execution.state, ExecutionState.completed);
-    expect(execution.statusCode, const Some(204));
+    expect(views.count, 1);
   });
 }

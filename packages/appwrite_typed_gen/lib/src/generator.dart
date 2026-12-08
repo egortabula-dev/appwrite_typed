@@ -871,12 +871,14 @@ Map<String, GeneratedPackage> generateProject(
               function,
               root: root,
               output: p.normalize(p.join(root, served.directory)),
+              snapshot: snapshot,
+              database: project.generatedDatabase,
             ),
           ),
   };
   problems.throwIfAny();
   final missing = missingIndexes([
-    for (final spec in project.packages) ...indexNeedsOf(spec, snapshot),
+    for (final spec in project.querySpecs) ...indexNeedsOf(spec, snapshot),
   ], snapshot);
   if (missing.isNotEmpty) onMissingIndexes?.call(missing);
   return generated.map((output, package) => MapEntry(output, package!));
@@ -889,9 +891,18 @@ GeneratedPackage _functionPackage(
   FunctionSpec function, {
   required String root,
   required String output,
+  required Snapshot snapshot,
+  required String? database,
 }) {
   final served = function.package!;
-  final emitted = emitFunctionPackage(function, resolveStructs(spec.structs));
+  final tables = function.uses.isEmpty
+      ? null
+      : _usedTables(spec, function, snapshot, database);
+  final emitted = emitFunctionPackage(
+    function,
+    resolveStructs(spec.structs),
+    tables: tables,
+  );
   _checkPubspec(
     'Function `${function.id}`',
     File(p.join(output, 'pubspec.yaml')),
@@ -899,6 +910,14 @@ GeneratedPackage _functionPackage(
     dependencies: {
       'appwrite_functions_router': VersionConstraint.parse(routerConstraint),
       'dart_mappable': null,
+      if (tables != null) ...{
+        'appwrite_typed_server': VersionConstraint.parse(
+          '>=$appwriteServerVersion.0-0 '
+          '<${_nextLine(appwriteServerVersion)}.0',
+        ),
+        'dart_appwrite': Version.parse(dartAppwriteSdkVersion),
+        'fpdart': null,
+      },
     },
     span: served.span,
   );
@@ -927,6 +946,8 @@ GeneratedPackage _functionPackage(
     {
       for (final MapEntry(key: path, value: source) in emitted.files.entries)
         path: _format(formatter, path, header + source),
+      // Formatted, and with the header, as the files of a server package.
+      ...?tables?.files,
     },
     scaffold: {
       for (final MapEntry(key: path, value: source) in emitted.scaffold.entries)
@@ -936,6 +957,80 @@ GeneratedPackage _functionPackage(
     },
     owned: const [functionGeneratedDir],
     build: GeneratedPackage.functionBuild,
+  );
+}
+
+/// The clients of the tables [function] of [spec] uses, as a package with
+/// `target: server` has them, moved under `lib/src/generated/tables` of the
+/// package of the function. [database] is the id the clients default to.
+UsedTables _usedTables(
+  Spec spec,
+  FunctionSpec function,
+  Snapshot snapshot,
+  String? database,
+) {
+  final at = 'Function `${function.id}`';
+  if (database == null) {
+    throw GenerationException(
+      '$at uses tables, and the spec names no `database`: the clients need '
+      'the id of the database of the tables.',
+      span: function.span,
+    );
+  }
+  final package = function.package!.name;
+  final tables = Spec.ofUses(spec, function, database);
+  final List<TableIR> resolved;
+  final Map<String, String> generated;
+  try {
+    resolved = resolve(tables, snapshot);
+    generated = generate(tables, snapshot);
+  } on GenerationException catch (error) {
+    final problems = [
+      for (final problem in error.problems)
+        Problem(
+          '$at, `uses`: ${problem.message}',
+          span: problem.span ?? function.span,
+          hint: problem.hint,
+        ),
+    ];
+    throw problems.length == 1
+        ? GenerationException(
+            problems.single.message,
+            span: problems.single.span,
+            hint: problems.single.hint,
+          )
+        : GenerationErrors(problems);
+  }
+  const from = 'lib/src/';
+  const to = '$functionGeneratedDir/tables/';
+  final files = {
+    for (final MapEntry(key: path, value: source) in generated.entries)
+      if (path.startsWith(from))
+        '$to${path.substring(from.length)}': source.replaceAll(
+          "'package:$package/src/",
+          "'package:$package/src/generated/tables/",
+        ),
+  };
+  return UsedTables(
+    files: files,
+    clients: [
+      for (final table in resolved)
+        if (table.spec.hasClient)
+          (
+            id: table.id,
+            field: camel(table.plural),
+            client: table.client,
+            path: '$to${snake(table.client)}.dart',
+            retries: RegExp(
+              r'Option<RetryPolicy>\s+retry',
+            ).hasMatch(files['$to${snake(table.client)}.dart']!),
+          ),
+    ],
+    database: database,
+    dependencies:
+        '  appwrite_typed_server: "$_coreLine"\n'
+        '  dart_appwrite: $dartAppwriteSdkVersion\n'
+        '  fpdart: ^1.2.0\n',
   );
 }
 

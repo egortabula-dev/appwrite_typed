@@ -2,3 +2,4 @@
 library;
 
 export 'src/in_process.dart';
+export 'src/memory_tables.dart';

@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 import 'package:reports_function/src/generated/env.dart';
 import 'package:reports_function/src/generated/models/models.dart';
+import 'package:reports_function/src/generated/tables.dart';
 
 /// The routes of the function `reports`: a method per route of the
 /// spec.
@@ -12,9 +13,14 @@ import 'package:reports_function/src/generated/models/models.dart';
 /// Implement it in `lib/routes.dart`. A route of the spec that is not
 /// implemented there stops the package from compiling.
 abstract class ReportsRoutes {
-  /// Routes that read the environment from [env], or from the process when
-  /// it is null.
-  ReportsRoutes({ReportsEnv? env}) : _env = env;
+  /// Routes that read the environment from [env], or from the process when it
+  /// is null, and make the clients of the tables with [tables], or with the key
+  /// of each execution when it is null.
+  ReportsRoutes({
+    ReportsEnv? env,
+    ReportsTables Function(RouteRequest request)? tables,
+  }) : _env = env,
+       _tables = tables ?? ReportsTables.forExecution;
 
   ReportsEnv? _env;
 
@@ -22,6 +28,18 @@ abstract class ReportsRoutes {
   /// [StateError] naming a variable that is not set or does not read; never
   /// its value.
   ReportsEnv get env => _env ??= ReportsEnv.read();
+
+  final ReportsTables Function(RouteRequest request) _tables;
+
+  /// The clients of the tables the function uses, made once for the
+  /// execution of [request], with the key Appwrite gave it.
+  ///
+  /// Throws [ServerSetupFailure] when the execution has no key, or the
+  /// environment is not that of a function of Appwrite; the router answers
+  /// it with 500.
+  ReportsTables tables(RouteRequest request) =>
+      request.attributes.putIfAbsent('ReportsTables', () => _tables(request))
+          as ReportsTables;
 
   /// Called once with the router, after the routes are added: add
   /// middleware with `use`, `beforeSend`, `onSchedule` and `onEvent` here.
@@ -58,4 +76,10 @@ abstract class ReportsRoutes {
   /// `POST /views`. Started without waiting: the caller does not read the
   /// answer.
   FutureOr<void> countView(RouteRequest request, {required ViewEvent input});
+
+  /// `GET /reports/$reportId/views`.
+  FutureOr<ViewCount> getViews(
+    RouteRequest request, {
+    required String reportId,
+  });
 }

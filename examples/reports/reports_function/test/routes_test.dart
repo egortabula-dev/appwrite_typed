@@ -1,13 +1,95 @@
+import 'dart:convert';
+
+import 'package:appwrite_functions_router/testing.dart';
+import 'package:dart_appwrite/dart_appwrite.dart' show AppwriteException;
+import 'package:dart_appwrite/dart_appwrite.dart' as sdk;
+import 'package:dart_appwrite/models.dart' as models;
 import 'package:reports_function/reports_function.dart';
 import 'package:reports_function/routes.dart';
 import 'package:test/test.dart';
-import 'package:appwrite_functions_router/testing.dart';
 
-FunctionTester _tester({ReportsEnv? env}) => FunctionTester(
-  buildReportsRouter(
-    ReportsRoutesImpl(env: env ?? const ReportsEnv(reportsRegion: 'eu')),
-  ).handle,
-);
+/// Keeps the rows of `report_views` in memory, and the databases it was
+/// asked for.
+final class _FakeTablesDB implements sdk.TablesDB {
+  final rows = <Map<String, dynamic>>[];
+  final databases = <String>{};
+
+  /// What a call throws instead of answering.
+  Object? failure;
+
+  @override
+  Future<models.Row> createRow({
+    required String databaseId,
+    required String tableId,
+    required String rowId,
+    required Map<dynamic, dynamic> data,
+    List<String>? permissions,
+    String? transactionId,
+  }) async {
+    if (failure case final error?) throw error;
+    databases.add(databaseId);
+    final row = <String, dynamic>{
+      r'$id': 'v${rows.length}',
+      r'$sequence': '${rows.length}',
+      r'$tableId': tableId,
+      r'$databaseId': databaseId,
+      r'$createdAt': '2026-12-08T10:00:00.000+00:00',
+      r'$updatedAt': '2026-12-08T10:00:00.000+00:00',
+      r'$permissions': permissions ?? <String>[],
+      ...data.cast<String, dynamic>(),
+    };
+    rows.add(row);
+    return models.Row.fromMap(row);
+  }
+
+  @override
+  Future<models.RowList> listRows({
+    required String databaseId,
+    required String tableId,
+    List<String>? queries,
+    String? transactionId,
+    bool? total,
+    int? ttl,
+  }) async {
+    if (failure case final error?) throw error;
+    databases.add(databaseId);
+    // Only the filter the routes send: `report_id` equal to one value.
+    final equal = [
+      for (final query in queries ?? const <String>[])
+        jsonDecode(query) as Map<String, dynamic>,
+    ].where((query) => query['method'] == 'equal');
+    final found = [
+      for (final row in rows)
+        if (equal.every(
+          (query) => (query['values'] as List<dynamic>).contains(
+            row[query['attribute']],
+          ),
+        ))
+          row,
+    ];
+    return models.RowList(
+      total: found.length,
+      rows: [for (final row in found.take(1)) models.Row.fromMap(row)],
+    );
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
+FunctionTester _tester({ReportsEnv? env, _FakeTablesDB? tablesDB}) =>
+    FunctionTester(
+      buildReportsRouter(
+        ReportsRoutesImpl(
+          env: env ?? const ReportsEnv(reportsRegion: 'eu'),
+          tables: (_) => ReportsTables(
+            tablesDB: tablesDB ?? _FakeTablesDB(),
+            databaseId: 'test',
+          ),
+        ),
+      ).handle,
+    );
 
 void main() {
   group('createReport', () {
@@ -159,13 +241,110 @@ void main() {
     expect(response.json, ['daily', 'weekly']);
   });
 
-  test('countView logs the view and answers 204', () async {
-    // Act
-    final response = await _tester().post('/views', json: {'reportId': 'r1'});
+  group('the views', () {
+    test('are written as rows, and counted by report', () async {
+      // Arrange
+      final tablesDB = _FakeTablesDB();
+      final tester = _tester(tablesDB: tablesDB);
 
-    // Assert
-    expect(response.status, 204);
-    expect(response.logs, contains('Viewed r1'));
+      // Act
+      final first = await tester.post('/views', json: {'reportId': 'r1'});
+      await tester.post('/views', json: {'reportId': 'r1'});
+      await tester.post('/views', json: {'reportId': 'r2'});
+      final count = await tester.get('/reports/r1/views');
+
+      // Assert
+      expect(first.status, 204);
+      expect(first.logs, contains('Viewed r1'));
+      expect(count.status, 200);
+      expect(count.json, {'count': 2});
+      expect(tablesDB.rows.map((row) => row['report_id']), ['r1', 'r1', 'r2']);
+      expect(tablesDB.databases, {'test'});
+    });
+
+    test('fail the route with 500 when the table fails', () async {
+      // Arrange
+      final tablesDB = _FakeTablesDB()
+        ..failure = AppwriteException(
+          'No scope',
+          401,
+          'general_unauthorized_scope',
+        );
+
+      // Act
+      final response = await _tester(
+        tablesDB: tablesDB,
+      ).get('/reports/r1/views');
+
+      // Assert
+      expect(response.status, 500);
+      expect(response.errors.join('\n'), contains('GetReportViewsForbidden'));
+    });
+
+    test('are refused with 500 outside a function of Appwrite: no endpoint, '
+        'and no key', () async {
+      // Arrange: the clients are made with the key of the execution.
+      final tester = FunctionTester(
+        buildReportsRouter(
+          ReportsRoutesImpl(env: const ReportsEnv(reportsRegion: 'eu')),
+        ).handle,
+      );
+
+      // Act
+      final response = await tester.get('/reports/r1/views');
+
+      // Assert
+      expect(response.status, 500);
+      expect(response.errors.join('\n'), contains('MissingEndpoint'));
+    });
+
+    test('are counted in the database the function names, or in that of '
+        'the spec', () async {
+      // Arrange: the clients of each execution are made with its key, and
+      // the routes are given fakes in their place.
+      final databases = <String>[];
+      FunctionTester tester(Map<String, String> environment) => FunctionTester(
+        buildReportsRouter(
+          ReportsRoutesImpl(
+            env: const ReportsEnv(reportsRegion: 'eu'),
+            tables: (request) {
+              databases.add(
+                ReportsTables.forExecution(
+                  request,
+                  environment: environment,
+                ).databaseId,
+              );
+              return ReportsTables(
+                tablesDB: _FakeTablesDB(),
+                databaseId: 'test',
+              );
+            },
+          ),
+        ).handle,
+      );
+      const function = {
+        'APPWRITE_FUNCTION_API_ENDPOINT': 'http://localhost/v1',
+        'APPWRITE_FUNCTION_PROJECT_ID': 'p',
+      };
+
+      // Act
+      for (final environment in [
+        {...function, 'APPWRITE_TYPED_DATABASE_ID': 'other'},
+        function,
+      ]) {
+        await tester(
+          environment,
+        ).get('/reports/r1/views', headers: {'x-appwrite-key': 'k'});
+      }
+
+      // Assert
+      expect(databases, ['other', reportsDatabaseId]);
+    });
+  });
+
+  test('the key of the function needs to read and write rows, and no '
+      'more', () {
+    expect(reportsScopes, ['rows.read', 'rows.write']);
   });
 
   test('logs a line per request', () async {

@@ -1744,6 +1744,52 @@
           "logRequests": {
             "type": "boolean",
             "description": "The router logs a line per execution: `GET /tags → 200 in 3 ms`. Needs `package`."
+          },
+          "uses": {
+            "type": "object",
+            "description": "The tables the function reads and writes, through server clients the generator puts into the package of the function. Needs `package`, a snapshot and `database`. The scopes of the key of the function come from the operations listed here.",
+            "additionalProperties": false,
+            "required": [
+              "tables"
+            ],
+            "properties": {
+              "tables": {
+                "type": "object",
+                "description": "Table ids of the snapshot. A list of operations, or the settings of a table of a package with `target: server`, which must list `operations` unless it says `client: false` (a related table: models only).",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "minItems": 1,
+                      "uniqueItems": true,
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "get",
+                          "list",
+                          "create",
+                          "update",
+                          "upsert",
+                          "increment",
+                          "decrement",
+                          "delete",
+                          "operators",
+                          "createRows",
+                          "upsertRows",
+                          "updateRows",
+                          "deleteRows",
+                          "permissions"
+                        ]
+                      }
+                    },
+                    {
+                      "$ref": "#/$defs/table"
+                    }
+                  ]
+                }
+              }
+            }
           }
         }
       }

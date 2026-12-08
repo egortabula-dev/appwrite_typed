@@ -50,6 +50,13 @@ FunctionRouter buildReportsRouter(ReportsRoutes routes) {
       final input = _read(() => ViewEvent.fromMap(request.jsonMap));
       await routes.countView(request, input: input);
       return const RouteResponse.empty();
+    })
+    ..get('/reports/:reportId/views', (request) async {
+      final output = await routes.getViews(
+        request,
+        reportId: request.param('reportId'),
+      );
+      return RouteResponse.json(output.toMap());
     });
   routes.configure(router);
   return router;

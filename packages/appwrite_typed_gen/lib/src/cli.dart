@@ -1162,7 +1162,7 @@ final class _Indexes extends _SpecCommand {
     }
     final problems = Problems();
     final needs = [
-      for (final package in spec.packages)
+      for (final package in spec.querySpecs)
         ...?problems.guard(() => indexNeedsOf(package, pulled.snapshot)),
     ];
     problems.throwIfAny();

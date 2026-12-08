@@ -18,6 +18,7 @@ class FunctionSpec {
     this.package,
     this.env = const [],
     this.logsRequests = false,
+    this.uses = const [],
     this.span,
   });
 
@@ -37,7 +38,7 @@ class FunctionSpec {
       );
     }
     yaml.keys(
-      const {'name', 'routes', 'package', 'env', 'logRequests'},
+      const {'name', 'routes', 'package', 'env', 'logRequests', 'uses'},
       hints: const {'logging': 'It is called `logRequests`.'},
     );
     final nameNode = yaml['name'];
@@ -92,7 +93,7 @@ class FunctionSpec {
             () => FunctionPackageSpec.read(id.value, packageNode),
           );
     if (packageNode == null) {
-      for (final key in const ['env', 'logRequests']) {
+      for (final key in const ['env', 'logRequests', 'uses']) {
         yaml[key]?.fail(
           '$at: `$key` describes the function itself, which is generated '
           'only with `package`.',
@@ -107,6 +108,30 @@ class FunctionSpec {
               const <(SpecText, SpecNode)>[])
         ?problems.guard(() => EnvVarSpec.read(at, key, node)),
     ];
+    final uses = <TableSpec>[];
+    if (yaml['uses'] case final usesNode? when packageNode != null) {
+      final usesMap = usesNode.map('$at, `uses`')..keys(const {'tables'});
+      final tables = usesMap.need(
+        'tables',
+        '$at, `uses` needs `tables`: the tables the function reads and '
+            'writes, with their operations.',
+      );
+      final entries =
+          problems.guard(() => tables.map('$at, `uses.tables`').entries()) ??
+          const <(SpecText, SpecNode)>[];
+      if (entries.isEmpty) {
+        problems.add(
+          Problem('$at, `uses.tables` names no table.', span: tables.span),
+        );
+      }
+      for (final (table, node) in entries) {
+        if (problems.guard(() => Spec.readUsedTable(id.value, table, node))
+            case final used?) {
+          uses.add(used);
+        }
+      }
+      checkServerTables(at, uses, problems);
+    }
     final fields = <String>{};
     for (final variable in env) {
       if (!fields.add(variable.name)) {
@@ -122,7 +147,9 @@ class FunctionSpec {
     }
     if (packageNode != null) {
       for (final route in routes) {
-        problems.guard(() => route.checkServed(at));
+        problems.guard(
+          () => route.checkServed(at, usesTables: uses.isNotEmpty),
+        );
       }
       final served = <String, RouteSpec>{};
       for (final route in routes) {
@@ -151,6 +178,7 @@ class FunctionSpec {
       env: env,
       logsRequests:
           problems.guard<bool?>(() => yaml['logRequests']?.boolean()) ?? false,
+      uses: uses,
       span: id.span,
     );
   }
@@ -174,6 +202,52 @@ class FunctionSpec {
 
   /// Whether the router of the function logs a line per execution.
   final bool logsRequests;
+
+  /// The tables the function reads and writes through clients of its own:
+  /// `uses.tables`, each with the operations it lists.
+  final List<TableSpec> uses;
+
+  /// The scopes of the key of the function, from [uses]: what every
+  /// operation it lists needs, and nothing more. Empty without [uses].
+  List<String> get scopes {
+    final needed = {
+      for (final table in uses) ...[
+        for (final operation in table.operations)
+          ...operationScopes[operation]!,
+        if (table.queries.isNotEmpty || table.aggregates.isNotEmpty)
+          'rows.read',
+      ],
+    };
+    return [
+      for (final scope in const ['rows.read', 'rows.write'])
+        if (needed.contains(scope)) scope,
+    ];
+  }
+
+  /// The scopes of the key each operation of a table needs. The clients
+  /// read and write rows only, never the schema.
+  static const operationScopes = <String, List<String>>{
+    'get': ['rows.read'],
+    'list': ['rows.read'],
+    'watch': ['rows.read'],
+    'create': ['rows.write'],
+    'update': ['rows.write'],
+    'upsert': ['rows.write'],
+    'increment': ['rows.write'],
+    'decrement': ['rows.write'],
+    'delete': ['rows.write'],
+    // Changes the server makes within update and upsert.
+    'operators': [],
+    'createRows': ['rows.write'],
+    'upsertRows': ['rows.write'],
+    'updateRows': ['rows.write'],
+    'deleteRows': ['rows.write'],
+    // Reads the row, and replaces its permissions.
+    'permissions': ['rows.read', 'rows.write'],
+  };
+
+  /// The name of the class of the clients of the tables of [uses].
+  String get tablesClass => '${name}Tables';
 
   /// Where the function is declared in the spec file.
   final SourceSpan? span;
@@ -450,9 +524,9 @@ class RouteSpec {
   ///
   /// The client takes more than the router of the function: a status of
   /// 1xx or 3xx, or a path the router reads otherwise.
-  void checkServed(String at) {
+  void checkServed(String at, {bool usesTables = false}) {
     final where = '$at, route `$name`';
-    if (routesMembers.contains(name)) {
+    if (routesMembers.contains(name) || (usesTables && name == 'tables')) {
       throw GenerationException(
         '$where: every routes class of a function has `$name` already. '
         'Name the route otherwise.',
