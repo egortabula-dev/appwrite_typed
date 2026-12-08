@@ -37,8 +37,8 @@
    внутри функций. Начато: общее ядро `appwrite_typed_core` без SDK, пакет
    `appwrite_typed_server` поверх `dart_appwrite` и клиенты таблиц для
    сервера из спеки, `target: server`, см.
-   [«Серверное ядро»](#серверное-ядро). Дальше — массовые операции над
-   строками и права строк.
+   [«Серверное ядро»](#серверное-ядро), с операциями над многими строками
+   одним запросом. Дальше — права строки отдельной операцией.
 4. **Другие языки** — если подход себя оправдает.
 
 Что из этого следует уже сейчас: имена пакетов и спеки не привязаны к
@@ -81,7 +81,7 @@ YAML-спеки рабочий пакет.
 | Presence: кто онлайн, статус, живой список | есть, проверено на сервере |
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package` | есть, проверено на сервере |
-| Клиенты таблиц для сервера на `dart_appwrite`, `target: server` | есть, проверено на сервере |
+| Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
 | Свои типы колонок: JSON в текстовой колонке, `Uri`, `Duration` | есть, проверено на сервере |
 | Данные для тестов приложения: `fakePost()` и сравнение страниц, `testing` | есть |
 | Клиент в памяти для тестов приложения | нет |
@@ -378,10 +378,14 @@ tables:
 | `increment` | `incrementOrder`: прибавить к числовой колонке за один шаг на сервере | нет |
 | `decrement` | `decrementOrder`: вычесть из числовой колонки | нет |
 | `watch` | `watchOrders`, `watchOrder`: потоки событий Realtime | нет |
-| `operators` | список `operators` у `update` и `upsert` и класс `OrderOperators`: изменения, которые сервер делает сам | нет |
+| `operators` | список `operators` у `update`, `upsert` и `updateRows` и класс `OrderOperators`: изменения, которые сервер делает сам | нет |
+| `createRows`, `upsertRows` | `createOrders`, `upsertOrders`: много строк одним запросом, только в пакете с `target: server` | нет |
+| `updateRows`, `deleteRows` | `updateOrders`, `deleteOrders`: все строки по фильтрам одним запросом, только в пакете с `target: server` | нет |
 
 Без ключа `operations` генерируются пять обычных. `upsert`, счётчики,
-`watch` и `operators` появляются, только если их перечислить.
+`watch`, `operators` и операции над многими строками появляются, только если
+их перечислить. Об операциях над многими строками — «Много строк одним
+запросом».
 
 | Спека | Что получится |
 |---|---|
@@ -591,6 +595,8 @@ posts:
 | `createPost`, `upsertPost` | необязательный `permissions` | обязательный `ownerId` (и `teamId`, если набору нужна команда); права проставляет клиент |
 | `updatePost` | принимает `permissions`, payload необязателен | прав не меняет, payload обязателен |
 | `staged(...)` в транзакции | так же, как обычные | так же, как обычные |
+| `PostDraft` у `createPosts`, `upsertPosts` (сервер) | необязательный `permissions` | обязательный `ownerId` у каждой строки |
+| `updatePosts` (сервер) | принимает `permissions` для всех найденных строк | прав не меняет |
 | `operations` для `commit` | обязательные `permissions` у создания и upsert: сервер не даёт таким строкам прав создателя | обязательный `ownerId`, как у обычных |
 
 Значения — имена наборов `RowPermissions`: `private`, `publicRead`,
@@ -4602,6 +4608,7 @@ class CachedPost with CachedPostMappable { ... }
 | Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
 | В пакете с `target: server` есть `buckets`, `auth`, `teams`, `messaging` или `functions`, у таблицы `files`, `watch` или `streams`; в нём нет `tables` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
+| `createRows`, `upsertRows`, `updateRows` или `deleteRows` в пакете без `target: server`, или у таблицы с колонкой-связью | Перенести в пакет с `target: server`; у таблицы со связями — убрать: сервер их там не выполняет |
 | `target` не `flutter` и не `server` | Исправить значение |
 | Неизвестный ключ на любом уровне спеки | Опечатка в спеке; генератор называет ключ, который, скорее всего, имелся в виду |
 | Значение не той формы: список вместо описания таблицы, число вместо текста | Исправить по сообщению |
@@ -5016,6 +5023,78 @@ final product = await products.getProductBySku(sku: 'T-1').run();
   Генератор проверяет, что в нём есть `appwrite_typed_server`, `dart_appwrite
   31.3.0`, `dart_mappable` и `fpdart`.
 
+#### Много строк одним запросом
+
+Операции `createRows`, `upsertRows`, `updateRows` и `deleteRows` пишут много
+строк одним запросом. Серверу для них нужен ключ API, поэтому генератор
+принимает их только в пакете с `target: server`, и по умолчанию их нет.
+
+```yaml
+products_server:
+  target: server
+  tables:
+    products:
+      operations: [get, list, createRows, upsertRows, updateRows, deleteRows]
+```
+
+```dart
+// Строки — черновики: колонки, необязательный id и права.
+final created = await products.createProducts(
+  rows: [
+    for (final item in batch)
+      ProductDraft(
+        payload: ProductCreatePayload(title: item.title, sku: item.sku, price: item.price),
+        id: Some(ProductId(item.sku)),
+      ),
+  ],
+).run(); // PartialList<ProductDocument>
+
+// Все цифровые товары: сколько строк изменилось.
+final changed = await products.updateProducts(
+  payload: const ProductUpdatePayload(isActive: Some(false)),
+  where: [ProductFields.kind.equal(ProductKind.digital)],
+).run(); // int
+
+final deleted = await products.deleteProducts(
+  where: [ProductFields.stock.equal(0)],
+).run(); // int
+```
+
+- **Черновик строки** — `ProductDraft`: `payload` из `ProductCreatePayload`,
+  `id` (без него клиент создаёт уникальный) и `permissions`. Если у таблицы
+  в спеке есть политика прав, вместо `permissions` черновик берёт её
+  параметры, например `ownerId`, — у каждой строки свои.
+- **Не больше 100 строк за вызов** у `createProducts` и `upsertProducts`:
+  столько принимает сервер (`_APP_LIMIT_DATABASE_BATCH`). С большим числом
+  вызов сразу отвечает `…TooManyRows` с `count` и `limit` и ничего не
+  отправляет; на части клиент не делит. Если на вашем сервере лимит другой,
+  передайте клиенту `bulkBatchSize`. Пустой список ничего не отправляет.
+- **Ошибка — на весь вызов.** Занятый id, повтор id в одном вызове или
+  занятое уникальное значение — `…AlreadyExists` или `…UniqueViolation`, и
+  ни одна строка вызова не записана (проверено на сервере).
+- **Ответ create и upsert — записанные строки,** все, включая те, что upsert
+  не изменил. Строки, которые не разобрались в модель, лежат в
+  `failures`, а не роняют вызов.
+- **`updateProducts` и `deleteProducts` возвращают число строк,** которые
+  сервер изменил или удалил. Без фильтров меняется или удаляется вся
+  таблица: это не запрещено. `updateProducts` принимает тот же
+  `ProductUpdatePayload`, `operators` (если они есть у таблицы) и, если у
+  таблицы нет политики прав, `permissions` — заменить права всех найденных
+  строк; пустое изменение —
+  `UpdateProductsNothingToUpdate` без запроса.
+- **`where` таблицы из спеки сюда не добавляется:** какие строки менять,
+  решает только `where` вызова.
+- **Таблица со связями не поддерживается:** сервер отказывает в операциях
+  над многими строками, если у таблицы есть колонка-связь, и генератор
+  отклоняет такую спеку.
+- **Эти вызовы не повторяются,** даже с `retry`: это запись. На большой
+  таблице update и delete идут дольше обычного, и им может понадобиться
+  больший `timeout` клиента; `…TimedOut` не значит, что ничего не
+  изменилось.
+- События Realtime, вебхуки и триггеры функций у сервера приходят только
+  для первых 100 строк update и delete: столько строк сервер кладёт в
+  ответ. Так написано в исходниках Appwrite; на сервере не проверялось.
+
 ## Версии и совместимость
 
 ### Правило
@@ -5096,7 +5175,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Avatars | все 11 методов клиентского SDK: картинки — `AvatarsClient`, фото пользователя и своё фото — у клиента авторизации. Часовой пояс и заголовки скриншота — нет, см. раздел «Avatars» |
 | Locale | все 8 методов клиентского SDK, `LocaleClient`, см. раздел «Locale» |
 | Presences | список, запись, изменение, удаление и `Realtime.upsertPresence`: `PresenceClient`, см. раздел «Presence». Чтения по id записи нет: у пользователя одна запись, её читает `getOf(userId:)`; `ttl` списка и `purge` не взяты |
-| TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации. Массовые операции, права строк, транзакции и Realtime — нет. См. «Клиенты таблиц на сервере» |
+| TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`. Права строки отдельной операцией, транзакции и Realtime — нет. См. «Клиенты таблиц на сервере» |
 | Остальное серверное API (`dart_appwrite`): Users, Storage, Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
@@ -5447,16 +5526,17 @@ final posts = PostsClient(
 |---|---|---|
 | 404 `row_not_found` | `NotFound` | чтение, обновление, удаление |
 | 401, 403 | `Forbidden` | все |
-| 403 `row_delete_restricted` | `Restricted` | удаление |
-| 409 `row_already_exists` и прочие 409 | `AlreadyExists` | создание |
-| 409 `row_unique_constraint_violation` | `UniqueViolation` | создание, обновление |
-| 409 `row_update_conflict` | `Conflict` | обновление |
+| 403 `row_delete_restricted` | `Restricted` | удаление, удаление многих строк |
+| 409 `row_already_exists` и прочие 409 | `AlreadyExists` | создание, создание и upsert многих строк |
+| 409 `row_unique_constraint_violation` | `UniqueViolation` | создание, обновление, все операции над многими строками, кроме удаления |
+| 409 `row_update_conflict` | `Conflict` | обновление, обновление многих строк |
 | 400 `general_cursor_not_found` | `CursorNotFound` | список |
-| прочие 400 | `Rejected` с текстом сервера | список, создание, обновление, агрегаты. Например, `database_query_out_of_range`: сумма не поместилась в число базы |
+| прочие 400 | `Rejected` с текстом сервера | список, создание, обновление, агрегаты, все операции над многими строками. Например, `database_query_out_of_range`: сумма не поместилась в число базы |
 | 429 | `RateLimited` | все |
 | 500 и выше, кроме 501 | `ServerError` с кодом ответа | все |
 | строка не разобралась в модель | `MalformedRow` | чтение, создание, обновление |
-| пустой набор изменений | `NothingToUpdate` | обновление |
+| пустой набор изменений | `NothingToUpdate` | обновление, обновление многих строк |
+| строк больше `bulkBatchSize` | `TooManyRows` с `count` и `limit`, без запроса | создание и upsert многих строк |
 
 ### Уходит в `Unexpected`
 
@@ -6049,6 +6129,15 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `Prod
 | Агрегация `getCatalogStats` | число строк |
 | `deleteProduct`, затем `getProduct` | `GetProductNotFound` |
 | `createProduct` с занятым id | `CreateProductAlreadyExists` |
+| `createProducts` со 100 строками, своими id | 100 строк, `total` 100 |
+| `createRows` и `upsertRows` SDK со 101 строкой | 400: лимит сервера — 100 |
+| `createProducts` со 101 строкой | `CreateProductsTooManyRows`, без запроса |
+| `createProducts` с занятым id; с занятым `sku` | `CreateProductsAlreadyExists`; `CreateProductsUniqueViolation`; ни одна строка вызова не записана |
+| `upsertProducts`: 50 новых, одна изменённая, одна без изменений | 52 строки в ответе, изменение записано |
+| `upsertProducts` с одним id дважды | `UpsertProductsAlreadyExists` |
+| `updateRows` SDK по 150 строкам | в ответе 100 строк, `total` 150 |
+| `updateProducts` с фильтром и оператором `multiply`; с `permissions` | число изменённых строк, новые значения и права |
+| `deleteProducts` с фильтром; без фильтра | число удалённых строк; таблица пуста |
 
 ### Не подтверждено
 

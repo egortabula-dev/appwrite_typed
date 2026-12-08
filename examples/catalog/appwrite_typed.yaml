@@ -53,13 +53,14 @@ packages:
               - stock > 0
 
   # Та же таблица внутри функции или на бэкенде: SDK dart_appwrite, Dart 3.8,
-  # без Realtime. Читает все строки: условия витрины ему не нужны.
+  # без Realtime. Читает все строки: условия витрины ему не нужны. Пишет и
+  # много строк одним запросом: createRows, upsertRows, updateRows, deleteRows.
   products_server:
     target: server
     description: Server client for the products table.
     tables:
       products:
-        operations: [get, list, create, update, upsert, increment, decrement, delete, operators]
+        operations: [get, list, create, update, upsert, increment, decrement, delete, operators, createRows, upsertRows, updateRows, deleteRows]
         aggregates:
           getCatalogStats:
             model: CatalogStats

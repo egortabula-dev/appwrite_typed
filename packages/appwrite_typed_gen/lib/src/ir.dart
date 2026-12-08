@@ -699,9 +699,26 @@ class TableIR {
   /// `OrderOperators`.
   String get operatorsClass => '${model}Operators';
 
+  /// `OrderDraft`: a row of the operations on many rows.
+  String get draft => '${model}Draft';
+
+  /// Whether the client creates or replaces many rows in one request, and
+  /// so takes them as drafts.
+  bool get writesDrafts =>
+      spec.operations.contains('createRows') ||
+      spec.operations.contains('upsertRows');
+
   /// Whether `update` and `upsert` take operators that change columns on
   /// the server.
   bool get hasOperators => spec.operations.contains('operators');
+
+  /// The operations of the client that create rows from the create payload
+  /// and so need every required column: `create`, `createRows` and
+  /// `upsertRows`.
+  List<String> get creates => [
+    for (final key in const ['create', 'createRows', 'upsertRows'])
+      if (spec.operations.contains(key)) key,
+  ];
 
   /// The columns written by the client that take an operator.
   Iterable<ColumnIR> get operatorColumns =>
@@ -799,11 +816,12 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
           else if (column.isRequired &&
               column.defaultValue == null &&
               !column.isArray &&
-              table.spec.operations.contains('create'))
+              table.creates.isNotEmpty)
             throw GenerationException(
               'Table `${table.id}`: a row cannot be created without the '
               'required column `${column.key}`, and its type `${column.type}` '
-              'is not supported. Leave `create` out of `operations`.',
+              'is not supported. Leave ${_listed(table.creates)} out of '
+              '`operations`.',
               span: table.spec.span,
             ),
       ],
@@ -903,7 +921,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
         columns: table.spec.columns,
         relations: table.spec.relations,
       );
-      if (table.spec.operations.contains('create')) {
+      if (table.creates.isNotEmpty) {
         final left = table.columns
             .where((c) => c.isRequiredOnCreate && !table.view.isChosen(c))
             .map((c) => c.key);
@@ -911,18 +929,37 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
           throw GenerationException(
             'Table `${table.id}`: a row cannot be created without the required '
             'columns ${left.join(', ')}. Add them to `columns`, or leave '
-            '`create` out of `operations`.',
+            '${_listed(table.creates)} out of `operations`.',
             span: table.spec.span,
           );
         }
       }
+      final bulk = [
+        for (final key in TableSpec.bulkOperations)
+          if (table.spec.operations.contains(key)) key,
+      ];
+      final relationship = table.schema.columns
+          .where((column) => column.type == 'relationship')
+          .map((column) => column.key)
+          .firstOrNull;
+      if (bulk.isNotEmpty && relationship != null) {
+        throw GenerationException(
+          'Table `${table.id}`: ${_listed(bulk)} cannot be offered, because '
+          'the table has the relationship column `$relationship`: the server '
+          'refuses operations on many rows there. Leave them out of '
+          '`operations`.',
+          span: table.spec.span,
+        );
+      }
       if (table.hasOperators) {
         final operations = table.spec.operations;
-        if (!operations.contains('update') && !operations.contains('upsert')) {
+        if (!operations.contains('update') &&
+            !operations.contains('upsert') &&
+            !operations.contains('updateRows')) {
           throw GenerationException(
             'Table `${table.id}`: `operators` adds changes made on the server '
-            'to `update` and `upsert`. Add one of them to `operations`, or '
-            'leave `operators` out.',
+            'to `update`, `upsert` and `updateRows`. Add one of them to '
+            '`operations`, or leave `operators` out.',
             span: table.spec.span,
           );
         }
@@ -1409,3 +1446,11 @@ ColumnIR _column(
   }
   return ColumnIR(schema: column, kind: kind, owner: owner, related: related);
 }
+
+/// [keys] in backticks, joined with commas and `and`.
+String _listed(List<String> keys) => switch (keys) {
+  [final one] => '`$one`',
+  [...final most, final last] =>
+    '${most.map((key) => '`$key`').join(', ')} and `$last`',
+  [] => '',
+};

@@ -76,6 +76,83 @@ final class _FakeTablesDB implements TablesDB {
     return models.Row.fromMap({..._row(rowId), ...data});
   }
 
+  /// The rows of the bulk calls, and their data and queries.
+  List<Map<dynamic, dynamic>>? sentRows;
+  Map<dynamic, dynamic>? sentData;
+  List<String>? sentQueries;
+
+  /// What a bulk update or delete says it changed.
+  int changed = 0;
+
+  /// What a call throws instead of answering.
+  Object? failure;
+
+  models.RowList _written(List<Map<dynamic, dynamic>> rows) => models.RowList(
+    total: rows.length,
+    rows: [
+      for (final row in rows)
+        models.Row.fromMap({
+          ..._row(row[r'$id'] as String),
+          ...row.cast<String, dynamic>(),
+        }),
+    ],
+  );
+
+  @override
+  Future<models.RowList> createRows({
+    required String databaseId,
+    required String tableId,
+    required List<Map<dynamic, dynamic>> rows,
+    String? transactionId,
+  }) async {
+    calls.add('createRows ${rows.length}');
+    if (failure case final error?) throw error;
+    sentRows = rows;
+    return _written(rows);
+  }
+
+  @override
+  Future<models.RowList> upsertRows({
+    required String databaseId,
+    required String tableId,
+    required List<Map<dynamic, dynamic>> rows,
+    String? transactionId,
+  }) async {
+    calls.add('upsertRows ${rows.length}');
+    if (failure case final error?) throw error;
+    sentRows = rows;
+    return _written(rows);
+  }
+
+  @override
+  Future<models.RowList> updateRows({
+    required String databaseId,
+    required String tableId,
+    Map<dynamic, dynamic>? data,
+    List<String>? queries,
+    String? transactionId,
+  }) async {
+    calls.add('updateRows');
+    if (failure case final error?) throw error;
+    sentData = data;
+    sentQueries = queries;
+    // The answer carries at most a batch of rows; the total is the count.
+    return models.RowList(total: changed, rows: const []);
+  }
+
+  @override
+  Future<models.RowList> deleteRows({
+    required String databaseId,
+    required String tableId,
+    List<String>? queries,
+    String? transactionId,
+  }) async {
+    calls.add('deleteRows');
+    if (failure case final error?) throw error;
+    sentQueries = queries;
+    return models.RowList(total: changed, rows: const []);
+  }
+
   @override
   Object? noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('${invocation.memberName}');
@@ -194,4 +271,224 @@ void main() {
       ]);
     },
   );
+
+  group('rows written in one request', () {
+    ProductDraft draft(String sku, {String? id}) => ProductDraft(
+      payload: ProductCreatePayload(title: 'Tea $sku', sku: sku, price: 1),
+      id: Option.fromNullable(id).map(ProductId.new),
+    );
+
+    test('are sent with their ids and permissions, and come back as '
+        'models', () async {
+      // Arrange
+      final tables = _FakeTablesDB();
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      final result = await client
+          .createProducts(
+            rows: [
+              draft('A', id: 'a'),
+              ProductDraft(
+                payload: const ProductCreatePayload(
+                  title: 'B',
+                  sku: 'B',
+                  price: 2,
+                ),
+                permissions: Some(RowPermissions.readOnly()),
+              ),
+            ],
+          )
+          .run();
+
+      // Assert
+      final page = result.getOrElse((failure) => fail('$failure'));
+      expect(page.items.map((product) => product.sku), ['A', 'B']);
+      expect(page.total, const Some(2));
+      expect(tables.sentRows![0], containsPair(r'$id', 'a'));
+      expect(tables.sentRows![0], isNot(contains(r'$permissions')));
+      expect(tables.sentRows![1][r'$id'], isNotEmpty);
+      expect(
+        tables.sentRows![1],
+        containsPair(r'$permissions', ['read("any")']),
+      );
+    });
+
+    test('are refused past the size of a batch, before any request', () async {
+      // Arrange
+      final tables = _FakeTablesDB();
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+      final small = ProductsClient(
+        tablesDB: tables,
+        databaseId: 'production',
+        bulkBatchSize: 2,
+      );
+
+      // Act
+      final many = await client
+          .createProducts(rows: [for (var i = 0; i < 101; i++) draft('S$i')])
+          .run();
+      final three = await small
+          .upsertProducts(rows: [draft('A'), draft('B'), draft('C')])
+          .run();
+
+      // Assert
+      expect(
+        many.getLeft().toNullable(),
+        isA<CreateProductsTooManyRows>()
+            .having((f) => f.count, 'count', 101)
+            .having((f) => f.limit, 'limit', 100),
+      );
+      expect(three.getLeft().toNullable(), isA<UpsertProductsTooManyRows>());
+      expect(tables.calls, isEmpty);
+    });
+
+    test('make no request when there are none', () async {
+      // Arrange
+      final tables = _FakeTablesDB();
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      final result = await client.createProducts(rows: const []).run();
+
+      // Assert
+      expect(result.getOrElse((f) => fail('$f')).items, isEmpty);
+      expect(tables.calls, isEmpty);
+    });
+
+    test('fail as a whole when an id is taken', () async {
+      // Arrange
+      final tables = _FakeTablesDB()
+        ..failure = AppwriteException(
+          'Row with the requested ID already exists.',
+          409,
+          'row_already_exists',
+        );
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      final result = await client.createProducts(rows: [draft('A')]).run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<CreateProductsAlreadyExists>());
+    });
+  });
+
+  group('rows changed or deleted by filters', () {
+    test('send the data, the operators, the permissions and the filters, '
+        'and count the rows', () async {
+      // Arrange
+      final tables = _FakeTablesDB()..changed = 150;
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      final result = await client
+          .updateProducts(
+            payload: const ProductUpdatePayload(isActive: Some(false)),
+            operators: [ProductOperators.price.multiply(2)],
+            permissions: Some(RowPermissions.readOnly()),
+            where: [ProductFields.kind.equal(ProductKind.digital)],
+          )
+          .run();
+
+      // Assert
+      expect(result, const Right<UpdateProductsException, int>(150));
+      expect(tables.sentData, containsPair('is_active', false));
+      expect(tables.sentData, contains('price'));
+      expect(tables.sentData, containsPair(r'$permissions', ['read("any")']));
+      expect(tables.sentQueries!.single, contains('"digital"'));
+    });
+
+    test('refuse a change that changes nothing, without a request', () async {
+      // Arrange
+      final tables = _FakeTablesDB();
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      final result = await client.updateProducts().run();
+
+      // Assert
+      expect(
+        result.getLeft().toNullable(),
+        isA<UpdateProductsNothingToUpdate>(),
+      );
+      expect(tables.calls, isEmpty);
+    });
+
+    test('delete every row without filters', () async {
+      // Arrange
+      final tables = _FakeTablesDB()..changed = 3;
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      final result = await client.deleteProducts().run();
+
+      // Assert
+      expect(result, const Right<DeleteProductsException, int>(3));
+      expect(tables.sentQueries, isEmpty);
+    });
+
+    test('tell a key without the scope and a refused filter apart', () async {
+      // Arrange
+      final tables = _FakeTablesDB();
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      tables.failure = AppwriteException(
+        'The current user is not authorized.',
+        401,
+        'general_unauthorized_scope',
+      );
+      final update = await client
+          .updateProducts(payload: const ProductUpdatePayload(stock: Some(1)))
+          .run();
+      tables.failure = AppwriteException(
+        'Invalid query',
+        400,
+        'general_query_invalid',
+      );
+      final delete = await client.deleteProducts().run();
+
+      // Assert
+      expect(update.getLeft().toNullable(), isA<UpdateProductsForbidden>());
+      expect(
+        delete.getLeft().toNullable(),
+        isA<DeleteProductsRejected>().having(
+          (f) => f.message,
+          'message',
+          const Some('Invalid query'),
+        ),
+      );
+    });
+
+    test('are not repeated, though the client repeats reads', () async {
+      // Arrange
+      final tables = _FakeTablesDB()
+        ..failure = AppwriteException('Server Error', 503, 'general', '{}');
+      final client = ProductsClient(
+        tablesDB: tables,
+        databaseId: 'production',
+        retry: const Some(RetryPolicy()),
+      );
+
+      // Act
+      final result = await client
+          .createProducts(
+            rows: [
+              ProductDraft(
+                payload: const ProductCreatePayload(
+                  title: 'A',
+                  sku: 'A',
+                  price: 1,
+                ),
+              ),
+            ],
+          )
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<CreateProductsServerError>());
+      expect(tables.calls, ['createRows 1']);
+    });
+  });
 }

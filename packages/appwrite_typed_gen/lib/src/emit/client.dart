@@ -338,6 +338,7 @@ watchRows(
   // The mapper of the row model is needed by whatever returns it.
   final decodesRow =
       reads ||
+      t.writesDrafts ||
       offered.contains(Operation.create) ||
       offered.contains(Operation.update) ||
       offered.contains(Operation.upsert) ||
@@ -824,6 +825,151 @@ TaskEither.tryCatch(
 ''',
   ];
 
+  final bulkWhereDoc = filter == null
+      ? ''
+      : '\n  ///\n  /// The `where` of the table in the spec does not apply: '
+            '[where] alone\n  /// picks the rows.';
+  final bulkPermissionsParameter = policy == null
+      ? '\n    Option<List<String>> permissions = const Option.none(),'
+      : '';
+  final bulkPermissionsDoc = policy == null
+      ? '\n  ///\n  /// Pass [permissions] to replace the permissions of the '
+            'rows.'
+      : '';
+  final bulkUpdateCheck = policy == null
+      ? 'data.isNotEmpty || permissions.isSome()'
+      : 'data.isNotEmpty';
+  // With a policy the permissions of the rows stay as they are.
+  final bulkData = policy == null
+      ? '{...data, if (permissions case Some(:final value)) '
+            r"r'$permissions': value,}"
+      : 'data';
+  String writeMany(Operation operation, String sdk, String doc) {
+    final prefix = operation.prefix(t);
+    return '''
+  ${docComment(doc, indent: 2)}
+  TaskEither<${prefix}Exception, PartialList<${t.document}>> ${operation.method(t)}({
+    required List<${t.draft}> rows,
+  }) =>
+      rows.length > _bulkBatchSize
+          ? TaskEither<${prefix}Exception, PartialList<${t.document}>>.left(
+              ${prefix}TooManyRows(rows.length, _bulkBatchSize),
+            )
+          : TaskEither<${prefix}Exception, PartialList<${t.document}>>.tryCatch(() async {
+              if (rows.isEmpty) {
+                return PartialList(
+                  items: const [],
+                  failures: const [],
+                  total: const Some(0),
+                );
+              }
+              final list = await _tablesDB.$sdk(
+                databaseId: _databaseId,
+                tableId: $tableId,
+                rows: [for (final row in rows) row.toRow()],
+              );
+              return list.rows
+                  .map($toDocument)
+                  .toPartialList(total: Option.of(list.total));
+            }, ${prefix}Exception.fromError);
+''';
+  }
+
+  final updateMany = Operation.updateRows.prefix(t);
+  final updateManyStart = t.hasOperators
+      ? '''
+TaskEither<${updateMany}Exception, Map<String, dynamic>>.fromEither(
+          ColumnOperator.merged(payload.toData(), operators, replacesData: false)
+              .mapLeft<${updateMany}Exception>(${updateMany}InvalidOperator.new)
+              .filterOrElse(
+                (data) => $bulkUpdateCheck,
+                (_) => const ${updateMany}NothingToUpdate(),
+              ),
+        )'''
+      : '''
+TaskEither<${updateMany}Exception, Map<String, dynamic>>.fromPredicate(
+          payload.toData(),
+          (data) => $bulkUpdateCheck,
+          (_) => const ${updateMany}NothingToUpdate(),
+        )''';
+  final deleteMany = Operation.deleteRows.prefix(t);
+  final createMany = Operation.createRows.prefix(t);
+  final upsertMany = Operation.upsertRows.prefix(t);
+  const batchDoc =
+      'A call takes at most `bulkBatchSize` rows, 100 unless the client was '
+      'given another: with more it fails with [';
+  methods.addAll([
+    if (offered.contains(Operation.createRows))
+      writeMany(
+        Operation.createRows,
+        'createRows',
+        'Creates the ${t.nouns} of [rows] in one request.\n\n$batchDoc'
+            '${createMany}TooManyRows] and sends nothing, and an empty '
+            '[rows] sends nothing either. An id that is taken, or that two '
+            'rows share, fails the whole call with '
+            '[${createMany}AlreadyExists]. Rows of the answer that do not '
+            'decode are in [PartialList.failures].',
+      ),
+    if (offered.contains(Operation.upsertRows))
+      writeMany(
+        Operation.upsertRows,
+        'upsertRows',
+        'Creates the ${t.nouns} of [rows], or replaces the columns of those '
+            'that exist, in one request.\n\n$batchDoc'
+            '${upsertMany}TooManyRows] and sends nothing, and an empty '
+            '[rows] sends nothing either. Rows of the answer that do not '
+            'decode are in [PartialList.failures].',
+      ),
+    if (offered.contains(Operation.updateRows))
+      '''
+  /// Changes the columns set in [payload] on every ${t.noun} matching every
+  /// filter in [where], in one request, and returns how many changed.
+  ///
+  /// Without filters every row of the table changes. The server answers
+  /// once it has changed every row, so a large table may need a longer
+  /// `timeout` of the client; [${updateMany}TimedOut] does not mean nothing
+  /// changed.$bulkPermissionsDoc$operatorsDoc$bulkWhereDoc
+  TaskEither<${updateMany}Exception, int> ${Operation.updateRows.method(t)}({
+    ${t.updatePayload} payload = const ${t.updatePayload}(),$bulkPermissionsParameter$operatorsParameter
+    List<Filter<${t.rowType}>> where = const [],
+  }) =>
+      $updateManyStart
+          .flatMap(
+            (data) => TaskEither.tryCatch(
+              () => _tablesDB.updateRows(
+                databaseId: _databaseId,
+                tableId: $tableId,
+                data: $bulkData,
+                queries: filterQueries(where),
+              ),
+              ${updateMany}Exception.fromError,
+            ),
+          )
+          .map((list) => list.total);
+''',
+    if (offered.contains(Operation.deleteRows))
+      '''
+  /// Deletes every ${t.noun} matching every filter in [where], in one
+  /// request, and returns how many were deleted.
+  ///
+  /// Without filters every row of the table is deleted. The server answers
+  /// once it has deleted every row, so a large table may need a longer
+  /// `timeout` of the client; [${deleteMany}TimedOut] does not mean nothing
+  /// was deleted.$bulkWhereDoc
+  TaskEither<${deleteMany}Exception, int> ${Operation.deleteRows.method(t)}({
+    List<Filter<${t.rowType}>> where = const [],
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.deleteRows(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          queries: filterQueries(where),
+        ),
+        ${deleteMany}Exception.fromError,
+      ).map((list) => list.total);
+''',
+  ]);
+
   final writes = [
     Operation.create,
     Operation.update,
@@ -1150,9 +1296,9 @@ ${stagedMethods.join('\n')}
       ? '''
 const ${t.client}({
     required TablesDB tablesDB,
-    required String databaseId,
+    required String databaseId,${t.writesDrafts ? '\nint bulkBatchSize = defaultBulkBatchSize,' : ''}
   }) : _tablesDB = tablesDB,
-       _databaseId = databaseId;'''
+       _databaseId = databaseId${t.writesDrafts ? ',\n_bulkBatchSize = bulkBatchSize' : ''};'''
       : '''
 const ${t.client}({
     required this._tablesDB,
@@ -1162,7 +1308,11 @@ const ${t.client}({
   final uris = {
     'package:appwrite/appwrite.dart',
     if (decodes) 'package:appwrite/models.dart',
-    if (decodes || writes.isNotEmpty || t.watches)
+    if (decodes ||
+        writes.isNotEmpty ||
+        t.watches ||
+        offered.contains(Operation.updateRows) ||
+        offered.contains(Operation.deleteRows))
       'package:appwrite_typed/appwrite_typed.dart',
     'package:fpdart/fpdart.dart',
     'package:$package/src/exceptions/exceptions.dart',
@@ -1185,6 +1335,7 @@ class ${t.client} {
   final TablesDB _tablesDB;
   final String _databaseId;
   ${t.watches ? 'final Realtime _realtime;' : ''}
+  ${t.writesDrafts ? '/// How many rows a call that creates or upserts many rows takes.\nfinal int _bulkBatchSize;' : ''}
 
 ${methods.join('\n')}
 }
