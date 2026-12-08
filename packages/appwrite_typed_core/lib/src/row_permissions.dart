@@ -1,5 +1,4 @@
-import 'package:appwrite/appwrite.dart';
-import 'package:appwrite_typed/src/teams.dart';
+import 'package:appwrite_typed_core/src/team_ids.dart';
 
 /// Ready-made sets of row permissions for the common cases.
 ///
@@ -18,14 +17,14 @@ import 'package:appwrite_typed/src/teams.dart';
 /// permission of the table itself and cannot be set on a row.
 ///
 /// For anything these sets do not cover, build the list with `Permission`
-/// and `Role` of the SDK.
+/// and `Role` of the SDK. The strings here are the ones those build.
 abstract final class RowPermissions {
   /// Only the user with [ownerId] reads, updates and deletes the row.
   ///
   /// For private data: drafts, settings, personal notes.
   static List<String> private({required String ownerId}) => [
-    Permission.read(Role.user(ownerId)),
-    ..._write(Role.user(ownerId)),
+    _read('user:$ownerId'),
+    ..._write('user:$ownerId'),
   ];
 
   /// Everyone reads the row, signed in or not. Only the user with [ownerId]
@@ -33,8 +32,8 @@ abstract final class RowPermissions {
   ///
   /// For public content with an author: posts, comments, listings.
   static List<String> publicRead({required String ownerId}) => [
-    Permission.read(Role.any()),
-    ..._write(Role.user(ownerId)),
+    _read('any'),
+    ..._write('user:$ownerId'),
   ];
 
   /// Every signed-in user reads the row. Only the user with [ownerId]
@@ -42,8 +41,8 @@ abstract final class RowPermissions {
   ///
   /// For content visible inside the app but not to guests.
   static List<String> usersRead({required String ownerId}) => [
-    Permission.read(Role.users()),
-    ..._write(Role.user(ownerId)),
+    _read('users'),
+    ..._write('user:$ownerId'),
   ];
 
   /// Every member of the team with [teamId] reads the row. Only the user
@@ -53,28 +52,28 @@ abstract final class RowPermissions {
   static List<String> teamRead({
     required TeamId teamId,
     required String ownerId,
-  }) => [
-    Permission.read(Role.team(teamId.value)),
-    ..._write(Role.user(ownerId)),
-  ];
+  }) => [_read('team:${teamId.value}'), ..._write('user:$ownerId')];
 
   /// Every member of the team with [teamId] reads, updates and deletes the
   /// row.
   ///
   /// For data a group works on together.
   static List<String> team({required TeamId teamId}) => [
-    Permission.read(Role.team(teamId.value)),
-    ..._write(Role.team(teamId.value)),
+    _read('team:${teamId.value}'),
+    ..._write('team:${teamId.value}'),
   ];
 
   /// Everyone reads the row, and nobody updates or deletes it through the
   /// client SDK. A server with an API key still can.
   ///
   /// For reference data: catalogs, dictionaries.
-  static List<String> readOnly() => [Permission.read(Role.any())];
+  static List<String> readOnly() => [_read('any')];
 
-  static List<String> _write(String role) => [
-    Permission.update(role),
-    Permission.delete(role),
-  ];
+  static String _read(String role) => 'read("$role")';
+
+  static String _update(String role) => 'update("$role")';
+
+  static String _delete(String role) => 'delete("$role")';
+
+  static List<String> _write(String role) => [_update(role), _delete(role)];
 }

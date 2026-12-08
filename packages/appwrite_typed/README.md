@@ -4899,8 +4899,8 @@ Flutter. Общее у клиента и сервера вынесено в `app
 
 | Пакет | SDK | Dart | Что в нём |
 |---|---|---|---|
-| `appwrite_typed_core` | нет | `^3.8` | фильтры и сортировки колонок, операторы колонок, `PartialList`, `MappingFailure`, маппер `Option`, значения enum, общие интерфейсы ошибок, `ClientObserver`, `RetryPolicy`, `CallTimeout`, `onlyRow`, `readOrCreate` |
-| `appwrite_typed` | `appwrite 28.4.0` | `^3.12` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone`, и службы клиента: авторизация, Realtime, файлы, транзакции, права строк, команды, Presence, Locale, Avatars |
+| `appwrite_typed_core` | нет | `^3.8` | фильтры и сортировки колонок, операторы колонок, `PartialList`, `MappingFailure`, маппер `Option`, значения enum, общие интерфейсы ошибок, `ClientObserver`, `RetryPolicy`, `CallTimeout`, `onlyRow`, `readOrCreate`, готовые наборы прав `RowPermissions`, `TeamId` и `MembershipId` |
+| `appwrite_typed` | `appwrite 28.4.0` | `^3.12` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone`, и службы клиента: авторизация, Realtime, файлы, транзакции, команды, Presence, Locale, Avatars |
 | `appwrite_typed_server` | `dart_appwrite 31.3.0` | `^3.8` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone` для `dart_appwrite`, и `AppwriteServer` |
 
 Сгенерированные клиентские пакеты импортируют только
