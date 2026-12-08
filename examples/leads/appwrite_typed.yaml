@@ -12,8 +12,6 @@ package:
   name: leads_client
   description: Client for the leads table.
   directory: leads_client
-  core:
-    path: ../../packages/appwrite_typed
   testing: true
 
 # Структуры JSON. Имя структуры — имя сгенерированного класса.

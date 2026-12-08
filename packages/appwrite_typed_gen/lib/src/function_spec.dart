@@ -22,15 +22,11 @@ class FunctionSpec {
   });
 
   /// Reads the function [id] of the `functions` section.
-  ///
-  /// [sharedRouter] is `router` at the top of the spec: where the package of
-  /// the function takes the router from, unless its `package` says.
   factory FunctionSpec.read(
     SpecText id,
     SpecMap yaml,
-    Problems problems, {
-    PackageSource? sharedRouter,
-  }) {
+    Problems problems,
+  ) {
     final at = 'Function `$id`';
     if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$').hasMatch(id.value)) {
       throw GenerationException(
@@ -93,11 +89,7 @@ class FunctionSpec {
     final package = packageNode == null
         ? null
         : problems.guard(
-            () => FunctionPackageSpec.read(
-              id.value,
-              packageNode,
-              sharedRouter: sharedRouter,
-            ),
+            () => FunctionPackageSpec.read(id.value, packageNode),
           );
     if (packageNode == null) {
       for (final key in const ['env', 'logRequests']) {
@@ -694,18 +686,11 @@ class FunctionPackageSpec {
     required this.name,
     required this.description,
     required this.directory,
-    this.routerPath,
-    this.routerGit,
     this.span,
   });
 
-  /// Reads `package` of the function [function]. [sharedRouter] is `router`
-  /// at the top of the spec.
-  factory FunctionPackageSpec.read(
-    String function,
-    SpecNode node, {
-    PackageSource? sharedRouter,
-  }) {
+  /// Reads `package` of the function [function].
+  factory FunctionPackageSpec.read(String function, SpecNode node) {
     final at = 'Function `$function`, `package`';
     final settings = switch (node) {
       SpecScalar(value: null) => null,
@@ -715,7 +700,14 @@ class FunctionPackageSpec {
         'the package of the function itself.',
       ),
     };
-    settings?.keys(const {'name', 'description', 'directory', 'router'});
+    settings?.keys(
+      const {'name', 'description', 'directory'},
+      hints: const {
+        'router':
+            'Where appwrite_functions_router is taken from is written in '
+            'pubspec.yaml of the package, not in the spec.',
+      },
+    );
     final nameNode = settings?['name'];
     final name =
         nameNode?.name() ??
@@ -736,17 +728,11 @@ class FunctionPackageSpec {
         span: nameNode?.span ?? node.span,
       );
     }
-    final router = settings == null
-        ? null
-        : readSource(settings, 'router', CoreGit.routerPath);
-    final source = (router?.isSet ?? false) ? router : sharedRouter;
     return FunctionPackageSpec(
       name: name,
       description:
           settings?['description']?.text() ?? 'The `$function` function.',
       directory: settings?['directory']?.text() ?? name,
-      routerPath: source?.path,
-      routerGit: source?.git,
       span: node.span,
     );
   }
@@ -759,13 +745,6 @@ class FunctionPackageSpec {
 
   /// The directory of the package, relative to the spec.
   final String directory;
-
-  /// The path of `appwrite_functions_router`, relative to the spec, when it
-  /// is taken from a local checkout.
-  final String? routerPath;
-
-  /// The repository `appwrite_functions_router` is taken from.
-  final CoreGit? routerGit;
 
   /// Where the package is described in the spec file.
   final SourceSpan? span;

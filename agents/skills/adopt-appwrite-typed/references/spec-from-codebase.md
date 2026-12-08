@@ -109,8 +109,8 @@ The top-level keys and their defaults are in [../SKILL.md](../SKILL.md)
 
 | Shape | Keys | Use when |
 |---|---|---|
-| One package | `package: {name, description, directory, core}` and `tables` / `buckets` / `auth` / `messaging` / `functions` at the top level | one small data package |
-| Several packages | `packages.<name>: {description, directory, core, tables, buckets, auth, messaging, functions}`; shared `core` at the top level | anything else; the usual choice for a layered app |
+| One package | `package: {name, description, directory, workspace, testing}` and `tables` / `buckets` / `auth` / `messaging` / `functions` at the top level | one small data package |
+| Several packages | `packages.<name>: {description, directory, workspace, testing, tables, buckets, auth, messaging, functions}`; shared `workspace` and `testing` at the top level | anything else; the usual choice for a layered app |
 
 Behaviour confirmed by running the generator:
 
@@ -129,7 +129,7 @@ Behaviour confirmed by running the generator:
   placeholders (`String.fromEnvironment` / `--dart-define` defaults such as
   `appwrite.example.com`), do not copy them as if real: leave the keys out
   and ask the user for the real values before `pull`.
-- An auth-only spec is `appwrite`, `core` and a package with `auth`; no
+- An auth-only spec is `appwrite` and a package with `auth`; no
   `database` and no snapshot.
 - One spec describes one project and one `database`.
 

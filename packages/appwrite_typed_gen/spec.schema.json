@@ -76,49 +76,12 @@
           "description": "The name of the generated package."
         },
         "description": {
-          "type": "string"
+          "type": "string",
+          "description": "Written to pubspec.yaml only when the generator creates it."
         },
         "directory": {
           "type": "string",
           "description": "The directory of the generated package, relative to the spec."
-        },
-        "core": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "path": {
-              "type": "string",
-              "description": "The path of a local checkout of appwrite_typed, relative to the spec. Use this or `git`, not both."
-            },
-            "git": {
-              "description": "The git repository to take appwrite_typed from: its address, or a map.",
-              "oneOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "url"
-                  ],
-                  "properties": {
-                    "url": {
-                      "type": "string"
-                    },
-                    "ref": {
-                      "type": "string",
-                      "description": "A branch, a tag or a commit. The default branch when absent."
-                    },
-                    "path": {
-                      "type": "string",
-                      "description": "The directory of the package in the repository. Defaults to packages/appwrite_typed."
-                    }
-                  }
-                }
-              ]
-            }
-          }
         },
         "workspace": {
           "type": "boolean",
@@ -138,84 +101,6 @@
         "$ref": "#/$defs/table"
       }
     },
-    "core": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "The path of a local checkout of appwrite_typed, relative to the spec. Use this or `git`, not both."
-        },
-        "git": {
-          "description": "The git repository to take appwrite_typed from: its address, or a map.",
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "url"
-              ],
-              "properties": {
-                "url": {
-                  "type": "string"
-                },
-                "ref": {
-                  "type": "string",
-                  "description": "A branch, a tag or a commit. The default branch when absent."
-                },
-                "path": {
-                  "type": "string",
-                  "description": "The directory of the package in the repository. Defaults to packages/appwrite_typed."
-                }
-              }
-            }
-          ]
-        }
-      },
-      "description": "The runtime package for every package of a multi-package spec."
-    },
-    "router": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "path": {
-          "type": "string",
-          "description": "The path of a local checkout of appwrite_functions_router, relative to the spec. Use this or `git`, not both."
-        },
-        "git": {
-          "description": "The git repository to take appwrite_functions_router from: its address, or a map.",
-          "oneOf": [
-            {
-              "type": "string"
-            },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "required": [
-                "url"
-              ],
-              "properties": {
-                "url": {
-                  "type": "string"
-                },
-                "ref": {
-                  "type": "string",
-                  "description": "A branch, a tag or a commit. The default branch when absent."
-                },
-                "path": {
-                  "type": "string",
-                  "description": "The directory of the package in the repository. Defaults to packages/appwrite_functions_router."
-                }
-              }
-            }
-          ]
-        }
-      },
-      "description": "Where the package of every function takes appwrite_functions_router from, unless its `package` says. Without it, the dependency is `^0.2.0` from pub.dev."
-    },
     "packages": {
       "type": "object",
       "minProperties": 1,
@@ -228,49 +113,12 @@
         "additionalProperties": false,
         "properties": {
           "description": {
-            "type": "string"
+            "type": "string",
+            "description": "Written to pubspec.yaml only when the generator creates it."
           },
           "directory": {
             "type": "string",
             "description": "The directory of the package, relative to the spec. Defaults to the package name."
-          },
-          "core": {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "path": {
-                "type": "string",
-                "description": "The path of a local checkout of appwrite_typed, relative to the spec. Use this or `git`, not both."
-              },
-              "git": {
-                "description": "The git repository to take appwrite_typed from: its address, or a map.",
-                "oneOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "object",
-                    "additionalProperties": false,
-                    "required": [
-                      "url"
-                    ],
-                    "properties": {
-                      "url": {
-                        "type": "string"
-                      },
-                      "ref": {
-                        "type": "string",
-                        "description": "A branch, a tag or a commit. The default branch when absent."
-                      },
-                      "path": {
-                        "type": "string",
-                        "description": "The directory of the package in the repository. Defaults to packages/appwrite_typed."
-                      }
-                    }
-                  }
-                ]
-              }
-            }
           },
           "tables": {
             "type": "object",
@@ -1080,7 +928,7 @@
     },
     "workspace": {
       "type": "boolean",
-      "description": "Whether the generated packages are members of a pub workspace: their manifests then say `resolution: workspace`. The package must also be listed under `workspace` of the root pubspec."
+      "description": "Whether the generated packages are members of a pub workspace: a new manifest then says `resolution: workspace`, and an existing one must say it (or must not, without this key). The package must also be listed under `workspace` of the root pubspec."
     },
     "testing": {
       "type": "boolean",
@@ -1826,45 +1674,6 @@
               "directory": {
                 "type": "string",
                 "description": "The directory of the package, relative to the spec. Defaults to the package name."
-              },
-              "router": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "path": {
-                    "type": "string",
-                    "description": "The path of a local checkout of appwrite_functions_router, relative to the spec. Use this or `git`, not both."
-                  },
-                  "git": {
-                    "description": "The git repository to take appwrite_functions_router from: its address, or a map.",
-                    "oneOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "object",
-                        "additionalProperties": false,
-                        "required": [
-                          "url"
-                        ],
-                        "properties": {
-                          "url": {
-                            "type": "string"
-                          },
-                          "ref": {
-                            "type": "string",
-                            "description": "A branch, a tag or a commit. The default branch when absent."
-                          },
-                          "path": {
-                            "type": "string",
-                            "description": "The directory of the package in the repository. Defaults to packages/appwrite_functions_router."
-                          }
-                        }
-                      }
-                    ]
-                  }
-                },
-                "description": "Where this package takes appwrite_functions_router from. Overrides `router` at the top of the spec."
               }
             }
           },

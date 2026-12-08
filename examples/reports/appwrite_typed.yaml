@@ -10,12 +10,6 @@ package:
   name: reports_client
   description: Client for the reports function.
   directory: reports_client
-  core:
-    path: ../../packages/appwrite_typed
-
-# Где пакет функции берёт роутер. Как и `core`: `path` или `git`.
-router:
-  path: ../../packages/appwrite_functions_router
 
 # Тела запросов и ответов. Имя структуры — имя сгенерированного класса.
 structs:

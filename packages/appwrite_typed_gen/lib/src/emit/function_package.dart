@@ -19,13 +19,11 @@ const scaffoldHeader =
 /// The package of [function] itself: what the generator writes every time,
 /// and what it creates once for the user.
 ///
-/// [structs] are the structs of the spec by name. [router] is how the
-/// pubspec depends on `appwrite_functions_router`: the text after its key.
+/// [structs] are the structs of the spec by name.
 ({Map<String, String> files, Map<String, String> scaffold}) emitFunctionPackage(
   FunctionSpec function,
-  Map<String, StructIR> structs, {
-  required String router,
-}) {
+  Map<String, StructIR> structs,
+) {
   final served = function.package!;
   final package = served.name;
   final generated = 'package:$package/src/generated';
@@ -102,7 +100,7 @@ Future<dynamic> main(dynamic context) => _router.handle(context);
     files: files,
     scaffold: {
       'lib/routes.dart': scaffoldHeader + _emitImpl(function),
-      'pubspec.yaml': _pubspec(served, router: router),
+      'pubspec.yaml': _pubspec(served),
       'analysis_options.yaml': _analysisOptions,
     },
   );
@@ -652,7 +650,11 @@ enum ${field.enumName} {
 ''';
 }
 
-String _pubspec(FunctionPackageSpec package, {required String router}) =>
+/// The versions of appwrite_functions_router the generated code is written
+/// for.
+const routerConstraint = '^0.2.0';
+
+String _pubspec(FunctionPackageSpec package) =>
     '''
 name: ${package.name}
 description: ${jsonEncode(package.description)}
@@ -665,7 +667,7 @@ environment:
   sdk: ^3.8.0
 
 dependencies:
-  appwrite_functions_router:$router
+  appwrite_functions_router: $routerConstraint
   dart_mappable: ^4.10.0
 
 # The build on the server runs `dart pub get`, which resolves these too, on

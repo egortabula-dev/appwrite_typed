@@ -7,10 +7,6 @@ endpoint: https://appwrite.egortabula.dev/v1
 project: testproject
 database: production
 
-# Локальное ядро для всех пакетов. Без этого — версия с pub.
-core:
-  path: ../../packages/appwrite_typed
-
 # У каждого пакета есть testing.dart: модели с заполненными полями для тестов
 # приложения, например fakePost(title: 'Привет').
 testing: true

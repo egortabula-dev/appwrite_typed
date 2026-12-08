@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:appwrite_typed_gen/src/emit/aggregates.dart';
@@ -24,6 +23,7 @@ import 'package:appwrite_typed_gen/src/taken_names.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:path/path.dart' as p;
 import 'package:pub_semver/pub_semver.dart';
+import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
 /// The Appwrite release line this generator emits code for, as `major.minor`.
@@ -53,15 +53,9 @@ void _checkLine(Spec spec) {
 /// Generates the package described by [spec] from [snapshot].
 ///
 /// Returns the files of the package: path relative to the package root to
-/// content. [corePath] is the path of the runtime package relative to the
-/// package root, when it is used from a local checkout. [version] is the
-/// version to write to the manifest.
-Map<String, String> generate(
-  Spec spec,
-  Snapshot snapshot, {
-  String? corePath,
-  String? version,
-}) {
+/// content. `pubspec.yaml` among them is what a new package starts with:
+/// the generator writes it only when there is none.
+Map<String, String> generate(Spec spec, Snapshot snapshot) {
   _checkLine(spec);
   final tables = resolve(spec, snapshot);
   final package = spec.packageName;
@@ -497,7 +491,7 @@ Map<String, String> generate(
     for (final MapEntry(key: path, value: source) in dart.entries)
       path: _format(formatter, path, header + source),
     'analysis_options.yaml': _analysisOptions,
-    'pubspec.yaml': _pubspec(spec, corePath: corePath, version: version),
+    'pubspec.yaml': _pubspec(spec),
   };
 }
 
@@ -546,23 +540,22 @@ analyzer:
     - "**/*.mapper.dart"
 ''';
 
-String _core(Spec spec, String? corePath) => switch ((spec.coreGit, corePath)) {
-  (final CoreGit git, _) => [
-    '',
-    '    git:',
-    '      url: ${git.url}',
-    if (git.ref case final String ref) '      ref: $ref',
-    '      path: ${git.path}',
-  ].join('\n'),
-  (_, final String path) => '\n    path: $path',
-  _ => ' $appwriteServerVersion.0',
-};
+/// The line of appwrite_typed the generated code is written for.
+final _coreLine = VersionConstraint.parse(
+  '>=$appwriteServerVersion.0 <${_nextLine(appwriteServerVersion)}.0',
+);
 
-String _pubspec(Spec spec, {String? corePath, String? version}) =>
+/// The release line after [line]: `2.8` after `2.7`.
+String _nextLine(String line) {
+  final [major, minor] = line.split('.');
+  return '$major.${int.parse(minor) + 1}';
+}
+
+String _pubspec(Spec spec) =>
     '''
 name: ${spec.packageName}
 description: ${spec.packageDescription}
-version: ${version ?? '$appwriteServerVersion.0'}
+version: $appwriteServerVersion.0
 publish_to: none
 
 environment:
@@ -570,7 +563,7 @@ environment:
 ${spec.isWorkspaceMember ? '\nresolution: workspace\n' : ''}
 dependencies:
   appwrite: $appwriteSdkVersion
-  appwrite_typed:${_core(spec, corePath)}
+  appwrite_typed: "$_coreLine"
   dart_mappable: ^4.10.0
   flutter:
     sdk: flutter
@@ -691,26 +684,27 @@ Map<String, GeneratedPackage> generateProject(
     for (final spec in project.packages)
       p.normalize(p.join(root, spec.directory)): problems.guard(() {
         final output = p.normalize(p.join(root, spec.directory));
-        final manifest = File(p.join(output, 'pubspec.yaml'));
-        return GeneratedPackage(
-          generate(
-            spec,
-            snapshot,
-            corePath: switch (spec.corePath) {
-              final String path => p.relative(
-                p.join(root, path),
-                from: output,
-              ),
-              null => null,
-            },
-            version: manifest.existsSync()
-                ? RegExp(
-                    r'^version: (\S+)$',
-                    multiLine: true,
-                  ).firstMatch(manifest.readAsStringSync())?.group(1)
-                : null,
-          ),
+        final files = generate(spec, snapshot);
+        final pubspec = files.remove('pubspec.yaml')!;
+        _checkPubspec(
+          'Package `${spec.packageName}`',
+          File(p.join(output, 'pubspec.yaml')),
+          name: spec.packageName,
+          dependencies: {
+            'appwrite': Version.parse(appwriteSdkVersion),
+            // A prerelease of the line is of the line too.
+            'appwrite_typed': VersionConstraint.parse(
+              '>=$appwriteServerVersion.0-0 '
+              '<${_nextLine(appwriteServerVersion)}.0',
+            ),
+            'dart_mappable': null,
+            'flutter': null,
+            'fpdart': null,
+          },
+          workspace: spec.isWorkspaceMember,
+          span: spec.span,
         );
+        return GeneratedPackage(files, scaffold: {'pubspec.yaml': pubspec});
       }),
     for (final spec in project.packages)
       for (final function in spec.functions)
@@ -741,32 +735,17 @@ GeneratedPackage _functionPackage(
   required String output,
 }) {
   final served = function.package!;
-  final router = switch ((served.routerGit, served.routerPath)) {
-    (final CoreGit git, _) => [
-      '',
-      '    git:',
-      '      url: ${jsonEncode(git.url)}',
-      if (git.ref case final String ref) '      ref: ${jsonEncode(ref)}',
-      '      path: ${jsonEncode(git.path)}',
-    ].join('\n'),
-    (_, final String path) =>
-      '\n    path: '
-          '${jsonEncode(_posix(p.relative(p.join(root, path), from: output)))}',
-    _ => ' ^0.2.0',
-  };
-  final emitted = emitFunctionPackage(
-    function,
-    resolveStructs(spec.structs),
-    router: router,
+  final emitted = emitFunctionPackage(function, resolveStructs(spec.structs));
+  _checkPubspec(
+    'Function `${function.id}`',
+    File(p.join(output, 'pubspec.yaml')),
+    name: served.name,
+    dependencies: {
+      'appwrite_functions_router': VersionConstraint.parse(routerConstraint),
+      'dart_mappable': null,
+    },
+    span: served.span,
   );
-  final manifest = File(p.join(output, 'pubspec.yaml'));
-  if (manifest.existsSync()) {
-    _checkFunctionPubspec(
-      function,
-      manifest,
-      expected: emitted.scaffold['pubspec.yaml']!,
-    );
-  }
   // A file the generator writes outside its own directory is overwritten
   // only when the generator wrote it before.
   for (final path in emitted.files.keys) {
@@ -804,64 +783,97 @@ GeneratedPackage _functionPackage(
   );
 }
 
-/// [path] with `/` between its parts on every system.
-String _posix(String path) => p.posix.joinAll(p.split(path));
-
-/// Fails when the pubspec of a function package, which is the user's once
-/// it is created, no longer fits what the generated code needs.
-void _checkFunctionPubspec(
-  FunctionSpec function,
+/// Fails when [manifest] of a package, which is the user's once it is
+/// created, no longer fits what the generated code needs: its [name], the
+/// [dependencies] the code imports and the builders of its models. Where a
+/// dependency is taken from is the user's to choose; when it is taken from
+/// pub.dev, its constraint must allow a version the code is written for.
+void _checkPubspec(
+  String what,
   File manifest, {
-  required String expected,
+  required String name,
+  required Map<String, VersionConstraint?> dependencies,
+  bool workspace = false,
+  SourceSpan? span,
 }) {
-  final want = loadYaml(expected) as YamlMap;
+  if (!manifest.existsSync()) return;
   final YamlMap have;
-  final YamlMap dependencies;
+  final YamlMap direct;
+  final YamlMap dev;
+  final Set<Object?> overridden;
   try {
     have = loadYaml(manifest.readAsStringSync()) as YamlMap;
-    dependencies = have['dependencies'] as YamlMap? ?? YamlMap();
+    direct = have['dependencies'] as YamlMap? ?? YamlMap();
+    dev = have['dev_dependencies'] as YamlMap? ?? YamlMap();
+    final local = File(p.join(manifest.parent.path, 'pubspec_overrides.yaml'));
+    overridden = {
+      ...?(have['dependency_overrides'] as YamlMap?)?.keys,
+      if (local.existsSync())
+        ...?((loadYaml(local.readAsStringSync())
+                    as YamlMap?)?['dependency_overrides']
+                as YamlMap?)
+            ?.keys,
+    };
   } on Object {
     throw GenerationException(
-      'Function `${function.id}`: ${manifest.path} does not read as a '
-      'pubspec.',
-      span: function.span,
+      '$what: ${manifest.path} does not read as a pubspec.',
+      span: span,
     );
   }
-  // A source reads the same however its path is written, and whatever the
-  // order of its keys.
-  String? text(Object? value) => switch (value) {
-    null => null,
-    final YamlMap map => ([
-      for (final MapEntry(:key, :value) in map.entries)
-        if (key == 'path')
-          'path: ${p.posix.normalize('$value')}'
-        else
-          '$key: ${text(value)}',
-    ]..sort()).join(', '),
-    _ => '$value',
-  };
-  const router = 'appwrite_functions_router';
-  final wanted = text((want['dependencies'] as YamlMap)[router]);
-  final taken = text(dependencies[router]);
-  final name = want['name'];
-  final wrong = <String>[
-    if (have['name'] != name)
-      '`name` is `${have['name']}`, and the code imports `package:$name/`',
-    for (final dependency in const [router, 'dart_mappable'])
-      if (dependencies[dependency] == null) '`$dependency` is not a dependency',
-    // A version the spec does not pin is the user's to choose.
-    if (taken != null &&
-        wanted != null &&
-        wanted.contains(':') &&
-        taken != wanted)
-      '`$router` is taken from `$taken`, and the spec says `$wanted`',
-  ];
+  bool allows(Object? written, VersionConstraint wanted) {
+    if (written is! String) return true;
+    try {
+      return !VersionConstraint.parse(written).intersect(wanted).isEmpty;
+    } on FormatException {
+      return true;
+    }
+  }
+
+  // In a workspace the root pubspec may override a dependency, and this
+  // one does not show it: its versions are left to pub.
+  final isMember = have['resolution'] == 'workspace';
+  final wrong = <String>[];
+  if (have['name'] != name) {
+    wrong.add(
+      have['name'] == null
+          ? 'it has no `name`, and the code imports `package:$name/`'
+          : '`name` is `${have['name']}`, and the code imports '
+                '`package:$name/`',
+    );
+  }
+  if (workspace != isMember) {
+    wrong.add(
+      workspace
+          ? 'the spec says the package is a member of a workspace, and it '
+                'has no `resolution: workspace`'
+          : 'it has `resolution: workspace`, and the spec does not say '
+                '`workspace: true`',
+    );
+  }
+  for (final MapEntry(key: dependency, value: wanted) in dependencies.entries) {
+    if (!direct.containsKey(dependency)) {
+      wrong.add('`$dependency` is not a dependency');
+    } else if (wanted != null &&
+        !isMember &&
+        !overridden.contains(dependency) &&
+        !allows(direct[dependency], wanted)) {
+      wrong.add(
+        '`$dependency` is `${direct[dependency]}`, and the code is written '
+        'for `$wanted`',
+      );
+    }
+  }
+  for (final builder in const ['build_runner', 'dart_mappable_builder']) {
+    if (!dev.containsKey(builder) && !direct.containsKey(builder)) {
+      wrong.add('`$builder`, which builds the models, is not a dev dependency');
+    }
+  }
   if (wrong.isEmpty) return;
   throw GenerationException(
-    'Function `${function.id}`: the pubspec of its package does not fit the '
-    'spec: ${wrong.join('; ')}. Change ${manifest.path} or the spec. The '
-    'generator writes the pubspec only once, when there is none.',
-    span: function.package!.span,
+    '$what: ${manifest.path} does not fit the generated code: '
+    '${wrong.join('; ')}. The generator writes pubspec.yaml only when there '
+    'is none; change it, or delete it to have it written again.',
+    span: span,
   );
 }
 

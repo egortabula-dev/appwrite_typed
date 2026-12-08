@@ -37,9 +37,12 @@ void main() {
         'The spec: `endpoint` must be text, but is a number.',
         4,
       ),
-      'text where `core` is described': (
-        'core: ../core\ntables: {orders: }\n',
-        'The spec: `core` must be a mapping, but is text.',
+      '`core`, which pubspec.yaml says now': (
+        'core: {path: ../core}\ntables: {orders: }\n',
+        'The spec: unknown key `core`. Known keys: appwrite, auth, buckets, '
+            'database, endpoint, environments, functions, messaging, package, '
+            'project, pullFrom, snapshot, structs, tables, teams, testing, '
+            'workspace.',
         4,
       ),
       'text where true or false goes': (
