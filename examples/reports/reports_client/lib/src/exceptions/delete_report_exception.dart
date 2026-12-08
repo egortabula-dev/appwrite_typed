@@ -34,6 +34,9 @@ sealed class DeleteReportException implements Exception {
     FunctionResponse(finished: false) => Left(
       DeleteReportDidNotFinish(response.executionId),
     ),
+    FunctionResponse(routeNotFound: true) => Left(
+      DeleteReportUnknownStatus(response.statusCode, response.body),
+    ),
     FunctionResponse(statusCode: >= 200 && < 300) => const Right(unit),
     FunctionResponse(statusCode: 404) => const Left(DeleteReportNotFound()),
     FunctionResponse(:final statusCode) => Left(
@@ -148,7 +151,10 @@ final class DeleteReportDidNotFinish extends DeleteReportException {
 }
 
 /// The function answered with a status the spec does not name: neither a
-/// success nor one of the refusals of the route.
+/// success nor one of the refusals of the route. A 404 of
+/// `appwrite_functions_router` for a path it has no route for comes here too,
+/// whatever the spec says of 404: the deployed function does not have the
+/// route.
 final class DeleteReportUnknownStatus extends DeleteReportException {
   /// Creates a [DeleteReportUnknownStatus].
   const DeleteReportUnknownStatus(this.statusCode, this.body);

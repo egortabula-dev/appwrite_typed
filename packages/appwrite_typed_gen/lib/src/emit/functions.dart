@@ -190,7 +190,10 @@ final class _Variant {
           'UnknownStatus',
           doc:
               'The function answered with a status the spec does not name: '
-              'neither a success nor one of the refusals of the route.',
+              'neither a success nor one of the refusals of the route. A '
+              '404 of `appwrite_functions_router` for a path it has no route '
+              'for comes here too, whatever the spec says of 404: the '
+              'deployed function does not have the route.',
           fields: [
             (
               type: 'int',
@@ -315,6 +318,16 @@ String _emitFamily(FunctionSpec function, RouteSpec route, String package) {
         ].join(),
       },
   ];
+  // Only a route that names 404 could take the refusal of the router for
+  // its own; without it, a 404 is an unknown status anyway.
+  final routeMissing = route.errors.any((error) => error.status == 404)
+      ? [
+          'FunctionResponse(routeNotFound: true) => Left(',
+          '      ${family}UnknownStatus(response.statusCode, response.body),',
+          '    ),',
+          '    ',
+        ].join('\n')
+      : '';
   final fromResponse = route.isAsync
       ? ''
       : '''
@@ -327,7 +340,7 @@ String _emitFamily(FunctionSpec function, RouteSpec route, String package) {
     FunctionResponse(finished: false) => Left(
       ${family}DidNotFinish(response.executionId),
     ),
-    FunctionResponse(statusCode: >= 200 && < 300) => $success,
+    ${routeMissing}FunctionResponse(statusCode: >= 200 && < 300) => $success,
     ${refusals.join('\n    ')}
     FunctionResponse(:final statusCode) => Left(
       ${family}UnknownStatus(statusCode, response.body),

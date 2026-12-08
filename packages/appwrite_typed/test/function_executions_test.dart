@@ -100,15 +100,40 @@ void main() {
       ).called(1);
     });
 
-    test('says when the function did not finish', () async {
-      answer(() async => _execution(status: 'failed', code: 500));
+    test('says when the function did not finish: the server gives a failed '
+        'execution its own 500 with no body', () async {
+      for (final code in [500, 0]) {
+        answer(() async => _execution(status: 'failed', code: code));
 
-      final result = await executions.call(method: 'POST', path: '/').run();
+        final result = await executions.call(method: 'POST', path: '/').run();
 
-      expect(
-        result.map((response) => response.finished),
-        const Right<ExecutionFailure, bool>(false),
-      );
+        expect(
+          result.map((response) => response.finished),
+          const Right<ExecutionFailure, bool>(false),
+          reason: '$code',
+        );
+      }
+    });
+
+    test('an answer of 500 and above marks the execution failed, but the '
+        'function did answer', () async {
+      for (final (code, body) in [
+        (500, '{"type":"internal_error"}'),
+        (503, ''),
+        (502, '{"retry":1}'),
+      ]) {
+        answer(
+          () async => _execution(status: 'failed', code: code, body: body),
+        );
+
+        final result = await executions.call(method: 'POST', path: '/').run();
+
+        result.match((failure) => fail('$failure'), (response) {
+          expect(response.finished, isTrue, reason: '$code');
+          expect(response.statusCode, code);
+          expect(response.body, body);
+        });
+      }
     });
   });
 
@@ -351,6 +376,36 @@ void main() {
       final result = await executions.get(const ExecutionId('e1')).run();
 
       expect(result.getLeft().toNullable(), isA<GetExecutionNotFound>());
+    });
+  });
+
+  group('FunctionResponse.routeNotFound', () {
+    FunctionResponse response(int statusCode, String body) => FunctionResponse(
+      executionId: const ExecutionId('e1'),
+      statusCode: statusCode,
+      body: body,
+    );
+
+    test('is the 404 of the router for a path it has no route for', () {
+      expect(
+        response(
+          404,
+          '{"type":"route_not_found","message":"No route"}',
+        ).routeNotFound,
+        isTrue,
+      );
+    });
+
+    test('is not a 404 of a route, nor another status', () {
+      for (final other in [
+        response(404, '{"type":"not_found"}'),
+        response(404, ''),
+        response(404, 'route_not_found'),
+        response(404, '["route_not_found"]'),
+        response(405, '{"type":"route_not_found"}'),
+      ]) {
+        expect(other.routeNotFound, isFalse, reason: other.body);
+      }
     });
   });
 

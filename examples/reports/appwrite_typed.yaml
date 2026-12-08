@@ -44,6 +44,7 @@ functions:
         errors:                  # статус ответа функции → вариант ошибки
           429: {name: QuotaExceeded, body: Quota}
           422: InvalidPeriod
+          503: Busy              # 5xx тоже ответ функции, если тело не пустое
       getReport:
         method: GET
         path: /reports/$reportId # $reportId — параметр метода

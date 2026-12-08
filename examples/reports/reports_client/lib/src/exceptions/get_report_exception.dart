@@ -35,6 +35,9 @@ sealed class GetReportException implements Exception {
     FunctionResponse(finished: false) => Left(
       GetReportDidNotFinish(response.executionId),
     ),
+    FunctionResponse(routeNotFound: true) => Left(
+      GetReportUnknownStatus(response.statusCode, response.body),
+    ),
     FunctionResponse(statusCode: >= 200 && < 300) =>
       response.decode(_output).mapLeft(GetReportMalformed.new),
     FunctionResponse(statusCode: 404) => const Left(GetReportNotFound()),
@@ -153,7 +156,10 @@ final class GetReportDidNotFinish extends GetReportException {
 }
 
 /// The function answered with a status the spec does not name: neither a
-/// success nor one of the refusals of the route.
+/// success nor one of the refusals of the route. A 404 of
+/// `appwrite_functions_router` for a path it has no route for comes here too,
+/// whatever the spec says of 404: the deployed function does not have the
+/// route.
 final class GetReportUnknownStatus extends GetReportException {
   /// Creates a [GetReportUnknownStatus].
   const GetReportUnknownStatus(this.statusCode, this.body);
