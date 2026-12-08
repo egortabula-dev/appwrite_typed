@@ -16,13 +16,12 @@ const _report = '''
     title: string!
 ''';
 
-/// A spec with [functions] under `functions`, the router taken from a local
-/// checkout, and the struct `Report` when a route names it.
+/// A spec with [functions] under `functions`, and the struct `Report` when a
+/// route names it.
 String _spec(String functions, {String structs = ''}) {
   final all = [if (functions.contains('Report')) _report, structs].join();
   return 'appwrite: "2.7"\n'
       'package: {name: calls_client}\n'
-      'router: {path: router}\n'
       '${all.isEmpty ? '' : 'structs:\n$all'}'
       'functions:\n$functions';
 }
@@ -303,7 +302,7 @@ void main() {
       );
     });
 
-    test('is created with a pubspec that takes the router from the spec', () {
+    test('is created with a pubspec that takes the router from pub.dev', () {
       // Act
       final pubspec = functionPackage(_reports).scaffold['pubspec.yaml']!;
 
@@ -312,34 +311,10 @@ void main() {
       expect(pubspec, contains('sdk: ^3.8.0'));
       expect(
         pubspec,
-        contains('appwrite_functions_router:\n    path: "../router"\n'),
+        contains('appwrite_functions_router: ^0.2.0\n'),
       );
       expect(pubspec, contains('dart_mappable: ^4.10.0'));
       expect(pubspec, isNot(contains('appwrite_typed:')));
-    });
-
-    test('takes the router from git, or from its own `router`', () {
-      // Act
-      final fromGit = functionPackage('''
-  reports:
-    package:
-      router:
-        git: {url: https://example.com/repo.git, ref: main}
-    routes:
-      ping: {method: GET}
-''').scaffold['pubspec.yaml']!;
-
-      // Assert
-      expect(
-        fromGit,
-        contains(
-          'appwrite_functions_router:\n'
-          '    git:\n'
-          '      url: "https://example.com/repo.git"\n'
-          '      ref: "main"\n'
-          '      path: "packages/appwrite_functions_router"\n',
-        ),
-      );
     });
 
     test(
@@ -434,16 +409,26 @@ void main() {
       (
         'no router',
         (String pubspec) => pubspec.replaceFirst(
-          RegExp('  appwrite_functions_router:\n    path: .*\n'),
+          RegExp('  appwrite_functions_router: .*\n'),
           '',
         ),
         '`appwrite_functions_router` is not a dependency',
       ),
       (
-        'the router from another place',
+        'a router of another version',
+        (String pubspec) => pubspec.replaceFirst(
+          'appwrite_functions_router: ^0.2.0',
+          'appwrite_functions_router: ^0.1.0',
+        ),
+        '`appwrite_functions_router` is `^0.1.0`, and the code is written '
+            'for `^0.2.0`',
+      ),
+      (
+        'no builder of the models',
         (String pubspec) =>
-            pubspec.replaceFirst('path: "../router"', 'path: ../elsewhere'),
-        'the spec says `path: ../router`',
+            pubspec.replaceFirst(RegExp('  dart_mappable_builder: .*\n'), ''),
+        '`dart_mappable_builder`, which builds the models, is not a dev '
+            'dependency',
       ),
       (
         'no dart_mappable',
@@ -602,6 +587,33 @@ void main() {
       });
     }
 
+    for (final (what, source) in [
+      ('`router` at the top', 'router: {path: router}\n'),
+      ('`core` at the top', 'core: {path: core}\n'),
+    ]) {
+      test('for $what: the pubspec says where packages come from', () {
+        // Act and assert
+        expect(
+          () => ProjectSpec.fromYaml('$source${_spec(_reports)}'),
+          _fails('unknown key `${what.split('`')[1]}`'),
+        );
+      });
+    }
+
+    test('for `router` of a function package', () {
+      // Act and assert
+      expect(
+        () => ProjectSpec.fromYaml(
+          _spec('''
+  reports:
+    package: {router: {path: router}}
+    routes: {ping: {method: GET}}
+'''),
+        ),
+        _fails('unknown key `router`'),
+      );
+    });
+
     test('for one function given `package` in two clients', () {
       // Arrange
       const source = '''
@@ -708,27 +720,47 @@ packages:
       expect(main.readAsStringSync(), '// mine\n');
     });
 
-    test('takes a git source whatever the order of its keys', () {
+    for (final source in [
+      '\n    path: ../elsewhere',
+      const [
+        '',
+        '    git:',
+        '      path: packages/appwrite_functions_router',
+        '      url: https://x.test/r.git',
+      ].join('\n'),
+      ' ^0.2.3',
+    ]) {
+      test('takes the router from wherever the pubspec says: $source', () {
+        // Arrange
+        final spec = specFile(_reports);
+        generateToDisk(spec);
+        final pubspec = File(
+          p.join(directory.path, 'reports_function', 'pubspec.yaml'),
+        );
+        pubspec.writeAsStringSync(
+          pubspec.readAsStringSync().replaceFirst(
+            ' ^0.2.0',
+            source,
+          ),
+        );
+
+        // Act and assert
+        expect(() => generateProject(spec), returnsNormally);
+      });
+    }
+
+    test('takes a router of another version under dependency_overrides', () {
       // Arrange
       final spec = specFile(_reports);
-      File(spec).writeAsStringSync(
-        _spec(_reports).replaceFirst(
-          'router: {path: router}',
-          'router: {git: {url: "https://x.test/r.git", ref: main}}',
-        ),
-      );
       generateToDisk(spec);
       final pubspec = File(
         p.join(directory.path, 'reports_function', 'pubspec.yaml'),
       );
       pubspec.writeAsStringSync(
-        pubspec.readAsStringSync().replaceFirst(
-          RegExp(r'    git:\n(      .*\n)+'),
-          '    git:\n'
-          '      path: packages/appwrite_functions_router\n'
-          '      ref: main\n'
-          '      url: https://x.test/r.git\n',
-        ),
+        '${pubspec.readAsStringSync().replaceFirst(' ^0.2.0', ' ^0.1.0')}'
+        'dependency_overrides:\n'
+        '  appwrite_functions_router:\n'
+        '    path: ../router\n',
       );
 
       // Act and assert

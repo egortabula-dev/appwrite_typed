@@ -101,7 +101,7 @@ sealed class SpecNode {
   /// ``Table `orders` ``.
   final String _owner;
 
-  /// The keys that lead from that part to this node, such as `core.git`.
+  /// The keys that lead from that part to this node, such as `package.name`.
   final String _path;
 
   /// The key or the list item that holds this node.

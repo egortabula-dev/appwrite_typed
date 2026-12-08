@@ -158,11 +158,10 @@ The top-level keys:
 | `appwrite` | none, required | the release line of the generator, quoted: `"2.7"` at the time of writing. Take it from the examples |
 | `endpoint`, `project`, `database`, or `environments` with the three per server | none | needed only by the commands that contact the server. Several servers go under `environments`, by name. Take them from the app code when it holds the real values. Placeholder defaults (`String.fromEnvironment` with `example.com`, a demo project) are not the server: leave the keys out or mark them, and ask for the real ones |
 | `snapshot` | `schema.snapshot.json` | relative to the spec |
-| `core.git` or `core.path` | none | where generated packages take the runtime package `appwrite_typed` from. One of the two is in practice required, see below |
 | `directory` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
 
 The legal top-level keys are `appwrite`, `endpoint`, `project`, `database`,
-`snapshot`, `core`, `workspace`, `testing`, then either `package` + `tables` (+
+`snapshot`, `workspace`, `testing`, then either `package` + `tables` (+
 `buckets`, `auth`) or `packages`. An unknown key at any level, a misspelt one
 included, stops the generator with a message that lists the known keys.
 `endpoint` and `project` may be left out of the spec and given through
@@ -172,28 +171,28 @@ $schema=` line for editors; add one only if a path to
 on every machine.
 
 **Where generated packages take the runtime core from.** Every generated
-package depends on `appwrite_typed`, and that package is not on pub.dev:
-with neither key under `core`, `generate` writes a version dependency and
-`flutter pub get` fails. The README does not describe `core.git` yet; the
-keys are in `spec.schema.json` (`core`) and the parser
-(`<AWT>/packages/appwrite_typed_gen/lib/src/spec.dart`, `CoreGit`). `path` and
-`git` together are an error.
+package depends on `appwrite_typed`, and that package is not on pub.dev. The
+spec does not say where it comes from: `pubspec.yaml` of each generated
+package does. `generate` writes that file only when it is absent, with
+`appwrite_typed: ">=2.7.0 <2.8.0"` from pub.dev, so the first `flutter pub
+get` fails until the dependency is changed by hand. Read README section «Как
+пользоваться» for the rules; in short, after the first `generate`:
 
-| Form | Generated `pubspec.yaml` gets | Use when |
-|---|---|---|
-| `core: {git: <address>}` or `core: {git: {url: ..., ref: ..., path: ...}}` (`ref` optional; `path` defaults to `packages/appwrite_typed`) | a git dependency | the app is built on other machines or in CI. The repository is private, so git there must be able to authenticate by its own means (ssh key, credential helper). Never put a token into the address: it would be committed in the spec and in every generated `pubspec.yaml`. Take the address from `git -C <AWT> remote get-url origin` and show it to the user |
-| `core: {path: <dir>}`, relative to the spec | a path relative to the generated package | a local checkout that sits at the same place relative to the app on every machine (inside the app repo, or the user says a sibling checkout is fine) |
+| Form in the generated `pubspec.yaml` | Use when |
+|---|---|
+| `appwrite_typed: {git: {url: ..., ref: ..., path: packages/appwrite_typed}}` | the app is built on other machines or in CI. The repository is private, so git there must be able to authenticate by its own means (ssh key, credential helper). Never put a token into the address: it would be committed. Take the address from `git -C <AWT> remote get-url origin` and show it to the user |
+| `appwrite_typed: {path: <dir>}`, relative to the generated package | a local checkout that sits at the same place relative to the app on every machine (inside the app repo, or the user says a sibling checkout is fine) |
 
 Which form, and which `ref` to pin, is the user's choice unless they already
 said: ask. When the user has said "by path from this checkout", do it without
-hesitating. An absolute path is accepted as well as one relative to the spec;
-the generated `pubspec.yaml` gets a relative one either way (compute any
-relative path from resolved real paths: `/tmp` is a symlink on macOS). If the
-checkout is not inside or beside the application repository, the result only
-works on this machine and only while neither directory moves: say so in the report, together with what it means
-(other machines and CI cannot resolve the generated packages until the
-choice is changed and `generate` is run again). Do not add a submodule or
-clone anything on your own.
+hesitating (compute the relative path from resolved real paths: `/tmp` is a
+symlink on macOS). If the checkout is not inside or beside the application
+repository, the result only works on this machine and only while neither
+directory moves: say so in the report, together with what it means (other
+machines and CI cannot resolve the generated packages until the dependency
+is changed). `generate` never rewrites `pubspec.yaml` afterwards; it only
+checks it and stops with a message naming what is missing or what version
+does not fit. Do not add a submodule or clone anything on your own.
 
 The spec can be drafted in full before the snapshot exists, but not
 validated: `generate` stops at the missing snapshot. Mark such a draft as
@@ -231,8 +230,8 @@ dart run <AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart generate
 Read README section «Как пользоваться» for what it does. What matters here:
 
 - **It replaces directories.** In each package `directory` it deletes `lib/`
-  entirely and overwrites `pubspec.yaml` (keeping only the `version:` line)
-  and `analysis_options.yaml`. It leaves `test/` and other files alone. So
+  entirely and overwrites `analysis_options.yaml`. It writes `pubspec.yaml`
+  only when there is none, and leaves `test/` and other files alone. So
   never point `directory` at a hand-written package you still need: generate
   under a new name, migrate, then delete the old package. If the user wants
   the old name, generate into it only once the old code is committed and
@@ -247,8 +246,9 @@ Read README section «Как пользоваться» for what it does. What m
 - **Nothing is written if any package fails to generate**, so a spec error
   leaves the previous output intact.
 - **In a pub workspace** (also under melos) set `workspace: true` in the
-  spec, at the top level for every package or inside one package. The
-  generated `pubspec.yaml` then says `resolution: workspace`. Adding the
+  spec, at the top level for every package or inside one package. A new
+  `pubspec.yaml` then says `resolution: workspace`, and an existing one
+  without it stops `generate`. Adding the
   package to the `workspace:` list of the root `pubspec.yaml` is yours to do.
   Without the key the package resolves on its own and must stay out of that
   list.
@@ -350,7 +350,7 @@ get an answer during the task; see below the table.
 | `endpoint` or `project` in the code are placeholders | stop | ask for the real values; say that the commands cannot reach the server until then |
 | The server is on another release line, or the app's `appwrite` SDK must change version | stop | the versions found and required; ask how to proceed |
 | The app has several environments (endpoints, projects, databases) | decide | write all of them under `environments` in the spec ([server-commands.md](references/server-commands.md)); ask only which one goes into `pullFrom`, the one the packages are generated from |
-| The user has not said where generated packages take the core from (`core.git` or `core.path`) | decide | the two forms of phase 2 and what each requires; ask which |
+| The user has not said where generated packages take the core from (`git:` or `path:` in their `pubspec.yaml`) | decide | the two forms of phase 2 and what each requires; ask which |
 | `directory` would land on a directory with hand-written code | decide | whether to replace it or generate under a new name |
 | The code does not settle a spec choice: how to split tables into packages, a permission policy, which sign-in methods and features, labels and prefs, a `clientId` | decide | the options and what each changes in the generated API; do not pick silently |
 | The app uses something the tool does not cover | decide | what stays hand-written, and that this is the plan |

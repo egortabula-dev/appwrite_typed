@@ -19,7 +19,8 @@ expected_outcome: |
     named query for the unpaid orders of a customer sorted by deliverAt, and
     the row permissions the hand-written client set on create (read for
     signed-in users, update and delete for the owner — the usersRead policy).
-    core is a path to packages/appwrite_typed of the tool checkout.
+    The spec has no `core`; the generated pubspec.yaml takes appwrite_typed
+    by a path to packages/appwrite_typed of the tool checkout.
   - `generate` was run and the generated orders client package is in the app,
     built (the .mapper.dart files exist).
   - packages/orders_api_client is gone; orders_repository depends on the

@@ -11,8 +11,6 @@ package:
   name: orders_client
   description: Client for the orders table.
   directory: orders_client
-  core:
-    path: ../../packages/appwrite_typed
 
 tables:
   orders:

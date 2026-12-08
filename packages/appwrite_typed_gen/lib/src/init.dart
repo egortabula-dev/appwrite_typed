@@ -58,9 +58,6 @@ enum PackageSplit {
   final String option;
 }
 
-/// Where the generated packages take the runtime package from.
-typedef CoreSource = ({String? path, String? git});
-
 /// The files of the checkout of appwrite_typed the generator runs from.
 typedef Checkout = ({String core, String schema});
 
@@ -99,7 +96,6 @@ final class FirstSpec {
     required this.split,
     required this.packageName,
     required this.directory,
-    required this.core,
     this.schemaPath,
   });
 
@@ -131,9 +127,6 @@ final class FirstSpec {
   /// one of the spec.
   final String directory;
 
-  /// Where the runtime package comes from, when it is known.
-  final CoreSource core;
-
   /// The path of the JSON schema of the spec, when there is one to point
   /// an editor at.
   final String? schemaPath;
@@ -154,8 +147,6 @@ final class FirstSpec {
       'project: ${_scalar(project)}',
       'database: ${_scalar(database)}',
       '',
-      ..._core(),
-      '',
       ...switch (split) {
         PackageSplit.single => _single(),
         PackageSplit.perTable => _perTable(),
@@ -163,25 +154,6 @@ final class FirstSpec {
     ];
     return '${lines.join('\n')}\n';
   }
-
-  List<String> _core() => [
-    '# Where the generated packages take the `appwrite_typed` runtime from.',
-    ...switch (core) {
-      (:final path?, git: _) => [
-        '# A path works only where the checkout is at the same place. For',
-        '# other machines use `git: <address of the repository>` instead.',
-        'core:',
-        '  path: ${_scalar(path)}',
-      ],
-      (path: _, :final git?) => ['core:', '  git: ${_scalar(git)}'],
-      _ => [
-        '# Fill in one of the two: the packages do not resolve without it.',
-        '# core:',
-        '#   git: <address of the appwrite_typed repository>',
-        '#   path: <a local checkout>/packages/appwrite_typed',
-      ],
-    },
-  ];
 
   List<String> _single() {
     final names = _Names();

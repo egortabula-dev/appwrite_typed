@@ -75,7 +75,7 @@ Options go after the command, and each command takes only its own: `awgen
 deploy --no-build` is wrong usage. `awgen --help` lists the commands, `awgen
 <command> --help` the options of one, `awgen --version` prints the version.
 
-Paths inside the spec (`snapshot`, `directory`, `core.path`) resolve against the
+Paths inside the spec (`snapshot`, `directory`) resolve against the
 directory of the spec file, not against the working directory *(seen)*.
 
 The README also describes a global `awgen` command. Its own text says that
@@ -220,9 +220,9 @@ buckets of the server, and the snapshot with it. README section «Первая
 - Narrow it to the inventory: `--tables a,b --buckets c`. A table the chosen
   ones point at comes along with `client: false`.
 - It refuses to run over a spec or a snapshot that is there.
-- `core` points at the checkout the generator runs from. Where the packages
-  take the runtime from is still the user's choice (SKILL.md, phase 2): pass
-  it with `--core <path or git address>`.
+- The spec says nothing about where the packages take the runtime from:
+  that goes into `pubspec.yaml` of each generated package after the first
+  `generate` (SKILL.md, phase 2).
 - Relay its warnings: a package directory that is already there (`generate`
   would replace its `lib`), no `buckets.read`, something in the spec to settle
   before anything generates.
@@ -380,9 +380,10 @@ Decisions to put to the user, not to make alone:
 - **Who creates the secret.** The user does; you only name it and its scopes.
 
 Jobs that build the app (analysis, tests) must be able to resolve the
-generated packages, so they depend on the `core` choice of the spec: with
-`core.git` the runner needs git access to the tool repository; with a
-`core.path` that only exists on one machine they cannot run at all. Say so
+generated packages, so they depend on how their `pubspec.yaml` takes
+`appwrite_typed`: with `git:` the runner needs git access to the tool
+repository; with a `path:` that only exists on one machine they cannot run
+at all. Say so
 when you propose them.
 
 How the runner authenticates to the private tool repository (a deploy key,

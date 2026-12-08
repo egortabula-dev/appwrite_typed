@@ -71,11 +71,11 @@ dart run bin/appwrite_typed_gen.dart generate --check --spec ../../examples/<exa
 ```
 
 Generated packages under `examples/` are never edited by hand: change the
-spec or the generator and regenerate with `generate`. The exceptions are the
-files a function package owns: `lib/routes.dart`, `pubspec.yaml`,
-`analysis_options.yaml` and `test/` of `examples/*/*_function` are written
-once and then kept by hand, and `examples/*/*_e2e` is hand-written as a
-whole.
+spec or the generator and regenerate with `generate`. The exceptions are
+the files written once and then kept by hand: `pubspec.yaml` of every
+generated package (it takes the packages of this repository by `path:`),
+and `lib/routes.dart`, `analysis_options.yaml` and `test/` of
+`examples/*/*_function`; `examples/*/*_e2e` is hand-written as a whole.
 
 ## Live tests
 

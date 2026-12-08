@@ -327,6 +327,15 @@ abstract class _SpecCommand extends Command<int> {
           io.err
             ..writeln(result.stdout)
             ..writeln(result.stderr);
+          if (command.contains('pub')) {
+            io.err.writeln(
+              'If pub cannot find appwrite_typed or '
+              'appwrite_functions_router, they are not on pub.dev yet: in '
+              '$output/pubspec.yaml take them by `path:` or `git:`, then run '
+              '`awgen generate` again. The generator does not rewrite that '
+              'file.',
+            );
+          }
           return result.exitCode;
         }
       }
@@ -385,13 +394,6 @@ final class _Init extends _SpecCommand {
         help:
             'The directory the packages go to, relative to the spec. '
             '`packages` when it is there, or the one of the spec.',
-      )
-      ..addOption(
-        'core',
-        valueHelp: 'path or git address',
-        help:
-            'Where the packages take the appwrite_typed runtime from. The '
-            'checkout awgen runs from when left out.',
       );
   }
 
@@ -562,7 +564,6 @@ final class _Init extends _SpecCommand {
                   : ''),
         ),
       ),
-      core: _core(options.option('core'), checkout, root),
       schemaPath: checkout == null ? null : _relative(checkout.schema, root),
     ).toYaml();
     final spec = ProjectSpec.fromYaml(content, sourceUrl: p.toUri(specPath));
@@ -586,13 +587,6 @@ final class _Init extends _SpecCommand {
         'give this one another `directory`.',
       );
     }
-    if (spec.packages.first.coreGit == null &&
-        spec.packages.first.corePath == null) {
-      io.err.writeln(
-        'Warning: the spec does not say where the packages take the '
-        'appwrite_typed runtime from. Fill in `core` before you generate.',
-      );
-    }
     final problems = problemsOf(spec, pulled.snapshot);
     if (problems.isNotEmpty) {
       io.err.writeln(
@@ -601,7 +595,9 @@ final class _Init extends _SpecCommand {
       );
     }
     io.out.writeln(
-      'Next: look through the spec, then run `awgen generate`. `pull`, '
+      'Next: look through the spec, then run `awgen generate`. It writes '
+      'pubspec.yaml of each package once, taking appwrite_typed from '
+      'pub.dev; until it is there, take it by `path:` or `git:`. `pull`, '
       '`check` and `sync` read the key from APPWRITE_API_KEY.',
     );
     return 0;
@@ -737,20 +733,6 @@ final class _Init extends _SpecCommand {
         if (listed.contains(item.id)) item,
     ];
   }
-
-  static CoreSource _core(String? given, Checkout? checkout, String root) =>
-      switch ((given, checkout)) {
-        (final given?, _) when Directory(given).existsSync() => (
-          path: _relative(p.absolute(given), root),
-          git: null,
-        ),
-        (final given?, _) => (path: null, git: given),
-        (null, (:final core, schema: _)) => (
-          path: _relative(core, root),
-          git: null,
-        ),
-        _ => (path: null, git: null),
-      };
 
   /// [path] as the spec in [root] writes it: relative to it, unless the two
   /// have nothing in common but the root of the disk.

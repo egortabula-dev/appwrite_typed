@@ -114,20 +114,24 @@ void main() {
     test('names the files a real run changes', () async {
       await generate(['--no-build']);
       file('orders_client/lib/src/old.dart').writeAsStringSync('');
-      file('orders_client/pubspec.yaml').writeAsStringSync('version: 2.7.5\n');
+      file('orders_client/analysis_options.yaml').writeAsStringSync('# x\n');
+      final pubspec = file('orders_client/pubspec.yaml');
+      pubspec.writeAsStringSync(
+        pubspec.readAsStringSync().replaceFirst(
+          'version: 2.7.0',
+          'version: 2.7.5',
+        ),
+      );
       expect(await generate(['--dry-run']), 0);
       expect(
         '$out',
         'orders_client\n'
-            '  removed  lib/src/old.dart\n'
-            '  changed  pubspec.yaml\n',
+            '  changed  analysis_options.yaml\n'
+            '  removed  lib/src/old.dart\n',
       );
       await generate(['--no-build']);
       expect(await generate(['--check']), 0);
-      expect(
-        file('orders_client/pubspec.yaml').readAsStringSync(),
-        contains('version: 2.7.5\n'),
-      );
+      expect(pubspec.readAsStringSync(), contains('version: 2.7.5\n'));
     });
   });
 
@@ -175,7 +179,7 @@ void main() {
     const lib = 'orders_client/lib';
     file('$lib/orders_client.dart').deleteSync();
     file('$lib/src/helper.dart').writeAsStringSync('// Mine\n');
-    file('orders_client/pubspec.yaml').writeAsStringSync('version: 2.7.5\n');
+    file('orders_client/analysis_options.yaml').writeAsStringSync('# x\n');
     final colored = StringBuffer();
     await runAwgen(
       ['generate', '--spec', specPath, '--dry-run', '--diff'],
@@ -187,7 +191,7 @@ void main() {
       '\x1b[1morders_client\x1b[0m\n',
       '  \x1b[32madded    lib/orders_client.dart\x1b[0m\n',
       '  \x1b[31mremoved  lib/src/helper.dart\x1b[0m\n',
-      '  \x1b[33mchanged  pubspec.yaml\x1b[0m\n',
+      '  \x1b[33mchanged  analysis_options.yaml\x1b[0m\n',
       '\x1b[36m@@ -1,1 +0,0 @@\x1b[0m\n\x1b[31m-// Mine\x1b[0m\n',
     ]) {
       expect('$colored', contains(text));

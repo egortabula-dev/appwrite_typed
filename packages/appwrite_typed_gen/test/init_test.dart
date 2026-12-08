@@ -497,13 +497,14 @@ void main() {
       expect('$err', contains('appwrite_client is already there'));
     });
 
-    test('--core takes a path or the address of a repository', () async {
-      await init(['--core', 'git@example.com:tools/appwrite_typed.git']);
+    test(
+      'writes no `core`: pubspec.yaml says where packages come from',
+      () async {
+        await init();
 
-      final package = spec().packages.single;
-      expect(package.coreGit?.url, 'git@example.com:tools/appwrite_typed.git');
-      expect(package.corePath, isNull);
-    });
+        expect(File(specPath).readAsStringSync(), isNot(contains('core')));
+      },
+    );
   });
 
   group('check', () {

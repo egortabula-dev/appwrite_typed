@@ -108,8 +108,6 @@ void main() {
   group('a spec with several packages', () {
     const source = '''
 appwrite: "2.7"
-core:
-  path: ../core
 packages:
   people_client:
     description: People.
@@ -117,8 +115,6 @@ packages:
       authors: {}
   library_client:
     directory: generated/library
-    core:
-      path: ../other_core
     tables:
       posts:
         operations: [get]
@@ -140,64 +136,7 @@ packages:
         'people_client',
         'generated/library',
       ]);
-      expect(project.packages.map((p) => p.corePath), [
-        '../core',
-        '../other_core',
-      ]);
       expect(project.packages.first.packageDescription, 'People.');
-    });
-
-    group('with the core from a git repository', () {
-      String pubspecOf(String core) => generate(
-        ProjectSpec.fromYaml('''
-appwrite: "2.7"
-core:
-$core
-packages:
-  people_client:
-    tables:
-      users: {}
-''').packages.single,
-        Snapshot.fromJson(
-          File('../../examples/blog/schema.snapshot.json').readAsStringSync(),
-        ),
-      )['pubspec.yaml']!;
-
-      test('takes an address alone', () {
-        expect(
-          pubspecOf('  git: https://example.com/core.git'),
-          contains(
-            '  appwrite_typed:\n'
-            '    git:\n'
-            '      url: https://example.com/core.git\n'
-            '      path: packages/appwrite_typed\n',
-          ),
-        );
-      });
-
-      test('takes a ref and a path of its own', () {
-        expect(
-          pubspecOf(
-            '  git:\n'
-            '    url: git@example.com:me/core.git\n'
-            '    ref: v1\n'
-            '    path: core',
-          ),
-          contains(
-            '    git:\n'
-            '      url: git@example.com:me/core.git\n'
-            '      ref: v1\n'
-            '      path: core\n',
-          ),
-        );
-      });
-
-      test('refuses a path next to it', () {
-        expect(
-          () => pubspecOf('  path: ../core\n  git: https://example.com/c.git'),
-          throwsA(isA<GenerationException>()),
-        );
-      });
     });
 
     test('lists every table once for the schema snapshot', () {
@@ -344,6 +283,7 @@ packages:
       // Assert
       expect(pubspec, contains('version: 2.7.0'));
       expect(pubspec, contains('appwrite: $appwriteSdkVersion'));
+      expect(pubspec, contains('appwrite_typed: ">=2.7.0 <2.8.0"\n'));
     });
   });
 
@@ -3271,6 +3211,169 @@ $auth
       test('with a literal of the wrong type', () {
         expect(() => _generate(query('name == 5')), _fails('a quoted string'));
       });
+    });
+  });
+
+  group('the pubspec of a client on disk', () {
+    late Directory directory;
+    late String spec;
+    late File pubspec;
+
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('client_pubspec_');
+      File(
+        '../../examples/blog/schema.snapshot.json',
+      ).copySync(p.join(directory.path, 'schema.snapshot.json'));
+      spec = p.join(directory.path, 'appwrite_typed.yaml');
+      File(spec).writeAsStringSync('''
+appwrite: "2.7"
+package: {name: people_client}
+tables:
+  users: {}
+''');
+      pubspec = File(p.join(directory.path, 'people_client', 'pubspec.yaml'));
+    });
+
+    tearDown(() => directory.deleteSync(recursive: true));
+
+    test('is written once, and then kept with its own sources', () {
+      // Arrange
+      generateToDisk(spec);
+      final mine = pubspec.readAsStringSync().replaceFirst(
+        'appwrite_typed: ">=2.7.0 <2.8.0"',
+        'appwrite_typed:\n    path: ../../appwrite_typed',
+      );
+      pubspec.writeAsStringSync(mine);
+
+      // Act
+      generateToDisk(spec);
+
+      // Assert
+      expect(pubspec.readAsStringSync(), mine);
+    });
+
+    for (final (what, edit, message) in [
+      (
+        'no appwrite_typed',
+        (String text) =>
+            text.replaceFirst(RegExp('  appwrite_typed: .*\n'), ''),
+        '`appwrite_typed` is not a dependency',
+      ),
+      (
+        'appwrite_typed of another line',
+        (String text) => text.replaceFirst('">=2.7.0 <2.8.0"', '2.6.4'),
+        '`appwrite_typed` is `2.6.4`',
+      ),
+      (
+        'another version of the SDK',
+        (String text) => text.replaceFirst(
+          'appwrite: $appwriteSdkVersion',
+          'appwrite: 27.0.0',
+        ),
+        '`appwrite` is `27.0.0`, and the code is written for '
+            '`$appwriteSdkVersion`',
+      ),
+    ]) {
+      test('stops when it has $what', () {
+        // Arrange
+        generateToDisk(spec);
+        pubspec.writeAsStringSync(edit(pubspec.readAsStringSync()));
+
+        // Act and assert
+        expect(() => generateProject(spec), _fails(message));
+      });
+    }
+
+    for (final (what, edit) in [
+      (
+        'a prerelease of the line',
+        (String text) => text.replaceFirst('">=2.7.0 <2.8.0"', '2.7.0-dev.1'),
+      ),
+      (
+        'another SDK under pubspec_overrides.yaml',
+        (String text) {
+          File(
+            p.join(directory.path, 'people_client', 'pubspec_overrides.yaml'),
+          ).writeAsStringSync(
+            'dependency_overrides:\n  appwrite: 29.0.0\n',
+          );
+          return text.replaceFirst(
+            'appwrite: $appwriteSdkVersion',
+            'appwrite: 29.0.0',
+          );
+        },
+      ),
+    ]) {
+      test('takes $what', () {
+        // Arrange
+        generateToDisk(spec);
+        pubspec.writeAsStringSync(edit(pubspec.readAsStringSync()));
+
+        // Act and assert
+        expect(() => generateProject(spec), returnsNormally);
+      });
+    }
+
+    test('leaves versions to the workspace when it is a member', () {
+      // Arrange
+      File(spec).writeAsStringSync(
+        File(spec).readAsStringSync().replaceFirst(
+          'package: {name: people_client}',
+          'package: {name: people_client, workspace: true}',
+        ),
+      );
+      generateToDisk(spec);
+      pubspec.writeAsStringSync(
+        pubspec.readAsStringSync().replaceFirst(
+          'appwrite: $appwriteSdkVersion',
+          'appwrite: 29.0.0',
+        ),
+      );
+
+      // Act and assert
+      expect(() => generateProject(spec), returnsNormally);
+    });
+
+    test('stops when it is a workspace member and the spec says not', () {
+      // Arrange
+      generateToDisk(spec);
+      pubspec.writeAsStringSync(
+        '${pubspec.readAsStringSync()}\nresolution: workspace\n',
+      );
+
+      // Act and assert
+      expect(
+        () => generateProject(spec),
+        _fails('it has `resolution: workspace`, and the spec does not say'),
+      );
+    });
+
+    test('names a missing name as missing', () {
+      // Arrange
+      generateToDisk(spec);
+      pubspec.writeAsStringSync(
+        pubspec.readAsStringSync().replaceFirst('name: people_client\n', ''),
+      );
+
+      // Act and assert
+      expect(() => generateProject(spec), _fails('it has no `name`'));
+    });
+
+    test('stops when the spec makes it a workspace member and it is not', () {
+      // Arrange
+      generateToDisk(spec);
+      File(spec).writeAsStringSync(
+        File(spec).readAsStringSync().replaceFirst(
+          'package: {name: people_client}',
+          'package: {name: people_client, workspace: true}',
+        ),
+      );
+
+      // Act and assert
+      expect(
+        () => generateProject(spec),
+        _fails('it has no `resolution: workspace`'),
+      );
     });
   });
 }

@@ -9,8 +9,6 @@ package:
   name: products_client
   description: Client for the products table.
   directory: products_client
-  core:
-    path: ../../packages/appwrite_typed
 
 tables:
   products:

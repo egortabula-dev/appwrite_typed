@@ -1439,7 +1439,7 @@ class ProjectSpec {
     yaml.keys(
       {
         'appwrite', 'endpoint', 'project', 'database', 'environments',
-        'pullFrom', 'snapshot', 'core', 'router', 'workspace', 'testing', //
+        'pullFrom', 'snapshot', 'workspace', 'testing', //
         'structs',
         // `tables`, `buckets`, `auth`, `teams`, `messaging` and `functions`
         // describe
@@ -1461,7 +1461,10 @@ class ProjectSpec {
           ? ' With `packages`, `tables`, `buckets`, `auth`, `teams`, '
                 '`messaging` and `functions` go under a package.'
           : '',
-      hints: const {'shapes': 'It is called `structs`.'},
+      hints: const {
+        'shapes': 'It is called `structs`.',
+        ..._sourceHints,
+      },
     );
     // Every package is generated for this line, so without it none is read.
     final appwrite = yaml
@@ -1533,10 +1536,6 @@ class ProjectSpec {
             }
             return from.value;
           });
-    final sharedCore = problems.guard(() => _core(yaml));
-    final sharedRouter = problems.guard(
-      () => readSource(yaml, 'router', CoreGit.routerPath),
-    );
     final structs = readStructs(yaml['structs'], problems);
     // A struct that did not read is reported once, where it is: the columns
     // that name it are not told it is missing.
@@ -1569,7 +1568,6 @@ class ProjectSpec {
         () => settings['description']?.text(),
       );
       final directory = problems.guard(() => settings['directory']?.text());
-      final core = problems.guard(() => _core(settings));
       final isWorkspaceMember = problems.guard(
         () => settings['workspace']?.boolean(),
       );
@@ -1621,7 +1619,6 @@ class ProjectSpec {
               id,
               node.mapOrEmpty('Function `$id`'),
               problems,
-              sharedRouter: sharedRouter,
             ),
           ),
       ];
@@ -1651,8 +1648,6 @@ class ProjectSpec {
         packageName: name.value,
         packageDescription: description ?? 'Generated Appwrite data client.',
         directory: directory ?? name.value,
-        corePath: (core?.isSet ?? false) ? core?.path : sharedCore?.path,
-        coreGit: (core?.isSet ?? false) ? core?.git : sharedCore?.git,
         isWorkspaceMember: isWorkspaceMember ?? sharedWorkspace ?? false,
         hasTesting: hasTesting ?? sharedTesting ?? false,
         tables: tables,
@@ -1674,11 +1669,13 @@ class ProjectSpec {
                   'name',
                   'description',
                   'directory',
-                  'core',
                   'workspace',
                   'testing',
                 },
-                hints: const {'output': 'It is called `directory`.'},
+                hints: const {
+                  'output': 'It is called `directory`.',
+                  ..._sourceHints,
+                },
               );
         final name = settings
             .need('name', 'The spec needs a `name` value.')
@@ -1699,11 +1696,14 @@ class ProjectSpec {
           final settings = node.mapOrEmpty('Package `$name`')
             ..keys(
               const {
-                'description', 'directory', 'core', 'workspace', 'testing', //
+                'description', 'directory', 'workspace', 'testing', //
                 'tables', 'buckets', 'auth', 'teams', 'messaging', //
                 'functions',
               },
-              hints: const {'output': 'It is called `directory`.'},
+              hints: const {
+                'output': 'It is called `directory`.',
+                ..._sourceHints,
+              },
             );
           final spec = described(name, settings, settings);
           return spec;
@@ -1852,10 +1852,6 @@ class ProjectSpec {
     );
   }
 
-  /// Reads `core` of [holder]: where the runtime package is taken from.
-  static PackageSource _core(SpecMap holder) =>
-      readSource(holder, 'core', CoreGit.defaultPath);
-
   /// The Appwrite release line the packages are generated for.
   final String appwrite;
 
@@ -1917,9 +1913,7 @@ class Spec {
     required this.packageName,
     required this.packageDescription,
     required this.directory,
-    required this.corePath,
     required this.tables,
-    this.coreGit,
     this.isWorkspaceMember = false,
     this.hasTesting = false,
     this.buckets = const [],
@@ -1975,13 +1969,6 @@ class Spec {
 
   /// The directory of the generated package, relative to the spec.
   final String directory;
-
-  /// The path of the runtime package, relative to the spec, when it is used
-  /// from a local checkout.
-  final String? corePath;
-
-  /// The git repository of the runtime package, when it is used from one.
-  final CoreGit? coreGit;
 
   /// Whether the package is a member of a pub workspace: its manifest then
   /// says `resolution: workspace`.
@@ -2577,58 +2564,13 @@ Set<String> _operations(
   return operations;
 }
 
-/// Where a package the generated one depends on is taken from: `core` or
-/// `router` of the spec. `isSet` tells whether the spec says it at all.
-typedef PackageSource = ({bool isSet, String? path, CoreGit? git});
-
-/// Reads [key] of [holder]: a local `path` or a `git` repository, where the
-/// package lives at [defaultPath] unless the spec says otherwise.
-PackageSource readSource(SpecMap holder, String key, String defaultPath) {
-  final source = holder[key]?.map();
-  source?.keys(const {'path', 'git'});
-  if (source == null) return (isSet: false, path: null, git: null);
-  final path = source['path'];
-  final git = source['git'];
-  if (path != null && git != null) {
-    source.fail('`$key` takes either `path` or `git`, not both.');
-  }
-  final shape =
-      '`$key.git` is the address of a repository, or a map with `url` and '
-      'optionally `ref` and `path`.';
-  final repository = switch (git) {
-    null => null,
-    SpecScalar() => CoreGit(url: git.text(), path: defaultPath),
-    SpecMap() => () {
-      git.keys(const {'url', 'ref', 'path'});
-      return CoreGit(
-        url: git.need('url', shape).text(),
-        ref: git['ref']?.name(),
-        path: git['path']?.text() ?? defaultPath,
-      );
-    }(),
-    SpecList() => git.fail(shape),
-  };
-  return (isSet: true, path: path?.text(), git: repository);
-}
-
-/// A package taken from a git repository: `core.git` or `router.git` of the
-/// spec.
-class CoreGit {
-  /// Creates a [CoreGit].
-  const CoreGit({required this.url, required this.path, this.ref});
-
-  /// Where the runtime package lives in its own repository.
-  static const defaultPath = 'packages/appwrite_typed';
-
-  /// Where the router of functions lives in the same repository.
-  static const routerPath = 'packages/appwrite_functions_router';
-
-  /// The address of the repository.
-  final String url;
-
-  /// The branch, tag or commit; the default branch when null.
-  final String? ref;
-
-  /// The directory of the package inside the repository.
-  final String path;
-}
+/// What the spec says to keys that told where our packages are taken
+/// from: that is written in `pubspec.yaml`.
+const _sourceHints = {
+  'core':
+      'Where appwrite_typed is taken from is written in pubspec.yaml of the '
+      'package, not in the spec.',
+  'router':
+      'Where appwrite_functions_router is taken from is written in '
+      'pubspec.yaml of the package of the function, not in the spec.',
+};
