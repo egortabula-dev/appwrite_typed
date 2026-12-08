@@ -1,0 +1,30 @@
+name: reports_e2e
+description: >-
+  The generated client of the reports function against the generated
+  function: in one process, and on the server.
+version: 0.1.0
+publish_to: none
+
+# Written by hand: the generator writes reports_client and reports_function,
+# not this package.
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  appwrite: 28.4.0
+  appwrite_functions_router:
+    path: ../../../packages/appwrite_functions_router
+  appwrite_typed:
+    path: ../../../packages/appwrite_typed
+  flutter:
+    sdk: flutter
+  fpdart: ^1.2.0
+  reports_client:
+    path: ../reports_client
+  reports_function:
+    path: ../reports_function
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  very_good_analysis: ^10.3.0

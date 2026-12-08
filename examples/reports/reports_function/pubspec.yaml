@@ -1,0 +1,20 @@
+name: reports_function
+description: The reports function.
+version: 0.1.0
+publish_to: none
+
+# Appwrite's Dart runtimes are older than the SDK of the client: the floor is
+# the one appwrite_functions_router has.
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  appwrite_functions_router:
+    path: ../../../packages/appwrite_functions_router
+  dart_mappable: ^4.10.0
+
+dev_dependencies:
+  build_runner: ^2.15.0
+  dart_mappable_builder: ^4.10.1
+  lints: ^6.0.0
+  test: ^1.25.0

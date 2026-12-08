@@ -853,3 +853,20 @@ const Set<String> runtimeNames = {
   'WatchUnexpected',
   'WatchUnknownEvent',
 };
+
+/// What `appwrite_functions_router` and `appwrite_functions_context`
+/// declare in the libraries a function package exports: no class of the
+/// package can take one of these names. A test keeps the list equal to the
+/// sources of the two packages.
+const Set<String> functionRuntimeNames = {
+  'AppwriteContext', 'AppwriteEnvironment', 'AppwriteHeaders', //
+  'AppwriteLogger', 'AppwriteRequest', 'AppwriteResponse', //
+  'AppwriteResponseResult', 'AppwriteTrigger', 'AppwriteTriggerExtension', //
+  'EventPattern', 'FunctionRouter', 'HttpMethod', 'HttpMethodExtension', //
+  'HttpScheme', 'HttpSchemeExtension', 'Middleware', 'PathPattern', //
+  'PathSegment', 'PrettyToStringMixin', 'ResponseHook', 'RouteError', //
+  'RouteHandler', 'RouteRequest', 'RouteResponse', 'RouteResponseType', //
+  // What every generated file of a function package imports besides.
+  'FutureOr', 'MappableClass', 'MappableEnum', 'MappableField', //
+  'MappableValue', 'MapperContainer', 'MapperException', //
+};

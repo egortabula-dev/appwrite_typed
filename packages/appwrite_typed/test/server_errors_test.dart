@@ -129,6 +129,9 @@ const _realtime = {
 };
 
 /// The types the failures of the core and of the generated clients name.
+///
+/// The generated package of a function names the types of its own
+/// refusals, not of the server: it is left out.
 Set<String> _recognised() {
   final sources = [
     for (final root in ['lib', '../../examples'])
@@ -136,6 +139,7 @@ Set<String> _recognised() {
         if (file is File &&
             file.path.endsWith('.dart') &&
             file.path.contains('lib/src/') &&
+            !file.path.contains('lib/src/generated/') &&
             !file.path.endsWith('.mapper.dart'))
           file.readAsStringSync(),
   ].join('\n');

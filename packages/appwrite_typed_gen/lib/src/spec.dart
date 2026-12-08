@@ -4,6 +4,7 @@ import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
 import 'package:appwrite_typed_gen/src/struct_spec.dart';
 import 'package:appwrite_typed_gen/src/taken_names.dart';
+import 'package:path/path.dart' as p;
 import 'package:source_span/source_span.dart';
 
 export 'package:appwrite_typed_gen/src/function_spec.dart';
@@ -1438,7 +1439,8 @@ class ProjectSpec {
     yaml.keys(
       {
         'appwrite', 'endpoint', 'project', 'database', 'environments',
-        'pullFrom', 'snapshot', 'core', 'workspace', 'testing', 'structs', //
+        'pullFrom', 'snapshot', 'core', 'router', 'workspace', 'testing', //
+        'structs',
         // `tables`, `buckets`, `auth`, `teams`, `messaging` and `functions`
         // describe
         // the one package of the short form; next to `packages` they would
@@ -1532,6 +1534,9 @@ class ProjectSpec {
             return from.value;
           });
     final sharedCore = problems.guard(() => _core(yaml));
+    final sharedRouter = problems.guard(
+      () => readSource(yaml, 'router', CoreGit.routerPath),
+    );
     final structs = readStructs(yaml['structs'], problems);
     // A struct that did not read is reported once, where it is: the columns
     // that name it are not told it is missing.
@@ -1616,6 +1621,7 @@ class ProjectSpec {
               id,
               node.mapOrEmpty('Function `$id`'),
               problems,
+              sharedRouter: sharedRouter,
             ),
           ),
       ];
@@ -1710,14 +1716,55 @@ class ProjectSpec {
         );
       }
     }
+    // The package of a function is a package of the project as much as a
+    // client is: it has its own directory and its own name.
     final directories = <String>{};
-    for (final package in packages) {
-      if (!directories.add(package.directory)) {
+    final names = <String>{};
+    final listed = <(String, String, SourceSpan?)>[
+      for (final package in packages)
+        (package.packageName, p.normalize(package.directory), package.span),
+      for (final package in packages)
+        for (final function in package.functions)
+          if (function.package case final served?)
+            (served.name, p.normalize(served.directory), served.span),
+    ];
+    // A package inside another one would lose its files when the generator
+    // rewrites the directories the outer one owns.
+    for (final (_, inner, span) in listed) {
+      for (final (_, outer, _) in listed) {
+        if (p.isWithin(outer, inner)) {
+          problems.add(
+            Problem(
+              'The package in `$inner` is inside the package in `$outer`. '
+              'Give each package a directory of its own.',
+              span: span,
+            ),
+          );
+        }
+      }
+    }
+    for (final (name, directory, span) in listed) {
+      if (!directories.add(directory)) {
         problems.add(
           Problem(
-            'Two packages are written to the same directory '
-            '`${package.directory}`.',
-            span: package.span,
+            'Two packages are written to the same directory `$directory`.',
+            span: span,
+          ),
+        );
+      }
+      if (!names.add(name)) {
+        problems.add(Problem('Two packages are named `$name`.', span: span));
+      }
+    }
+    final served = <String>{};
+    for (final package in packages) {
+      for (final function in package.functions) {
+        if (function.package == null || served.add(function.id)) continue;
+        problems.add(
+          Problem(
+            'Function `${function.id}` is given `package` twice. One '
+            'function is one package: describe it under one client.',
+            span: function.package!.span,
           ),
         );
       }
@@ -1806,40 +1853,8 @@ class ProjectSpec {
   }
 
   /// Reads `core` of [holder]: where the runtime package is taken from.
-  static ({bool isSet, String? path, CoreGit? git}) _core(SpecMap holder) {
-    final core = holder['core']?.map();
-    core?.keys(const {'path', 'git'});
-    if (core == null) return (isSet: false, path: null, git: null);
-    final path = core['path'];
-    final git = core['git'];
-    if (path != null && git != null) {
-      core.fail('`core` takes either `path` or `git`, not both.');
-    }
-    final repository = switch (git) {
-      null => null,
-      SpecScalar() => CoreGit(url: git.text(), path: CoreGit.defaultPath),
-      SpecMap() => () {
-        git.keys(const {'url', 'ref', 'path'});
-        final repository = CoreGit(
-          url: git
-              .need(
-                'url',
-                '`core.git` is the address of a repository, or a map with '
-                    '`url` and optionally `ref` and `path`.',
-              )
-              .text(),
-          ref: git['ref']?.name(),
-          path: git['path']?.text() ?? CoreGit.defaultPath,
-        );
-        return repository;
-      }(),
-      SpecList() => git.fail(
-        '`core.git` is the address of a repository, or a map with `url` and '
-        'optionally `ref` and `path`.',
-      ),
-    };
-    return (isSet: true, path: path?.text(), git: repository);
-  }
+  static PackageSource _core(SpecMap holder) =>
+      readSource(holder, 'core', CoreGit.defaultPath);
 
   /// The Appwrite release line the packages are generated for.
   final String appwrite;
@@ -1881,6 +1896,13 @@ class ProjectSpec {
     for (final package in packages)
       for (final bucket in package.buckets) bucket.id,
   }.toList();
+
+  /// The functions whose own package the spec describes, with `package`.
+  List<FunctionSpec> get functionPackages => [
+    for (final package in packages)
+      for (final function in package.functions)
+        if (function.package != null) function,
+  ];
 }
 
 /// The declarative description of one generated package.
@@ -2555,13 +2577,51 @@ Set<String> _operations(
   return operations;
 }
 
-/// The runtime package taken from a git repository: `core.git` of the spec.
+/// Where a package the generated one depends on is taken from: `core` or
+/// `router` of the spec. `isSet` tells whether the spec says it at all.
+typedef PackageSource = ({bool isSet, String? path, CoreGit? git});
+
+/// Reads [key] of [holder]: a local `path` or a `git` repository, where the
+/// package lives at [defaultPath] unless the spec says otherwise.
+PackageSource readSource(SpecMap holder, String key, String defaultPath) {
+  final source = holder[key]?.map();
+  source?.keys(const {'path', 'git'});
+  if (source == null) return (isSet: false, path: null, git: null);
+  final path = source['path'];
+  final git = source['git'];
+  if (path != null && git != null) {
+    source.fail('`$key` takes either `path` or `git`, not both.');
+  }
+  final shape =
+      '`$key.git` is the address of a repository, or a map with `url` and '
+      'optionally `ref` and `path`.';
+  final repository = switch (git) {
+    null => null,
+    SpecScalar() => CoreGit(url: git.text(), path: defaultPath),
+    SpecMap() => () {
+      git.keys(const {'url', 'ref', 'path'});
+      return CoreGit(
+        url: git.need('url', shape).text(),
+        ref: git['ref']?.name(),
+        path: git['path']?.text() ?? defaultPath,
+      );
+    }(),
+    SpecList() => git.fail(shape),
+  };
+  return (isSet: true, path: path?.text(), git: repository);
+}
+
+/// A package taken from a git repository: `core.git` or `router.git` of the
+/// spec.
 class CoreGit {
   /// Creates a [CoreGit].
   const CoreGit({required this.url, required this.path, this.ref});
 
   /// Where the runtime package lives in its own repository.
   static const defaultPath = 'packages/appwrite_typed';
+
+  /// Where the router of functions lives in the same repository.
+  static const routerPath = 'packages/appwrite_functions_router';
 
   /// The address of the repository.
   final String url;

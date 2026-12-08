@@ -1,25 +1,36 @@
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
-import 'package:appwrite_typed_gen/src/struct_spec.dart';
 import 'package:source_span/source_span.dart';
 
 /// A function of the project the application calls: its id on the server
 /// and the routes it serves.
 ///
-/// The same description says what the function takes and answers, so it can
-/// later give the function its own skeleton as well as the client.
+/// The same description says what the function takes and answers, so with
+/// [package] it gives the function its own package as well as the client.
 class FunctionSpec {
   /// Creates a [FunctionSpec].
   const FunctionSpec({
     required this.id,
     required this.name,
     required this.routes,
+    this.package,
+    this.env = const [],
+    this.logsRequests = false,
     this.span,
   });
 
   /// Reads the function [id] of the `functions` section.
-  factory FunctionSpec.read(SpecText id, SpecMap yaml, Problems problems) {
+  ///
+  /// [sharedRouter] is `router` at the top of the spec: where the package of
+  /// the function takes the router from, unless its `package` says.
+  factory FunctionSpec.read(
+    SpecText id,
+    SpecMap yaml,
+    Problems problems, {
+    PackageSource? sharedRouter,
+  }) {
     final at = 'Function `$id`';
     if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$').hasMatch(id.value)) {
       throw GenerationException(
@@ -29,7 +40,10 @@ class FunctionSpec {
         span: id.span,
       );
     }
-    yaml.keys(const {'name', 'routes'});
+    yaml.keys(
+      const {'name', 'routes', 'package', 'env', 'logRequests'},
+      hints: const {'logging': 'It is called `logRequests`.'},
+    );
     final nameNode = yaml['name'];
     final name = nameNode?.name() ?? pascal(id.value);
     if (!isStructName(name)) {
@@ -75,10 +89,76 @@ class FunctionSpec {
       }
       calls[key] = route;
     }
+    final packageNode = yaml['package'];
+    final package = packageNode == null
+        ? null
+        : problems.guard(
+            () => FunctionPackageSpec.read(
+              id.value,
+              packageNode,
+              sharedRouter: sharedRouter,
+            ),
+          );
+    if (packageNode == null) {
+      for (final key in const ['env', 'logRequests']) {
+        yaml[key]?.fail(
+          '$at: `$key` describes the function itself, which is generated '
+          'only with `package`.',
+        );
+      }
+    }
+    final env = [
+      for (final (key, node)
+          in problems.guard<List<(SpecText, SpecNode)>?>(
+                () => yaml['env']?.map('$at, `env`').entries(),
+              ) ??
+              const <(SpecText, SpecNode)>[])
+        ?problems.guard(() => EnvVarSpec.read(at, key, node)),
+    ];
+    final fields = <String>{};
+    for (final variable in env) {
+      if (!fields.add(variable.name)) {
+        problems.add(
+          Problem(
+            '$at, `env`: two variables would be the field '
+            '`${variable.name}`. Give one a name of its own: '
+            '`{type: ..., name: ...}`.',
+            span: variable.span,
+          ),
+        );
+      }
+    }
+    if (packageNode != null) {
+      for (final route in routes) {
+        problems.guard(() => route.checkServed(at));
+      }
+      final served = <String, RouteSpec>{};
+      for (final route in routes) {
+        // The router takes `/a/` for `/a`.
+        final key = '${route.method} ${route.pathPattern}'.replaceFirst(
+          RegExp(r'(?<=.)/$'),
+          '',
+        );
+        if (served[key] case final other?) {
+          problems.add(
+            Problem(
+              '$at: routes `${other.name}` and `${route.name}` differ only '
+              'by a slash at the end, which the router does not tell apart.',
+              span: route.span,
+            ),
+          );
+        }
+        served[key] = route;
+      }
+    }
     return FunctionSpec(
       id: id.value,
       name: name,
       routes: routes,
+      package: package,
+      env: env,
+      logsRequests:
+          problems.guard<bool?>(() => yaml['logRequests']?.boolean()) ?? false,
       span: id.span,
     );
   }
@@ -93,11 +173,33 @@ class FunctionSpec {
   /// The routes, in the order of the spec.
   final List<RouteSpec> routes;
 
+  /// The package of the function itself, or null when the spec describes
+  /// only its client.
+  final FunctionPackageSpec? package;
+
+  /// The variables of the environment the function reads.
+  final List<EnvVarSpec> env;
+
+  /// Whether the router of the function logs a line per execution.
+  final bool logsRequests;
+
   /// Where the function is declared in the spec file.
   final SourceSpan? span;
 
   /// The name of the generated client.
   String get client => '${name}FunctionClient';
+
+  /// The name of the abstract class of the routes of the function.
+  String get routesClass => '${name}Routes';
+
+  /// The name of the class the user implements the routes in.
+  String get routesImpl => '${name}RoutesImpl';
+
+  /// The name of the class of the variables of the environment.
+  String get envClass => '${name}Env';
+
+  /// The name of the function that builds the router.
+  String get buildRouter => 'build${name}Router';
 
   /// What the routes take and answer, for the structs they name.
   Iterable<JsonSpec> get values => [
@@ -347,6 +449,72 @@ class RouteSpec {
       .map((segment) => segment.startsWith(r'$') ? '{}' : segment)
       .join('/');
 
+  /// The names the methods of the routes class of a function have already,
+  /// which no route of a function with its own package can be named as.
+  static const routesMembers = {'configure', 'env'};
+
+  /// Fails when the generated function could not serve the route as the
+  /// spec describes it. [at] names the function.
+  ///
+  /// The client takes more than the router of the function: a status of
+  /// 1xx or 3xx, or a path the router reads otherwise.
+  void checkServed(String at) {
+    final where = '$at, route `$name`';
+    if (routesMembers.contains(name)) {
+      throw GenerationException(
+        '$where: every routes class of a function has `$name` already. '
+        'Name the route otherwise.',
+        span: span,
+      );
+    }
+    for (final parameter in [
+      ...parameters,
+      for (final header in headers) header.parameter,
+    ]) {
+      if (parameter == 'request') {
+        throw GenerationException(
+          '$where: `\$request` is what every method of the routes class '
+          'takes already. Name the parameter otherwise.',
+          span: span,
+        );
+      }
+    }
+    for (final segment in path.split('/').skip(1)) {
+      if (segment.startsWith(r'$')) continue;
+      final problem = segment.isEmpty && path != '/'
+          ? 'has an empty segment'
+          : segment.contains(RegExp('[%*]'))
+          ? 'has `%` or `*` in `$segment`'
+          : segment.startsWith(':')
+          ? 'has `$segment`, which the router reads as a parameter'
+          : null;
+      if (problem == null) continue;
+      throw GenerationException(
+        '$where: the path $problem, which the router of the function does '
+        r'not take. A parameter is written `$name`.',
+        span: span,
+      );
+    }
+    for (final error in errors) {
+      if (error.status < 400) {
+        throw GenerationException(
+          '$where, `errors`, `${error.status}`: the function refuses through '
+          'appwrite_functions_router, which answers a refusal with a status '
+          'from 400 to 599.',
+          span: error.span,
+        );
+      }
+      if (snake(error.name) == 'route_not_found') {
+        throw GenerationException(
+          '$where, `errors`, `${error.status}`: `route_not_found` is how the '
+          'router answers a path it has no route for, and the client reads '
+          'that as `UnknownStatus`. Name the refusal otherwise.',
+          span: error.span,
+        );
+      }
+    }
+  }
+
   /// What the route takes and answers.
   Iterable<JsonSpec> get values => [
     ?input,
@@ -517,4 +685,222 @@ class RouteErrorSpec {
 
   /// Where the status is listed in the spec file.
   final SourceSpan? span;
+}
+
+/// The package of a function itself: `package` of a function in the spec.
+class FunctionPackageSpec {
+  /// Creates a [FunctionPackageSpec].
+  const FunctionPackageSpec({
+    required this.name,
+    required this.description,
+    required this.directory,
+    this.routerPath,
+    this.routerGit,
+    this.span,
+  });
+
+  /// Reads `package` of the function [function]. [sharedRouter] is `router`
+  /// at the top of the spec.
+  factory FunctionPackageSpec.read(
+    String function,
+    SpecNode node, {
+    PackageSource? sharedRouter,
+  }) {
+    final at = 'Function `$function`, `package`';
+    final settings = switch (node) {
+      SpecScalar(value: null) => null,
+      SpecMap() => node.map(at),
+      _ => node.fail(
+        '$at must be a mapping, as `{name: ${snake(function)}_function}`: '
+        'the package of the function itself.',
+      ),
+    };
+    settings?.keys(const {'name', 'description', 'directory', 'router'});
+    final nameNode = settings?['name'];
+    final name =
+        nameNode?.name() ??
+        '${snake(function).replaceAll(RegExp('[^a-z0-9_]'), '_')}_function';
+    if (const {'main', 'routes'}.contains(name)) {
+      throw GenerationException(
+        '$at: a package named `$name` would put its library at '
+        '`lib/$name.dart`, which the package keeps for something else. Name '
+        'it otherwise.',
+        span: nameNode?.span ?? node.span,
+      );
+    }
+    if (!RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(name)) {
+      throw GenerationException(
+        '$at: `$name` is not the name of a package. The name of a package is '
+        'lower case letters, digits and underscores, and starts with a '
+        'letter.',
+        span: nameNode?.span ?? node.span,
+      );
+    }
+    final router = settings == null
+        ? null
+        : readSource(settings, 'router', CoreGit.routerPath);
+    final source = (router?.isSet ?? false) ? router : sharedRouter;
+    return FunctionPackageSpec(
+      name: name,
+      description:
+          settings?['description']?.text() ?? 'The `$function` function.',
+      directory: settings?['directory']?.text() ?? name,
+      routerPath: source?.path,
+      routerGit: source?.git,
+      span: node.span,
+    );
+  }
+
+  /// The name of the package.
+  final String name;
+
+  /// The description of the package.
+  final String description;
+
+  /// The directory of the package, relative to the spec.
+  final String directory;
+
+  /// The path of `appwrite_functions_router`, relative to the spec, when it
+  /// is taken from a local checkout.
+  final String? routerPath;
+
+  /// The repository `appwrite_functions_router` is taken from.
+  final CoreGit? routerGit;
+
+  /// Where the package is described in the spec file.
+  final SourceSpan? span;
+}
+
+/// A variable of the environment a function reads: a key of `env`.
+class EnvVarSpec {
+  /// Creates an [EnvVarSpec].
+  const EnvVarSpec({
+    required this.key,
+    required this.name,
+    required this.type,
+    this.isRequired = false,
+    this.defaultValue,
+    this.span,
+  });
+
+  /// Reads the variable [key] of the function at [at].
+  ///
+  /// Written as the field of a struct: `string!` for one the function
+  /// cannot run without, `string` for one it may lack, or a mapping with
+  /// `type`, `required`, `default` and `name`.
+  factory EnvVarSpec.read(String at, SpecText key, SpecNode node) {
+    final where = '$at, `env`, `$key`';
+    if (!RegExp(r'^[A-Z][A-Z0-9_]*$').hasMatch(key.value)) {
+      throw GenerationException(
+        '$where: `$key` is not the name of a variable. A variable is named '
+        'in upper case: `REPORTS_SECRET`.',
+        span: key.span,
+      );
+    }
+    if (key.value.startsWith('APPWRITE_')) {
+      throw GenerationException(
+        '$where: variables `APPWRITE_*` are set by Appwrite. Read them from '
+        '`request.context`.',
+        span: key.span,
+      );
+    }
+    final settings = switch (node) {
+      SpecScalar(value: String()) => null,
+      SpecMap() => node.map(
+        where,
+      )..keys(const {'type', 'required', 'default', 'name'}),
+      _ => node.fail(
+        '$where must be a type, as `string!`, or a mapping with `type`.',
+      ),
+    };
+    final nameNode = settings?['name'];
+    final name = nameNode?.name() ?? camel(key.value.toLowerCase());
+    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name) ||
+        dartKeywords.contains(name) ||
+        objectMembers.contains(name)) {
+      throw GenerationException(
+        '$where: the field of the variable would be named `$name`, which is '
+        'not a name a Dart field can have. Give it one: `{type: ..., name: '
+        '...}`.',
+        span: nameNode?.span ?? key.span,
+      );
+    }
+    final typeNode = settings == null
+        ? node
+        : settings.need('type', '$where needs `type`.');
+    final written = typeNode.name();
+    final isMarked = written.endsWith('!');
+    if (isMarked && settings != null) {
+      typeNode.fail(
+        '$where: `!` goes with a type written alone. In a mapping the '
+        'variable is marked by `required: true`.',
+      );
+    }
+    final type = isMarked ? written.substring(0, written.length - 1) : written;
+    if (!structScalars.containsKey(type)) {
+      typeNode.fail(
+        '$where: unknown type `$type`. Known types: '
+        '${structScalars.keys.join(', ')}.',
+        hint: didYouMean(type, structScalars.keys),
+      );
+    }
+    final isRequired = isMarked || (settings?['required']?.boolean() ?? false);
+    final defaultNode = settings?['default'];
+    final defaultValue = switch (defaultNode) {
+      null => null,
+      SpecScalar(:final value?) => value,
+      _ => defaultNode.fail('$where: the default must be a single value.'),
+    };
+    if (isRequired && defaultNode != null) {
+      node.fail(
+        '$where: `required` and `default` exclude each other: a required '
+        'variable is always set.',
+      );
+    }
+    final fits = switch (type) {
+      _ when defaultValue == null => true,
+      'string' => defaultValue is String,
+      'int' => defaultValue is int,
+      'double' => defaultValue is num,
+      _ => defaultValue is bool,
+    };
+    if (!fits) {
+      defaultNode!.fail(
+        '$where: the default `$defaultValue` is not a value of the type '
+        '`$type`.',
+      );
+    }
+    return EnvVarSpec(
+      key: key.value,
+      name: name,
+      type: type,
+      isRequired: isRequired,
+      defaultValue: defaultValue,
+      span: key.span,
+    );
+  }
+
+  /// The name of the variable.
+  final String key;
+
+  /// The name of the Dart field.
+  final String name;
+
+  /// A key of [structScalars].
+  final String type;
+
+  /// Whether the function cannot run without the variable.
+  final bool isRequired;
+
+  /// What the variable reads as when it is not set, or null.
+  final Object? defaultValue;
+
+  /// Where the variable is listed in the spec file.
+  final SourceSpan? span;
+
+  /// The Dart type of the field.
+  String get dartType {
+    final type = structScalars[this.type]!;
+    return isRequired || defaultValue != null ? type : '$type?';
+  }
 }

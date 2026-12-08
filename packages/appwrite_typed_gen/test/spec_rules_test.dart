@@ -122,7 +122,9 @@ auth:
 
       // Assert
       expect(
-        File(p.join(outputs.single, 'lib', 'auth_client.dart')).existsSync(),
+        File(
+          p.join(outputs.keys.single, 'lib', 'auth_client.dart'),
+        ).existsSync(),
         isTrue,
       );
     });

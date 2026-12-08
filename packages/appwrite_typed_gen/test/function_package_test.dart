@@ -1,0 +1,815 @@
+import 'dart:io';
+
+import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
+import 'package:appwrite_typed_gen/src/preview.dart';
+import 'package:appwrite_typed_gen/src/taken_names.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+
+const _report = '''
+  Report:
+    id: string!
+    status: {type: enum, values: [draft, done], default: draft}
+    note: string
+    lines: {list: Line}
+  Line:
+    title: string!
+''';
+
+/// A spec with [functions] under `functions`, the router taken from a local
+/// checkout, and the struct `Report` when a route names it.
+String _spec(String functions, {String structs = ''}) {
+  final all = [if (functions.contains('Report')) _report, structs].join();
+  return 'appwrite: "2.7"\n'
+      'package: {name: calls_client}\n'
+      'router: {path: router}\n'
+      '${all.isEmpty ? '' : 'structs:\n$all'}'
+      'functions:\n$functions';
+}
+
+const _reports = r'''
+  reports:
+    package: {}
+    routes:
+      getReport:
+        method: GET
+        path: /reports/$reportId
+        output: Report
+        headers:
+          Accept-Language: $?language
+        errors:
+          404: NotFound
+''';
+
+Matcher _fails(String fragment) => throwsA(
+  isA<GenerationException>().having(
+    (error) => error.toString(),
+    'message',
+    contains(fragment),
+  ),
+);
+
+/// [source] without whitespace, so a check does not depend on how the
+/// formatter breaks lines.
+String _squashed(String source) => source.replaceAll(RegExp(r'\s+'), '');
+
+void main() {
+  late Directory directory;
+
+  setUp(() {
+    directory = Directory.systemTemp.createTempSync('function_package_');
+  });
+
+  tearDown(() => directory.deleteSync(recursive: true));
+
+  /// Writes [functions] as the spec in the temporary directory and returns
+  /// its path.
+  String specFile(String functions) {
+    final file = File(p.join(directory.path, 'appwrite_typed.yaml'))
+      ..writeAsStringSync(_spec(functions));
+    return file.path;
+  }
+
+  /// The package of the function `reports` a run makes of [functions].
+  GeneratedPackage functionPackage(String functions) =>
+      generateProject(specFile(functions))[p.join(
+        directory.path,
+        'reports_function',
+      )]!;
+
+  group('the reports example', () {
+    test('has the function package the generator emits', () {
+      // Arrange
+      final root = p.normalize(p.absolute('../../examples/reports'));
+      final output = p.join(root, 'reports_function');
+
+      // Act
+      final package = generateProject(
+        p.join(root, 'appwrite_typed.yaml'),
+      )[output]!;
+
+      // Assert
+      expect(
+        changesOf(
+          output,
+          package.files,
+          scaffold: package.scaffold,
+          owned: package.owned,
+        ),
+        isEmpty,
+      );
+      expect(package.files.keys, contains('lib/main.dart'));
+      expect(package.scaffold.keys, {
+        'lib/routes.dart',
+        'pubspec.yaml',
+        'analysis_options.yaml',
+      });
+    });
+  });
+
+  group('a function with `package`', () {
+    test('gets a routes class with a method per route', () {
+      // Act
+      final files = functionPackage(_reports).files;
+
+      // Assert
+      final routes = _squashed(files['lib/src/generated/routes.dart']!);
+      expect(routes, contains('abstractclassReportsRoutes{'));
+      expect(
+        routes,
+        contains(
+          'FutureOr<Report>getReport(RouteRequestrequest,{'
+          'requiredStringreportId,String?language,});',
+        ),
+      );
+      expect(routes, contains('voidconfigure(FunctionRouterrouter){}'));
+    });
+
+    test('gets a router that reads the path and the headers', () {
+      // Act
+      final router = _squashed(
+        functionPackage(_reports).files['lib/src/generated/router.dart']!,
+      );
+
+      // Assert
+      expect(router, contains('FunctionRouter(logRequests:false)'));
+      expect(router, contains("..get('/reports/:reportId',(request)async{"));
+      expect(router, contains("reportId:request.param('reportId')"));
+      expect(router, contains("language:request.header('Accept-Language')"));
+      expect(router, contains('returnRouteResponse.json(output.toMap());'));
+      expect(router, isNot(contains('_read<T>')));
+      expect(router, isNot(contains('_header(')));
+    });
+
+    test('gets an error class for the refusals of a route', () {
+      // Act
+      final errors = _squashed(
+        functionPackage(_reports).files['lib/src/generated/errors.dart']!,
+      );
+
+      // Assert
+      expect(
+        errors,
+        contains(
+          'constGetReportError.notFound([String?message]):super(404,'
+          "type:'not_found',message:message);",
+        ),
+      );
+    });
+
+    test('gets models of its own, with no fpdart and no appwrite_typed', () {
+      // Act
+      final files = functionPackage(_reports).files;
+
+      // Assert
+      final report = files['lib/src/generated/models/report.dart']!;
+      expect(report, isNot(contains('fpdart')));
+      expect(report, isNot(contains('package:appwrite_typed/')));
+      expect(
+        _squashed(report),
+        allOf(
+          contains('@MappableClass(ignoreNull:true)'),
+          contains('this.status=ReportStatus.draft,'),
+          contains('finalString?note;'),
+          contains('finalList<Line>lines;'),
+        ),
+      );
+      expect(
+        _squashed(files['lib/src/generated/models/report_status.dart']!),
+        contains("@MappableValue('draft')draft,"),
+      );
+      expect(files.keys, isNot(contains(contains('quota'))));
+    });
+
+    test('has no errors and no env when the spec gives none', () {
+      // Act
+      final files = functionPackage('''
+  reports:
+    package: {}
+    routes:
+      ping: {method: GET}
+''').files;
+
+      // Assert
+      expect(files.keys, isNot(contains('lib/src/generated/errors.dart')));
+      expect(files.keys, isNot(contains('lib/src/generated/env.dart')));
+      expect(files.keys, isNot(contains(contains('/models/'))));
+      expect(
+        _squashed(files['lib/src/generated/routes.dart']!),
+        contains('FutureOr<void>ping(RouteRequestrequest);'),
+      );
+    });
+
+    test('reads a body of each shape, and refuses one that does not read', () {
+      // Act
+      final router = _squashed(
+        functionPackage('''
+  reports:
+    package: {}
+    logRequests: true
+    routes:
+      one: {path: /one, input: Report, output: Report}
+      many: {path: /many, input: {list: Report}, output: {list: Report}}
+      tags: {path: /tags, input: {list: string}, output: {list: string}}
+''').files['lib/src/generated/router.dart']!,
+      );
+
+      // Assert
+      expect(router, contains('FunctionRouter(logRequests:true)'));
+      expect(router, contains('_read(()=>Report.fromMap(request.jsonMap))'));
+      expect(
+        router,
+        contains(
+          '[for(finaliteminrequest.jsonList)Report.fromMap(_object(item)),]',
+        ),
+      );
+      expect(
+        router,
+        contains(
+          'MapperContainer.globals.fromValue<List<String>>(request.jsonList)',
+        ),
+      );
+      expect(router, contains('[for(finaliteminoutput)item.toMap()]'));
+      expect(router, contains('RouteResponse.json(output)'));
+      expect(router, contains('onMapperExceptioncatch(error)'));
+    });
+
+    test('refuses a missing required header with 400', () {
+      // Act
+      final router = _squashed(
+        functionPackage(r'''
+  reports:
+    package: {}
+    routes:
+      ping:
+        method: GET
+        headers: {Idempotency-Key: $key}
+''').files['lib/src/generated/router.dart']!,
+      );
+
+      // Assert
+      expect(router, contains("key:_header(request,'Idempotency-Key')"));
+      expect(router, contains('RouteError.badRequest('));
+    });
+
+    test('reads its environment, and checks it before every route', () {
+      // Act
+      final files = functionPackage('''
+  reports:
+    package: {}
+    env:
+      REPORTS_REGION: string!
+      REPORTS_LIMIT: {type: int, default: 10}
+      REPORTS_RATE: {type: double, default: 1}
+      REPORTS_DRY_RUN: bool
+    routes:
+      ping: {method: GET}
+''').files;
+
+      // Assert
+      final env = _squashed(files['lib/src/generated/env.dart']!);
+      expect(
+        env,
+        allOf(
+          contains(
+            'constReportsEnv({requiredthis.reportsRegion,this.reportsLimit=10,'
+            'this.reportsRate=1.0,this.reportsDryRun,});',
+          ),
+          contains("reportsRegion:_need(environment,'REPORTS_REGION',_string)"),
+          contains("_maybe(environment,'REPORTS_LIMIT',_int)??10"),
+          contains('finalbool?reportsDryRun;'),
+          contains('bool_bool('),
+        ),
+      );
+      expect(
+        _squashed(files['lib/src/generated/routes.dart']!),
+        contains('ReportsEnvgetenv=>_env??=ReportsEnv.read();'),
+      );
+      expect(
+        _squashed(files['lib/src/generated/router.dart']!),
+        contains('routes.env;returnnext(request);'),
+      );
+      expect(
+        _squashed(
+          functionPackage('''
+  reports:
+    package: {}
+    env: {REPORTS_REGION: string!}
+    routes:
+      ping: {method: GET}
+''').scaffold['lib/routes.dart']!,
+        ),
+        contains('ReportsRoutesImpl({super.env});'),
+      );
+    });
+
+    test('is created with a pubspec that takes the router from the spec', () {
+      // Act
+      final pubspec = functionPackage(_reports).scaffold['pubspec.yaml']!;
+
+      // Assert
+      expect(pubspec, contains('name: reports_function\n'));
+      expect(pubspec, contains('sdk: ^3.8.0'));
+      expect(
+        pubspec,
+        contains('appwrite_functions_router:\n    path: "../router"\n'),
+      );
+      expect(pubspec, contains('dart_mappable: ^4.10.0'));
+      expect(pubspec, isNot(contains('appwrite_typed:')));
+    });
+
+    test('takes the router from git, or from its own `router`', () {
+      // Act
+      final fromGit = functionPackage('''
+  reports:
+    package:
+      router:
+        git: {url: https://example.com/repo.git, ref: main}
+    routes:
+      ping: {method: GET}
+''').scaffold['pubspec.yaml']!;
+
+      // Assert
+      expect(
+        fromGit,
+        contains(
+          'appwrite_functions_router:\n'
+          '    git:\n'
+          '      url: "https://example.com/repo.git"\n'
+          '      ref: "main"\n'
+          '      path: "packages/appwrite_functions_router"\n',
+        ),
+      );
+    });
+
+    test(
+      'is built with dart, not flutter, and owns only its generated code',
+      () {
+        // Act
+        final package = functionPackage(_reports);
+
+        // Assert
+        expect(package.owned, ['lib/src/generated']);
+        expect(package.build.first, ['dart', 'pub', 'get']);
+      },
+    );
+  });
+
+  group('a run on disk', () {
+    test('keeps the files of the user and adds what a new route needs', () {
+      // Arrange
+      final spec = specFile(_reports);
+      final output = p.join(directory.path, 'reports_function');
+      generateToDisk(spec);
+      final routes = File(p.join(output, 'lib', 'routes.dart'))
+        ..writeAsStringSync('// mine\n');
+      final pubspec = File(p.join(output, 'pubspec.yaml'));
+      pubspec.writeAsStringSync(
+        '${pubspec.readAsStringSync()}\n# mine\n',
+      );
+      final userTest = File(p.join(output, 'test', 'routes_test.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// my test\n');
+      final userLib = File(p.join(output, 'lib', 'src', 'mine.dart'))
+        ..createSync(recursive: true)
+        ..writeAsStringSync('// mine\n');
+      final stale = File(
+        p.join(output, 'lib', 'src', 'generated', 'old.dart'),
+      )..writeAsStringSync('// old\n');
+      File(spec).writeAsStringSync(
+        _spec('$_reports      ping: {method: GET, path: /ping}\n'),
+      );
+
+      // Act
+      generateToDisk(spec);
+
+      // Assert
+      expect(routes.readAsStringSync(), '// mine\n');
+      expect(pubspec.readAsStringSync(), endsWith('# mine\n'));
+      expect(userTest.readAsStringSync(), '// my test\n');
+      expect(userLib.readAsStringSync(), '// mine\n');
+      expect(stale.existsSync(), isFalse);
+      expect(
+        File(
+          p.join(output, 'lib', 'src', 'generated', 'routes.dart'),
+        ).readAsStringSync(),
+        contains('ping(RouteRequest request);'),
+      );
+    });
+
+    test('is previewed without the files of the user', () {
+      // Arrange
+      final spec = specFile(_reports);
+      final output = p.join(directory.path, 'reports_function');
+      generateToDisk(spec);
+      File(p.join(output, 'lib', 'src', 'mine.dart')).writeAsStringSync('');
+      File(
+        p.join(output, 'lib', 'src', 'generated', 'old.dart'),
+      ).writeAsStringSync('');
+      File(p.join(output, 'lib', 'routes.dart')).deleteSync();
+
+      // Act
+      final package = generateProject(spec)[output]!;
+      final changes = changesOf(
+        output,
+        package.files,
+        scaffold: package.scaffold,
+        owned: package.owned,
+      );
+
+      // Assert
+      expect(
+        [for (final change in changes) '${change.kind.name} ${change.path}'],
+        ['added lib/routes.dart', 'removed lib/src/generated/old.dart'],
+      );
+    });
+
+    for (final (what, edit, message) in [
+      (
+        'another name',
+        (String pubspec) =>
+            pubspec.replaceFirst('name: reports_function', 'name: other'),
+        '`name` is `other`',
+      ),
+      (
+        'no router',
+        (String pubspec) => pubspec.replaceFirst(
+          RegExp('  appwrite_functions_router:\n    path: .*\n'),
+          '',
+        ),
+        '`appwrite_functions_router` is not a dependency',
+      ),
+      (
+        'the router from another place',
+        (String pubspec) =>
+            pubspec.replaceFirst('path: "../router"', 'path: ../elsewhere'),
+        'the spec says `path: ../router`',
+      ),
+      (
+        'no dart_mappable',
+        (String pubspec) =>
+            pubspec.replaceFirst(RegExp('  dart_mappable: .*\n'), ''),
+        '`dart_mappable` is not a dependency',
+      ),
+    ]) {
+      test('stops when the pubspec has $what', () {
+        // Arrange
+        final spec = specFile(_reports);
+        generateToDisk(spec);
+        final pubspec = File(
+          p.join(directory.path, 'reports_function', 'pubspec.yaml'),
+        );
+        pubspec.writeAsStringSync(edit(pubspec.readAsStringSync()));
+
+        // Act and assert
+        expect(() => generateProject(spec), _fails(message));
+      });
+    }
+
+    test('takes a pubspec with dependencies of the user', () {
+      // Arrange
+      final spec = specFile(_reports);
+      generateToDisk(spec);
+      final pubspec = File(
+        p.join(directory.path, 'reports_function', 'pubspec.yaml'),
+      );
+      pubspec.writeAsStringSync(
+        pubspec.readAsStringSync().replaceFirst(
+          'dependencies:\n',
+          'dependencies:\n  dart_appwrite: ^20.0.0\n',
+        ),
+      );
+
+      // Act and assert
+      expect(() => generateProject(spec), returnsNormally);
+    });
+  });
+
+  group('the spec is refused', () {
+    for (final (what, functions, message) in [
+      (
+        '`env` without `package`',
+        '  reports:\n    env: {A: string}\n    routes: {ping: {method: GET}}\n',
+        '`env` describes the function itself',
+      ),
+      (
+        '`logRequests` without `package`',
+        '  reports:\n    logRequests: true\n'
+            '    routes: {ping: {method: GET}}\n',
+        '`logRequests` describes the function itself',
+      ),
+      (
+        '`logging`, which is `logRequests`',
+        '  reports:\n    package: {}\n    logging: true\n'
+            '    routes: {ping: {method: GET}}\n',
+        'unknown key `logging`',
+      ),
+      (
+        'a variable not in upper case',
+        '  reports:\n    package: {}\n    env: {region: string}\n'
+            '    routes: {ping: {method: GET}}\n',
+        'is not the name of a variable',
+      ),
+      (
+        'a variable of Appwrite',
+        '  reports:\n    package: {}\n    env: {APPWRITE_KEY: string}\n'
+            '    routes: {ping: {method: GET}}\n',
+        'variables `APPWRITE_*` are set by Appwrite',
+      ),
+      (
+        'a variable of an unknown type',
+        '  reports:\n    package: {}\n    env: {A: strng}\n'
+            '    routes: {ping: {method: GET}}\n',
+        'unknown type `strng`',
+      ),
+      (
+        'a required variable with a default',
+        '  reports:\n    package: {}\n'
+            '    env: {A: {type: int, required: true, default: 1}}\n'
+            '    routes: {ping: {method: GET}}\n',
+        '`required` and `default` exclude each other',
+      ),
+      (
+        'a default of another type',
+        '  reports:\n    package: {}\n    env: {A: {type: int, default: x}}\n'
+            '    routes: {ping: {method: GET}}\n',
+        'is not a value of the type `int`',
+      ),
+      (
+        'a refusal the router cannot send',
+        '  reports:\n    package: {}\n    routes:\n'
+            '      ping: {method: GET, errors: {302: Moved}}\n',
+        'answers a refusal with a status from 400 to 599',
+      ),
+      (
+        'a refusal named as the 404 of the router',
+        '  reports:\n    package: {}\n    routes:\n'
+            '      ping: {method: GET, errors: {404: RouteNotFound}}\n',
+        '`route_not_found` is how the router answers',
+      ),
+      (
+        'a route named as a member of the routes class',
+        '  reports:\n    package: {}\n    routes:\n'
+            '      configure: {method: GET}\n',
+        'every routes class of a function has `configure` already',
+      ),
+      (
+        'a parameter named `request`',
+        '  reports:\n    package: {}\n    routes:\n'
+            r'      ping: {method: GET, path: /a/$request}'
+            '\n',
+        r'`$request` is what every method of the routes class takes',
+      ),
+      (
+        'a path the router does not take',
+        '  reports:\n    package: {}\n    routes:\n'
+            '      ping: {method: GET, path: /a%20b}\n',
+        'the router of the function does not take',
+      ),
+      (
+        'two routes that differ by a slash at the end',
+        '  reports:\n    package: {}\n    routes:\n'
+            '      a: {method: GET, path: /a}\n'
+            '      b: {method: GET, path: /a/}\n',
+        'differ only by a slash at the end',
+      ),
+      (
+        'a package written where the client is',
+        '  reports:\n    package: {directory: calls_client}\n'
+            '    routes: {ping: {method: GET}}\n',
+        'Two packages are written to the same directory `calls_client`',
+      ),
+      (
+        'a struct named as a class of the router',
+        '  reports:\n    package: {}\n    routes:\n'
+            '      ping: {method: GET, output: RouteError}\n',
+        'next to `RouteError` of appwrite_functions_router',
+      ),
+    ]) {
+      test('for $what', () {
+        // Arrange
+        final source = _spec(
+          functions,
+          structs: what.startsWith('a struct named')
+              ? '  RouteError:\n    id: string!\n'
+              : '',
+        );
+        final file = File(p.join(directory.path, 'appwrite_typed.yaml'))
+          ..writeAsStringSync(source);
+
+        // Act and assert
+        expect(() => generateProject(file.path), _fails(message));
+      });
+    }
+
+    test('for one function given `package` in two clients', () {
+      // Arrange
+      const source = '''
+appwrite: "2.7"
+packages:
+  a_client:
+    functions:
+      reports: {package: {}, routes: {ping: {method: GET}}}
+  b_client:
+    functions:
+      reports: {package: {name: other_function}, routes: {ping: {method: GET}}}
+''';
+
+      // Act and assert
+      expect(
+        () => ProjectSpec.fromYaml(source),
+        _fails('Function `reports` is given `package` twice'),
+      );
+    });
+
+    test('and a client alone is not checked as a function', () {
+      // Act and assert
+      expect(
+        () => ProjectSpec.fromYaml(
+          _spec('''
+  reports:
+    routes:
+      ping: {method: GET, errors: {302: Moved}}
+'''),
+        ),
+        returnsNormally,
+      );
+    });
+  });
+
+  group('what the review found', () {
+    test('quotes a description that YAML would read otherwise', () {
+      // Act
+      final package = functionPackage('''
+  reports:
+    package: {description: "Daily: totals # one"}
+    routes: {ping: {method: GET}}
+''');
+
+      // Assert
+      expect(
+        package.scaffold['pubspec.yaml'],
+        contains('description: "Daily: totals # one"\n'),
+      );
+    });
+
+    test('imports only what it uses: no _need, no models it names not', () {
+      // Act
+      final package = functionPackage('''
+  reports:
+    package: {}
+    env: {A: string, B: {type: int, default: 1}}
+    routes:
+      getTags: {method: GET, path: /tags, output: {list: string}}
+      ping:
+        method: GET
+        errors: {429: {name: Quota, body: Report}}
+''');
+
+      // Assert
+      final files = package.files;
+      expect(files['lib/src/generated/env.dart'], isNot(contains('_need')));
+      expect(
+        files['lib/src/generated/router.dart'],
+        isNot(contains('models.dart')),
+      );
+      expect(
+        files['lib/src/generated/routes.dart'],
+        isNot(contains('models.dart')),
+      );
+      expect(files['lib/src/generated/errors.dart'], contains('models.dart'));
+    });
+
+    test('writes a default with a line break as an escape', () {
+      // Act
+      final package = functionPackage(r'''
+  reports:
+    package: {}
+    env: {A: {type: string, default: "a\nb"}}
+    routes: {ping: {method: GET}}
+''');
+
+      // Assert
+      expect(package.files['lib/src/generated/env.dart'], contains(r"'a\nb'"));
+    });
+
+    test('does not overwrite a main.dart it did not write', () {
+      // Arrange
+      final spec = specFile(_reports);
+      final main =
+          File(
+              p.join(directory.path, 'reports_function', 'lib', 'main.dart'),
+            )
+            ..createSync(recursive: true)
+            ..writeAsStringSync('// mine\n');
+
+      // Act and assert
+      expect(() => generateToDisk(spec), _fails('was not written by'));
+      expect(main.readAsStringSync(), '// mine\n');
+    });
+
+    test('takes a git source whatever the order of its keys', () {
+      // Arrange
+      final spec = specFile(_reports);
+      File(spec).writeAsStringSync(
+        _spec(_reports).replaceFirst(
+          'router: {path: router}',
+          'router: {git: {url: "https://x.test/r.git", ref: main}}',
+        ),
+      );
+      generateToDisk(spec);
+      final pubspec = File(
+        p.join(directory.path, 'reports_function', 'pubspec.yaml'),
+      );
+      pubspec.writeAsStringSync(
+        pubspec.readAsStringSync().replaceFirst(
+          RegExp(r'    git:\n(      .*\n)+'),
+          '    git:\n'
+          '      path: packages/appwrite_functions_router\n'
+          '      ref: main\n'
+          '      url: https://x.test/r.git\n',
+        ),
+      );
+
+      // Act and assert
+      expect(() => generateProject(spec), returnsNormally);
+    });
+
+    test('stops with a message on dependencies that are not a map', () {
+      // Arrange
+      final spec = specFile(_reports);
+      generateToDisk(spec);
+      File(
+        p.join(directory.path, 'reports_function', 'pubspec.yaml'),
+      ).writeAsStringSync('name: reports_function\ndependencies: foo\n');
+
+      // Act and assert
+      expect(() => generateProject(spec), _fails('does not read as a'));
+    });
+
+    for (final name in ['main', 'routes']) {
+      test('refuses the package name `$name`', () {
+        // Act and assert
+        expect(
+          () => ProjectSpec.fromYaml(
+            _spec('''
+  reports:
+    package: {name: $name}
+    routes: {ping: {method: GET}}
+'''),
+          ),
+          _fails('would put its library at `lib/$name.dart`'),
+        );
+      });
+    }
+
+    test('refuses a function package inside the client', () {
+      // Act and assert
+      expect(
+        () => ProjectSpec.fromYaml(
+          _spec('''
+  reports:
+    package: {directory: calls_client/lib/fn}
+    routes: {ping: {method: GET}}
+'''),
+        ),
+        _fails('is inside the package in `calls_client`'),
+      );
+    });
+  });
+
+  test('the names of the router are the ones its sources declare', () {
+    // Arrange
+    final declared = RegExp(
+      '^(?:abstract |final |sealed |base |interface )*'
+      r'(?:class|enum|mixin|extension type|extension|typedef) ([A-Z]\w*)',
+      multiLine: true,
+    );
+    final sources = [
+      for (final package in [
+        'appwrite_functions_router',
+        'appwrite_functions_context',
+      ])
+        for (final file in Directory(
+          '../$package/lib/src',
+        ).listSync(recursive: true).whereType<File>())
+          if (!file.path.contains('${p.separator}testing${p.separator}')) file,
+    ];
+
+    // Act
+    final names = {
+      for (final file in sources)
+        for (final match in declared.allMatches(file.readAsStringSync()))
+          match[1]!,
+    };
+
+    // Assert
+    expect(
+      functionRuntimeNames.difference(const {
+        'FutureOr', 'MappableClass', 'MappableEnum', 'MappableField', //
+        'MappableValue', 'MapperContainer', 'MapperException', //
+      }),
+      names,
+    );
+  });
+}

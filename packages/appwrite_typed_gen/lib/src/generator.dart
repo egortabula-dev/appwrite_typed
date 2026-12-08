@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:appwrite_typed_gen/src/emit/aggregates.dart';
@@ -5,6 +6,7 @@ import 'package:appwrite_typed_gen/src/emit/auth.dart';
 import 'package:appwrite_typed_gen/src/emit/buckets.dart';
 import 'package:appwrite_typed_gen/src/emit/client.dart';
 import 'package:appwrite_typed_gen/src/emit/exceptions.dart';
+import 'package:appwrite_typed_gen/src/emit/function_package.dart';
 import 'package:appwrite_typed_gen/src/emit/functions.dart';
 import 'package:appwrite_typed_gen/src/emit/messaging.dart';
 import 'package:appwrite_typed_gen/src/emit/models.dart';
@@ -21,6 +23,8 @@ import 'package:appwrite_typed_gen/src/spec.dart';
 import 'package:appwrite_typed_gen/src/taken_names.dart';
 import 'package:dart_style/dart_style.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
+import 'package:yaml/yaml.dart';
 
 /// The Appwrite release line this generator emits code for, as `major.minor`.
 ///
@@ -588,6 +592,43 @@ ProjectSpec readProjectSpec(String specPath) => ProjectSpec.fromYaml(
   sourceUrl: p.toUri(specPath),
 );
 
+/// A package a run of the generator writes, by path relative to its root.
+final class GeneratedPackage {
+  /// A package of [files], and of [scaffold] files written when absent.
+  const GeneratedPackage(
+    this.files, {
+    this.scaffold = const {},
+    this.owned = const ['lib'],
+    this.build = clientBuild,
+  });
+
+  /// How a client package is built: its models need `build_runner`.
+  static const clientBuild = [
+    ['flutter', 'pub', 'get'],
+    ['dart', 'run', 'build_runner', 'build'],
+  ];
+
+  /// How the package of a function is built.
+  static const functionBuild = [
+    ['dart', 'pub', 'get'],
+    ['dart', 'run', 'build_runner', 'build'],
+  ];
+
+  /// What every run writes, and `--check` compares.
+  final Map<String, String> files;
+
+  /// What a run writes only when it is not there, and leaves to the user
+  /// after: `--check` does not compare it.
+  final Map<String, String> scaffold;
+
+  /// The directories a run empties before writing: a file in one that
+  /// [files] does not give is removed.
+  final List<String> owned;
+
+  /// The commands of `--build`, run in the package.
+  final List<List<String>> build;
+}
+
 /// Reads the spec at [specPath] and writes every package it describes to
 /// disk.
 ///
@@ -595,8 +636,8 @@ ProjectSpec readProjectSpec(String specPath) => ProjectSpec.fromYaml(
 /// faster with, when there are any. It is called before anything is written,
 /// and stops the run when it throws.
 ///
-/// Returns the directories of the packages.
-List<String> generateToDisk(
+/// Returns the packages by their directories.
+Map<String, GeneratedPackage> generateToDisk(
   String specPath, {
   void Function(List<MissingIndex> missing)? onMissingIndexes,
 }) {
@@ -604,18 +645,19 @@ List<String> generateToDisk(
     specPath,
     onMissingIndexes: onMissingIndexes,
   );
-  for (final MapEntry(key: output, value: files) in generated.entries) {
-    _write(output, files);
+  for (final MapEntry(key: output, value: package) in generated.entries) {
+    _write(output, package);
   }
-  return generated.keys.toList();
+  return generated;
 }
 
 /// Generates every package the spec at [specPath] describes, and writes
 /// nothing.
 ///
-/// Returns the files of each package by its directory, as [generate] does.
-/// [onMissingIndexes] is called as in [generateToDisk].
-Map<String, Map<String, String>> generateProject(
+/// Returns the packages by their directories: the clients, and the package
+/// of each function the spec gives `package`. [onMissingIndexes] is called
+/// as in [generateToDisk].
+Map<String, GeneratedPackage> generateProject(
   String specPath, {
   void Function(List<MissingIndex> missing)? onMissingIndexes,
 }) {
@@ -645,48 +687,197 @@ Map<String, Map<String, String>> generateProject(
   // must not leave the others half updated. The packages do not depend on
   // each other, so the mistakes of all of them are reported together.
   final problems = Problems();
-  final generated =
-      {
-        for (final spec in project.packages)
-          p.normalize(p.join(root, spec.directory)): spec,
-      }.map((output, spec) {
+  final generated = <String, GeneratedPackage?>{
+    for (final spec in project.packages)
+      p.normalize(p.join(root, spec.directory)): problems.guard(() {
+        final output = p.normalize(p.join(root, spec.directory));
         final manifest = File(p.join(output, 'pubspec.yaml'));
-        return MapEntry(
-          output,
-          problems.guard(
-            () => generate(
-              spec,
-              snapshot,
-              corePath: switch (spec.corePath) {
-                final String path => p.relative(
-                  p.join(root, path),
-                  from: output,
-                ),
-                null => null,
-              },
-              version: manifest.existsSync()
-                  ? RegExp(
-                      r'^version: (\S+)$',
-                      multiLine: true,
-                    ).firstMatch(manifest.readAsStringSync())?.group(1)
-                  : null,
-            ),
+        return GeneratedPackage(
+          generate(
+            spec,
+            snapshot,
+            corePath: switch (spec.corePath) {
+              final String path => p.relative(
+                p.join(root, path),
+                from: output,
+              ),
+              null => null,
+            },
+            version: manifest.existsSync()
+                ? RegExp(
+                    r'^version: (\S+)$',
+                    multiLine: true,
+                  ).firstMatch(manifest.readAsStringSync())?.group(1)
+                : null,
           ),
         );
-      });
+      }),
+    for (final spec in project.packages)
+      for (final function in spec.functions)
+        if (function.package case final served?)
+          p.normalize(p.join(root, served.directory)): problems.guard(
+            () => _functionPackage(
+              spec,
+              function,
+              root: root,
+              output: p.normalize(p.join(root, served.directory)),
+            ),
+          ),
+  };
   problems.throwIfAny();
   final missing = missingIndexes([
     for (final spec in project.packages) ...indexNeedsOf(spec, snapshot),
   ], snapshot);
   if (missing.isNotEmpty) onMissingIndexes?.call(missing);
-  return generated.map((output, files) => MapEntry(output, files!));
+  return generated.map((output, package) => MapEntry(output, package!));
 }
 
-void _write(String output, Map<String, String> files) {
-  final lib = Directory(p.join(output, 'lib'));
-  if (lib.existsSync()) lib.deleteSync(recursive: true);
-  for (final MapEntry(key: path, value: content) in files.entries) {
+/// The package of [function] of [spec], to be written to [output]. [root]
+/// is the directory of the spec.
+GeneratedPackage _functionPackage(
+  Spec spec,
+  FunctionSpec function, {
+  required String root,
+  required String output,
+}) {
+  final served = function.package!;
+  final router = switch ((served.routerGit, served.routerPath)) {
+    (final CoreGit git, _) => [
+      '',
+      '    git:',
+      '      url: ${jsonEncode(git.url)}',
+      if (git.ref case final String ref) '      ref: ${jsonEncode(ref)}',
+      '      path: ${jsonEncode(git.path)}',
+    ].join('\n'),
+    (_, final String path) =>
+      '\n    path: '
+          '${jsonEncode(_posix(p.relative(p.join(root, path), from: output)))}',
+    _ => ' ^0.2.0',
+  };
+  final emitted = emitFunctionPackage(
+    function,
+    resolveStructs(spec.structs),
+    router: router,
+  );
+  final manifest = File(p.join(output, 'pubspec.yaml'));
+  if (manifest.existsSync()) {
+    _checkFunctionPubspec(
+      function,
+      manifest,
+      expected: emitted.scaffold['pubspec.yaml']!,
+    );
+  }
+  // A file the generator writes outside its own directory is overwritten
+  // only when the generator wrote it before.
+  for (final path in emitted.files.keys) {
+    if (p.isWithin(functionGeneratedDir, path)) continue;
+    final file = File(p.join(output, path));
+    if (file.existsSync() &&
+        !file.readAsStringSync().startsWith(
+          '// Generated by appwrite_typed_gen',
+        )) {
+      throw GenerationException(
+        'Function `${function.id}`: ${file.path} was not written by the '
+        'generator, and the package of the function writes it. Move it, or '
+        'give the package another `directory`.',
+        span: function.package!.span,
+      );
+    }
+  }
+  final formatter = DartFormatter(languageVersion: Version(3, 8, 0));
+  const header =
+      '// Generated by appwrite_typed_gen for Appwrite $appwriteServerVersion.\n'
+      '// Do not edit by hand: the next run overwrites this file.\n\n';
+  return GeneratedPackage(
+    {
+      for (final MapEntry(key: path, value: source) in emitted.files.entries)
+        path: _format(formatter, path, header + source),
+    },
+    scaffold: {
+      for (final MapEntry(key: path, value: source) in emitted.scaffold.entries)
+        path: path.endsWith('.dart')
+            ? _format(formatter, path, source)
+            : source,
+    },
+    owned: const [functionGeneratedDir],
+    build: GeneratedPackage.functionBuild,
+  );
+}
+
+/// [path] with `/` between its parts on every system.
+String _posix(String path) => p.posix.joinAll(p.split(path));
+
+/// Fails when the pubspec of a function package, which is the user's once
+/// it is created, no longer fits what the generated code needs.
+void _checkFunctionPubspec(
+  FunctionSpec function,
+  File manifest, {
+  required String expected,
+}) {
+  final want = loadYaml(expected) as YamlMap;
+  final YamlMap have;
+  final YamlMap dependencies;
+  try {
+    have = loadYaml(manifest.readAsStringSync()) as YamlMap;
+    dependencies = have['dependencies'] as YamlMap? ?? YamlMap();
+  } on Object {
+    throw GenerationException(
+      'Function `${function.id}`: ${manifest.path} does not read as a '
+      'pubspec.',
+      span: function.span,
+    );
+  }
+  // A source reads the same however its path is written, and whatever the
+  // order of its keys.
+  String? text(Object? value) => switch (value) {
+    null => null,
+    final YamlMap map => ([
+      for (final MapEntry(:key, :value) in map.entries)
+        key == 'path'
+            ? 'path: ${p.posix.normalize('$value')}'
+            : '$key: ${text(value)}',
+    ]..sort()).join(', '),
+    _ => '$value',
+  };
+  const router = 'appwrite_functions_router';
+  final wanted = text((want['dependencies'] as YamlMap)[router]);
+  final taken = text(dependencies[router]);
+  final name = want['name'];
+  final wrong = <String>[
+    if (have['name'] != name)
+      '`name` is `${have['name']}`, and the code imports `package:$name/`',
+    for (final dependency in const [router, 'dart_mappable'])
+      if (dependencies[dependency] == null) '`$dependency` is not a dependency',
+    // A version the spec does not pin is the user's to choose.
+    if (taken != null &&
+        wanted != null &&
+        wanted.contains(':') &&
+        taken != wanted)
+      '`$router` is taken from `$taken`, and the spec says `$wanted`',
+  ];
+  if (wrong.isEmpty) return;
+  throw GenerationException(
+    'Function `${function.id}`: the pubspec of its package does not fit the '
+    'spec: ${wrong.join('; ')}. Change ${manifest.path} or the spec. The '
+    'generator writes the pubspec only once, when there is none.',
+    span: function.package!.span,
+  );
+}
+
+void _write(String output, GeneratedPackage package) {
+  for (final owned in package.owned) {
+    final directory = Directory(p.join(output, owned));
+    if (directory.existsSync()) directory.deleteSync(recursive: true);
+  }
+  for (final MapEntry(key: path, value: content) in package.files.entries) {
     File(p.join(output, path))
+      ..createSync(recursive: true)
+      ..writeAsStringSync(content);
+  }
+  for (final MapEntry(key: path, value: content) in package.scaffold.entries) {
+    final file = File(p.join(output, path));
+    if (file.existsSync()) continue;
+    file
       ..createSync(recursive: true)
       ..writeAsStringSync(content);
   }

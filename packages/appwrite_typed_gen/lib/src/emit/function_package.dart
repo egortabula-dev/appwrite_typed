@@ -1,0 +1,685 @@
+import 'dart:convert';
+
+import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/ir.dart';
+import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/spec.dart';
+import 'package:appwrite_typed_gen/src/taken_names.dart';
+
+/// The directory of a function package that a run of the generator owns:
+/// it empties it and writes it anew.
+const functionGeneratedDir = 'lib/src/generated';
+
+/// The first line of a file the generator creates once and leaves to the
+/// user.
+const scaffoldHeader =
+    '// Created by appwrite_typed_gen. This file is yours: the generator does '
+    'not write it again.\n';
+
+/// The package of [function] itself: what the generator writes every time,
+/// and what it creates once for the user.
+///
+/// [structs] are the structs of the spec by name. [router] is how the
+/// pubspec depends on `appwrite_functions_router`: the text after its key.
+({Map<String, String> files, Map<String, String> scaffold}) emitFunctionPackage(
+  FunctionSpec function,
+  Map<String, StructIR> structs, {
+  required String router,
+}) {
+  final served = function.package!;
+  final package = served.name;
+  final generated = 'package:$package/src/generated';
+  final models = structsOf(
+    const [],
+    roots: [
+      for (final value in function.values)
+        if (value.struct case final name?) structs[name]!,
+    ],
+  );
+  final hasErrors = function.routes.any((route) => route.errors.isNotEmpty);
+  final files = <String, String>{
+    for (final struct in models) ...{
+      '$functionGeneratedDir/models/${struct.file}.dart': _emitStruct(
+        struct,
+        generated,
+      ),
+      for (final field in struct.fields)
+        if (field.isEnum)
+          '$functionGeneratedDir/models/${snake(field.enumName)}.dart':
+              _emitEnum(field),
+    },
+  };
+  if (models.isNotEmpty) {
+    files['$functionGeneratedDir/models/models.dart'] = _exports(
+      files.keys.where((path) => path.contains('/models/')),
+      from: '$functionGeneratedDir/models',
+    );
+  }
+  if (hasErrors) {
+    files['$functionGeneratedDir/errors.dart'] = _emitErrors(
+      function,
+      generated,
+      hasModels: models.isNotEmpty,
+    );
+  }
+  if (function.env.isNotEmpty) {
+    files['$functionGeneratedDir/env.dart'] = _emitEnv(function);
+  }
+  files['$functionGeneratedDir/routes.dart'] = _emitRoutes(
+    function,
+    generated,
+    hasModels: models.isNotEmpty,
+  );
+  files['$functionGeneratedDir/router.dart'] = _emitRouter(
+    function,
+    generated,
+    hasModels: models.isNotEmpty,
+  );
+  _checkNames(function, files);
+  files['lib/$package.dart'] = [
+    docComment(served.description),
+    'library;',
+    '',
+    "export 'package:appwrite_functions_router/appwrite_functions_router.dart';",
+    for (final path in [
+      for (final path in files.keys)
+        if (!path.contains('/models/') || path.endsWith('/models.dart'))
+          path.substring('lib/'.length),
+    ]..sort())
+      "export '$path';",
+  ].join('\n');
+  files['lib/main.dart'] =
+      '''
+import 'package:$package/$package.dart';
+import 'package:$package/routes.dart';
+
+final FunctionRouter _router = ${function.buildRouter}(${function.routesImpl}());
+
+/// The entry point Appwrite runs.
+Future<dynamic> main(dynamic context) => _router.handle(context);
+''';
+  return (
+    files: files,
+    scaffold: {
+      'lib/routes.dart': scaffoldHeader + _emitImpl(function),
+      'pubspec.yaml': _pubspec(served, router: router),
+      'analysis_options.yaml': _analysisOptions,
+    },
+  );
+}
+
+/// Fails when two classes of the package, or one of the package and one of
+/// the router, would have one name: the barrel exports them all.
+void _checkNames(FunctionSpec function, Map<String, String> files) {
+  final declared = RegExp(
+    '^(?:abstract |final |sealed |base )*(?:class|enum|typedef) '
+    r'(\w+)',
+    multiLine: true,
+  );
+  final owners = <String, String>{};
+  for (final MapEntry(key: path, value: source) in files.entries) {
+    for (final match in declared.allMatches(source)) {
+      final name = match[1]!;
+      final clash = [
+        name,
+        '${name}Mapper',
+      ].where(functionRuntimeNames.contains).firstOrNull;
+      final other = owners[name];
+      if (clash == null && (other == null || other == path)) {
+        owners[name] = path;
+        continue;
+      }
+      final where = clash == null
+          ? 'twice'
+          : 'next to `$clash` of appwrite_functions_router';
+      throw GenerationException(
+        'Function `${function.id}`: its package would declare `$name` '
+        '$where. Rename the struct, or give the function another `name`.',
+        span: function.span,
+      );
+    }
+  }
+}
+
+/// `export` lines for the files at [paths], relative to [from].
+String _exports(Iterable<String> paths, {required String from}) =>
+    (paths.map((path) => path.substring(from.length + 1)).toList()..sort())
+        .map((file) => "export '$file';")
+        .join('\n');
+
+/// The Dart type of what a route takes or answers.
+String _type(JsonSpec value) {
+  final element = structScalars[value.type] ?? value.type;
+  return value.isList ? 'List<$element>' : element;
+}
+
+/// The Dart that reads [value] from the body of `request`.
+String _read(JsonSpec value) => switch (value) {
+  JsonSpec(isList: false, :final type) => '$type.fromMap(request.jsonMap)',
+  JsonSpec(isList: true, struct: final struct?) =>
+    '[for (final item in request.jsonList) $struct.fromMap(_object(item))]',
+  _ => 'MapperContainer.globals.fromValue<${_type(value)}>(request.jsonList)',
+};
+
+/// The Dart that turns [value], held by [variable], into what `jsonEncode`
+/// takes.
+String _write(JsonSpec value, String variable) => switch (value) {
+  JsonSpec(isList: false) => '$variable.toMap()',
+  JsonSpec(isList: true, struct: _?) =>
+    '[for (final item in $variable) item.toMap()]',
+  _ => variable,
+};
+
+/// What a route is called by in the docs: `POST /reports`.
+String _call(RouteSpec route) => '`${route.method} ${route.path}`';
+
+/// The name of the error class of [route].
+String _errorClass(RouteSpec route) => '${pascal(route.name)}Error';
+
+/// The named parameters of the method of [route], with their types.
+List<String> _parameters(RouteSpec route) => [
+  if (route.input case final input?) 'required ${_type(input)} input',
+  for (final parameter in route.parameters) 'required String $parameter',
+  for (final header in route.headers)
+    header.isRequired
+        ? 'required String ${header.parameter}'
+        : 'String? ${header.parameter}',
+];
+
+String _signature(RouteSpec route) {
+  final output = route.output == null ? 'void' : _type(route.output!);
+  final named = _parameters(route);
+  return 'FutureOr<$output> ${route.name}(RouteRequest request'
+      '${named.isEmpty ? '' : ', {${named.join(', ')},}'})';
+}
+
+String _routeDoc(RouteSpec route) {
+  final lines = [
+    if (route.doc.isNotEmpty) route.doc,
+    if (route.isAsync)
+      '${_call(route)}. Started without waiting: the caller does not read the '
+          'answer.'
+    else
+      '${_call(route)}.',
+    if (route.errors.isNotEmpty) 'Refuses by throwing [${_errorClass(route)}].',
+  ];
+  return docComment(lines.join('\n\n'), indent: 2);
+}
+
+String _emitRoutes(
+  FunctionSpec function,
+  String generated, {
+  required bool hasModels,
+}) {
+  final hasEnv = function.env.isNotEmpty;
+  final uris = {
+    'dart:async',
+    'package:appwrite_functions_router/appwrite_functions_router.dart',
+    if (hasModels &&
+        function.routes.any(
+          (route) =>
+              route.input?.struct != null || route.output?.struct != null,
+        ))
+      '$generated/models/models.dart',
+    if (hasEnv) '$generated/env.dart',
+  };
+  final env = hasEnv
+      ? '''
+  /// Routes that read the environment from [env], or from the process when
+  /// it is null.
+  ${function.routesClass}({${function.envClass}? env}) : _env = env;
+
+  ${function.envClass}? _env;
+
+  /// The variables of the environment the spec lists, read once. Throws
+  /// [StateError] naming a variable that is not set or does not read; never
+  /// its value.
+  ${function.envClass} get env => _env ??= ${function.envClass}.read();
+
+'''
+      : '';
+  return '''
+${imports(uris)}
+
+/// The routes of the function `${function.id}`: a method per route of the
+/// spec.
+///
+/// Implement it in `lib/routes.dart`. A route of the spec that is not
+/// implemented there stops the package from compiling.
+abstract class ${function.routesClass} {
+$env  /// Called once with the router, after the routes are added: add
+  /// middleware with `use`, `beforeSend`, `onSchedule` and `onEvent` here.
+  void configure(FunctionRouter router) {}
+
+${[for (final route in function.routes) '${_routeDoc(route)}\n  ${_signature(route)};'].join('\n\n')}
+}
+''';
+}
+
+String _emitImpl(FunctionSpec function) {
+  final package = function.package!.name;
+  final constructor = function.env.isEmpty
+      ? ''
+      : '  /// Routes that read the environment from [env], or from the '
+            'process.\n  ${function.routesImpl}({super.env});\n\n';
+  return '''
+import 'dart:async';
+
+import 'package:$package/$package.dart';
+
+/// The routes of the function `${function.id}`: what each route does.
+class ${function.routesImpl} extends ${function.routesClass} {
+$constructor${[
+    for (final route in function.routes) '''
+  @override
+  ${_signature(route)} {
+    // ${route.method} ${route.path}
+    throw UnimplementedError('${route.name}');
+  }''',
+  ].join('\n\n')}
+}
+''';
+}
+
+String _emitRouter(
+  FunctionSpec function,
+  String generated, {
+  required bool hasModels,
+}) {
+  final hasEnv = function.env.isNotEmpty;
+  final readsBody = function.routes.any((route) => route.input != null);
+  final readsObjects = function.routes.any(
+    (route) => route.input?.struct != null && route.input!.isList,
+  );
+  final hasRequiredHeader = function.routes.any(
+    (route) => route.headers.any((header) => header.isRequired),
+  );
+  final uris = {
+    'package:appwrite_functions_router/appwrite_functions_router.dart',
+    if (readsBody) 'package:dart_mappable/dart_mappable.dart',
+    // The router names a model only to read it from the body.
+    if (hasModels &&
+        function.routes.any((route) => route.input?.struct != null))
+      '$generated/models/models.dart',
+    '$generated/routes.dart',
+  };
+  String handler(RouteSpec route) {
+    final path = [
+      for (final segment in route.path.split('/'))
+        segment.startsWith(r'$') ? ':${segment.substring(1)}' : segment,
+    ].join('/');
+    final arguments = [
+      if (route.input != null) 'input: input',
+      for (final parameter in route.parameters)
+        "$parameter: request.param('$parameter')",
+      for (final header in route.headers)
+        header.isRequired
+            ? '${header.parameter}: _header(request, ${literal(header.header)})'
+            : '${header.parameter}: request.header(${literal(header.header)})',
+    ];
+    final call = arguments.isEmpty
+        ? 'routes.${route.name}(request)'
+        : 'routes.${route.name}(request, ${arguments.join(', ')})';
+    final body = [
+      if (route.input case final input?)
+        'final input = _read(() => ${_read(input)});',
+      if (route.output case final output?) ...[
+        'final output = await $call;',
+        'return RouteResponse.json(${_write(output, 'output')});',
+      ] else ...[
+        'await $call;',
+        'return const RouteResponse.empty();',
+      ],
+    ];
+    final method = route.method.toLowerCase();
+    return '..$method(${literal(path)}, (request) async {\n'
+        '${body.join('\n')}\n'
+        '})';
+  }
+
+  return '''
+${imports(uris)}
+
+/// The router of the function `${function.id}`: each route of the spec,
+/// served by [routes].
+///
+/// A body that does not read as the route takes it, or a required header
+/// that is missing, is answered 400 before [routes] is called.
+FunctionRouter ${function.buildRouter}(${function.routesClass} routes) {
+  final router = FunctionRouter(logRequests: ${function.logsRequests})
+${hasEnv ? _checkEnv : ''}
+    ${function.routes.map(handler).join('\n    ')};
+  routes.configure(router);
+  return router;
+}
+${readsBody ? _readBody : ''}${readsObjects ? _readObject : ''}${hasRequiredHeader ? _readHeader : ''}''';
+}
+
+const _checkEnv = '''
+    // A variable that is not set fails every route, not only the routes that
+    // read it.
+    ..use(
+      (next) => (request) {
+        routes.env;
+        return next(request);
+      },
+    )''';
+
+const _readBody = r'''
+
+/// What [read] reads from the body, or a refusal with 400 when the body does
+/// not read so.
+T _read<T>(T Function() read) {
+  try {
+    return read();
+  } on MapperException catch (error) {
+    throw RouteError.badRequest('The body does not read: $error');
+  }
+}
+''';
+
+const _readObject = '''
+
+/// [value] when it is a JSON object, or a refusal with 400.
+Map<String, dynamic> _object(Object? value) => value is Map<String, dynamic>
+    ? value
+    : throw const RouteError.badRequest(
+        'The body holds a value that is not an object.',
+      );
+''';
+
+const _readHeader = r'''
+
+/// The header [name] of [request], or a refusal with 400 when it is not
+/// there.
+String _header(RouteRequest request, String name) =>
+    request.header(name) ??
+    (throw RouteError.badRequest('The header `$name` is required.'));
+''';
+
+String _emitErrors(
+  FunctionSpec function,
+  String generated, {
+  required bool hasModels,
+}) {
+  final uris = {
+    'package:appwrite_functions_router/appwrite_functions_router.dart',
+    if (hasModels &&
+        function.routes.any(
+          (route) => route.errors.any((error) => error.body?.struct != null),
+        ))
+      '$generated/models/models.dart',
+  };
+  String constructorOf(RouteSpec route, RouteErrorSpec error) {
+    final name = camel(error.name);
+    if (dartKeywords.contains(name)) {
+      throw GenerationException(
+        'Function `${function.id}`, route `${route.name}`: the refusal '
+        '`${error.name}` would be the constructor `$name`, a word of Dart. '
+        'Name it otherwise.',
+        span: error.span,
+      );
+    }
+    final doc = docComment(
+      [
+        '${error.status}.',
+        if (error.doc.isNotEmpty) error.doc,
+      ].join(' '),
+      indent: 2,
+    );
+    final type = _errorClass(route);
+    return switch (error.body) {
+      final body? =>
+        '$doc\n  $type.$name(${_type(body)} body)\n'
+            '    : super(${error.status}, body: ${_write(body, 'body')});',
+      null =>
+        '$doc\n  const $type.$name([String? message])\n'
+            "    : super(${error.status}, type: '${snake(error.name)}', "
+            'message: message);',
+    };
+  }
+
+  return '''
+${imports(uris)}
+
+${[
+    for (final route in function.routes)
+      if (route.errors.isNotEmpty) '''
+/// What `${route.name}` refuses with: throw one of these from its method.
+final class ${_errorClass(route)} extends RouteError {
+${route.errors.map((error) => constructorOf(route, error)).join('\n\n')}
+}''',
+  ].join('\n\n')}
+''';
+}
+
+String _emitEnv(FunctionSpec function) {
+  final name = function.envClass;
+  String read(EnvVarSpec variable) {
+    final parse = '_${variable.type}';
+    final key = literal(variable.key);
+    return switch (variable) {
+      EnvVarSpec(isRequired: true) =>
+        '${variable.name}: _need(environment, $key, $parse),',
+      EnvVarSpec(defaultValue: final value?) =>
+        '${variable.name}: _maybe(environment, $key, $parse) ?? '
+            '${_literal(variable, value)},',
+      _ => '${variable.name}: _maybe(environment, $key, $parse),',
+    };
+  }
+
+  String parameter(EnvVarSpec variable) => switch (variable) {
+    EnvVarSpec(isRequired: true) => 'required this.${variable.name},',
+    EnvVarSpec(defaultValue: final value?) =>
+      'this.${variable.name} = ${_literal(variable, value)},',
+    _ => 'this.${variable.name},',
+  };
+  final types = {for (final variable in function.env) variable.type};
+  final needs = function.env.any((variable) => variable.isRequired);
+  return '''
+import 'dart:io';
+
+/// The variables of the environment of the function `${function.id}`.
+final class $name {
+  /// Variables with the given values.
+  const $name({
+    ${function.env.map(parameter).join('\n')}
+  });
+
+  /// Reads the variables from [environment], or from the environment of the
+  /// process when it is null. A variable set to an empty value is not set.
+  ///
+  /// Throws [StateError] naming a variable that is required and not set, or
+  /// does not read as its type; the message never holds a value.
+  factory $name.read([Map<String, String>? environment]) {
+    environment ??= Platform.environment;
+    return $name(
+      ${function.env.map(read).join('\n')}
+    );
+  }
+
+${[
+    for (final variable in function.env) '  /// `${variable.key}`.\n  final ${variable.dartType} ${variable.name};',
+  ].join('\n\n')}
+}
+${needs ? _need : ''}
+T? _maybe<T extends Object>(
+  Map<String, String> environment,
+  String key,
+  T Function(String key, String value) parse,
+) => switch (environment[key]) {
+  null || '' => null,
+  final value => parse(key, value),
+};
+${types.map((type) => _parsers[type]).join()}''';
+}
+
+/// Reads a variable that must be set.
+const _need = r'''
+
+T _need<T extends Object>(
+  Map<String, String> environment,
+  String key,
+  T Function(String key, String value) parse,
+) =>
+    _maybe(environment, key, parse) ??
+    (throw StateError('The variable $key is not set.'));
+''';
+
+/// The functions that read a variable of each type.
+const _parsers = {
+  'string': '''
+
+String _string(String key, String value) => value;
+''',
+  'int': r'''
+
+int _int(String key, String value) =>
+    int.tryParse(value.trim()) ??
+    (throw StateError('The variable $key is not an int.'));
+''',
+  'double': r'''
+
+double _double(String key, String value) =>
+    double.tryParse(value.trim()) ??
+    (throw StateError('The variable $key is not a number.'));
+''',
+  'bool': r'''
+
+bool _bool(String key, String value) => switch (value.trim().toLowerCase()) {
+  'true' || '1' => true,
+  'false' || '0' => false,
+  _ => throw StateError('The variable $key is not true or false.'),
+};
+''',
+};
+
+/// The Dart constant of the default [value] of [variable].
+String _literal(EnvVarSpec variable, Object value) => switch (value) {
+  final String value => literal(value),
+  final num value when variable.type == 'double' => '${value.toDouble()}',
+  _ => '$value',
+};
+
+/// The class of the JSON objects of [struct] in a function package.
+String _emitStruct(StructIR struct, String generated) {
+  final name = struct.name;
+  final fields = [
+    ...struct.fields.where((field) => field.spec.isRequired),
+    ...struct.fields.where((field) => !field.spec.isRequired),
+  ];
+  final uris = {
+    'package:dart_mappable/dart_mappable.dart',
+    for (final nested in struct.nested) '$generated/models/${nested.file}.dart',
+    for (final field in fields)
+      if (field.isEnum) '$generated/models/${snake(field.enumName)}.dart',
+  }..remove('$generated/models/${struct.file}.dart');
+  String valueType(StructFieldIR field) =>
+      field.struct?.name ??
+      (field.isEnum ? field.enumName : structScalars[field.spec.type]!);
+  String type(StructFieldIR field) => field.spec.isList
+      ? 'List<${valueType(field)}>'
+      : field.spec.isRequired || field.spec.defaultValue != null
+      ? valueType(field)
+      : '${valueType(field)}?';
+  String parameter(StructFieldIR field) => field.spec.isList
+      ? 'this.${field.name} = const [],'
+      : field.spec.isRequired
+      ? 'required this.${field.name},'
+      : switch (field.spec.defaultValue) {
+          null => 'this.${field.name},',
+          final String value when field.isEnum =>
+            'this.${field.name} = '
+                '${field.enumName}.${enumConstants(field.spec.values)[value]},',
+          final String value => 'this.${field.name} = ${literal(value)},',
+          final num value when field.spec.type == 'double' =>
+            'this.${field.name} = ${value.toDouble()},',
+          final value => 'this.${field.name} = $value,',
+        };
+  String member(StructFieldIR field) {
+    final what = field.spec.isList
+        ? 'A key that is not there reads as an empty list.'
+        : field.spec.isRequired
+        ? 'An object without it does not read.'
+        : field.spec.defaultValue != null
+        ? 'Reads as its default when the key is not there.'
+        : 'Null when the key is not there; left out when null.';
+    final key = field.key == field.name
+        ? ''
+        : '@MappableField(key: ${literal(field.key)})\n';
+    return '/// `${field.key}`. $what\n'
+        '$key'
+        'final ${type(field)} ${field.name};';
+  }
+
+  return '''
+${imports(uris)}
+
+part '${struct.file}.mapper.dart';
+
+/// An object of the struct `$name` of the spec.
+@MappableClass(ignoreNull: true)
+class $name with ${name}Mappable {
+  /// Creates ${article(name)} [$name].
+  const $name(${fields.isEmpty ? '' : '{${fields.map(parameter).join('\n')}}'});
+
+  /// Reads an object from decoded JSON. Throws [MapperException] when it
+  /// does not read.
+  static const $name Function(Map<String, dynamic>) fromMap =
+      ${name}Mapper.fromMap;
+
+  ${fields.map(member).join('\n\n')}
+}
+''';
+}
+
+/// The enum of the field [field] of a struct in a function package. A value
+/// it does not list does not read.
+String _emitEnum(StructFieldIR field) {
+  final constants = enumConstants(field.spec.values);
+  return '''
+import 'package:dart_mappable/dart_mappable.dart';
+
+part '${snake(field.enumName)}.mapper.dart';
+
+/// The values of the `${field.key}` key of the struct `${field.owner.name}`.
+@MappableEnum()
+enum ${field.enumName} {
+  ${[for (final value in field.spec.values) "/// `$value`\n  @MappableValue(${literal(value)})\n  ${constants[value]}"].join(',\n\n  ')};
+}
+''';
+}
+
+String _pubspec(FunctionPackageSpec package, {required String router}) =>
+    '''
+name: ${package.name}
+description: ${jsonEncode(package.description)}
+version: 0.1.0
+publish_to: none
+
+# Appwrite's Dart runtimes are older than the SDK of the client: the floor is
+# the one appwrite_functions_router has.
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  appwrite_functions_router:$router
+  dart_mappable: ^4.10.0
+
+dev_dependencies:
+  build_runner: ^2.15.0
+  dart_mappable_builder: ^4.10.1
+  lints: ^6.0.0
+  test: ^1.25.0
+''';
+
+const _analysisOptions = '''
+include: package:lints/recommended.yaml
+
+analyzer:
+  exclude:
+    - "**/*.mapper.dart"
+  language:
+    strict-casts: true
+    strict-raw-types: true
+''';

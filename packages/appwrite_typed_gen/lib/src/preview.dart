@@ -38,8 +38,8 @@ enum FileChangeKind {
   /// The file is there with another content.
   changed(Ink.yellow),
 
-  /// The file is in the `lib` of the package, which a run replaces, and the
-  /// spec does not give it.
+  /// The file is in a directory a run replaces, such as the `lib` of a
+  /// client, and the spec does not give it.
   removed(Ink.red);
 
   const FileChangeKind(this.ink);
@@ -97,10 +97,19 @@ final class FileChange {
 
 /// What writing [files] would change in the package at [output].
 ///
+/// A file of [scaffold] is written only when it is not there, so it is
+/// `added` or nothing. A file in one of the [owned] directories that [files]
+/// does not give is `removed`.
+///
 /// What `build_runner` writes next to the files is not looked at: the
 /// generator does not know its content. Neither are hidden files, such as the
 /// ones a file manager leaves.
-List<FileChange> changesOf(String output, Map<String, String> files) {
+List<FileChange> changesOf(
+  String output,
+  Map<String, String> files, {
+  Map<String, String> scaffold = const {},
+  List<String> owned = const ['lib'],
+}) {
   final changes = <FileChange>[];
   for (final MapEntry(key: path, value: after) in files.entries) {
     final file = File(p.join(output, path));
@@ -114,9 +123,13 @@ List<FileChange> changesOf(String output, Map<String, String> files) {
       FileChange(FileChangeKind.changed, path, before: before, after: after),
     );
   }
-  final lib = Directory(p.join(output, 'lib'));
-  if (lib.existsSync()) {
-    for (final file in lib.listSync(recursive: true).whereType<File>()) {
+  for (final MapEntry(key: path, value: after) in scaffold.entries) {
+    if (File(p.join(output, path)).existsSync()) continue;
+    changes.add(FileChange(FileChangeKind.added, path, after: after));
+  }
+  for (final directory in owned.map((dir) => Directory(p.join(output, dir)))) {
+    if (!directory.existsSync()) continue;
+    for (final file in directory.listSync(recursive: true).whereType<File>()) {
       final parts = p.split(p.relative(file.path, from: output));
       final path = p.posix.joinAll(parts);
       if (files.containsKey(path) ||
