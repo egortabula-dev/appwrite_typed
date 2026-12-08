@@ -181,9 +181,10 @@ List<String> _parameters(RouteSpec route) => [
   if (route.input case final input?) 'required ${_type(input)} input',
   for (final parameter in route.parameters) 'required String $parameter',
   for (final header in route.headers)
-    header.isRequired
-        ? 'required String ${header.parameter}'
-        : 'String? ${header.parameter}',
+    if (header.isRequired)
+      'required String ${header.parameter}'
+    else
+      'String? ${header.parameter}',
 ];
 
 String _signature(RouteSpec route) {
@@ -306,16 +307,17 @@ String _emitRouter(
   String handler(RouteSpec route) {
     final path = [
       for (final segment in route.path.split('/'))
-        segment.startsWith(r'$') ? ':${segment.substring(1)}' : segment,
+        if (segment.startsWith(r'$')) ':${segment.substring(1)}' else segment,
     ].join('/');
     final arguments = [
       if (route.input != null) 'input: input',
       for (final parameter in route.parameters)
         "$parameter: request.param('$parameter')",
       for (final header in route.headers)
-        header.isRequired
-            ? '${header.parameter}: _header(request, ${literal(header.header)})'
-            : '${header.parameter}: request.header(${literal(header.header)})',
+        if (header.isRequired)
+          '${header.parameter}: _header(request, ${literal(header.header)})'
+        else
+          '${header.parameter}: request.header(${literal(header.header)})',
     ];
     final call = arguments.isEmpty
         ? 'routes.${route.name}(request)'
@@ -666,9 +668,11 @@ dependencies:
   appwrite_functions_router:$router
   dart_mappable: ^4.10.0
 
+# The build on the server runs `dart pub get`, which resolves these too, on
+# the SDK of the runtime: their floors let it pick versions for Dart 3.8.
 dev_dependencies:
-  build_runner: ^2.15.0
-  dart_mappable_builder: ^4.10.1
+  build_runner: ^2.4.0
+  dart_mappable_builder: ^4.6.0
   lints: ^6.0.0
   test: ^1.25.0
 ''';

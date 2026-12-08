@@ -13,8 +13,10 @@ dependencies:
     path: ../../../packages/appwrite_functions_router
   dart_mappable: ^4.10.0
 
+# The build on the server runs `dart pub get`, which resolves these too, on
+# the SDK of the runtime: their floors let it pick versions for Dart 3.8.
 dev_dependencies:
-  build_runner: ^2.15.0
-  dart_mappable_builder: ^4.10.1
+  build_runner: ^2.4.0
+  dart_mappable_builder: ^4.6.0
   lints: ^6.0.0
   test: ^1.25.0
