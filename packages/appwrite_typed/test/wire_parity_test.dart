@@ -2,6 +2,7 @@
 // compare them with the ones the SDK of this package builds, method by
 // method, so that a change of the SDK shows here.
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:appwrite_typed_core/internal.dart';
 import 'package:test/test.dart';
 
@@ -344,5 +345,34 @@ void main() {
       WireCondition.values.map((condition) => condition.value),
       Condition.values.map((condition) => condition.value),
     );
+  });
+
+  test('the core builds the row permissions of the SDK', () {
+    const team = TeamId('t1');
+    List<String> write(String role) => [
+      Permission.update(role),
+      Permission.delete(role),
+    ];
+    expect(RowPermissions.private(ownerId: 'u1'), [
+      Permission.read(Role.user('u1')),
+      ...write(Role.user('u1')),
+    ]);
+    expect(RowPermissions.publicRead(ownerId: 'u1'), [
+      Permission.read(Role.any()),
+      ...write(Role.user('u1')),
+    ]);
+    expect(RowPermissions.usersRead(ownerId: 'u1'), [
+      Permission.read(Role.users()),
+      ...write(Role.user('u1')),
+    ]);
+    expect(RowPermissions.teamRead(teamId: team, ownerId: 'u1'), [
+      Permission.read(Role.team('t1')),
+      ...write(Role.user('u1')),
+    ]);
+    expect(RowPermissions.team(teamId: team), [
+      Permission.read(Role.team('t1')),
+      ...write(Role.team('t1')),
+    ]);
+    expect(RowPermissions.readOnly(), [Permission.read(Role.any())]);
   });
 }

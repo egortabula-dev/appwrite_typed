@@ -1,4 +1,4 @@
-import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:test/test.dart';
 
 void main() {
@@ -30,11 +30,7 @@ void main() {
     test('teamRead lets the team read and the owner write', () {
       expect(
         RowPermissions.teamRead(teamId: const TeamId('t1'), ownerId: 'u1'),
-        [
-          'read("team:t1")',
-          'update("user:u1")',
-          'delete("user:u1")',
-        ],
+        ['read("team:t1")', 'update("user:u1")', 'delete("user:u1")'],
       );
     });
 

@@ -6,13 +6,6 @@ import 'package:appwrite_typed/src/team_exceptions.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
-/// The id of a team.
-extension type const TeamId(String value) implements Object {}
-
-/// The id of a membership: the place of one account in one team, or the
-/// invitation to it.
-extension type const MembershipId(String value) implements Object {}
-
 /// A role in the teams of the project. The generated `TeamRole` implements
 /// it; its first value is `owner`.
 abstract interface class TeamRoleValue implements Enum {

@@ -25,7 +25,6 @@ export 'src/presence.dart';
 export 'src/presence_exceptions.dart';
 export 'src/row_events.dart' hide EventKind, watchEvents;
 export 'src/row_extension.dart';
-export 'src/row_permissions.dart';
 export 'src/team_exceptions.dart';
 export 'src/teams.dart';
 export 'src/topic_subscriptions.dart';
