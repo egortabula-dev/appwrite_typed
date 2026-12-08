@@ -833,9 +833,10 @@ void _checkFunctionPubspec(
     null => null,
     final YamlMap map => ([
       for (final MapEntry(:key, :value) in map.entries)
-        key == 'path'
-            ? 'path: ${p.posix.normalize('$value')}'
-            : '$key: ${text(value)}',
+        if (key == 'path')
+          'path: ${p.posix.normalize('$value')}'
+        else
+          '$key: ${text(value)}',
     ]..sort()).join(', '),
     _ => '$value',
   };
