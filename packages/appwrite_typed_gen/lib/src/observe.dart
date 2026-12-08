@@ -202,9 +202,10 @@ class _Edits extends RecursiveAstVisitor<void> {
       text: [
         if (close.previous!.lexeme != ',') ',',
         for (final (type, name, value) in parameters)
-          _publicNamed
-              ? ' Option<$type> $name = $value,'
-              : ' this._$name = $value,',
+          if (_publicNamed)
+            ' Option<$type> $name = $value,'
+          else
+            ' this._$name = $value,',
       ].join(),
     ));
     if (_publicNamed) {
