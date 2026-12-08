@@ -90,6 +90,10 @@
         "testing": {
           "type": "boolean",
           "description": "The same as the top-level `testing`, for this package."
+        },
+        "target": {
+          "enum": ["flutter", "server"],
+          "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients only, without `watch`, `streams`, `files` and transactions, and no `buckets`, `auth`, `teams`, `messaging` or `functions`."
         }
       }
     },
@@ -517,6 +521,10 @@
           "testing": {
             "type": "boolean",
             "description": "The same as the top-level `testing`, for this package only."
+          },
+          "target": {
+            "enum": ["flutter", "server"],
+            "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients only, without `watch`, `streams`, `files` and transactions, and no `buckets`, `auth`, `teams`, `messaging` or `functions`."
           },
           "messaging": {
             "type": "object",

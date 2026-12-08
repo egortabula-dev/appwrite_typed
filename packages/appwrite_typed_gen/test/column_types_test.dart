@@ -326,32 +326,38 @@ structs:
     });
   });
 
-  test('the names of the runtime a struct cannot take are all of them', () {
-    // Arrange
-    final declared = RegExp(
-      '^(?:abstract |final |sealed |base |interface )*'
-      '(?:class|enum|mixin|extension type const|extension type|extension|'
-      r'typedef) ([A-Z]\w*)',
-      multiLine: true,
-    );
+  for (final (runtime, dir, expected) in [
+    ('appwrite_typed', '../appwrite_typed/lib/src', clientRuntimeNames),
+    (
+      'appwrite_typed_server',
+      '../appwrite_typed_server/lib/src',
+      serverRuntimeNames,
+    ),
+  ]) {
+    test('the names of $runtime a struct cannot take are all of them', () {
+      // Arrange
+      final declared = RegExp(
+        '^(?:abstract |final |sealed |base |interface )*'
+        '(?:class|enum|mixin|extension type const|extension type|extension|'
+        r'typedef) ([A-Z]\w*)',
+        multiLine: true,
+      );
 
-    // Act
-    final names = {
-      for (final dir in [
-        '../appwrite_typed/lib/src',
-        '../appwrite_typed_core/lib/src',
-      ])
-        for (final file in Directory(dir).listSync().whereType<File>())
-          // The strings of the server are built in a library the generated
-          // packages do not import.
-          if (!file.path.endsWith('/wire.dart'))
-            for (final match in declared.allMatches(file.readAsStringSync()))
-              match[1]!,
-    };
+      // Act
+      final names = {
+        for (final directory in [dir, '../appwrite_typed_core/lib/src'])
+          for (final file in Directory(directory).listSync().whereType<File>())
+            // The strings of the server are built in a library the generated
+            // packages do not import.
+            if (!file.path.endsWith('/wire.dart'))
+              for (final match in declared.allMatches(file.readAsStringSync()))
+                match[1]!,
+      };
 
-    // Assert
-    expect(runtimeNames, names);
-  });
+      // Assert
+      expect(expected, names);
+    });
+  }
 
   group('`json` is refused', () {
     for (final (what, table, message) in [

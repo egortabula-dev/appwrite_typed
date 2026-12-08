@@ -1,55 +1,74 @@
 # yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
 # Вторая таблица: проверка, что генератор не привязан к orders.
 # Ключи в snake_case, значения по умолчанию, enum с дефисом, без связей,
-# клиент только на чтение.
+# клиент только на чтение. Второй пакет — та же таблица на сервере.
 
 appwrite: "2.7"
 
-package:
-  name: products_client
-  description: Client for the products table.
-  directory: products_client
+packages:
+  products_client:
+    description: Client for the products table.
+    tables:
+      products:
+        # Каталог только читается: методов записи в клиенте не будет.
+        operations: [get, list, watch]
+        # Витрина не видит снятые с продажи и ещё не вышедшие товары ни в одном
+        # чтении: ни в списках, ни по id, ни в событиях, ни в подсчётах.
+        where:
+          - is_active == true
+          - released_at isNotNull
+        aggregates:
+          getCatalogStats:
+            model: CatalogStats
+            select: {count: count(*)}
+        queries:
+          getProductCard:
+            doc: Reads what the card of a product shows.
+            by: $id
+            model: ProductCard
+            columns: [title, price]
+          getProductCardBySku:
+            doc: Reads the card of the product with [sku].
+            by: sku
+            model: ProductCard
+            columns: [title, price]
+          # Уникальный индекс на двух колонках: название в одной валюте одно.
+          getProductByTitle:
+            by: [title, currency]
+          getProductCards:
+            model: ProductCard
+            columns: [title, price]
+          getProductsOfKinds:
+            where:
+              - kind in $kinds
+              - price <= $maxPrice
+              - title startsWith 'A'
+            orderBy:
+              - price
+              - $createdAt: desc
+          getGiftCards:
+            doc: Reads the gift cards that are still in stock.
+            where:
+              - kind == gift-card
+              - stock > 0
 
-tables:
-  products:
-    # Каталог только читается: методов записи в клиенте не будет.
-    operations: [get, list, watch]
-    # Витрина не видит снятые с продажи и ещё не вышедшие товары ни в одном
-    # чтении: ни в списках, ни по id, ни в событиях, ни в подсчётах.
-    where:
-      - is_active == true
-      - released_at isNotNull
-    aggregates:
-      getCatalogStats:
-        model: CatalogStats
-        select: {count: count(*)}
-    queries:
-      getProductCard:
-        doc: Reads what the card of a product shows.
-        by: $id
-        model: ProductCard
-        columns: [title, price]
-      getProductCardBySku:
-        doc: Reads the card of the product with [sku].
-        by: sku
-        model: ProductCard
-        columns: [title, price]
-      # Уникальный индекс на двух колонках: название в одной валюте одно.
-      getProductByTitle:
-        by: [title, currency]
-      getProductCards:
-        model: ProductCard
-        columns: [title, price]
-      getProductsOfKinds:
-        where:
-          - kind in $kinds
-          - price <= $maxPrice
-          - title startsWith 'A'
-        orderBy:
-          - price
-          - $createdAt: desc
-      getGiftCards:
-        doc: Reads the gift cards that are still in stock.
-        where:
-          - kind == gift-card
-          - stock > 0
+  # Та же таблица внутри функции или на бэкенде: SDK dart_appwrite, Dart 3.8,
+  # без Realtime. Читает все строки: условия витрины ему не нужны.
+  products_server:
+    target: server
+    description: Server client for the products table.
+    tables:
+      products:
+        operations: [get, list, create, update, upsert, increment, decrement, delete, operators]
+        aggregates:
+          getCatalogStats:
+            model: CatalogStats
+            select: {count: count(*)}
+        queries:
+          getProductBySku:
+            by: sku
+          getProductsOfKind:
+            where:
+              - kind == $kind
+            orderBy:
+              - price

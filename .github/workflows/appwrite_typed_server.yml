@@ -1,9 +1,10 @@
 name: appwrite_typed_server
 
-# Checks the core the typed clients share and the server package over
-# dart_appwrite. Functions load them, so they are checked on their SDK
-# floor, 3.8, on 3.11, the newest runtime of Appwrite 2.7, and on the latest
-# stable SDK. Live tests skip themselves: APPWRITE_API_KEY is not set here.
+# Checks the core the typed clients share, the server package over
+# dart_appwrite and the server clients the generator writes into the
+# examples. Functions load them, so they are checked on their SDK floor, 3.8,
+# on 3.11, the newest runtime of Appwrite 2.7, and on the latest stable SDK.
+# Live tests skip themselves: APPWRITE_API_KEY is not set here.
 
 on:
   push:
@@ -11,11 +12,13 @@ on:
     paths:
       - "packages/appwrite_typed_core/**"
       - "packages/appwrite_typed_server/**"
+      - "examples/*/*_server/**"
       - ".github/workflows/appwrite_typed_server.yml"
   pull_request:
     paths:
       - "packages/appwrite_typed_core/**"
       - "packages/appwrite_typed_server/**"
+      - "examples/*/*_server/**"
       - ".github/workflows/appwrite_typed_server.yml"
 
 permissions:
@@ -45,5 +48,25 @@ jobs:
       - run: dart pub get
       - run: dart format --output=none --set-exit-if-changed .
         if: matrix.sdk == '3.8'
+      - run: dart analyze --fatal-infos
+      - run: dart test
+
+  examples:
+    name: ${{ matrix.package }} (Dart ${{ matrix.sdk }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["3.8", "3.11", stable]
+        package: [examples/catalog/products_server]
+    defaults:
+      run:
+        working-directory: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - run: dart pub get
       - run: dart analyze --fatal-infos
       - run: dart test

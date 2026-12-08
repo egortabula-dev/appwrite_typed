@@ -1,0 +1,293 @@
+// The generated server client against the test server, through
+// dart_appwrite, as a function would use it.
+//
+// Skipped unless APPWRITE_API_KEY is set. The client takes the database as a
+// parameter, so the test makes a database of its own, `frl388_<random>`, with
+// the `products` table of the snapshot, and deletes it at the end.
+@Timeout(Duration(minutes: 3))
+library;
+
+import 'dart:io';
+import 'dart:math';
+
+import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:dart_appwrite/enums.dart' as enums;
+import 'package:fpdart/fpdart.dart';
+import 'package:products_server/products_server.dart';
+import 'package:test/test.dart';
+
+final String _endpoint =
+    Platform.environment['APPWRITE_ENDPOINT'] ??
+    'https://appwrite.egortabula.dev/v1';
+final String _project =
+    Platform.environment['APPWRITE_PROJECT'] ?? 'testproject';
+final String? _key = Platform.environment['APPWRITE_API_KEY'];
+
+final String _database =
+    'frl388_${Random().nextInt(1 << 32).toRadixString(36)}';
+const _table = 'products';
+
+/// The value of [task], or a failed test with its failure.
+Future<T> _value<E, T>(TaskEither<E, T> task) async =>
+    (await task.run()).getOrElse((failure) => fail('$failure'));
+
+void main() {
+  late TablesDB tables;
+  var databaseMade = false;
+
+  setUpAll(() async {
+    if (_key == null) return;
+    final server = AppwriteServer.connect(
+      endpoint: _endpoint,
+      project: _project,
+      apiKey: _key!,
+    );
+    tables = TablesDB(server.client);
+    await tables.create(databaseId: _database, name: 'FRL-388 live test');
+    databaseMade = true;
+    await tables.createTable(
+      databaseId: _database,
+      tableId: _table,
+      name: 'products',
+    );
+    await _columns(tables);
+  });
+
+  tearDownAll(() async {
+    if (databaseMade) await tables.delete(databaseId: _database);
+  });
+
+  group('live', skip: _key == null ? 'APPWRITE_API_KEY is not set' : null, () {
+    late ProductsClient products;
+
+    setUp(() {
+      products = ProductsClient(tablesDB: tables, databaseId: _database);
+    });
+
+    test('creates, reads, finds, changes, counts and deletes rows', () async {
+      // Act & Assert: create, with the defaults of the server
+      final tea = await _value(
+        products.createProduct(
+          payload: const ProductCreatePayload(
+            title: 'Tea',
+            sku: 'T-1',
+            price: 4.5,
+            kind: ProductKind.giftCard,
+          ),
+          productId: const Some(ProductId('tea')),
+          permissions: Some(RowPermissions.readOnly()),
+        ),
+      );
+      expect(tea.stock, 0);
+      expect(tea.currency, 'RUB');
+      await _value(
+        products.createProduct(
+          payload: const ProductCreatePayload(
+            title: 'Cup',
+            sku: 'C-1',
+            price: 12,
+          ),
+          productId: const Some(ProductId('cup')),
+        ),
+      );
+
+      // Act & Assert: read by id and by the unique column
+      expect(
+        (await _value(
+          products.getProduct(productId: const ProductId('tea')),
+        )).kind,
+        const KnownValue(ProductKind.giftCard),
+      );
+      expect(
+        (await _value(
+          products.getProductBySku(sku: 'C-1'),
+        )).map((product) => product.id),
+        const Some(ProductId('cup')),
+      );
+      expect(await _value(products.getProductBySku(sku: 'none')), isA<None>());
+
+      // Act & Assert: a named query and a list
+      expect(
+        (await _value(
+          products.getProductsOfKind(kind: ProductKind.physical),
+        )).items.map((product) => product.title),
+        ['Cup'],
+      );
+      expect((await _value(products.getProducts())).total, const Some(2));
+
+      // Act & Assert: update, operators, counters, upsert
+      await _value(
+        products.updateProduct(
+          productId: const ProductId('cup'),
+          payload: const ProductUpdatePayload(title: Some('Big cup')),
+          operators: [ProductOperators.price.multiply(2)],
+        ),
+      );
+      final cup = await _value(
+        products.incrementProduct(
+          productId: const ProductId('cup'),
+          column: ProductFields.stock,
+          by: 5,
+        ),
+      );
+      expect(cup.title, 'Big cup');
+      expect(cup.price, 24);
+      expect(cup.stock, 5);
+      expect(
+        (await _value(
+          products.decrementProduct(
+            productId: const ProductId('cup'),
+            column: ProductFields.stock,
+            by: 2,
+          ),
+        )).stock,
+        3,
+      );
+      await _value(
+        products.upsertProduct(
+          productId: const ProductId('pen'),
+          payload: const ProductCreatePayload(
+            title: 'Pen',
+            sku: 'P-1',
+            price: 1,
+          ),
+        ),
+      );
+
+      // Act & Assert: an aggregate
+      expect((await _value(products.getCatalogStats())).count, 3);
+
+      // Act & Assert: delete, and the failure of a row that is gone
+      await _value(products.deleteProduct(productId: const ProductId('pen')));
+      expect(
+        (await products.getProduct(productId: const ProductId('pen')).run())
+            .getLeft()
+            .toNullable(),
+        isA<GetProductNotFound>(),
+      );
+      expect(
+        (await products
+                .createProduct(
+                  payload: const ProductCreatePayload(
+                    title: 'Tea',
+                    sku: 'T-2',
+                    price: 1,
+                  ),
+                  productId: const Some(ProductId('tea')),
+                )
+                .run())
+            .getLeft()
+            .toNullable(),
+        isA<CreateProductAlreadyExists>(),
+      );
+    });
+  });
+}
+
+/// Makes the columns and the unique indexes of the snapshot, and waits
+/// until they can be used.
+Future<void> _columns(TablesDB tables) async {
+  final at = (databaseId: _database, tableId: _table);
+  await tables.createVarcharColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'title',
+    size: 255,
+    xrequired: true,
+  );
+  await tables.createVarcharColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'sku',
+    size: 64,
+    xrequired: true,
+  );
+  await tables.createFloatColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'price',
+    xrequired: true,
+  );
+  await tables.createIntegerColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'stock',
+    xrequired: false,
+    xdefault: 0,
+  );
+  await tables.createEnumColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'kind',
+    elements: ['physical', 'digital', 'gift-card'],
+    xrequired: false,
+    xdefault: 'physical',
+  );
+  await tables.createBooleanColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'is_active',
+    xrequired: false,
+    xdefault: true,
+  );
+  await tables.createVarcharColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'currency',
+    size: 3,
+    xrequired: false,
+    xdefault: 'RUB',
+  );
+  await tables.createDatetimeColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'released_at',
+    xrequired: false,
+  );
+  await tables.createUrlColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'site_url',
+    xrequired: false,
+  );
+  await _available(
+    () async => [
+      for (final column in (await tables.listColumns(
+        databaseId: at.databaseId,
+        tableId: at.tableId,
+      )).columns)
+        (column as Map<String, dynamic>)['status'],
+    ],
+    9,
+  );
+  await tables.createIndex(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'sku',
+    type: enums.TablesDBIndexType.unique,
+    columns: ['sku'],
+  );
+  await _available(
+    () async => [
+      for (final index in (await tables.listIndexes(
+        databaseId: at.databaseId,
+        tableId: at.tableId,
+      )).indexes)
+        index.status,
+    ],
+    1,
+  );
+}
+
+/// Waits until [statuses] gives [count] statuses, all `available`.
+Future<void> _available(
+  Future<List<Object?>> Function() statuses,
+  int count,
+) async {
+  for (var i = 0; i < 60; i++) {
+    final now = await statuses();
+    if (now.length == count && now.every((s) => s == 'available')) return;
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
+  throw StateError('The schema of $_database.$_table did not become ready.');
+}

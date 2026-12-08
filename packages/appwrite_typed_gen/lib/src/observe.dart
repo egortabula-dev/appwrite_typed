@@ -75,12 +75,17 @@ final class ObservedTarget {
 /// A class named in [wired] declares the two fields itself and gets them
 /// from the client that creates it, so only its methods are wrapped.
 ///
+/// With [publicNamed] the parameters are public and set the fields in the
+/// initializer list, as Dart before 3.12 needs; the packages of the server
+/// resolve on Dart 3.8.
+///
 /// It works on the finished source and not in the emitters, so a method
 /// cannot be forgotten: whatever an emitter writes is wrapped.
 String observe(
   String source, {
   required Map<String, ObservedTarget> clients,
   Set<String> wired = const {},
+  bool publicNamed = false,
 }) {
   final parsed = parseString(content: source, throwIfDiagnostics: false);
   if (parsed.errors.isNotEmpty) {
@@ -89,7 +94,7 @@ String observe(
       'the generator.\n${parsed.errors.first.message}',
     );
   }
-  final edits = _Edits(source, clients, wired);
+  final edits = _Edits(source, clients, wired, publicNamed: publicNamed);
   parsed.unit.accept(edits);
   return edits.apply();
 }
@@ -116,7 +121,16 @@ const _transferTimeoutField =
     '  final Option<Duration> _transferTimeout;\n';
 
 class _Edits extends RecursiveAstVisitor<void> {
-  _Edits(this._source, this._clients, this._wired);
+  _Edits(
+    this._source,
+    this._clients,
+    this._wired, {
+    required this._publicNamed,
+  });
+
+  /// Whether the constructor takes public parameters and sets the fields in
+  /// its initializer list.
+  final bool _publicNamed;
 
   /// The classes of [_clients] that declare the observer and the limit
   /// themselves, because another client hands them over.
@@ -172,17 +186,40 @@ class _Edits extends RecursiveAstVisitor<void> {
       );
     }
     final hasTransfers = _clients[client]!.transfers.isNotEmpty;
+    final parameters = [
+      ('ClientObserver', 'observer', 'const Option.none()'),
+      (
+        'Duration',
+        'timeout',
+        'const Some(${_clients[client]!.defaultTimeout})',
+      ),
+      if (hasTransfers) ('Duration', 'transferTimeout', 'const Option.none()'),
+      if (_hasReads) ('RetryPolicy', 'retry', 'const Option.none()'),
+    ];
     _edits.add((
       offset: close.offset,
       length: 0,
       text: [
         if (close.previous!.lexeme != ',') ',',
-        ' this._observer = const Option.none(),',
-        ' this._timeout = const Some(${_clients[client]!.defaultTimeout}),',
-        if (hasTransfers) ' this._transferTimeout = const Option.none(),',
-        if (_hasReads) ' this._retry = const Option.none(),',
+        for (final (type, name, value) in parameters)
+          _publicNamed
+              ? ' Option<$type> $name = $value,'
+              : ' this._$name = $value,',
       ].join(),
     ));
+    if (_publicNamed) {
+      final initializers = node.initializers;
+      _edits.add((
+        offset: initializers.isEmpty
+            ? node.parameters.end
+            : initializers.last.end,
+        length: 0,
+        text: [
+          if (initializers.isEmpty) ' : ' else ', ',
+          [for (final (_, name, _) in parameters) '_$name = $name'].join(', '),
+        ].join(),
+      ));
+    }
     if (!_hasFields) {
       _hasFields = true;
       _edits.add((
