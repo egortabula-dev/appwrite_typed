@@ -174,17 +174,49 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
         throw GenerationException(
           'Table `${table.id}`: two methods of the client would be named '
           '`$name`. Rename the query, the aggregate or the stream in the '
-          'spec.',
+          'spec${span == null ? ', or set `plural` of the table: the methods '
+                    'on one row and on many differ by it' : ''}.',
           span: span ?? table.spec.span,
         );
       }
     }
     if (operations.contains(Operation.create) ||
-        operations.contains(Operation.upsert)) {
+        operations.contains(Operation.upsert) ||
+        table.writesDrafts) {
       dart['${models}_create_payload.dart'] = emitCreatePayload(table, package);
     }
-    if (operations.contains(Operation.update)) {
+    if (operations.contains(Operation.update) ||
+        operations.contains(Operation.updateRows)) {
       dart['${models}_update_payload.dart'] = emitUpdatePayload(table, package);
+    }
+    if (table.writesDrafts) {
+      final path = '${models}_draft.dart';
+      if (dart.containsKey(path) || runtime.contains(table.draft)) {
+        throw GenerationException(
+          'Table `${table.id}`: the draft class `${table.draft}` would take '
+          'the name of another class. Choose another `model` for the table, '
+          'or rename the column whose enum is named so.',
+          span: table.spec.span,
+        );
+      }
+      // A parameter of the policy is a field of the draft, beside these.
+      for (final parameter in table.spec.permissions?.parameters ?? const []) {
+        if (const {
+              'payload',
+              'id',
+              'permissions',
+              'toRow',
+            }.contains(parameter) ||
+            objectMembers.contains(parameter)) {
+          throw GenerationException(
+            'Table `${table.id}`: the permissions name `\$$parameter`, and '
+            'the draft of a row, `${table.draft}`, has a member of that name '
+            'already. Name the value otherwise in `permissions`.',
+            span: table.spec.span,
+          );
+        }
+      }
+      dart[path] = emitDraft(table, package);
     }
     if (table.hasOperators) {
       final path = '${models}_operators.dart';

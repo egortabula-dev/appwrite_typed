@@ -14,11 +14,13 @@ class ProductsClient {
   const ProductsClient({
     required TablesDB tablesDB,
     required String databaseId,
+    int bulkBatchSize = defaultBulkBatchSize,
     Option<ClientObserver> observer = const Option.none(),
     Option<Duration> timeout = const Some(defaultCallTimeout),
     Option<RetryPolicy> retry = const Option.none(),
   }) : _tablesDB = tablesDB,
        _databaseId = databaseId,
+       _bulkBatchSize = bulkBatchSize,
        _observer = observer,
        _timeout = timeout,
        _retry = retry;
@@ -42,6 +44,9 @@ class ProductsClient {
 
   final TablesDB _tablesDB;
   final String _databaseId;
+
+  /// How many rows a call that creates or upserts many rows takes.
+  final int _bulkBatchSize;
 
   /// Reads the product with [productId].
   TaskEither<GetProductException, ProductDocument> getProduct({
@@ -590,6 +595,186 @@ class ProductsClient {
               targetKind: CallTargetKind.table,
               target: 'products',
               itemId: Some(productId.value),
+            ),
+          );
+
+  /// Creates the products of [rows] in one request.
+  ///
+  /// A call takes at most `bulkBatchSize` rows, 100 unless the client was given
+  /// another: with more it fails with [CreateProductsTooManyRows] and sends
+  /// nothing, and an empty [rows] sends nothing either. An id that is taken, or
+  /// that two rows share, fails the whole call with
+  /// [CreateProductsAlreadyExists]. Rows of the answer that do not decode are
+  /// in [PartialList.failures].
+  TaskEither<CreateProductsException, PartialList<ProductDocument>>
+  createProducts({required List<ProductDraft> rows}) =>
+      (rows.length > _bulkBatchSize
+              ? TaskEither<
+                  CreateProductsException,
+                  PartialList<ProductDocument>
+                >.left(CreateProductsTooManyRows(rows.length, _bulkBatchSize))
+              : TaskEither<
+                  CreateProductsException,
+                  PartialList<ProductDocument>
+                >.tryCatch(() async {
+                  if (rows.isEmpty) {
+                    return PartialList(
+                      items: const [],
+                      failures: const [],
+                      total: const Some(0),
+                    );
+                  }
+                  final list = await _tablesDB.createRows(
+                    databaseId: _databaseId,
+                    tableId: _productsTableId,
+                    rows: [for (final row in rows) row.toRow()],
+                  );
+                  return list.rows
+                      .map(_toProductDocument)
+                      .toPartialList(total: Option.of(list.total));
+                }, CreateProductsException.fromError))
+          .timedOut(_timeout, CreateProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'createProducts',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
+
+  /// Creates the products of [rows], or replaces the columns of those that
+  /// exist, in one request.
+  ///
+  /// A call takes at most `bulkBatchSize` rows, 100 unless the client was given
+  /// another: with more it fails with [UpsertProductsTooManyRows] and sends
+  /// nothing, and an empty [rows] sends nothing either. Rows of the answer that
+  /// do not decode are in [PartialList.failures].
+  TaskEither<UpsertProductsException, PartialList<ProductDocument>>
+  upsertProducts({required List<ProductDraft> rows}) =>
+      (rows.length > _bulkBatchSize
+              ? TaskEither<
+                  UpsertProductsException,
+                  PartialList<ProductDocument>
+                >.left(UpsertProductsTooManyRows(rows.length, _bulkBatchSize))
+              : TaskEither<
+                  UpsertProductsException,
+                  PartialList<ProductDocument>
+                >.tryCatch(() async {
+                  if (rows.isEmpty) {
+                    return PartialList(
+                      items: const [],
+                      failures: const [],
+                      total: const Some(0),
+                    );
+                  }
+                  final list = await _tablesDB.upsertRows(
+                    databaseId: _databaseId,
+                    tableId: _productsTableId,
+                    rows: [for (final row in rows) row.toRow()],
+                  );
+                  return list.rows
+                      .map(_toProductDocument)
+                      .toPartialList(total: Option.of(list.total));
+                }, UpsertProductsException.fromError))
+          .timedOut(_timeout, UpsertProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'upsertProducts',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
+
+  /// Changes the columns set in [payload] on every product matching every
+  /// filter in [where], in one request, and returns how many changed.
+  ///
+  /// Without filters every row of the table changes. The server answers
+  /// once it has changed every row, so a large table may need a longer
+  /// `timeout` of the client; [UpdateProductsTimedOut] does not mean nothing
+  /// changed.
+  ///
+  /// Pass [permissions] to replace the permissions of the rows.
+  ///
+  /// [operators] change more columns on the server, from the values the row
+  /// has at that moment. A column the payload sets cannot have an operator too.
+  TaskEither<UpdateProductsException, int> updateProducts({
+    ProductUpdatePayload payload = const ProductUpdatePayload(),
+    Option<List<String>> permissions = const Option.none(),
+    List<ColumnOperator<ProductDocument>> operators = const [],
+    List<Filter<ProductDocument>> where = const [],
+  }) =>
+      TaskEither<UpdateProductsException, Map<String, dynamic>>.fromEither(
+            ColumnOperator.merged(
+                  payload.toData(),
+                  operators,
+                  replacesData: false,
+                )
+                .mapLeft<UpdateProductsException>(
+                  UpdateProductsInvalidOperator.new,
+                )
+                .filterOrElse(
+                  (data) => data.isNotEmpty || permissions.isSome(),
+                  (_) => const UpdateProductsNothingToUpdate(),
+                ),
+          )
+          .flatMap(
+            (data) => TaskEither.tryCatch(
+              () => _tablesDB.updateRows(
+                databaseId: _databaseId,
+                tableId: _productsTableId,
+                data: {
+                  ...data,
+                  if (permissions case Some(:final value))
+                    r'$permissions': value,
+                },
+                queries: filterQueries(where),
+              ),
+              UpdateProductsException.fromError,
+            ),
+          )
+          .map((list) => list.total)
+          .timedOut(_timeout, UpdateProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'updateProducts',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
+
+  /// Deletes every product matching every filter in [where], in one
+  /// request, and returns how many were deleted.
+  ///
+  /// Without filters every row of the table is deleted. The server answers
+  /// once it has deleted every row, so a large table may need a longer
+  /// `timeout` of the client; [DeleteProductsTimedOut] does not mean nothing
+  /// was deleted.
+  TaskEither<DeleteProductsException, int> deleteProducts({
+    List<Filter<ProductDocument>> where = const [],
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.deleteRows(
+              databaseId: _databaseId,
+              tableId: _productsTableId,
+              queries: filterQueries(where),
+            ),
+            DeleteProductsException.fromError,
+          )
+          .map((list) => list.total)
+          .timedOut(_timeout, DeleteProductsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'ProductsClient',
+              method: 'deleteProducts',
+              targetKind: CallTargetKind.table,
+              target: 'products',
             ),
           );
 }

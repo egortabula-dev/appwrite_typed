@@ -93,7 +93,7 @@
         },
         "target": {
           "enum": ["flutter", "server"],
-          "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients only, without `watch`, `streams`, `files` and transactions, and no `buckets`, `auth`, `teams`, `messaging` or `functions`."
+          "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients only, without `watch`, `streams`, `files` and transactions, and no `buckets`, `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows."
         }
       }
     },
@@ -524,7 +524,7 @@
           },
           "target": {
             "enum": ["flutter", "server"],
-            "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients only, without `watch`, `streams`, `files` and transactions, and no `buckets`, `auth`, `teams`, `messaging` or `functions`."
+            "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients only, without `watch`, `streams`, `files` and transactions, and no `buckets`, `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows."
           },
           "messaging": {
             "type": "object",
@@ -1149,10 +1149,14 @@
               "decrement",
               "delete",
               "watch",
-              "operators"
+              "operators",
+              "createRows",
+              "upsertRows",
+              "updateRows",
+              "deleteRows"
             ]
           },
-          "description": "The operations the client offers. Defaults to get, list, create, update and delete; upsert, increment, decrement, watch and operators are generated only when listed. watch adds realtime streams of row events and makes the client take a Realtime. operators adds a list of changes the server makes itself (increment, append to an array, toggle, ...) to update and upsert, and needs one of them. Named queries are always generated."
+          "description": "The operations the client offers. Defaults to get, list, create, update and delete; upsert, increment, decrement, watch and operators are generated only when listed. watch adds realtime streams of row events and makes the client take a Realtime. operators adds a list of changes the server makes itself (increment, append to an array, toggle, ...) to update, upsert and updateRows, and needs one of them. createRows, upsertRows, updateRows and deleteRows work on many rows in one request: only in a package with `target: server`, never by default, and not on a table with relationship columns. Named queries are always generated."
         },
         "columns": {
           "type": "array",

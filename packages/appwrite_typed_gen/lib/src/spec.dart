@@ -502,7 +502,7 @@ class TableSpec {
   final SourceSpan? span;
 
   /// The names of the operations a client can offer.
-  static const allOperations = [
+  static const List<String> allOperations = [
     'get',
     'list',
     'create',
@@ -513,6 +513,16 @@ class TableSpec {
     'delete',
     'watch',
     'operators',
+    ...bulkOperations,
+  ];
+
+  /// The operations on many rows in one request. They need an API key, so
+  /// only a package with `target: server` offers them, and never by default.
+  static const bulkOperations = [
+    'createRows',
+    'upsertRows',
+    'updateRows',
+    'deleteRows',
   ];
 
   /// The operations of a client whose spec does not list them.
@@ -1624,7 +1634,11 @@ class ProjectSpec {
             ),
           ),
       ];
-      if (target == Target.server) _checkServer(at, holder, tables, problems);
+      if (target == Target.server) {
+        _checkServer(at, holder, tables, problems);
+      } else {
+        _checkFlutter(at, tables, problems);
+      }
       if ((holder['tables']?.map().isEmpty ?? true) &&
           (holder['buckets']?.map().isEmpty ?? true) &&
           authNode == null &&
@@ -1981,6 +1995,24 @@ void _checkServer(
         ),
       );
     }
+  }
+}
+
+/// What a package for a Flutter app cannot hold: the operations on many
+/// rows, which need an API key.
+void _checkFlutter(String at, List<TableSpec> tables, Problems problems) {
+  for (final table in tables) {
+    final bulk = TableSpec.bulkOperations.where(table.operations.contains);
+    if (bulk.isEmpty) continue;
+    problems.add(
+      Problem(
+        '$at: table `${table.id}` lists '
+        '${bulk.map((key) => '`$key`').join(', ')}. '
+        'The operations on many rows need an API key and belong to a package '
+        'with `target: server`.',
+        span: table.span,
+      ),
+    );
   }
 }
 

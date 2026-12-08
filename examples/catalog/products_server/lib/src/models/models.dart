@@ -4,6 +4,7 @@
 export 'catalog_stats.dart';
 export 'product_create_payload.dart';
 export 'product_document.dart';
+export 'product_draft.dart';
 export 'product_fields.dart';
 export 'product_id.dart';
 export 'product_kind.dart';

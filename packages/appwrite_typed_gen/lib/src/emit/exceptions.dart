@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 
 /// What a variant carries.
-enum _Payload { none, message, failure, error, statusCode, problem }
+enum _Payload { none, message, failure, error, statusCode, problem, tooMany }
 
 class _Variant {
   const _Variant(
@@ -113,6 +113,32 @@ const _timedOut = _Variant(
   shared: 'TimedOutFailure',
 );
 
+/// Refused before the request: the server takes a limited number of rows in
+/// one call.
+const _tooManyRows = _Variant(
+  'TooManyRows',
+  'The call has more rows than the server takes in one request, the '
+      '`bulkBatchSize` of the client. Nothing was sent: split the rows into '
+      'calls of at most [limit].',
+  payload: _Payload.tooMany,
+);
+
+const _bulkForbidden = _Variant(
+  'Forbidden',
+  'The call was not made with an API key, or the key lacks the scope: the '
+      'operations on many rows are for the server.',
+  match: _forbidden,
+  shared: 'ForbiddenFailure',
+);
+
+const _bulkRejected = _Variant(
+  'Rejected',
+  'The server rejected the request: a value, an id, the permissions or a '
+      'filter is malformed, or the table has relationship columns.',
+  match: 'AppwriteException(code: 400, :final message)',
+  payload: _Payload.message,
+);
+
 /// The operations a client offers.
 enum Operation {
   /// Read one row.
@@ -139,6 +165,21 @@ enum Operation {
   /// Delete a row.
   delete,
 
+  /// Create many rows in one request. Only in a package for the server.
+  createRows,
+
+  /// Create or replace many rows in one request. Only in a package for the
+  /// server.
+  upsertRows,
+
+  /// Change every row that matches the filters in one request. Only in a
+  /// package for the server.
+  updateRows,
+
+  /// Delete every row that matches the filters in one request. Only in a
+  /// package for the server.
+  deleteRows,
+
   /// Compute over rows: the aggregate queries of the spec. Not listed under
   /// `operations`; a client has it when the spec declares aggregates.
   aggregate,
@@ -152,6 +193,10 @@ enum Operation {
   String prefix(TableIR table) => switch (this) {
     Operation.list => 'Get${table.plural}',
     Operation.aggregate => 'Aggregate${table.plural}',
+    Operation.createRows => 'Create${table.plural}',
+    Operation.upsertRows => 'Upsert${table.plural}',
+    Operation.updateRows => 'Update${table.plural}',
+    Operation.deleteRows => 'Delete${table.plural}',
     _ => '${pascal(name)}${table.model}',
   };
 
@@ -390,6 +435,70 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
     _serverError,
     _unexpected,
   ],
+  Operation.createRows => [
+    _tooManyRows,
+    _uniqueViolation,
+    const _Variant(
+      'AlreadyExists',
+      'A row with one of the requested ids already exists, or two rows of '
+          'the call have the same id.',
+      match: 'AppwriteException(code: 409)',
+    ),
+    _bulkForbidden,
+    _bulkRejected,
+    _rateLimited,
+    _serverError,
+    _unexpected,
+  ],
+  Operation.upsertRows => [
+    _tooManyRows,
+    _uniqueViolation,
+    const _Variant(
+      'AlreadyExists',
+      'Two rows of the call have the same id.',
+      match: 'AppwriteException(code: 409)',
+    ),
+    _bulkForbidden,
+    _bulkRejected,
+    _rateLimited,
+    _serverError,
+    _unexpected,
+  ],
+  Operation.updateRows => [
+    _Variant(
+      'NothingToUpdate',
+      t.hasOperators
+          ? 'The call sets no column, has no operator and sets no '
+                'permissions, so there is nothing to send.'
+          : 'The call sets no column and no permissions, so there is '
+                'nothing to send.',
+    ),
+    if (t.hasOperators) _invalidOperator,
+    _uniqueViolation,
+    _Variant(
+      'Conflict',
+      'A row on the server is newer than the change being written.',
+      match: _type('update_conflict'),
+    ),
+    _bulkForbidden,
+    _bulkRejected,
+    _rateLimited,
+    _serverError,
+    _unexpected,
+  ],
+  Operation.deleteRows => [
+    _Variant(
+      'Restricted',
+      'One of the ${t.nouns} is referenced by another row through a '
+          'relationship that restricts deletion.',
+      match: _type('delete_restricted'),
+    ),
+    _bulkForbidden,
+    _bulkRejected,
+    _rateLimited,
+    _serverError,
+    _unexpected,
+  ],
   Operation.delete => [
     _notFound(t),
     _Variant(
@@ -474,6 +583,12 @@ String emitException(Operation operation, TableIR table) {
         'const $name(this.problem);\n\n'
             '/// What is wrong, and in which column.\n'
             'final OperatorProblem problem;',
+      _Payload.tooMany =>
+        'const $name(this.count, this.limit);\n\n'
+            '/// How many rows the call has.\n'
+            'final int count;\n\n'
+            '/// How many rows one request takes.\n'
+            'final int limit;',
     };
     final shared = v.shared == null ? '' : ' implements ${v.shared}';
     return '''

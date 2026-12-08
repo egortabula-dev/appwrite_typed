@@ -181,6 +181,188 @@ void main() {
         isA<CreateProductAlreadyExists>(),
       );
     });
+
+    test('writes, changes and deletes many rows in one request', () async {
+      ProductDraft draft(int i, {String prefix = 'B'}) => ProductDraft(
+        payload: ProductCreatePayload(
+          title: 'Bulk $prefix$i',
+          sku: '$prefix-$i',
+          price: 1,
+          kind: i.isEven ? ProductKind.digital : ProductKind.physical,
+        ),
+        id: Some(ProductId('${prefix.toLowerCase()}$i')),
+      );
+      final bulk = [ProductFields.sku.startsWith('B-')];
+      Future<int> count(List<Filter<ProductDocument>> where) async =>
+          (await _value(
+            products.getProducts(where: where, limit: 1),
+          )).total.getOrElse(() => -1);
+
+      // Act & Assert: a hundred rows, the limit of the server
+      final created = await _value(
+        products.createProducts(rows: [for (var i = 0; i < 100; i++) draft(i)]),
+      );
+      expect(created.items, hasLength(100));
+      expect(created.total, const Some(100));
+      expect(created.failures, isEmpty);
+
+      // Act & Assert: the server refuses 101 rows itself
+      final extra = [
+        for (var i = 0; i < 101; i++) draft(i, prefix: 'X').toRow(),
+      ];
+      await expectLater(
+        tables.createRows(databaseId: _database, tableId: _table, rows: extra),
+        throwsA(isA<AppwriteException>().having((e) => e.code, 'code', 400)),
+      );
+      await expectLater(
+        tables.upsertRows(databaseId: _database, tableId: _table, rows: extra),
+        throwsA(isA<AppwriteException>().having((e) => e.code, 'code', 400)),
+      );
+      expect(
+        (await products
+                .createProducts(rows: extra.map((_) => draft(0)).toList())
+                .run())
+            .getLeft()
+            .toNullable(),
+        isA<CreateProductsTooManyRows>(),
+      );
+
+      // Act & Assert: a taken id or a taken value fails the whole batch
+      final taken = await products
+          .createProducts(
+            rows: [
+              draft(1, prefix: 'Y'),
+              draft(0),
+            ],
+          )
+          .run();
+      expect(taken.getLeft().toNullable(), isA<CreateProductsAlreadyExists>());
+      final twins = await products
+          .createProducts(
+            rows: [
+              draft(1, prefix: 'Y'),
+              draft(1, prefix: 'Y'),
+            ],
+          )
+          .run();
+      expect(twins.getLeft().toNullable(), isA<CreateProductsAlreadyExists>());
+      expect(await count([ProductFields.sku.startsWith('Y-')]), 0);
+      final repeated = await products
+          .createProducts(
+            rows: [
+              draft(2, prefix: 'Z'),
+              ProductDraft(
+                payload: const ProductCreatePayload(
+                  title: 'Twin',
+                  sku: 'B-0',
+                  price: 1,
+                ),
+              ),
+            ],
+          )
+          .run();
+      expect(
+        repeated.getLeft().toNullable(),
+        isA<CreateProductsUniqueViolation>(),
+      );
+      expect(await count([ProductFields.sku.startsWith('Z-')]), 0);
+
+      // Act & Assert: upsert of new, changed and unchanged rows
+      final upserted = await _value(
+        products.upsertProducts(
+          rows: [
+            for (var i = 100; i < 150; i++) draft(i),
+            ProductDraft(
+              payload: const ProductCreatePayload(
+                title: 'Bulk B0 again',
+                sku: 'B-0',
+                price: 1,
+                kind: ProductKind.digital,
+              ),
+              id: const Some(ProductId('b0')),
+            ),
+            draft(1),
+          ],
+        ),
+      );
+      // Every row comes back, the unchanged one too.
+      expect(upserted.items, hasLength(52));
+      expect(upserted.total, const Some(52));
+      expect(
+        (await _value(
+          products.getProduct(productId: const ProductId('b0')),
+        )).title,
+        'Bulk B0 again',
+      );
+      expect(await count(bulk), 150);
+      final twice = await products
+          .upsertProducts(rows: [draft(1), draft(1)])
+          .run();
+      expect(twice.getLeft().toNullable(), isA<UpsertProductsAlreadyExists>());
+
+      // Act & Assert: the answer of an update holds a batch, the total all
+      final raw = await tables.updateRows(
+        databaseId: _database,
+        tableId: _table,
+        data: {'stock': 7},
+        queries: filterQueries(bulk),
+      );
+      expect(raw.rows, hasLength(100));
+      expect(raw.total, 150);
+      expect(
+        await _value(
+          products.updateProducts(
+            payload: const ProductUpdatePayload(isActive: Some(false)),
+            operators: [ProductOperators.price.multiply(3)],
+            where: [...bulk, ProductFields.kind.equal(ProductKind.digital)],
+          ),
+        ),
+        75,
+      );
+      final changed = await _value(
+        products.getProduct(productId: const ProductId('b2')),
+      );
+      expect(changed.isActive, isFalse);
+      expect(changed.price, 3);
+      expect(changed.stock, 7);
+      expect(
+        (await _value(
+          products.getProduct(productId: const ProductId('b3')),
+        )).isActive,
+        isTrue,
+      );
+      expect(
+        await _value(
+          products.updateProducts(
+            permissions: Some(RowPermissions.readOnly()),
+            where: [ProductFields.sku.equal('B-3')],
+          ),
+        ),
+        1,
+      );
+      expect(
+        (await tables.getRow(
+          databaseId: _database,
+          tableId: _table,
+          rowId: 'b3',
+        )).$permissions,
+        ['read("any")'],
+      );
+
+      // Act & Assert: delete by a filter, then every row
+      expect(
+        await _value(
+          products.deleteProducts(
+            where: [...bulk, ProductFields.kind.equal(ProductKind.physical)],
+          ),
+        ),
+        75,
+      );
+      expect(await count(bulk), 75);
+      final all = await count(const []);
+      expect(await _value(products.deleteProducts()), all);
+      expect(await count(const []), 0);
+    });
   });
 }
 

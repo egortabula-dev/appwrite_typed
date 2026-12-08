@@ -728,3 +728,53 @@ String emitStructEnum(StructFieldIR field) => emitServerEnum(
       '`${field.owner.name}`.',
   values: field.spec.values,
 );
+
+/// The draft of a row of [table]: what `createRows` and `upsertRows` send
+/// for each row.
+String emitDraft(TableIR table, String package) {
+  final name = table.draft;
+  final policy = table.spec.permissions;
+  final policyFields = [
+    for (final MapEntry(key: parameter, value: type)
+        in policy?.types.entries ?? const <MapEntry<String, String>>[])
+      (parameter, type),
+  ];
+  final permissions = policy == null
+      ? r"if (permissions case Some(:final value)) r'$permissions': value,"
+      : "r'\$permissions': ${policy.expression},";
+  return '''
+${imports({
+    'package:appwrite/appwrite.dart',
+    if (policy != null) _core,
+    _fpdart,
+    _model(package, '${table.file}_create_payload'),
+    _model(package, '${table.file}_id'),
+  })}
+
+/// A row of the `${table.id}` table for the calls that write many rows at
+/// once.
+final class $name {
+  /// Creates ${article(name)} [$name].
+  const $name({
+    required this.payload,${policyFields.map((f) => '\nrequired this.${f.$1},').join()}
+    this.id = const Option.none(),
+    ${policy == null ? 'this.permissions = const Option.none(),' : ''}
+  });
+
+  /// The columns of the row.
+  final ${table.createPayload} payload;
+
+  /// The id of the row. `None` lets the client make a unique one.
+  final Option<${table.idType}> id;
+
+  ${policy == null ? '/// The permissions of the row. `None` leaves the row without any.\nfinal Option<List<String>> permissions;' : policyFields.map((f) => '/// What the permissions the spec sets for the table are built from.\nfinal ${f.$2} ${f.$1};').join('\n\n')}
+
+  /// The row as the request sends it.
+  Map<String, dynamic> toRow() => {
+    ...payload.toData(),
+    r'\$id': id.map((id) => id.value).getOrElse(ID.unique),
+    $permissions
+  };
+}
+''';
+}
