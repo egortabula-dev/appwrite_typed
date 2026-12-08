@@ -1,8 +1,7 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/src/connection.dart';
-import 'package:appwrite_typed/src/failures.dart';
-import 'package:appwrite_typed/src/mapping_failure.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// A second factor: a way to prove, besides the first sign-in, that the

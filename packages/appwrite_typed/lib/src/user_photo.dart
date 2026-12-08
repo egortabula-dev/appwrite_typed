@@ -1,6 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/connection.dart';
-import 'package:appwrite_typed/src/failures.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The format of a user photo.

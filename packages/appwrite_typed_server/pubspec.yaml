@@ -1,0 +1,21 @@
+name: appwrite_typed_server
+description: >-
+  Typed Appwrite clients on the server: the core of appwrite_typed over the
+  Dart SDK, dart_appwrite, for functions and backends.
+version: 2.7.0
+publish_to: none
+
+# Appwrite's Dart runtimes are older than the SDK of Flutter.
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  appwrite_typed_core:
+    path: ../appwrite_typed_core
+  dart_appwrite: 31.3.0
+  fpdart: ^1.2.0
+  meta: ^1.16.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

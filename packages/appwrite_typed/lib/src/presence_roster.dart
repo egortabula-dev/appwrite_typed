@@ -2,11 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:appwrite/appwrite.dart';
-import 'package:appwrite_typed/src/partial_list.dart';
 import 'package:appwrite_typed/src/presence.dart';
 import 'package:appwrite_typed/src/presence_exceptions.dart';
-import 'package:appwrite_typed/src/query.dart';
 import 'package:appwrite_typed/src/row_events.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:clock/clock.dart';
 import 'package:fpdart/fpdart.dart';
 

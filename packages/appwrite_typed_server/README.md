@@ -1,0 +1,57 @@
+# appwrite_typed_server
+
+> The typed Appwrite core on the server, over `dart_appwrite`.
+
+The core the typed clients share, [`appwrite_typed_core`](../appwrite_typed_core),
+put on the Dart server SDK, `dart_appwrite 31.3.0`, for Appwrite functions
+and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
+
+- Everything of the core: typed filters and column operators,
+  `PartialList`, the shared failures, observers and retries.
+- `isNoConnection` and `serverErrorCode` for the errors of `dart_appwrite`.
+- `RowX.toModelMap` and `rowOrNone` for its rows.
+- `AppwriteServer`: the connections of one execution of a function.
+
+```dart
+import 'package:appwrite_typed_server/appwrite_typed_server.dart';
+import 'package:dart_appwrite/dart_appwrite.dart';
+
+Future<dynamic> main(final context) async =>
+    AppwriteServer.fromHeaders(context.req.headers).match(
+      (failure) => context.res.text('$failure', 500),
+      (server) async {
+        final asFunction = TablesDB(server.client);
+        final asCaller = server.asUser.map(TablesDB.new);
+        // ...
+      },
+    );
+```
+
+`client` acts with the key Appwrite gives the execution, `x-appwrite-key`:
+with the scopes of the function, past the permissions of rows. `asUser` acts
+as the signed in user who called the function, with the token in
+`x-appwrite-user-jwt`, or is `None` when no user called it. The endpoint and
+the project come from `APPWRITE_FUNCTION_API_ENDPOINT` and
+`APPWRITE_FUNCTION_PROJECT_ID`. A missing one is a `ServerSetupFailure`:
+`MissingEndpoint`, `MissingProject` or `MissingKey`.
+
+Outside a function, `AppwriteServer.connect(endpoint:, project:, apiKey:)`
+takes the server as it is. Each of the three accepts `selfSigned: true` for
+a server with a certificate it signed itself.
+
+The generator does not write typed table clients for the server yet. The
+version follows the Appwrite server line: `2.7.x` works with Appwrite
+`2.7.x`. More, in Russian, in the
+[README of appwrite_typed](../appwrite_typed/README.md#серверное-ядро).
+
+## Tests
+
+```bash
+dart test
+```
+
+The live test in `test/live` runs against a real server and is skipped
+unless `APPWRITE_API_KEY` is set (`APPWRITE_ENDPOINT` and `APPWRITE_PROJECT`
+pick the server). It makes a table and a user of its own and deletes both.
+
+> Not affiliated with or endorsed by Appwrite.

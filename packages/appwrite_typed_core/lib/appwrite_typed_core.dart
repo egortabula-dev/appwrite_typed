@@ -1,0 +1,26 @@
+/// What the typed clients of Appwrite have in common, on the device and on
+/// the server: typed queries and operators of columns, pages of rows that
+/// decode one by one, the failures every operation shares, observers and
+/// retries.
+///
+/// It depends on no Appwrite SDK. `appwrite_typed` puts it to work with the
+/// SDK for Flutter and `appwrite_typed_server` with the one for Dart.
+library;
+
+export 'src/appwrite_target.dart';
+export 'src/call_retry.dart';
+export 'src/call_timeout.dart';
+export 'src/column_conversions.dart';
+export 'src/column_operators.dart';
+export 'src/enum_value.dart';
+export 'src/failures.dart';
+export 'src/json_text_hook.dart';
+export 'src/mapping_failure.dart';
+export 'src/observer.dart' hide observeStream, safely;
+export 'src/option_mapper.dart';
+export 'src/pages.dart';
+export 'src/partial_list.dart';
+export 'src/query.dart';
+export 'src/related_id_hook.dart';
+export 'src/unique_row.dart';
+export 'src/unknown_values.dart';

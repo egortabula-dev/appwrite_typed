@@ -1,12 +1,7 @@
 import 'dart:async';
 
 import 'package:appwrite/appwrite.dart';
-
-final _noConnection = RegExp(
-  'SocketException|ClientException|HandshakeException|TimeoutException|'
-  'Failed host lookup|Connection (refused|reset|closed)|'
-  'Network is unreachable|XMLHttpRequest error|Failed to fetch',
-);
+import 'package:appwrite_typed_core/internal.dart';
 
 /// Whether [error] means the server could not be reached at all: no network,
 /// no DNS, a refused or broken connection, a timeout.
@@ -20,7 +15,7 @@ final _noConnection = RegExp(
 /// the client knows is that no answer came. An answer of the server with any
 /// status code is never this.
 bool isNoConnection(Object error) => switch (error) {
-  AppwriteException(code: null, :final message?) => _noConnection.hasMatch(
+  AppwriteException(code: null, :final message?) => isNoConnectionMessage(
     message,
   ),
   TimeoutException() => true,

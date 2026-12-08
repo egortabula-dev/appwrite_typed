@@ -1,7 +1,5 @@
-import 'package:appwrite/appwrite.dart';
-import 'package:appwrite/models.dart';
-import 'package:appwrite_typed/src/mapping_failure.dart';
-import 'package:appwrite_typed/src/partial_list.dart';
+import 'package:appwrite_typed_core/src/mapping_failure.dart';
+import 'package:appwrite_typed_core/src/partial_list.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The row of [page], which is asked for at most one, or `None` when it came
@@ -18,19 +16,6 @@ TaskEither<E, Option<T>> onlyRow<E, T>(
     [] => TaskEither.right(rows.items.firstOption),
   },
 );
-
-/// The row [read] gives, or `None` when the server answers that it has no
-/// such row. Any other error is thrown on.
-Future<Option<Row>> rowOrNone(Future<Row> Function() read) async {
-  try {
-    return Some(await read());
-  } on AppwriteException catch (error) {
-    if (error.type case 'row_not_found' || 'document_not_found') {
-      return const None();
-    }
-    rethrow;
-  }
-}
 
 /// The row [read] finds, or the one [create] makes when there is none.
 ///

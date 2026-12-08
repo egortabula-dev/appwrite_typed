@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';
 
@@ -243,23 +243,6 @@ void main() {
       expect(recorder.events, first);
     });
 
-    test('of row events reports the rows they carry', () async {
-      final recorder = _Recorder();
-
-      await Stream<RowEventResult<String, _Row>>.fromIterable([
-        const Right(RowCreated(_Row(['?a']))),
-        const Right(RowUpdated(_Row(['?b']))),
-        const Right(RowUpserted(_Row(['?c']))),
-        const Right(RowDeleted('p1')),
-      ]).observed(Some(recorder), _call).drain<void>();
-
-      expect(recorder.events, [
-        'unknown posts.type = a',
-        'unknown posts.type = b',
-        'unknown posts.type = c',
-      ]);
-    });
-
     test('of plain values reports them too', () async {
       final recorder = _Recorder();
 
@@ -268,42 +251,6 @@ void main() {
       ).observed(Some(recorder), _call).drain<void>();
 
       expect(recorder.events, ['unknown posts.type = audio']);
-    });
-  });
-
-  group('an account', () {
-    AuthAccount<String, P, String> account<P>(P prefs) => AuthAccount(
-      id: 'u1',
-      name: const Option.none(),
-      email: const Option.none(),
-      phone: const Option.none(),
-      isEmailVerified: false,
-      isPhoneVerified: false,
-      hasMfa: false,
-      isActive: true,
-      labels: const {},
-      unknownLabels: const {'betaTester'},
-      prefs: prefs,
-      targets: const [],
-      registeredAt: DateTime(2026),
-    );
-
-    test('gives the unknown values of its preferences', () async {
-      expect(account(const _Row(['?sepia'])).unknownValues, const [
-        UnknownEnumValue(
-          source: 'posts.type',
-          raw: 'sepia',
-          origin: EnumOrigin.column,
-        ),
-      ]);
-      expect(await _told(Some(account(const _Row(['?sepia'])))), [
-        'unknown posts.type = sepia',
-      ]);
-    });
-
-    test('gives nothing for preferences without enums, nor for the labels '
-        'the spec does not list', () {
-      expect(account(unit).unknownValues, isEmpty);
     });
   });
 

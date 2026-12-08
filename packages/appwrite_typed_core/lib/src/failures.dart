@@ -19,7 +19,7 @@
 /// generated outside this package, and their variants implement them too.
 library;
 
-import 'package:appwrite_typed/src/mapping_failure.dart';
+import 'package:appwrite_typed_core/src/mapping_failure.dart';
 
 /// The server could not be reached: no network, a refused or broken
 /// connection, or one that was not made in time. Nothing says whether the

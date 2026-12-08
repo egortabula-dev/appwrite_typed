@@ -54,12 +54,16 @@ String _sdkSource(String path) {
   return File.fromUri(root.resolve('lib/$path')).readAsStringSync();
 }
 
-String _librarySources() => Directory('lib')
-    .listSync(recursive: true)
-    .whereType<File>()
-    .where((f) => f.path.endsWith('.dart') && !f.path.endsWith('.mapper.dart'))
-    .map((f) => f.readAsStringSync())
-    .join('\n');
+/// The sources of this package and of the core, which builds the queries.
+String _librarySources() =>
+    [Directory('lib'), Directory('../appwrite_typed_core/lib')]
+        .expand((dir) => dir.listSync(recursive: true))
+        .whereType<File>()
+        .where(
+          (f) => f.path.endsWith('.dart') && !f.path.endsWith('.mapper.dart'),
+        )
+        .map((f) => f.readAsStringSync())
+        .join('\n');
 
 void main() {
   group('Appwrite SDK compatibility', () {
@@ -98,7 +102,9 @@ void main() {
       final sources = _librarySources();
 
       // Act
-      final unused = _supported.where((m) => !sources.contains('Query.$m('));
+      final unused = _supported.where(
+        (m) => !sources.contains('WireQuery.$m('),
+      );
 
       // Assert
       expect(unused, isEmpty);
@@ -141,6 +147,20 @@ void main() {
 
       // Assert
       expect(responseFormat, startsWith('$appwriteServerVersion.'));
+    });
+
+    test('the core has the version of this package', () {
+      // Arrange
+      String version(String path) => RegExp(
+        r'^version: (\S+)$',
+        multiLine: true,
+      ).firstMatch(File(path).readAsStringSync())!.group(1)!;
+
+      // Act
+      final core = version('../appwrite_typed_core/pubspec.yaml');
+
+      // Assert
+      expect(core, version('pubspec.yaml'));
     });
 
     test('the package version repeats the Appwrite release line', () {

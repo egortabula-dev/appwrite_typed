@@ -2,12 +2,9 @@ import 'dart:typed_data';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/enums.dart';
-import 'package:appwrite_typed/src/call_retry.dart';
-import 'package:appwrite_typed/src/call_timeout.dart';
 import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/country_code.dart';
-import 'package:appwrite_typed/src/failures.dart';
-import 'package:appwrite_typed/src/observer.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The widest image the server renders, for the sides of every image but a

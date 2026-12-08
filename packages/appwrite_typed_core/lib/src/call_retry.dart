@@ -1,7 +1,7 @@
 import 'dart:math';
 
-import 'package:appwrite_typed/src/failures.dart';
-import 'package:appwrite_typed/src/observer.dart';
+import 'package:appwrite_typed_core/src/failures.dart';
+import 'package:appwrite_typed_core/src/observer.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// How a generated client repeats a read that failed for a passing reason:
@@ -90,9 +90,8 @@ extension RetriedTask<L, R> on TaskEither<L, R> {
         await Future<void>.delayed(pause);
         observer.match(
           () {},
-          (observer) => safely(
-            () => observer.onRetry(call, attempt + 1, failure),
-          ),
+          (observer) =>
+              safely(() => observer.onRetry(call, attempt + 1, failure)),
         );
       }
     }),

@@ -1,5 +1,5 @@
-import 'package:appwrite/appwrite.dart';
-import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:appwrite_typed_core/internal.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';
 
@@ -31,30 +31,32 @@ void main() {
     test('of two filters or more is sent as it is', () {
       expect(
         Filter.or([_views.greaterThan(1), _title.isNull()]).toQuery(),
-        Some(Query.or([Query.greaterThan('views', 1), Query.isNull('title')])),
+        Some(
+          WireQuery.or([
+            WireQuery.greaterThan('views', 1),
+            WireQuery.isNull('title'),
+          ]),
+        ),
       );
     });
 
     test('of one filter is that filter: the server takes no group of one', () {
       expect(
         Filter.or([_views.greaterThan(1)]).toQuery(),
-        Some(Query.greaterThan('views', 1)),
+        Some(WireQuery.greaterThan('views', 1)),
       );
       expect(
         EventFilter.and([_views.greaterThan(1)]).toQuery(),
-        Some(Query.greaterThan('views', 1)),
+        Some(WireQuery.greaterThan('views', 1)),
       );
     });
 
     test('of no filters matches every row and sends nothing', () {
       expect(Filter.or<_Post>([]).toQuery(), const None());
       expect(Filter.and<_Post>([]).toQuery(), const None());
-      expect(
-        rowQueries<_Post, String>(select: ['*'], where: [Filter.or([])]),
-        [
-          Query.select(['*']),
-        ],
-      );
+      expect(rowQueries<_Post, String>(select: ['*'], where: [Filter.or([])]), [
+        WireQuery.select(['*']),
+      ]);
     });
 
     test('nested in another collapses too', () {
@@ -65,9 +67,9 @@ void main() {
           Filter.or<_Post>([]),
         ]).toQuery(),
         Some(
-          Query.and([
-            Query.greaterThan('views', 1),
-            Query.startsWith('title', 'a'),
+          WireQuery.and([
+            WireQuery.greaterThan('views', 1),
+            WireQuery.startsWith('title', 'a'),
           ]),
         ),
       );
@@ -83,7 +85,7 @@ void main() {
       );
       expect(
         Filter.and([_views.greaterThan(1), everything]).toQuery(),
-        Some(Query.greaterThan('views', 1)),
+        Some(WireQuery.greaterThan('views', 1)),
       );
     });
   });
@@ -129,16 +131,8 @@ void main() {
       ('no value equals nothing', empty.equal(1), false),
       ('no value differs from nothing', empty.notEqual(1), false),
       ('no value is in no order', empty.lessThan(1), false),
-      (
-        'or',
-        EventFilter.or([_views.equal(1), _title.equal('Tea')]),
-        true,
-      ),
-      (
-        'and',
-        EventFilter.and([_views.equal(1), _title.equal('Tea')]),
-        false,
-      ),
+      ('or', EventFilter.or([_views.equal(1), _title.equal('Tea')]), true),
+      ('and', EventFilter.and([_views.equal(1), _title.equal('Tea')]), false),
       ('an empty or', EventFilter.or([]), true),
       ('an empty and', EventFilter.and([]), true),
     ]) {
@@ -166,15 +160,15 @@ void main() {
         at.between(date, date),
       ]),
       [
-        Query.equal('at', sent),
-        Query.notEqual('at', sent),
-        Query.equal('at', [sent]),
-        Query.notEqual('at', sent),
-        Query.greaterThan('at', sent),
-        Query.greaterThanEqual('at', sent),
-        Query.lessThan('at', sent),
-        Query.lessThanEqual('at', sent),
-        Query.between('at', sent, sent),
+        WireQuery.equal('at', sent),
+        WireQuery.notEqual('at', sent),
+        WireQuery.equal('at', [sent]),
+        WireQuery.notEqual('at', sent),
+        WireQuery.greaterThan('at', sent),
+        WireQuery.greaterThanEqual('at', sent),
+        WireQuery.lessThan('at', sent),
+        WireQuery.lessThanEqual('at', sent),
+        WireQuery.between('at', sent, sent),
       ],
     );
     expect(at.equal(date).matches({'at': sent}), isTrue);
@@ -186,18 +180,24 @@ void main() {
       expect(
         _id.isNotIn(['a', 'b']).toQuery(),
         Some(
-          Query.and([Query.notEqual(r'$id', 'a'), Query.notEqual(r'$id', 'b')]),
+          WireQuery.and([
+            WireQuery.notEqual(r'$id', 'a'),
+            WireQuery.notEqual(r'$id', 'b'),
+          ]),
         ),
       );
     });
 
     test('of one value is notEqual', () {
-      expect(_id.isNotIn(['a']).toQuery(), Some(Query.notEqual(r'$id', 'a')));
+      expect(
+        _id.isNotIn(['a']).toQuery(),
+        Some(WireQuery.notEqual(r'$id', 'a')),
+      );
     });
 
     test('of no values matches every row and sends nothing', () {
       expect(filterQueries([_id.isNotIn([]), _views.equal(2)]), [
-        Query.equal('views', 2),
+        WireQuery.equal('views', 2),
       ]);
     });
 
@@ -208,18 +208,18 @@ void main() {
           _views.equal(1),
         ]).toQuery(),
         Some(
-          Query.or([
-            Query.and([
-              Query.notEqual('title', 'x'),
-              Query.notEqual('title', 'y'),
+          WireQuery.or([
+            WireQuery.and([
+              WireQuery.notEqual('title', 'x'),
+              WireQuery.notEqual('title', 'y'),
             ]),
-            Query.equal('views', 1),
+            WireQuery.equal('views', 1),
           ]),
         ),
       );
       expect(
         _author.where(_name.isNotIn(['Ann'])).toQuery(),
-        Some(Query.notEqual('author.name', 'Ann')),
+        Some(WireQuery.notEqual('author.name', 'Ann')),
       );
       expect(_author.where(_name.isNotIn([])).toQuery(), const None());
     });
@@ -234,10 +234,10 @@ void main() {
         _title.notBetween('a', 'k'),
       ]),
       [
-        Query.greaterThan('title', 'a'),
-        Query.lessThanEqual('title', 'k'),
-        Query.between('title', 'a', 'k'),
-        Query.notBetween('title', 'a', 'k'),
+        WireQuery.greaterThan('title', 'a'),
+        WireQuery.lessThanEqual('title', 'k'),
+        WireQuery.between('title', 'a', 'k'),
+        WireQuery.notBetween('title', 'a', 'k'),
       ],
     );
     expect(_title.greaterThan('a'), isA<EventFilter<_Post>>());
@@ -245,8 +245,8 @@ void main() {
 
   test('an array column is asked whether it has a value', () {
     expect(filterQueries([_tags.isNull(), _tags.isNotNull()]), [
-      Query.isNull('tags'),
-      Query.isNotNull('tags'),
+      WireQuery.isNull('tags'),
+      WireQuery.isNotNull('tags'),
     ]);
   });
 
@@ -260,10 +260,10 @@ void main() {
           _roles.containsAll(_Role.values),
         ]),
         [
-          Query.containsAny('roles', ['super-user']),
-          Query.notContains('roles', 'super-user'),
-          Query.containsAny('roles', ['admin', 'super-user']),
-          Query.containsAll('roles', ['admin', 'super-user']),
+          WireQuery.containsAny('roles', ['super-user']),
+          WireQuery.notContains('roles', 'super-user'),
+          WireQuery.containsAny('roles', ['admin', 'super-user']),
+          WireQuery.containsAll('roles', ['admin', 'super-user']),
         ],
       );
     });
@@ -280,10 +280,10 @@ void main() {
           _dates.containsAll([date]),
         ]),
         [
-          Query.containsAny('dates', [sent]),
-          Query.notContains('dates', sent),
-          Query.containsAny('dates', [sent]),
-          Query.containsAll('dates', [sent]),
+          WireQuery.containsAny('dates', [sent]),
+          WireQuery.notContains('dates', sent),
+          WireQuery.containsAny('dates', [sent]),
+          WireQuery.containsAll('dates', [sent]),
         ],
       );
     });
@@ -295,8 +295,8 @@ void main() {
           const ListColumn<_Post, int>('sizes').containsAny([1, 2]),
         ]),
         [
-          Query.containsAny('tags', ['a']),
-          Query.containsAny('sizes', [1, 2]),
+          WireQuery.containsAny('tags', ['a']),
+          WireQuery.containsAny('sizes', [1, 2]),
         ],
       );
     });
@@ -317,13 +317,13 @@ void main() {
           ],
         ),
         [
-          Query.select(['title', 'author.name']),
-          Query.relationship('author', [
-            Query.startsWith('name', 'A'),
-            Query.orderDesc('name'),
-            Query.limit(3),
+          WireQuery.select(['title', 'author.name']),
+          WireQuery.relationship('author', [
+            WireQuery.startsWith('name', 'A'),
+            WireQuery.orderDesc('name'),
+            WireQuery.limit(3),
           ]),
-          Query.equal('title', 'a'),
+          WireQuery.equal('title', 'a'),
         ],
       );
     });
@@ -336,7 +336,7 @@ void main() {
           related: [_author.rows()],
         ),
         [
-          Query.select(['*']),
+          WireQuery.select(['*']),
         ],
       );
     });

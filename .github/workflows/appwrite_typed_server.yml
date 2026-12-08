@@ -1,0 +1,49 @@
+name: appwrite_typed_server
+
+# Checks the core the typed clients share and the server package over
+# dart_appwrite. Functions load them, so they are checked on their SDK
+# floor, 3.8, on 3.11, the newest runtime of Appwrite 2.7, and on the latest
+# stable SDK. Live tests skip themselves: APPWRITE_API_KEY is not set here.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "packages/appwrite_typed_core/**"
+      - "packages/appwrite_typed_server/**"
+      - ".github/workflows/appwrite_typed_server.yml"
+  pull_request:
+    paths:
+      - "packages/appwrite_typed_core/**"
+      - "packages/appwrite_typed_server/**"
+      - ".github/workflows/appwrite_typed_server.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: appwrite_typed_server-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: ${{ matrix.package }} (Dart ${{ matrix.sdk }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        sdk: ["3.8", "3.11", stable]
+        package: [appwrite_typed_core, appwrite_typed_server]
+    defaults:
+      run:
+        working-directory: packages/${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dart-lang/setup-dart@v1
+        with:
+          sdk: ${{ matrix.sdk }}
+      - run: dart pub get
+      - run: dart format --output=none --set-exit-if-changed .
+        if: matrix.sdk == '3.8'
+      - run: dart analyze --fatal-infos
+      - run: dart test

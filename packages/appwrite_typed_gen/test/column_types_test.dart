@@ -337,11 +337,16 @@ structs:
 
     // Act
     final names = {
-      for (final file in Directory(
+      for (final dir in [
         '../appwrite_typed/lib/src',
-      ).listSync().whereType<File>())
-        for (final match in declared.allMatches(file.readAsStringSync()))
-          match[1]!,
+        '../appwrite_typed_core/lib/src',
+      ])
+        for (final file in Directory(dir).listSync().whereType<File>())
+          // The strings of the server are built in a library the generated
+          // packages do not import.
+          if (!file.path.endsWith('/wire.dart'))
+            for (final match in declared.allMatches(file.readAsStringSync()))
+              match[1]!,
     };
 
     // Assert

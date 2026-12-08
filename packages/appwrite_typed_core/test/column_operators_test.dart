@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:appwrite/appwrite.dart' show Condition, Operator;
-import 'package:appwrite_typed/appwrite_typed.dart';
-import 'package:flutter_test/flutter_test.dart';
+import 'package:appwrite_typed_core/internal.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
+import 'package:test/test.dart';
 import 'package:fpdart/fpdart.dart';
 
 enum _Role implements ServerEnum {
@@ -42,44 +42,44 @@ OperatorProblem _problem(ColumnOperator<Object> operator) =>
 void main() {
   group('NumOperators', () {
     test('sends the operators of the SDK', () {
-      expect(_wire(_views.increment()), Operator.increment());
-      expect(_wire(_views.increment(by: 3)), Operator.increment(3));
-      expect(_wire(_views.decrement(by: 2)), Operator.decrement(2, 0));
-      expect(_wire(_views.multiply(3)), Operator.multiply(3));
-      expect(_wire(_views.divide(2)), Operator.divide(2, 0));
-      expect(_wire(_views.modulo(7)), Operator.modulo(7));
-      expect(_wire(_views.power(2)), Operator.power(2));
-      expect(_wire(_rating.multiply(1.5)), Operator.multiply(1.5, 5.0));
+      expect(_wire(_views.increment()), WireOperator.increment());
+      expect(_wire(_views.increment(by: 3)), WireOperator.increment(3));
+      expect(_wire(_views.decrement(by: 2)), WireOperator.decrement(2, 0));
+      expect(_wire(_views.multiply(3)), WireOperator.multiply(3));
+      expect(_wire(_views.divide(2)), WireOperator.divide(2, 0));
+      expect(_wire(_views.modulo(7)), WireOperator.modulo(7));
+      expect(_wire(_views.power(2)), WireOperator.power(2));
+      expect(_wire(_rating.multiply(1.5)), WireOperator.multiply(1.5, 5.0));
     });
 
     test('sends the bound of the column on the side the server takes', () {
-      expect(_wire(_bounded.increment()), Operator.increment(1, 100));
-      expect(_wire(_bounded.multiply(2)), Operator.multiply(2, 100));
-      expect(_wire(_bounded.power(2)), Operator.power(2, 100));
-      expect(_wire(_bounded.decrement()), Operator.decrement(1, 0));
-      expect(_wire(_bounded.divide(2)), Operator.divide(2, 0));
+      expect(_wire(_bounded.increment()), WireOperator.increment(1, 100));
+      expect(_wire(_bounded.multiply(2)), WireOperator.multiply(2, 100));
+      expect(_wire(_bounded.power(2)), WireOperator.power(2, 100));
+      expect(_wire(_bounded.decrement()), WireOperator.decrement(1, 0));
+      expect(_wire(_bounded.divide(2)), WireOperator.divide(2, 0));
     });
 
     test('sends the tighter of the bound of the call and the column', () {
       expect(
         _wire(_bounded.increment(onlyUpTo: const Some(50))),
-        Operator.increment(1, 50),
+        WireOperator.increment(1, 50),
       );
       expect(
         _wire(_bounded.increment(onlyUpTo: const Some(500))),
-        Operator.increment(1, 100),
+        WireOperator.increment(1, 100),
       );
       expect(
         _wire(_bounded.decrement(onlyDownTo: const Some(10))),
-        Operator.decrement(1, 10),
+        WireOperator.decrement(1, 10),
       );
       expect(
         _wire(_bounded.decrement(onlyDownTo: const Some(-10))),
-        Operator.decrement(1, 0),
+        WireOperator.decrement(1, 0),
       );
       expect(
         _wire(_views.increment(onlyUpTo: const Some(9))),
-        Operator.increment(1, 9),
+        WireOperator.increment(1, 9),
       );
     });
 
@@ -120,22 +120,22 @@ void main() {
   });
 
   test('BoolOperators toggles', () {
-    expect(_wire(_pinned.toggle()), Operator.toggle());
+    expect(_wire(_pinned.toggle()), WireOperator.toggle());
   });
 
   test('DateTimeOperators move the date and set it now', () {
-    expect(_wire(_publishedAt.addDays(3)), Operator.dateAddDays(3));
-    expect(_wire(_publishedAt.addDays(-3)), Operator.dateAddDays(-3));
-    expect(_wire(_publishedAt.subtractDays(1)), Operator.dateSubDays(1));
-    expect(_wire(_publishedAt.setNow()), Operator.dateSetNow());
+    expect(_wire(_publishedAt.addDays(3)), WireOperator.dateAddDays(3));
+    expect(_wire(_publishedAt.addDays(-3)), WireOperator.dateAddDays(-3));
+    expect(_wire(_publishedAt.subtractDays(1)), WireOperator.dateSubDays(1));
+    expect(_wire(_publishedAt.setNow()), WireOperator.dateSetNow());
   });
 
   group('StringOperators', () {
     test('append and replace', () {
-      expect(_wire(_title.append('!')), Operator.stringConcat('!'));
+      expect(_wire(_title.append('!')), WireOperator.stringConcat('!'));
       expect(
         _wire(_title.replace('a', 'b')),
-        Operator.stringReplace('a', 'b'),
+        WireOperator.stringReplace('a', 'b'),
       );
     });
 
@@ -149,63 +149,69 @@ void main() {
 
   group('ListOperators', () {
     test('send the operators of the SDK', () {
-      expect(_wire(_tags.append(['a', 'b'])), Operator.arrayAppend(['a', 'b']));
-      expect(_wire(_tags.prepend(['a'])), Operator.arrayPrepend(['a']));
-      expect(_wire(_tags.insert(1, 'a')), Operator.arrayInsert(1, 'a'));
-      expect(_wire(_tags.remove('a')), Operator.arrayRemove('a'));
-      expect(_wire(_tags.unique()), Operator.arrayUnique());
-      expect(_wire(_tags.intersect(['a'])), Operator.arrayIntersect(['a']));
-      expect(_wire(_tags.diff(['a'])), Operator.arrayDiff(['a']));
+      expect(
+        _wire(_tags.append(['a', 'b'])),
+        WireOperator.arrayAppend(['a', 'b']),
+      );
+      expect(_wire(_tags.prepend(['a'])), WireOperator.arrayPrepend(['a']));
+      expect(_wire(_tags.insert(1, 'a')), WireOperator.arrayInsert(1, 'a'));
+      expect(_wire(_tags.remove('a')), WireOperator.arrayRemove('a'));
+      expect(_wire(_tags.unique()), WireOperator.arrayUnique());
+      expect(_wire(_tags.intersect(['a'])), WireOperator.arrayIntersect(['a']));
+      expect(_wire(_tags.diff(['a'])), WireOperator.arrayDiff(['a']));
     });
 
     test('filter by every condition the server takes', () {
       expect(
         _wire(_scores.filter(ArrayCondition.equal(5))),
-        Operator.arrayFilter(Condition.equal, 5),
+        WireOperator.arrayFilter(WireCondition.equal, 5),
       );
       expect(
         _wire(_scores.filter(ArrayCondition.notEqual(5))),
-        Operator.arrayFilter(Condition.notEqual, 5),
+        WireOperator.arrayFilter(WireCondition.notEqual, 5),
       );
       expect(
         _wire(_scores.filter(ArrayCondition.greaterThan(5))),
-        Operator.arrayFilter(Condition.greaterThan, 5),
+        WireOperator.arrayFilter(WireCondition.greaterThan, 5),
       );
       expect(
         _wire(_scores.filter(ArrayCondition.greaterThanEqual(5))),
-        Operator.arrayFilter(Condition.greaterThanEqual, 5),
+        WireOperator.arrayFilter(WireCondition.greaterThanEqual, 5),
       );
       expect(
         _wire(_scores.filter(ArrayCondition.lessThan(5))),
-        Operator.arrayFilter(Condition.lessThan, 5),
+        WireOperator.arrayFilter(WireCondition.lessThan, 5),
       );
       expect(
         _wire(_scores.filter(ArrayCondition.lessThanEqual(5))),
-        Operator.arrayFilter(Condition.lessThanEqual, 5),
+        WireOperator.arrayFilter(WireCondition.lessThanEqual, 5),
       );
       expect(
         _wire(_scores.filter(ArrayCondition.isNull())),
-        Operator.arrayFilter(Condition.isNull),
+        WireOperator.arrayFilter(WireCondition.isNull),
       );
       expect(
         _wire(_tags.filter(ArrayCondition.isNotNull())),
-        Operator.arrayFilter(Condition.isNotNull),
+        WireOperator.arrayFilter(WireCondition.isNotNull),
       );
     });
 
     test('send an enum and a date as the server keeps them', () {
       expect(
         _wire(_roles.append([_Role.admin])),
-        Operator.arrayAppend(['ADMIN']),
+        WireOperator.arrayAppend(['ADMIN']),
       );
-      expect(_wire(_roles.remove(_Role.admin)), Operator.arrayRemove('ADMIN'));
+      expect(
+        _wire(_roles.remove(_Role.admin)),
+        WireOperator.arrayRemove('ADMIN'),
+      );
       expect(
         _wire(_roles.filter(ArrayCondition.equal(_Role.admin))),
-        Operator.arrayFilter(Condition.equal, 'ADMIN'),
+        WireOperator.arrayFilter(WireCondition.equal, 'ADMIN'),
       );
       expect(
         _wire(_dates.append([DateTime.utc(2026, 1, 2, 3, 4, 5, 6, 7)])),
-        Operator.arrayAppend(['2026-01-02T03:04:05.006+00:00']),
+        WireOperator.arrayAppend(['2026-01-02T03:04:05.006+00:00']),
       );
     });
 
@@ -279,8 +285,8 @@ void main() {
             .first,
     };
     expect(offered, {
-      for (final condition in Condition.values)
-        if (condition != Condition.contains) condition.value,
+      for (final condition in WireCondition.values)
+        if (condition != WireCondition.contains) condition.value,
     });
   });
 
@@ -292,25 +298,21 @@ void main() {
           [_views.increment(), _pinned.toggle()],
           replacesData: false,
         ),
-        isA<Right<OperatorProblem, Map<String, dynamic>>>().having(
-          (result) => result.value,
-          'value',
-          {
-            'title': 'New',
-            'views': Operator.increment(),
-            'pinned': Operator.toggle(),
-          },
-        ),
+        isA<Right<OperatorProblem, Map<String, dynamic>>>()
+            .having((result) => result.value, 'value', {
+              'title': 'New',
+              'views': WireOperator.increment(),
+              'pinned': WireOperator.toggle(),
+            }),
       );
     });
 
     test('gives the problem of an operator', () {
       expect(
-        ColumnOperator.merged(
-          const {},
-          [_pinned.toggle(), _views.divide(0)],
-          replacesData: false,
-        ),
+        ColumnOperator.merged(const {}, [
+          _pinned.toggle(),
+          _views.divide(0),
+        ], replacesData: false),
         const Left<OperatorProblem, Map<String, dynamic>>(
           OperatorZeroDivisor('views'),
         ),
@@ -319,11 +321,10 @@ void main() {
 
     test('refuses two operators of one column', () {
       expect(
-        ColumnOperator.merged(
-          const {},
-          [_views.increment(), _views.multiply(2)],
-          replacesData: false,
-        ),
+        ColumnOperator.merged(const {}, [
+          _views.increment(),
+          _views.multiply(2),
+        ], replacesData: false),
         const Left<OperatorProblem, Map<String, dynamic>>(
           OperatorColumnRepeated('views'),
         ),
@@ -345,11 +346,11 @@ void main() {
 
     test('gives the first problem in the order of the operators', () {
       expect(
-        ColumnOperator.merged(
-          const {},
-          [_views.increment(), _views.increment(), _title.replace('', 'x')],
-          replacesData: false,
-        ),
+        ColumnOperator.merged(const {}, [
+          _views.increment(),
+          _views.increment(),
+          _title.replace('', 'x'),
+        ], replacesData: false),
         const Left<OperatorProblem, Map<String, dynamic>>(
           OperatorColumnRepeated('views'),
         ),
@@ -379,7 +380,7 @@ void main() {
         isA<Right<OperatorProblem, Map<String, dynamic>>>().having(
           (result) => result.value,
           'value',
-          {'views': Operator.increment(), 'title': 'T'},
+          {'views': WireOperator.increment(), 'title': 'T'},
         ),
       );
     });

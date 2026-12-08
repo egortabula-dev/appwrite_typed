@@ -1,6 +1,7 @@
 name: dart_packages
 
-# Checks appwrite_typed, the generator and the examples.
+# Checks appwrite_typed, the generator and the examples. appwrite_typed is
+# built on appwrite_typed_core, so a change of the core is checked here too.
 #
 # Each package is checked on its SDK floor, Dart 3.12 (Flutter 3.44.0), and on
 # the latest stable SDK. The generated packages under examples/ are not run
@@ -12,12 +13,14 @@ on:
     branches: [main]
     paths:
       - "packages/appwrite_typed/**"
+      - "packages/appwrite_typed_core/**"
       - "packages/appwrite_typed_gen/**"
       - "examples/**"
       - ".github/workflows/dart_packages.yml"
   pull_request:
     paths:
       - "packages/appwrite_typed/**"
+      - "packages/appwrite_typed_core/**"
       - "packages/appwrite_typed_gen/**"
       - "examples/**"
       - ".github/workflows/dart_packages.yml"
