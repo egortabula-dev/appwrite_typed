@@ -1,4 +1,4 @@
-import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';

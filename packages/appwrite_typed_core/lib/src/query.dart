@@ -1,6 +1,6 @@
-import 'package:appwrite/appwrite.dart';
-import 'package:appwrite_typed/src/column_conversions.dart';
-import 'package:appwrite_typed/src/enum_value.dart';
+import 'package:appwrite_typed_core/src/column_conversions.dart';
+import 'package:appwrite_typed_core/src/enum_value.dart';
+import 'package:appwrite_typed_core/src/wire.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// A typed filter over the rows of the table modelled by [R].
@@ -28,9 +28,8 @@ base class Filter<R> {
   ///
   /// A filter by a column of a related row cannot be one of them: the server
   /// refuses it inside a group. Put it next to the group instead.
-  static ColumnFilter<R> or<R>(List<ColumnFilter<R>> filters) => ColumnFilter._(
-    _join(filters, isOr: true),
-  );
+  static ColumnFilter<R> or<R>(List<ColumnFilter<R>> filters) =>
+      ColumnFilter._(_join(filters, isOr: true));
 
   /// Matches rows that satisfy every one of [filters].
   ///
@@ -40,9 +39,7 @@ base class Filter<R> {
   /// A filter by a column of a related row cannot be one of them: the server
   /// refuses it inside a group. Put it next to the group instead.
   static ColumnFilter<R> and<R>(List<ColumnFilter<R>> filters) =>
-      ColumnFilter._(
-        _join(filters, isOr: false),
-      );
+      ColumnFilter._(_join(filters, isOr: false));
 
   /// Builds the query under a prefix, or is null when the filter matches
   /// every row and sends nothing.
@@ -67,7 +64,7 @@ _Build? _join<R>(List<Filter<R>> filters, {required bool isOr}) {
     [final only] => only,
     _ => (prefix) {
       final queries = [for (final build in builds) build(prefix)];
-      return isOr ? Query.or(queries) : Query.and(queries);
+      return isOr ? WireQuery.or(queries) : WireQuery.and(queries);
     },
   };
 }
@@ -138,7 +135,7 @@ final class Sort<R> {
   const Sort._(this._query);
 
   /// Random order.
-  factory Sort.random() => Sort._(Query.orderRandom());
+  factory Sort.random() => Sort._(WireQuery.orderRandom());
 
   final String _query;
 
@@ -162,19 +159,19 @@ base class Column<R, V extends Object> {
 
   /// Rows where the column equals [value].
   EventFilter<R> equal(V value) => EventFilter._(
-    (p) => Query.equal('$p$key', encode(value)),
+    (p) => WireQuery.equal('$p$key', encode(value)),
     _hasValue(key, (raw) => _isSame(raw, value)),
   );
 
   /// Rows where the column differs from [value].
   EventFilter<R> notEqual(V value) => EventFilter._(
-    (p) => Query.notEqual('$p$key', encode(value)),
+    (p) => WireQuery.notEqual('$p$key', encode(value)),
     _hasValue(key, (raw) => !_isSame(raw, value)),
   );
 
   /// Rows where the column equals any of [values].
   EventFilter<R> isIn(List<V> values) => EventFilter._(
-    (p) => Query.equal('$p$key', values.map(encode).toList()),
+    (p) => WireQuery.equal('$p$key', values.map(encode).toList()),
     _hasValue(key, (raw) => values.any((value) => _isSame(raw, value))),
   );
 
@@ -184,27 +181,26 @@ base class Column<R, V extends Object> {
   /// each value joined by `and`, sent as one query. A query is at most 4096
   /// characters long, which fits some 60 ids of 20 characters; a longer one
   /// the server refuses. An empty list matches every row.
-  EventFilter<R> isNotIn(List<V> values) => EventFilter.and([
-    for (final value in values) notEqual(value),
-  ]);
+  EventFilter<R> isNotIn(List<V> values) =>
+      EventFilter.and([for (final value in values) notEqual(value)]);
 
   /// Rows where the column has no value.
   EventFilter<R> isNull() => EventFilter._(
-    (p) => Query.isNull('$p$key'),
+    (p) => WireQuery.isNull('$p$key'),
     (row) => row[key] == null,
   );
 
   /// Rows where the column has a value.
   EventFilter<R> isNotNull() => EventFilter._(
-    (p) => Query.isNotNull('$p$key'),
+    (p) => WireQuery.isNotNull('$p$key'),
     (row) => row[key] != null,
   );
 
   /// Ascending order by this column.
-  Sort<R> get asc => Sort._(Query.orderAsc(key));
+  Sort<R> get asc => Sort._(WireQuery.orderAsc(key));
 
   /// Descending order by this column.
-  Sort<R> get desc => Sort._(Query.orderDesc(key));
+  Sort<R> get desc => Sort._(WireQuery.orderDesc(key));
 }
 
 /// A column whose values can be compared: numbers, dates and text.
@@ -230,36 +226,36 @@ base class ComparableColumn<R, V extends Object> extends Column<R, V> {
 
   /// Rows where the column is greater than [value].
   EventFilter<R> greaterThan(V value) => EventFilter._(
-    (p) => Query.greaterThan('$p$key', encode(value)),
+    (p) => WireQuery.greaterThan('$p$key', encode(value)),
     _ordered(value, (order) => order > 0),
   );
 
   /// Rows where the column is greater than or equal to [value].
   EventFilter<R> greaterThanEqual(V value) => EventFilter._(
-    (p) => Query.greaterThanEqual('$p$key', encode(value)),
+    (p) => WireQuery.greaterThanEqual('$p$key', encode(value)),
     _ordered(value, (order) => order >= 0),
   );
 
   /// Rows where the column is less than [value].
   EventFilter<R> lessThan(V value) => EventFilter._(
-    (p) => Query.lessThan('$p$key', encode(value)),
+    (p) => WireQuery.lessThan('$p$key', encode(value)),
     _ordered(value, (order) => order < 0),
   );
 
   /// Rows where the column is less than or equal to [value].
   EventFilter<R> lessThanEqual(V value) => EventFilter._(
-    (p) => Query.lessThanEqual('$p$key', encode(value)),
+    (p) => WireQuery.lessThanEqual('$p$key', encode(value)),
     _ordered(value, (order) => order <= 0),
   );
 
   /// Rows where the column lies between [start] and [end], inclusive.
   ColumnFilter<R> between(V start, V end) => ColumnFilter._(
-    (p) => Query.between('$p$key', encode(start), encode(end)),
+    (p) => WireQuery.between('$p$key', encode(start), encode(end)),
   );
 
   /// Rows where the column lies outside [start] and [end].
   ColumnFilter<R> notBetween(V start, V end) => ColumnFilter._(
-    (p) => Query.notBetween('$p$key', encode(start), encode(end)),
+    (p) => WireQuery.notBetween('$p$key', encode(start), encode(end)),
   );
 }
 
@@ -302,43 +298,43 @@ String _encodeDate(DateTime value) =>
 base mixin TextFilters<R, V extends Object> on Column<R, V> {
   /// Rows where the column starts with [value].
   ColumnFilter<R> startsWith(String value) =>
-      ColumnFilter._((p) => Query.startsWith('$p$key', value));
+      ColumnFilter._((p) => WireQuery.startsWith('$p$key', value));
 
   /// Rows where the column ends with [value].
   ColumnFilter<R> endsWith(String value) =>
-      ColumnFilter._((p) => Query.endsWith('$p$key', value));
+      ColumnFilter._((p) => WireQuery.endsWith('$p$key', value));
 
   /// Rows where the column contains [value] as a substring.
   ColumnFilter<R> contains(String value) =>
-      ColumnFilter._((p) => Query.contains('$p$key', value));
+      ColumnFilter._((p) => WireQuery.contains('$p$key', value));
 
   /// Rows where the column does not start with [value].
   ColumnFilter<R> notStartsWith(String value) =>
-      ColumnFilter._((p) => Query.notStartsWith('$p$key', value));
+      ColumnFilter._((p) => WireQuery.notStartsWith('$p$key', value));
 
   /// Rows where the column does not end with [value].
   ColumnFilter<R> notEndsWith(String value) =>
-      ColumnFilter._((p) => Query.notEndsWith('$p$key', value));
+      ColumnFilter._((p) => WireQuery.notEndsWith('$p$key', value));
 
   /// Rows where the column does not contain [value] as a substring.
   ColumnFilter<R> notContains(String value) =>
-      ColumnFilter._((p) => Query.notContains('$p$key', value));
+      ColumnFilter._((p) => WireQuery.notContains('$p$key', value));
 
   /// Rows where the column matches the regular expression [pattern].
   ColumnFilter<R> regex(String pattern) =>
-      ColumnFilter._((p) => Query.regex('$p$key', pattern));
+      ColumnFilter._((p) => WireQuery.regex('$p$key', pattern));
 
   /// Rows matching a full-text search for [value].
   ///
   /// Requires a full-text index on the column.
   ColumnFilter<R> search(String value) =>
-      ColumnFilter._((p) => Query.search('$p$key', value));
+      ColumnFilter._((p) => WireQuery.search('$p$key', value));
 
   /// Rows not matching a full-text search for [value].
   ///
   /// Requires a full-text index on the column.
   ColumnFilter<R> notSearch(String value) =>
-      ColumnFilter._((p) => Query.notSearch('$p$key', value));
+      ColumnFilter._((p) => WireQuery.notSearch('$p$key', value));
 }
 
 /// A text column.
@@ -386,13 +382,13 @@ final class JsonColumn<R> {
 
   /// Rows where the column has no value.
   EventFilter<R> isNull() => EventFilter._(
-    (p) => Query.isNull('$p$key'),
+    (p) => WireQuery.isNull('$p$key'),
     (row) => row[key] == null,
   );
 
   /// Rows where the column has a value.
   EventFilter<R> isNotNull() => EventFilter._(
-    (p) => Query.isNotNull('$p$key'),
+    (p) => WireQuery.isNotNull('$p$key'),
     (row) => row[key] != null,
   );
 }
@@ -439,28 +435,28 @@ final class ListColumn<R, V extends Object> {
   };
 
   /// Rows where the array has no value.
-  ColumnFilter<R> isNull() => ColumnFilter._((p) => Query.isNull('$p$key'));
+  ColumnFilter<R> isNull() => ColumnFilter._((p) => WireQuery.isNull('$p$key'));
 
   /// Rows where the array has a value.
   ColumnFilter<R> isNotNull() =>
-      ColumnFilter._((p) => Query.isNotNull('$p$key'));
+      ColumnFilter._((p) => WireQuery.isNotNull('$p$key'));
 
   /// Rows whose array contains [value].
   ColumnFilter<R> contains(V value) =>
-      ColumnFilter._((p) => Query.containsAny('$p$key', [encode(value)]));
+      ColumnFilter._((p) => WireQuery.containsAny('$p$key', [encode(value)]));
 
   /// Rows whose array does not contain [value].
   ColumnFilter<R> notContains(V value) =>
-      ColumnFilter._((p) => Query.notContains('$p$key', encode(value)));
+      ColumnFilter._((p) => WireQuery.notContains('$p$key', encode(value)));
 
   /// Rows whose array contains at least one of [values].
   ColumnFilter<R> containsAny(List<V> values) => ColumnFilter._(
-    (p) => Query.containsAny('$p$key', values.map(encode).toList()),
+    (p) => WireQuery.containsAny('$p$key', values.map(encode).toList()),
   );
 
   /// Rows whose array contains every one of [values].
   ColumnFilter<R> containsAll(List<V> values) => ColumnFilter._(
-    (p) => Query.containsAll('$p$key', values.map(encode).toList()),
+    (p) => WireQuery.containsAll('$p$key', values.map(encode).toList()),
   );
 }
 
@@ -479,11 +475,11 @@ final class RelationColumn<R, T> {
   });
 
   /// Rows that have no related row.
-  ColumnFilter<R> isNull() => ColumnFilter._((p) => Query.isNull('$p$key'));
+  ColumnFilter<R> isNull() => ColumnFilter._((p) => WireQuery.isNull('$p$key'));
 
   /// Rows that have a related row.
   ColumnFilter<R> isNotNull() =>
-      ColumnFilter._((p) => Query.isNotNull('$p$key'));
+      ColumnFilter._((p) => WireQuery.isNotNull('$p$key'));
 
   /// The select expression that loads the related row with all its columns.
   String get selectAll => '$key.*';
@@ -505,11 +501,11 @@ final class RelationColumn<R, T> {
     final queries = [
       ...filterQueries(where),
       for (final sort in orderBy) sort.toQuery(),
-      if (limit case Some(:final value)) Query.limit(value),
+      if (limit case Some(:final value)) WireQuery.limit(value),
     ];
     // The server refuses a relationship query without queries in it.
     return RelatedRows._(
-      queries.isEmpty ? null : Query.relationship(key, queries),
+      queries.isEmpty ? null : WireQuery.relationship(key, queries),
     );
   }
 }
@@ -538,12 +534,14 @@ List<String> rowQueries<R, I extends Object>({
   Option<I> cursorBefore = const Option.none(),
   List<RelatedRows<R>> related = const [],
 }) => [
-  Query.select(select),
+  WireQuery.select(select),
   for (final rows in related) ?rows._query,
   ...filterQueries(where),
   for (final sort in orderBy) sort.toQuery(),
-  if (limit case Some(:final value)) Query.limit(value),
-  if (offset case Some(:final value)) Query.offset(value),
-  if (cursorAfter case Some(:final value)) Query.cursorAfter(value as String),
-  if (cursorBefore case Some(:final value)) Query.cursorBefore(value as String),
+  if (limit case Some(:final value)) WireQuery.limit(value),
+  if (offset case Some(:final value)) WireQuery.offset(value),
+  if (cursorAfter case Some(:final value))
+    WireQuery.cursorAfter(value as String),
+  if (cursorBefore case Some(:final value))
+    WireQuery.cursorBefore(value as String),
 ];

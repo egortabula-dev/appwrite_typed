@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:appwrite_typed/src/mapping_failure.dart';
-import 'package:appwrite_typed/src/partial_list.dart';
+import 'package:appwrite_typed_core/src/mapping_failure.dart';
+import 'package:appwrite_typed_core/src/partial_list.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// How many rows a walk over every page asks for at a time, unless told

@@ -90,7 +90,7 @@ const _operators = {
 /// its own and the inherited ones, read from its source.
 Map<String, Set<String>> _runtimeMethods() {
   final source = File(
-    '../appwrite_typed/lib/src/query.dart',
+    '../appwrite_typed_core/lib/src/query.dart',
   ).readAsStringSync();
   final own = <String, Set<String>>{};
   final parents = <String, List<String>>{};

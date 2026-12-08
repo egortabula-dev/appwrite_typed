@@ -1,7 +1,7 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/auth_exceptions.dart';
 import 'package:appwrite_typed/src/connection.dart';
-import 'package:appwrite_typed/src/failures.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways asking for a code or a link that verifies the email can fail.

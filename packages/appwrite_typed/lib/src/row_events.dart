@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/connection.dart';
-import 'package:appwrite_typed/src/failures.dart';
-import 'package:appwrite_typed/src/mapping_failure.dart';
 import 'package:appwrite_typed/src/realtime_link.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
+import 'package:appwrite_typed_core/internal.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// What happened to a row of a table, as reported by Appwrite Realtime.
@@ -14,8 +14,15 @@ sealed class RowEvent<I, D> {
   const RowEvent();
 }
 
+/// The unknown values of enums in [row], for a `ClientObserver`.
+Iterable<UnknownEnumValue> _unknownIn(Object? row) => switch (row) {
+  final ReportsUnknownValues holder => holder.unknownValues,
+  _ => const [],
+};
+
 /// A row was created.
-final class RowCreated<I, D> extends RowEvent<I, D> {
+final class RowCreated<I, D> extends RowEvent<I, D>
+    implements ReportsUnknownValues {
   /// Creates a [RowCreated].
   const RowCreated(this.row);
 
@@ -23,11 +30,15 @@ final class RowCreated<I, D> extends RowEvent<I, D> {
   final D row;
 
   @override
+  Iterable<UnknownEnumValue> get unknownValues => _unknownIn(row);
+
+  @override
   String toString() => 'RowCreated($row)';
 }
 
 /// A row was changed.
-final class RowUpdated<I, D> extends RowEvent<I, D> {
+final class RowUpdated<I, D> extends RowEvent<I, D>
+    implements ReportsUnknownValues {
   /// Creates a [RowUpdated].
   const RowUpdated(this.row);
 
@@ -35,17 +46,24 @@ final class RowUpdated<I, D> extends RowEvent<I, D> {
   final D row;
 
   @override
+  Iterable<UnknownEnumValue> get unknownValues => _unknownIn(row);
+
+  @override
   String toString() => 'RowUpdated($row)';
 }
 
 /// A row was written by an upsert: created if it did not exist, replaced if
 /// it did. The server does not say which of the two happened.
-final class RowUpserted<I, D> extends RowEvent<I, D> {
+final class RowUpserted<I, D> extends RowEvent<I, D>
+    implements ReportsUnknownValues {
   /// Creates a [RowUpserted].
   const RowUpserted(this.row);
 
   /// The row after the write.
   final D row;
+
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => _unknownIn(row);
 
   @override
   String toString() => 'RowUpserted($row)';
@@ -376,3 +394,24 @@ Either<WatchException, E> _decode<E>(
         ),
       ),
     );
+
+/// Lets a [ClientObserver] watch a stream that gives only what went wrong.
+///
+/// It is more specific than `ObservedStream` of the core, which would take
+/// the problems for events and tell the observer nothing of them. A library
+/// that calls `observed` on a `Stream<WatchException>` imports this one, or
+/// the barrel of the package.
+extension ObservedProblems on Stream<WatchException> {
+  /// The same stream, telling [observer] when somebody starts listening,
+  /// everything the stream gives, and when the listening ends. Without an
+  /// observer it is the stream itself.
+  Stream<WatchException> observed(
+    Option<ClientObserver> observer,
+    ClientCall call,
+  ) => observeStream(
+    this,
+    observer,
+    call,
+    onEvent: (observer, problem, _) => observer.onStreamFailure(call, problem),
+  );
+}

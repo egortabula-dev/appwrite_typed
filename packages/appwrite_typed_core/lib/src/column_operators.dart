@@ -1,5 +1,5 @@
-import 'package:appwrite/appwrite.dart' show Condition, Operator;
-import 'package:appwrite_typed/src/query.dart';
+import 'package:appwrite_typed_core/src/wire.dart';
+import 'package:appwrite_typed_core/src/query.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:meta/meta.dart';
 
@@ -253,7 +253,7 @@ final class NumOperators<R, V extends num> {
       return _bad(value);
     }
     if (amount < 0) return _bad(OperatorNegativeAmount(key));
-    return _ok(key, Operator.increment(amount, bound.toNullable()));
+    return _ok(key, WireOperator.increment(amount, bound.toNullable()));
   }
 
   /// Subtracts [by] from the column; skipped when the result would go below
@@ -268,7 +268,7 @@ final class NumOperators<R, V extends num> {
       return _bad(value);
     }
     if (amount < 0) return _bad(OperatorNegativeAmount(key));
-    return _ok(key, Operator.decrement(amount, bound.toNullable()));
+    return _ok(key, WireOperator.decrement(amount, bound.toNullable()));
   }
 
   /// Multiplies the column by [factor]; skipped when the result would pass
@@ -284,7 +284,7 @@ final class NumOperators<R, V extends num> {
     if (_check([factor], [onlyUpTo, bound]) case Some(:final value)) {
       return _bad(value);
     }
-    return _ok(key, Operator.multiply(factor, bound.toNullable()));
+    return _ok(key, WireOperator.multiply(factor, bound.toNullable()));
   }
 
   /// Divides the column by [divisor]; skipped when the result would go below
@@ -301,7 +301,7 @@ final class NumOperators<R, V extends num> {
       return _bad(value);
     }
     if (divisor == 0) return _bad(OperatorZeroDivisor(key));
-    return _ok(key, Operator.divide(divisor, bound.toNullable()));
+    return _ok(key, WireOperator.divide(divisor, bound.toNullable()));
   }
 
   /// Replaces the column with the remainder of its division by [divisor].
@@ -310,7 +310,7 @@ final class NumOperators<R, V extends num> {
       return _bad(value);
     }
     if (divisor == 0) return _bad(OperatorZeroDivisor(key));
-    return _ok(key, Operator.modulo(divisor));
+    return _ok(key, WireOperator.modulo(divisor));
   }
 
   /// Raises the column to [exponent]; skipped when the result would pass
@@ -323,7 +323,7 @@ final class NumOperators<R, V extends num> {
     if (_check([exponent], [onlyUpTo, bound]) case Some(:final value)) {
       return _bad(value);
     }
-    return _ok(key, Operator.power(exponent, bound.toNullable()));
+    return _ok(key, WireOperator.power(exponent, bound.toNullable()));
   }
 }
 
@@ -337,7 +337,7 @@ final class BoolOperators<R> {
   final String key;
 
   /// Turns `true` into `false` and back; an empty cell becomes `true`.
-  ColumnOperator<R> toggle() => _ok(key, Operator.toggle());
+  ColumnOperator<R> toggle() => _ok(key, WireOperator.toggle());
 }
 
 /// The operators of a date column of rows [R].
@@ -351,15 +351,16 @@ final class DateTimeOperators<R> {
 
   /// Moves the date [days] days forward, or back when [days] is negative.
   /// An empty cell stays empty.
-  ColumnOperator<R> addDays(int days) => _ok(key, Operator.dateAddDays(days));
+  ColumnOperator<R> addDays(int days) =>
+      _ok(key, WireOperator.dateAddDays(days));
 
   /// Moves the date [days] days back, or forward when [days] is negative.
   /// An empty cell stays empty.
   ColumnOperator<R> subtractDays(int days) =>
-      _ok(key, Operator.dateSubDays(days));
+      _ok(key, WireOperator.dateSubDays(days));
 
   /// Sets the date to the time of the server when it applies the change.
-  ColumnOperator<R> setNow() => _ok(key, Operator.dateSetNow());
+  ColumnOperator<R> setNow() => _ok(key, WireOperator.dateSetNow());
 }
 
 /// The operators of a text column of rows [R].
@@ -378,13 +379,13 @@ final class StringOperators<R> {
   /// Adds [text] to the end; an empty cell becomes [text]. Fails with the
   /// rejection of the call when the result is longer than the column allows.
   ColumnOperator<R> append(String text) =>
-      _ok(key, Operator.stringConcat(text));
+      _ok(key, WireOperator.stringConcat(text));
 
   /// Replaces every occurrence of [search] with [replacement]. An empty cell
   /// becomes an empty text.
   ColumnOperator<R> replace(String search, String replacement) => search.isEmpty
       ? _bad(OperatorEmptySearch(key))
-      : _ok(key, Operator.stringReplace(search, replacement));
+      : _ok(key, WireOperator.stringReplace(search, replacement));
 }
 
 Object _element<V extends Object>(String key, V value) =>
@@ -430,11 +431,11 @@ base class ArrayOperators<R, V extends Object> {
   /// An empty [values] fails the call with [OperatorEmptyValues] and sends
   /// nothing, the payload included: leave the operator out instead.
   ColumnOperator<R> append(List<V> values) =>
-      _listed(key, _elements(key, values), Operator.arrayAppend);
+      _listed(key, _elements(key, values), WireOperator.arrayAppend);
 
   /// Adds [values] to the start.
   ColumnOperator<R> prepend(List<V> values) =>
-      _listed(key, _elements(key, values), Operator.arrayPrepend);
+      _listed(key, _elements(key, values), WireOperator.arrayPrepend);
 
   /// Puts [value] at [index], moving the elements from there on. Fails with
   /// the rejection of the call when [index] is past the end of the array.
@@ -443,12 +444,12 @@ base class ArrayOperators<R, V extends Object> {
       : _finiteOr(
           key,
           [value],
-          () => _ok(key, Operator.arrayInsert(index, _element(key, value))),
+          () => _ok(key, WireOperator.arrayInsert(index, _element(key, value))),
         );
 
   /// Leaves one of each equal element. The order of the elements is not
   /// kept: the server may sort them.
-  ColumnOperator<R> unique() => _ok(key, Operator.arrayUnique());
+  ColumnOperator<R> unique() => _ok(key, WireOperator.arrayUnique());
 }
 
 /// The operators of an array column of rows [R] with elements of [V] that
@@ -463,19 +464,17 @@ final class ListOperators<R, V extends Object> extends ArrayOperators<R, V> {
 
   /// Removes every element equal to [value]. A value the array does not
   /// hold changes nothing.
-  ColumnOperator<R> remove(V value) => _finiteOr(
-    key,
-    [value],
-    () => _ok(key, Operator.arrayRemove(_element(key, value))),
-  );
+  ColumnOperator<R> remove(V value) => _finiteOr(key, [
+    value,
+  ], () => _ok(key, WireOperator.arrayRemove(_element(key, value))));
 
   /// Keeps only the elements that [values] holds too.
   ColumnOperator<R> intersect(List<V> values) =>
-      _listed(key, _elements(key, values), Operator.arrayIntersect);
+      _listed(key, _elements(key, values), WireOperator.arrayIntersect);
 
   /// Removes the elements that [values] holds.
   ColumnOperator<R> diff(List<V> values) =>
-      _listed(key, _elements(key, values), Operator.arrayDiff);
+      _listed(key, _elements(key, values), WireOperator.arrayDiff);
 
   /// Keeps only the elements that meet [condition].
   ColumnOperator<R> filter(ArrayCondition<V> condition) => _finiteOr(
@@ -483,7 +482,7 @@ final class ListOperators<R, V extends Object> extends ArrayOperators<R, V> {
     [condition._value.toNullable()],
     () => _ok(
       key,
-      Operator.arrayFilter(
+      WireOperator.arrayFilter(
         condition._condition,
         condition._value.map((value) => _element(key, value)).toNullable(),
       ),
@@ -502,37 +501,37 @@ final class ArrayCondition<V extends Object> {
 
   /// Elements equal to [value].
   static ArrayCondition<V> equal<V extends Object>(V value) =>
-      ArrayCondition._(Condition.equal, Some(value));
+      ArrayCondition._(WireCondition.equal, Some(value));
 
   /// Elements not equal to [value].
   static ArrayCondition<V> notEqual<V extends Object>(V value) =>
-      ArrayCondition._(Condition.notEqual, Some(value));
+      ArrayCondition._(WireCondition.notEqual, Some(value));
 
   /// Elements greater than [value].
   static ArrayCondition<V> greaterThan<V extends num>(V value) =>
-      ArrayCondition._(Condition.greaterThan, Some(value));
+      ArrayCondition._(WireCondition.greaterThan, Some(value));
 
   /// Elements greater than or equal to [value].
   static ArrayCondition<V> greaterThanEqual<V extends num>(V value) =>
-      ArrayCondition._(Condition.greaterThanEqual, Some(value));
+      ArrayCondition._(WireCondition.greaterThanEqual, Some(value));
 
   /// Elements less than [value].
   static ArrayCondition<V> lessThan<V extends num>(V value) =>
-      ArrayCondition._(Condition.lessThan, Some(value));
+      ArrayCondition._(WireCondition.lessThan, Some(value));
 
   /// Elements less than or equal to [value].
   static ArrayCondition<V> lessThanEqual<V extends num>(V value) =>
-      ArrayCondition._(Condition.lessThanEqual, Some(value));
+      ArrayCondition._(WireCondition.lessThanEqual, Some(value));
 
   /// Elements with no value.
   static ArrayCondition<V> isNull<V extends Object>() =>
-      ArrayCondition._(Condition.isNull, const None());
+      ArrayCondition._(WireCondition.isNull, const None());
 
   /// Elements with a value.
   static ArrayCondition<V> isNotNull<V extends Object>() =>
-      ArrayCondition._(Condition.isNotNull, const None());
+      ArrayCondition._(WireCondition.isNotNull, const None());
 
-  final Condition _condition;
+  final WireCondition _condition;
   final Option<V> _value;
 
   @override

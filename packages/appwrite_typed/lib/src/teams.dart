@@ -2,10 +2,8 @@ import 'dart:async';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
-import 'package:appwrite_typed/src/mapping_failure.dart';
-import 'package:appwrite_typed/src/partial_list.dart';
 import 'package:appwrite_typed/src/team_exceptions.dart';
-import 'package:appwrite_typed/src/unknown_values.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The id of a team.

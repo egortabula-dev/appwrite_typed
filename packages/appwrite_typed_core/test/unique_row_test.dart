@@ -1,4 +1,4 @@
-import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';
 
@@ -91,10 +91,10 @@ void main() {
 
     test('reads the row another caller has just created', () async {
       expect(
-        await run(
-          const [Right(None()), Right(Some('theirs'))],
-          created: const Left('taken'),
-        ),
+        await run(const [
+          Right(None()),
+          Right(Some('theirs')),
+        ], created: const Left('taken')),
         const Right<String, String>('theirs'),
       );
       expect(calls, ['read', 'create', 'read']);
@@ -104,10 +104,10 @@ void main() {
       'fails as the create did when there is still nothing to read',
       () async {
         expect(
-          await run(
-            const [Right(None()), Right(None())],
-            created: const Left('taken'),
-          ),
+          await run(const [
+            Right(None()),
+            Right(None()),
+          ], created: const Left('taken')),
           const Left<String, String>('taken'),
         );
       },

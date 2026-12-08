@@ -1,0 +1,21 @@
+name: appwrite_typed_core
+description: >-
+  What the typed Appwrite clients share on the device and on the server:
+  typed queries and column operators, partial lists, mapping failures,
+  observers and retries. Depends on no Appwrite SDK.
+version: 2.7.0
+publish_to: none
+
+# Packages for functions load it, and Appwrite's Dart runtimes are older
+# than the SDK of Flutter.
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  dart_mappable: ^4.10.0
+  fpdart: ^1.2.0
+  meta: ^1.16.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.25.0

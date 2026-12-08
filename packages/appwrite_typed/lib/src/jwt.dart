@@ -1,7 +1,7 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/auth.dart';
 import 'package:appwrite_typed/src/connection.dart';
-import 'package:appwrite_typed/src/failures.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 
 /// A short-lived token that proves to another server who the user is.
 ///

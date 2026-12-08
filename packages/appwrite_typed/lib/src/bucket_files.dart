@@ -4,10 +4,8 @@ import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/src/file_exceptions.dart';
 import 'package:appwrite_typed/src/file_urls.dart';
-import 'package:appwrite_typed/src/mapping_failure.dart';
-import 'package:appwrite_typed/src/partial_list.dart';
-import 'package:appwrite_typed/src/query.dart';
 import 'package:appwrite_typed/src/row_events.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The description of a file kept in a bucket. [I] is the type of its id.

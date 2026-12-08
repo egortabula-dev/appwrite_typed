@@ -1,0 +1,31 @@
+# appwrite_typed_core
+
+> What the typed Appwrite clients share, on the device and on the server.
+
+Typed filters, sorts and column operators, pages of rows that decode one by
+one (`PartialList`, `MappingFailure`), the `Option` mapper, enum values,
+the failures every operation shares, `ClientObserver`, `RetryPolicy` and
+call timeouts. It depends on no Appwrite SDK and runs on Dart `^3.8`, so
+Appwrite's older function runtimes load it.
+
+Applications do not depend on it directly:
+
+- [`appwrite_typed`](../appwrite_typed) puts it on the Flutter SDK,
+  `appwrite`, for the generated clients;
+- [`appwrite_typed_server`](../appwrite_typed_server) puts it on the server
+  SDK, `dart_appwrite`, for functions.
+
+Both re-export it from their barrel.
+
+`package:appwrite_typed_core/internal.dart` holds what those two packages
+need and applications do not: `WireQuery`, `WireOperator` and
+`WireCondition`, which build the strings the server reads the way the SDK
+`Query` and `Operator` do, and the helpers of observers. Its names may
+change in any release. Each of the two packages has a test that compares
+those strings with its SDK's.
+
+The version follows the Appwrite server line: `2.7.x` works with Appwrite
+`2.7.x`. What is supported, and how, is described in the
+[README of appwrite_typed](../appwrite_typed/README.md), in Russian.
+
+> Not affiliated with or endorsed by Appwrite.

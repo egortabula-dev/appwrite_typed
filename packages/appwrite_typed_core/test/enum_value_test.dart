@@ -1,4 +1,4 @@
-import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 
 import 'package:fpdart/fpdart.dart';
@@ -64,10 +64,7 @@ void main() {
       const UnknownValue<Kind>('a').hashCode,
       const UnknownValue<Kind>('a').hashCode,
     );
-    expect(
-      const UnknownValue<Kind>('a'),
-      isNot(const UnknownValue<Kind>('b')),
-    );
+    expect(const UnknownValue<Kind>('a'), isNot(const UnknownValue<Kind>('b')));
     expect(
       const UnknownValue<Kind>('a'),
       isNot(const UnknownValue<Other>('a')),
@@ -94,10 +91,7 @@ void main() {
   group('EnumValueMapper', () {
     test('reads a known and an unknown value of the right enum', () {
       expect(read<EnumValue<Kind>>('text'), const KnownValue(Kind.text));
-      expect(
-        read<EnumValue<Kind>>('audio'),
-        const UnknownValue<Kind>('audio'),
-      );
+      expect(read<EnumValue<Kind>>('audio'), const UnknownValue<Kind>('audio'));
       // Two enums with the same text do not get in each other's way.
       expect(read<EnumValue<Other>>('text'), const KnownValue(Other.text));
       expect(
@@ -122,10 +116,7 @@ void main() {
     });
 
     test('does not take what is not text for a value', () {
-      expect(
-        () => read<EnumValue<Kind>>(5),
-        throwsA(isA<MapperException>()),
-      );
+      expect(() => read<EnumValue<Kind>>(5), throwsA(isA<MapperException>()));
       expect(
         () => read<EnumValue<Kind>>(const {'a': 1}),
         throwsA(isA<MapperException>()),

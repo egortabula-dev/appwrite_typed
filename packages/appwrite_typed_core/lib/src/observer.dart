@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:appwrite_typed/src/mapping_failure.dart';
-import 'package:appwrite_typed/src/partial_list.dart';
-import 'package:appwrite_typed/src/row_events.dart';
-import 'package:appwrite_typed/src/unknown_values.dart';
+import 'package:appwrite_typed_core/src/mapping_failure.dart';
+import 'package:appwrite_typed_core/src/partial_list.dart';
+import 'package:appwrite_typed_core/src/unknown_values.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// What a call works on.
@@ -225,7 +224,8 @@ void safely(void Function() tell) =>
 const _uncheckedLimit = 100;
 
 /// Gives [found] every unknown value of an enum in [result]: a model, a
-/// list or a page of models, `Some` of one, or a row event.
+/// list or a page of models, or `Some` of one. A row event reports the
+/// values of its row itself.
 ///
 /// The types of lists are checked whole, so a list of anything else, such
 /// as the bytes of a file, is never walked.
@@ -243,10 +243,6 @@ void _unknownIn(Object? result, void Function(UnknownEnumValue) found) {
       }
     case Some<Object?>(:final value):
       _unknownIn(value, found);
-    case RowCreated<Object?, Object?>(:final row) ||
-        RowUpdated<Object?, Object?>(:final row) ||
-        RowUpserted<Object?, Object?>(:final row):
-      _unknownIn(row, found);
   }
 }
 
@@ -320,14 +316,22 @@ extension ObservedPage<L, T> on TaskEither<L, PartialList<T>> {
   );
 }
 
-Stream<T> _observedStream<T>(
+/// [stream], telling [observer] when somebody starts listening, every
+/// error the stream emits, and when the listening ends. [onEvent] is given
+/// every event before the listener, with a function that tells the observer
+/// the unknown values of enums in what it is given, each once in a
+/// subscription. Without an observer it is the stream itself.
+///
+/// For the packages of the typed clients; the observed streams of a
+/// generated client are made with the `observed` extensions.
+Stream<T> observeStream<T>(
   Stream<T> stream,
   Option<ClientObserver> observer,
   ClientCall call, {
   required void Function(
     ClientObserver observer,
     T event,
-    _UnknownValues unknown,
+    void Function(Object? value) tellUnknown,
   )
   onEvent,
 }) => observer.match(
@@ -345,7 +349,7 @@ Stream<T> _observedStream<T>(
     safely(() => observer.onListen(call));
     final listening = stream.listen(
       (event) {
-        safely(() => onEvent(observer, event, unknown));
+        safely(() => onEvent(observer, event, unknown.tell));
         controller.addSync(event);
       },
       onError: (Object error, StackTrace stackTrace) {
@@ -376,11 +380,11 @@ extension ObservedStream<T> on Stream<T> {
   /// are not reported, only the values of enums in them this build does not
   /// know. Without an observer it is the stream itself.
   Stream<T> observed(Option<ClientObserver> observer, ClientCall call) =>
-      _observedStream(
+      observeStream(
         this,
         observer,
         call,
-        onEvent: (_, event, unknown) => unknown.tell(event),
+        onEvent: (_, event, tellUnknown) => tellUnknown(event),
       );
 }
 
@@ -394,29 +398,13 @@ extension ObservedEvents<L extends Object, R> on Stream<Either<L, R>> {
   Stream<Either<L, R>> observed(
     Option<ClientObserver> observer,
     ClientCall call,
-  ) => _observedStream(
+  ) => observeStream(
     this,
     observer,
     call,
-    onEvent: (observer, event, unknown) => event.match(
+    onEvent: (observer, event, tellUnknown) => event.match(
       (failure) => observer.onStreamFailure(call, failure),
-      unknown.tell,
+      tellUnknown,
     ),
-  );
-}
-
-/// Lets a [ClientObserver] watch a stream that gives only what went wrong.
-extension ObservedProblems on Stream<WatchException> {
-  /// The same stream, telling [observer] when somebody starts listening,
-  /// everything the stream gives, and when the listening ends. Without an
-  /// observer it is the stream itself.
-  Stream<WatchException> observed(
-    Option<ClientObserver> observer,
-    ClientCall call,
-  ) => _observedStream(
-    this,
-    observer,
-    call,
-    onEvent: (observer, problem, _) => observer.onStreamFailure(call, problem),
   );
 }

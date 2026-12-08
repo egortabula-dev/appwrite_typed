@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';
 
@@ -308,25 +308,6 @@ void main() {
       expect(recorder.events, [
         'listen PostsClient.getPost',
         'stream failure PostsClient.getPost lost',
-        'close PostsClient.getPost',
-      ]);
-    });
-
-    test('by a stream of nothing but problems is reported', () async {
-      // Arrange
-      final recorder = _Recorder();
-      const problem = WatchRejected(Option.none());
-
-      // Act
-      final events = await Stream<WatchException>.value(
-        problem,
-      ).observed(Some(recorder), _call).toList();
-
-      // Assert
-      expect(events, [problem]);
-      expect(recorder.events, [
-        'listen PostsClient.getPost',
-        'stream failure PostsClient.getPost $problem',
         'close PostsClient.getPost',
       ]);
     });

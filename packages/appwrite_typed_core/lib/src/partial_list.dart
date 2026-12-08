@@ -1,6 +1,6 @@
-import 'package:appwrite_typed/src/mapping_failure.dart';
-import 'package:flutter/foundation.dart';
+import 'package:appwrite_typed_core/src/mapping_failure.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:meta/meta.dart';
 
 /// A page of rows where every row was decoded independently.
 ///
@@ -65,8 +65,8 @@ final class PartialList<T> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is PartialList<T> &&
-          listEquals(items, other.items) &&
-          listEquals(failures, other.failures) &&
+          _equal(items, other.items) &&
+          _equal(failures, other.failures) &&
           total == other.total &&
           nextRowId == other.nextRowId &&
           previousRowId == other.previousRowId;
@@ -84,6 +84,16 @@ final class PartialList<T> {
   String toString() =>
       'PartialList<$T>(items: ${items.length}, failures: $failures, '
       'total: $total)';
+}
+
+/// Whether [a] and [b] hold equal items in the same order.
+bool _equal<T>(List<T> a, List<T> b) {
+  if (identical(a, b)) return true;
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 /// Collects per-row decoding results into a [PartialList].
