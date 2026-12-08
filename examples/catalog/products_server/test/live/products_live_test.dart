@@ -363,6 +363,104 @@ void main() {
       expect(await _value(products.deleteProducts()), all);
       expect(await count(const []), 0);
     });
+
+    test('reads and replaces the permissions of a row', () async {
+      // Arrange: a row made with an API key and no permissions has none
+      const id = ProductId('perm');
+      await _value(
+        products.createProduct(
+          payload: const ProductCreatePayload(title: 'P', sku: 'P-1', price: 1),
+          productId: const Some(id),
+        ),
+      );
+      expect(await _value(products.getProductPermissions(productId: id)), []);
+      final before = await tables.getRow(
+        databaseId: _database,
+        tableId: _table,
+        rowId: id.value,
+      );
+
+      // Act
+      final kept = await _value(
+        products.setProductPermissions(
+          productId: id,
+          permissions: [
+            Permission.read(Role.any()),
+            Permission.write(Role.user('u1')),
+            Permission.read(Role.user('u2', 'verified')),
+            Permission.update(Role.team('t1', 'owner')),
+            Permission.delete(Role.label('vip')),
+            Permission.read(Role.any()),
+          ],
+        ),
+      );
+
+      // Assert: `write` is kept as update and delete, a repeat once, in order
+      const expected = [
+        'read("any")',
+        'update("user:u1")',
+        'delete("user:u1")',
+        'read("user:u2/verified")',
+        'update("team:t1/owner")',
+        'delete("label:vip")',
+      ];
+      expect(kept, expected);
+      expect(
+        await _value(products.getProductPermissions(productId: id)),
+        expected,
+      );
+      final after = await tables.getRow(
+        databaseId: _database,
+        tableId: _table,
+        rowId: id.value,
+      );
+      expect(after.data['title'], 'P');
+      expect(after.data['sku'], 'P-1');
+      expect(after.$updatedAt, isNot(before.$updatedAt));
+
+      // Act & Assert: what the server refuses, and an empty list
+      for (final permissions in [
+        [Permission.create(Role.any())],
+        ['read("nobody")'],
+      ]) {
+        expect(
+          (await products
+                  .setProductPermissions(
+                    productId: id,
+                    permissions: permissions,
+                  )
+                  .run())
+              .getLeft()
+              .toNullable(),
+          isA<SetProductPermissionsRejected>(),
+        );
+      }
+      expect(
+        await _value(
+          products.setProductPermissions(productId: id, permissions: const []),
+        ),
+        [],
+      );
+      expect(await _value(products.getProductPermissions(productId: id)), []);
+
+      // Act & Assert: a row that is not there
+      const gone = ProductId('gone');
+      expect(
+        (await products.getProductPermissions(productId: gone).run())
+            .getLeft()
+            .toNullable(),
+        isA<GetProductPermissionsNotFound>(),
+      );
+      expect(
+        (await products
+                .setProductPermissions(productId: gone, permissions: const [])
+                .run())
+            .getLeft()
+            .toNullable(),
+        isA<SetProductPermissionsNotFound>(),
+      );
+      await _value(products.deleteProduct(productId: id));
+    });
   });
 }
 

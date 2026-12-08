@@ -381,11 +381,12 @@ tables:
 | `operators` | список `operators` у `update`, `upsert` и `updateRows` и класс `OrderOperators`: изменения, которые сервер делает сам | нет |
 | `createRows`, `upsertRows` | `createOrders`, `upsertOrders`: много строк одним запросом, только в пакете с `target: server` | нет |
 | `updateRows`, `deleteRows` | `updateOrders`, `deleteOrders`: все строки по фильтрам одним запросом, только в пакете с `target: server` | нет |
+| `permissions` | `getOrderPermissions`, `setOrderPermissions`: прочитать и заменить права строки, только в пакете с `target: server` | нет |
 
 Без ключа `operations` генерируются пять обычных. `upsert`, счётчики,
 `watch`, `operators` и операции над многими строками появляются, только если
 их перечислить. Об операциях над многими строками — «Много строк одним
-запросом».
+запросом», о `permissions` — «Права строки: `permissions`».
 
 | Спека | Что получится |
 |---|---|
@@ -597,6 +598,7 @@ posts:
 | `staged(...)` в транзакции | так же, как обычные | так же, как обычные |
 | `PostDraft` у `createPosts`, `upsertPosts` (сервер) | необязательный `permissions` | обязательный `ownerId` у каждой строки |
 | `updatePosts` (сервер) | принимает `permissions` для всех найденных строк | прав не меняет |
+| `setPostPermissions` (сервер) | полный список прав | так же: политика к списку ничего не добавляет |
 | `operations` для `commit` | обязательные `permissions` у создания и upsert: сервер не даёт таким строкам прав создателя | обязательный `ownerId`, как у обычных |
 
 Значения — имена наборов `RowPermissions`: `private`, `publicRead`,
@@ -661,9 +663,9 @@ orders:
 YAML прочитает её как вложенный объект, и генератор остановится с
 объяснением.
 
-Права задаются при создании строки и обновлением не меняются. Доступ,
-который выдают позже — например, курьеру после назначения на заказ, — это
-серверная операция: её выполняет функция с API-ключом, а не клиент.
+С политикой права задаются при создании строки, и клиент их потом не
+меняет. Доступ, который выдают позже — например, курьеру после назначения на
+заказ, — выдаёт функция с API-ключом: см. «Права строки: `permissions`».
 
 `ownerId` и id из `user:$x` — строки: это id учётной записи. Id команды из
 `team:$x` и набора `teamRead`/`team` — `TeamId`, id членства из `member:$x` —
@@ -4609,6 +4611,8 @@ class CachedPost with CachedPostMappable { ... }
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
 | В пакете с `target: server` есть `buckets`, `auth`, `teams`, `messaging` или `functions`, у таблицы `files`, `watch` или `streams`; в нём нет `tables` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
 | `createRows`, `upsertRows`, `updateRows` или `deleteRows` в пакете без `target: server`, или у таблицы с колонкой-связью | Перенести в пакет с `target: server`; у таблицы со связями — убрать: сервер их там не выполняет |
+| `permissions` в `operations` пакета без `target: server` | Перенести в пакет с `target: server`: клиент Flutter задаёт права через `create`, `update` и `upsert` |
+| Тип ошибки одной таблицы совпал по имени с типом другой: например, модель `OrderPermission` с `plural: OrderPermissions` рядом с `permissions` у `orders` | Другие `model` или `plural` у одной из таблиц, или убрать `permissions` |
 | `target` не `flutter` и не `server` | Исправить значение |
 | Неизвестный ключ на любом уровне спеки | Опечатка в спеке; генератор называет ключ, который, скорее всего, имелся в виду |
 | Значение не той формы: список вместо описания таблицы, число вместо текста | Исправить по сообщению |
@@ -5095,6 +5099,62 @@ final deleted = await products.deleteProducts(
   для первых 100 строк update и delete: столько строк сервер кладёт в
   ответ. Так написано в исходниках Appwrite; на сервере не проверялось.
 
+#### Права строки: `permissions`
+
+Ключ `permissions` в `operations` даёт два метода: прочитать права одной
+строки и заменить их целиком. Нужен для доступа, который выдают после
+создания строки: курьеру после назначения на заказ, участнику после
+приглашения. Как и операции над многими строками, только в пакете с
+`target: server` и только если перечислить.
+
+```yaml
+orders_server:
+  target: server
+  tables:
+    orders:
+      operations: [get, update, permissions]
+```
+
+```dart
+// Курьера назначили: права заказа — покупатель и курьер.
+final kept = await orders.setOrderPermissions(
+  orderId: order.id,
+  permissions: [
+    ...RowPermissions.private(ownerId: order.customerId),
+    Permission.read(Role.user(courierId)),
+  ],
+).run(); // Either<SetOrderPermissionsException, List<String>>
+
+final current = await orders.getOrderPermissions(orderId: order.id).run();
+```
+
+- **`setOrderPermissions` заменяет список целиком** и возвращает то, что
+  сохранил сервер. Колонки строки не меняются, `$updatedAt` — меняется.
+  Пустой список снимает все права.
+- **Сервер нормализует список:** `write` хранится как `update` и `delete`,
+  повтор — один раз, порядок сохраняется. Поэтому прочитанный список может
+  не совпасть с отправленным строка в строку.
+- **Политика прав из спеки сюда не добавляется:** если у таблицы есть
+  `permissions: private`, а заказу нужен ещё курьер, передайте оба — как в
+  примере.
+- **Собирайте список из того, что известно о строке,** а не «прочитать —
+  добавить — записать». Атомарно добавить одно право сервер не умеет: две
+  функции, которые одновременно читают и пишут права одной строки,
+  потеряют одно из изменений. Поэтому методов «выдать право» и «отозвать
+  право» нет.
+- **Ошибки:** нет строки — `…NotFound`; нет ключа или у ключа нет прав —
+  `…Forbidden`; кривая строка права или `create` (у строки его не бывает) —
+  `SetOrderPermissionsRejected` с текстом сервера.
+- `getOrderPermissions` — чтение: повторяется с `retry` клиента и не грузит
+  колонки строки, кроме тех, по которым проверяется `where` таблицы. Строка,
+  не подходящая под `where`, — `…NotFound`, как у других чтений.
+  `setOrderPermissions` — запись: `where` её не ограничивает, и она не
+  повторяется.
+- Если строку одновременно изменили, сервер может ответить
+  `SetOrderPermissionsConflict`, как обычному обновлению.
+- У таблицы со связями операция есть: ограничение операций над многими
+  строками её не касается.
+
 ## Версии и совместимость
 
 ### Правило
@@ -5175,7 +5235,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Avatars | все 11 методов клиентского SDK: картинки — `AvatarsClient`, фото пользователя и своё фото — у клиента авторизации. Часовой пояс и заголовки скриншота — нет, см. раздел «Avatars» |
 | Locale | все 8 методов клиентского SDK, `LocaleClient`, см. раздел «Locale» |
 | Presences | список, запись, изменение, удаление и `Realtime.upsertPresence`: `PresenceClient`, см. раздел «Presence». Чтения по id записи нет: у пользователя одна запись, её читает `getOf(userId:)`; `ttl` списка и `purge` не взяты |
-| TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`. Права строки отдельной операцией, транзакции и Realtime — нет. См. «Клиенты таблиц на сервере» |
+| TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`, права строки `permissions`. Транзакции и Realtime — нет. См. «Клиенты таблиц на сервере» |
 | Остальное серверное API (`dart_appwrite`): Users, Storage, Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
@@ -5524,14 +5584,14 @@ final posts = PostsClient(
 
 | Ответ сервера | Вариант | В каких методах |
 |---|---|---|
-| 404 `row_not_found` | `NotFound` | чтение, обновление, удаление |
+| 404 `row_not_found` | `NotFound` | чтение, обновление, удаление, чтение и замена прав строки |
 | 401, 403 | `Forbidden` | все |
 | 403 `row_delete_restricted` | `Restricted` | удаление, удаление многих строк |
 | 409 `row_already_exists` и прочие 409 | `AlreadyExists` | создание, создание и upsert многих строк |
 | 409 `row_unique_constraint_violation` | `UniqueViolation` | создание, обновление, все операции над многими строками, кроме удаления |
-| 409 `row_update_conflict` | `Conflict` | обновление, обновление многих строк |
+| 409 `row_update_conflict` | `Conflict` | обновление, обновление многих строк, замена прав строки |
 | 400 `general_cursor_not_found` | `CursorNotFound` | список |
-| прочие 400 | `Rejected` с текстом сервера | список, создание, обновление, агрегаты, все операции над многими строками. Например, `database_query_out_of_range`: сумма не поместилась в число базы |
+| прочие 400 | `Rejected` с текстом сервера | список, создание, обновление, агрегаты, все операции над многими строками, замена прав строки. Например, `database_query_out_of_range`: сумма не поместилась в число базы |
 | 429 | `RateLimited` | все |
 | 500 и выше, кроме 501 | `ServerError` с кодом ответа | все |
 | строка не разобралась в модель | `MalformedRow` | чтение, создание, обновление |
@@ -6138,6 +6198,13 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `Prod
 | `updateRows` SDK по 150 строкам | в ответе 100 строк, `total` 150 |
 | `updateProducts` с фильтром и оператором `multiply`; с `permissions` | число изменённых строк, новые значения и права |
 | `deleteProducts` с фильтром; без фильтра | число удалённых строк; таблица пуста |
+| `getProductPermissions` строки, созданной ключом без прав | `[]` |
+| `setProductPermissions` с `write`, ролями `user:u2/verified`, `team:t1/owner`, `label:vip` и повтором | `write` стал `update` и `delete`, повтор убран, порядок тот же; `getProductPermissions` отдаёт то же |
+| `setProductPermissions`: запрос без `data` | колонки не изменились, `$updatedAt` изменился |
+| `getRow` с `Query.select(['$id'])` | `$permissions` приходят без колонок |
+| `setProductPermissions` с `create("any")`; с ролью `nobody` | `SetProductPermissionsRejected` с текстом сервера |
+| `setProductPermissions` с пустым списком | права сняты |
+| `getProductPermissions` и `setProductPermissions` без такой строки | `…NotFound` |
 
 ### Не подтверждено
 

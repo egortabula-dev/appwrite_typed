@@ -31,6 +31,9 @@ final class _FakeTablesDB implements TablesDB {
   final calls = <String>[];
   Map<dynamic, dynamic>? created;
 
+  /// The queries of the last read of one row.
+  List<String>? readQueries;
+
   @override
   Future<models.Row> getRow({
     required String databaseId,
@@ -40,6 +43,8 @@ final class _FakeTablesDB implements TablesDB {
     String? transactionId,
   }) async {
     calls.add('getRow $databaseId/$tableId/$rowId');
+    readQueries = queries;
+    if (failure case final error?) throw error;
     for (final row in rows) {
       if (row[r'$id'] == rowId) return models.Row.fromMap(row);
     }
@@ -74,6 +79,24 @@ final class _FakeTablesDB implements TablesDB {
     calls.add('createRow $databaseId/$tableId/$rowId $permissions');
     created = data;
     return models.Row.fromMap({..._row(rowId), ...data});
+  }
+
+  @override
+  Future<models.Row> updateRow({
+    required String databaseId,
+    required String tableId,
+    required String rowId,
+    Map<dynamic, dynamic>? data,
+    List<String>? permissions,
+    String? transactionId,
+  }) async {
+    calls.add('updateRow $databaseId/$tableId/$rowId $data $permissions');
+    if (failure case final error?) throw error;
+    return models.Row.fromMap({
+      ..._row(rowId),
+      // The server keeps each permission once.
+      r'$permissions': {...?permissions}.toList(),
+    });
   }
 
   /// The rows of the bulk calls, and their data and queries.
@@ -490,5 +513,142 @@ void main() {
       expect(result.getLeft().toNullable(), isA<CreateProductsServerError>());
       expect(tables.calls, ['createRows 1']);
     });
+  });
+
+  group('the permissions of a row', () {
+    test('are read with no column of the row', () async {
+      // Arrange
+      final tables = _FakeTablesDB([
+        {
+          ..._row('p1'),
+          r'$permissions': ['read("any")'],
+        },
+      ]);
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      final result = await client
+          .getProductPermissions(productId: const ProductId('p1'))
+          .run();
+
+      // Assert
+      expect(result.getOrElse((failure) => fail('$failure')), ['read("any")']);
+      expect(tables.calls, ['getRow production/products/p1']);
+      expect(tables.readQueries, [
+        Query.select([r'$id']),
+      ]);
+    });
+
+    test('are replaced without data, and come back as the server keeps '
+        'them', () async {
+      // Arrange
+      final tables = _FakeTablesDB();
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+      final permissions = [
+        Permission.read(Role.user('u1')),
+        Permission.read(Role.user('u1')),
+      ];
+
+      // Act
+      final result = await client
+          .setProductPermissions(
+            productId: const ProductId('p1'),
+            permissions: permissions,
+          )
+          .run();
+
+      // Assert
+      expect(result.getOrElse((failure) => fail('$failure')), [
+        'read("user:u1")',
+      ]);
+      expect(tables.calls, [
+        'updateRow production/products/p1 null $permissions',
+      ]);
+    });
+
+    test('fail with what the server answers', () async {
+      // Arrange
+      final tables = _FakeTablesDB();
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      final missing = await client
+          .getProductPermissions(productId: const ProductId('gone'))
+          .run();
+      tables.failure = AppwriteException(
+        'Invalid permissions param',
+        400,
+        'general_argument_invalid',
+      );
+      final rejected = await client
+          .setProductPermissions(
+            productId: const ProductId('p1'),
+            permissions: [Permission.create(Role.any())],
+          )
+          .run();
+      tables.failure = AppwriteException(
+        'The current user is not authorized.',
+        401,
+        'general_unauthorized_scope',
+      );
+      final forbidden = await client
+          .setProductPermissions(
+            productId: const ProductId('p1'),
+            permissions: const [],
+          )
+          .run();
+
+      // Assert
+      expect(
+        missing.getLeft().toNullable(),
+        isA<GetProductPermissionsNotFound>(),
+      );
+      expect(
+        rejected.getLeft().toNullable(),
+        isA<SetProductPermissionsRejected>().having(
+          (f) => f.message,
+          'message',
+          const Some('Invalid permissions param'),
+        ),
+      );
+      expect(
+        forbidden.getLeft().toNullable(),
+        isA<SetProductPermissionsForbidden>(),
+      );
+    });
+
+    test(
+      'are read again when the server fails, but not replaced again',
+      () async {
+        // Arrange
+        final tables = _FakeTablesDB()
+          ..failure = AppwriteException('Server Error', 503, 'general', '{}');
+        final client = ProductsClient(
+          tablesDB: tables,
+          databaseId: 'production',
+          retry: const Some(
+            RetryPolicy(attempts: 2, firstPause: Duration(milliseconds: 1)),
+          ),
+        );
+
+        // Act
+        await client
+            .getProductPermissions(productId: const ProductId('p1'))
+            .run();
+        await client
+            .setProductPermissions(
+              productId: const ProductId('p1'),
+              permissions: const [],
+            )
+            .run();
+
+        // Assert
+        expect(tables.calls, [
+          'getRow production/products/p1',
+          'getRow production/products/p1',
+          'updateRow production/products/p1 null []',
+        ]);
+      },
+    );
   });
 }
