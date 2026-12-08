@@ -145,6 +145,8 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       dart['lib/src/models/${snake(column.enumName)}.dart'] = emitEnum(column);
     }
   }
+  // The table each failure type was written for.
+  final failureOwners = <String, TableIR>{};
   for (final table in clients) {
     final models = 'lib/src/models/${table.file}';
     final operations = Operation.of(table);
@@ -232,10 +234,25 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       dart[path] = emitOperators(table, package);
     }
     for (final operation in Operation.withFailureTypes(table)) {
-      dart['lib/src/exceptions/${operation.file(table)}.dart'] = emitException(
-        operation,
-        table,
-      );
+      final path = 'lib/src/exceptions/${operation.file(table)}.dart';
+      if (dart.containsKey(path)) {
+        final owner = failureOwners[path];
+        final offersPermissions = [
+          table,
+          ?owner,
+        ].any((t) => t.spec.operations.contains('permissions'));
+        throw GenerationException(
+          'Table `${table.id}`: the failure type '
+          '`${operation.prefix(table)}Exception` would take the name of '
+          '${owner == null ? 'another class' : 'one of table `${owner.id}`'}. '
+          'Choose another `model` or `plural`'
+          '${offersPermissions ? ', or leave `permissions` out of '
+                    '`operations`' : ''}.',
+          span: table.spec.span,
+        );
+      }
+      failureOwners[path] = table;
+      dart[path] = emitException(operation, table);
     }
     for (final aggregate in aggregates[table]!) {
       final spec = aggregate.spec;
@@ -275,6 +292,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
               Operation.get,
               Operation.list,
               Operation.aggregate,
+              Operation.getPermissions,
             ])
               operation.prefix(table),
           },

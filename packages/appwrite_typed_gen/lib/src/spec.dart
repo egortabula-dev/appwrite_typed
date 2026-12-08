@@ -513,7 +513,14 @@ class TableSpec {
     'delete',
     'watch',
     'operators',
+    ...serverOperations,
+  ];
+
+  /// The operations that need an API key: only a package with
+  /// `target: server` offers them, and never by default.
+  static const List<String> serverOperations = [
     ...bulkOperations,
+    'permissions',
   ];
 
   /// The operations on many rows in one request. They need an API key, so
@@ -585,7 +592,7 @@ class TableSpec {
 
   /// Whether the client reads rows, not only writes them.
   bool get reads =>
-      operations.any(const {'get', 'list', 'watch'}.contains) ||
+      operations.any(const {'get', 'list', 'watch', 'permissions'}.contains) ||
       queries.isNotEmpty ||
       aggregates.isNotEmpty;
 
@@ -1999,20 +2006,35 @@ void _checkServer(
 }
 
 /// What a package for a Flutter app cannot hold: the operations on many
-/// rows, which need an API key.
+/// rows and on the permissions of a row, which need an API key.
 void _checkFlutter(String at, List<TableSpec> tables, Problems problems) {
   for (final table in tables) {
     final bulk = TableSpec.bulkOperations.where(table.operations.contains);
-    if (bulk.isEmpty) continue;
-    problems.add(
-      Problem(
-        '$at: table `${table.id}` lists '
-        '${bulk.map((key) => '`$key`').join(', ')}. '
-        'The operations on many rows need an API key and belong to a package '
-        'with `target: server`.',
-        span: table.span,
-      ),
-    );
+    if (bulk.isNotEmpty) {
+      problems.add(
+        Problem(
+          '$at: table `${table.id}` lists '
+          '${bulk.map((key) => '`$key`').join(', ')}. '
+          'The operations on many rows need an API key and belong to a '
+          'package with `target: server`.',
+          span: table.span,
+        ),
+      );
+    }
+    final permissions = TableSpec.serverOperations
+        .where((key) => !TableSpec.bulkOperations.contains(key))
+        .where(table.operations.contains);
+    for (final key in permissions) {
+      problems.add(
+        Problem(
+          '$at: table `${table.id}` lists `$key`. Reading and '
+          'replacing the permissions of a row needs an API key and belongs '
+          'to a package with `target: server`; a Flutter client sets them '
+          'with `create`, `update` and `upsert`.',
+          span: table.span,
+        ),
+      );
+    }
   }
 }
 

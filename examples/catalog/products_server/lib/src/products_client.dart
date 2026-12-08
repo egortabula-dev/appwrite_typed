@@ -598,6 +598,83 @@ class ProductsClient {
             ),
           );
 
+  /// Reads the permissions of the product with [productId]: the strings the
+  /// server keeps, such as `read("user:…")`, with `write` kept as `update`
+  /// and `delete`.
+  TaskEither<GetProductPermissionsException, List<String>>
+  getProductPermissions({required ProductId productId}) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.getRow(
+              databaseId: _databaseId,
+              tableId: _productsTableId,
+              rowId: productId.value,
+              // The permissions come with the system columns alone.
+              queries: [
+                Query.select(const [r'$id']),
+              ],
+            ),
+            GetProductPermissionsException.fromError,
+          )
+          .map((row) => row.$permissions)
+          .retried(
+            _retry,
+            _observer,
+            ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductPermissions',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+            within: _timeout,
+          )
+          .timedOut(_timeout, GetProductPermissionsTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'ProductsClient',
+              method: 'getProductPermissions',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+          );
+
+  /// Replaces the permissions of the product with [productId] with
+  /// [permissions], and returns those the server keeps. The columns of the row
+  /// stay as they are.
+  ///
+  /// [permissions] is the whole new list: an empty one leaves the row with
+  /// none. Build it from what the row is rather than from
+  /// [getProductPermissions]: two calls that read, change and write the
+  /// permissions of one row at once lose one of the changes.
+  TaskEither<SetProductPermissionsException, List<String>>
+  setProductPermissions({
+    required ProductId productId,
+    required List<String> permissions,
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.updateRow(
+              databaseId: _databaseId,
+              tableId: _productsTableId,
+              rowId: productId.value,
+              permissions: permissions,
+            ),
+            SetProductPermissionsException.fromError,
+          )
+          .map((row) => row.$permissions)
+          .timedOut(_timeout, SetProductPermissionsTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'ProductsClient',
+              method: 'setProductPermissions',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+          );
+
   /// Creates the products of [rows] in one request.
   ///
   /// A call takes at most `bulkBatchSize` rows, 100 unless the client was given

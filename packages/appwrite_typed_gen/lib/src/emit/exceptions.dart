@@ -139,6 +139,14 @@ const _bulkRejected = _Variant(
   payload: _Payload.message,
 );
 
+const _permissionsForbidden = _Variant(
+  'Forbidden',
+  'The call was not made with an API key, or the key lacks the scope: the '
+      'permissions of a row are read and replaced by the server.',
+  match: _forbidden,
+  shared: 'ForbiddenFailure',
+);
+
 /// The operations a client offers.
 enum Operation {
   /// Read one row.
@@ -180,6 +188,14 @@ enum Operation {
   /// package for the server.
   deleteRows,
 
+  /// Read the permissions of a row. Listed as `permissions`, with
+  /// [setPermissions]. Only in a package for the server.
+  getPermissions,
+
+  /// Replace the permissions of a row. Listed as `permissions`, with
+  /// [getPermissions]. Only in a package for the server.
+  setPermissions,
+
   /// Compute over rows: the aggregate queries of the spec. Not listed under
   /// `operations`; a client has it when the spec declares aggregates.
   aggregate,
@@ -189,8 +205,17 @@ enum Operation {
   /// `orCreate`.
   getOrCreate;
 
+  /// The key of the operation under `operations` in the spec. [aggregate]
+  /// and [getOrCreate] are not listed there; theirs is their name.
+  String get key => switch (this) {
+    getPermissions || setPermissions => 'permissions',
+    _ => name,
+  };
+
   /// `GetOrder`, `GetOrders`, `CreateOrder` and so on.
   String prefix(TableIR table) => switch (this) {
+    Operation.getPermissions => 'Get${table.model}Permissions',
+    Operation.setPermissions => 'Set${table.model}Permissions',
     Operation.list => 'Get${table.plural}',
     Operation.aggregate => 'Aggregate${table.plural}',
     Operation.createRows => 'Create${table.plural}',
@@ -209,7 +234,7 @@ enum Operation {
   /// The operations the client of [table] offers, in declaration order.
   static List<Operation> of(TableIR table) => [
     for (final operation in values)
-      if (table.spec.operations.contains(operation.name)) operation,
+      if (table.spec.operations.contains(operation.key)) operation,
   ];
 
   /// The operations whose failure types the package of [table] needs.
@@ -219,7 +244,7 @@ enum Operation {
   /// id, even when the client does not offer that operation itself.
   static List<Operation> withFailureTypes(TableIR table) => [
     for (final operation in values)
-      if (table.spec.operations.contains(operation.name) ||
+      if (table.spec.operations.contains(operation.key) ||
           (operation == list &&
               table.spec.queries.any((q) => !q.byId && !q.orCreate)) ||
           (operation == getOrCreate &&
@@ -495,6 +520,32 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
     ),
     _bulkForbidden,
     _bulkRejected,
+    _rateLimited,
+    _serverError,
+    _unexpected,
+  ],
+  Operation.getPermissions => [
+    _notFound(t, isHidden: t.spec.where.isNotEmpty),
+    _permissionsForbidden,
+    _rateLimited,
+    _serverError,
+    _unexpected,
+  ],
+  Operation.setPermissions => [
+    _notFound(t),
+    _permissionsForbidden,
+    const _Variant(
+      'Rejected',
+      'The server rejected the permissions: a string is malformed, or one '
+          'grants `create`, which a row cannot have.',
+      match: 'AppwriteException(code: 400, :final message)',
+      payload: _Payload.message,
+    ),
+    _Variant(
+      'Conflict',
+      'The row on the server is newer than the one being written.',
+      match: _type('update_conflict'),
+    ),
     _rateLimited,
     _serverError,
     _unexpected,

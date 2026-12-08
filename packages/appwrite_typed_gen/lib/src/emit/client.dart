@@ -456,6 +456,7 @@ TaskEither<${upsert}Exception, Map<String, dynamic>>.fromEither(
       filter != null &&
       (t.watches ||
           offered.contains(Operation.get) ||
+          offered.contains(Operation.getPermissions) ||
           queries.any((query) => query.spec.byId));
 
   // Looks for the row first: mostly it is there, and reading it takes no
@@ -536,6 +537,25 @@ TaskEither<${upsert}Exception, Map<String, dynamic>>.fromEither(
 ''';
   }
 
+  final getPermissions = Operation.getPermissions.prefix(t);
+  // With the columns the `where` of the table is checked on.
+  final permissionsSelect =
+      'const [${[
+        literal(r'$id'),
+        for (final key in filter?.columns ?? const <String>{})
+          if (!key.startsWith(r'$')) literal(key),
+      ].join(', ')}]';
+  final setPermissions = Operation.setPermissions.prefix(t);
+  final setPermissionsDoc =
+      'Replaces the permissions of the ${t.noun} with [$id] with '
+      '[permissions], and returns those the server keeps. The columns of '
+      'the row stay as they are.\n\n'
+      '[permissions] is the whole new list${policy == null ? '' : ', and '
+                'the policy of the table in the spec does not add to it'}: an '
+      'empty one leaves the row with none. '
+      'Build it from what the row is rather than from '
+      '[${camel(getPermissions)}]: two calls that read, change and write '
+      'the permissions of one row at once lose one of the changes.';
   final methods = [
     if (offered.contains(Operation.get))
       '''
@@ -822,6 +842,42 @@ TaskEither.tryCatch(
     },
     ${delete}Exception.fromError,
   );
+''',
+    if (offered.contains(Operation.getPermissions))
+      '''
+  /// Reads the permissions of the ${t.noun} with [$id]: the strings the
+  /// server keeps, such as `read("user:…")`, with `write` kept as `update`
+  /// and `delete`.${filter == null ? '' : '\n  ///\n  /// A row that does not match the `where` of the table in the spec is\n  /// not found, as with the other reads.'}
+  TaskEither<${getPermissions}Exception, List<String>> ${camel(getPermissions)}({
+    required ${t.idType} $id,
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.getRow(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          rowId: $id.value,
+          // The permissions come with the system columns alone.
+          queries: [Query.select($permissionsSelect)],
+        ),
+        ${getPermissions}Exception.fromError,
+      )${_rowCheck(getPermissions, filter)}.map((row) => row.\$permissions);
+''',
+    if (offered.contains(Operation.setPermissions))
+      '''
+  ${docComment(setPermissionsDoc, indent: 2)}
+  TaskEither<${setPermissions}Exception, List<String>> ${camel(setPermissions)}({
+    required ${t.idType} $id,
+    required List<String> permissions,
+  }) =>
+      TaskEither.tryCatch(
+        () => _tablesDB.updateRow(
+          databaseId: _databaseId,
+          tableId: $tableId,
+          rowId: $id.value,
+          permissions: permissions,
+        ),
+        ${setPermissions}Exception.fromError,
+      ).map((row) => row.\$permissions);
 ''',
   ];
 
