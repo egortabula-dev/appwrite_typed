@@ -664,7 +664,7 @@ class PrefSpec {
     ];
     final enumName = '$prefix${pascal(name.value)}';
     if (type == 'enum' &&
-        (taken.contains(enumName) || runtimeNames.contains(enumName))) {
+        (taken.contains(enumName) || clientRuntimeNames.contains(enumName))) {
       throw GenerationException(
         '$at: the enum of a preference is named after it, and `$enumName` is '
         'the name of a class the package has already. Choose another name.',
@@ -1572,6 +1572,7 @@ class ProjectSpec {
         () => settings['workspace']?.boolean(),
       );
       final hasTesting = problems.guard(() => settings['testing']?.boolean());
+      final target = problems.guard(() => _target(settings['target']));
       final tables = [
         for (final (id, node)
             in holder['tables']?.map().entries() ??
@@ -1596,7 +1597,8 @@ class ProjectSpec {
       final teams = teamsNode == null
           ? null
           : problems.guard(() {
-              if (authNode == null) {
+              // A server package is told that it has no teams at all.
+              if (authNode == null && target != Target.server) {
                 throw GenerationException(
                   '$at: `teams` needs `auth` in the same package. Accepting '
                   'an invitation signs the user in, and the members are '
@@ -1622,15 +1624,19 @@ class ProjectSpec {
             ),
           ),
       ];
+      if (target == Target.server) _checkServer(at, holder, tables, problems);
       if ((holder['tables']?.map().isEmpty ?? true) &&
           (holder['buckets']?.map().isEmpty ?? true) &&
           authNode == null &&
           messagingNode == null &&
           (holder['functions']?.map().isEmpty ?? true)) {
         throw GenerationException(
-          '$at needs a `tables` mapping, a `buckets` mapping, an `auth` '
-          'mapping, a `messaging` mapping, a `functions` mapping, or several '
-          'of them.',
+          target == Target.server
+              ? '$at needs a `tables` mapping: a package with `target: '
+                    'server` has table clients only.'
+              : '$at needs a `tables` mapping, a `buckets` mapping, an '
+                    '`auth` mapping, a `messaging` mapping, a `functions` '
+                    'mapping, or several of them.',
           span: name.span,
         );
       }
@@ -1650,6 +1656,7 @@ class ProjectSpec {
         directory: directory ?? name.value,
         isWorkspaceMember: isWorkspaceMember ?? sharedWorkspace ?? false,
         hasTesting: hasTesting ?? sharedTesting ?? false,
+        target: target ?? Target.flutter,
         tables: tables,
         buckets: buckets,
         structs: structs,
@@ -1671,6 +1678,7 @@ class ProjectSpec {
                   'directory',
                   'workspace',
                   'testing',
+                  'target',
                 },
                 hints: const {
                   'output': 'It is called `directory`.',
@@ -1696,7 +1704,7 @@ class ProjectSpec {
           final settings = node.mapOrEmpty('Package `$name`')
             ..keys(
               const {
-                'description', 'directory', 'workspace', 'testing', //
+                'description', 'directory', 'workspace', 'testing', 'target', //
                 'tables', 'buckets', 'auth', 'teams', 'messaging', //
                 'functions',
               },
@@ -1901,6 +1909,81 @@ class ProjectSpec {
   ];
 }
 
+/// Where a generated package runs.
+enum Target {
+  /// In a Flutter app, on the client SDK `appwrite` and `appwrite_typed`.
+  flutter,
+
+  /// On a server or in a function, on the server SDK `dart_appwrite` and
+  /// `appwrite_typed_server`.
+  server;
+
+  /// Whether the package runs on a server.
+  bool get isServer => this == server;
+}
+
+/// The [Target] [node] names: `flutter`, `server`, or none for `flutter`.
+Target? _target(SpecNode? node) {
+  if (node == null) return null;
+  final name = node.text();
+  for (final target in Target.values) {
+    if (target.name == name) return target;
+  }
+  throw GenerationException(
+    '`target` is `flutter` or `server`, not `$name`.',
+    span: node.span,
+  );
+}
+
+/// What a package that runs on a server cannot hold: the parts of the spec
+/// that only a Flutter app has.
+void _checkServer(
+  String at,
+  SpecMap holder,
+  List<TableSpec> tables,
+  Problems problems,
+) {
+  for (final (key, what) in const [
+    ('buckets', 'bucket clients'),
+    ('auth', 'the account of the user'),
+    ('teams', 'the teams of the account'),
+    ('messaging', 'the topics of the account'),
+    ('functions', 'the clients that call functions'),
+  ]) {
+    if (holder[key] case final node?) {
+      problems.add(
+        Problem(
+          '$at runs on a server: `$key`, $what, belongs to a package with '
+          '`target: flutter`.',
+          span: node.span,
+        ),
+      );
+    }
+  }
+  for (final table in tables) {
+    if (table.files.isNotEmpty) {
+      problems.add(
+        Problem(
+          '$at runs on a server: table `${table.id}` cannot declare `files`, '
+          'which point at bucket clients. Bucket clients belong to a package '
+          'with `target: flutter`.',
+          span: table.span,
+        ),
+      );
+    }
+    if (table.operations.contains('watch') || table.streams.isNotEmpty) {
+      problems.add(
+        Problem(
+          '$at runs on a server: table `${table.id}` cannot `watch` rows or '
+          'declare `streams`. Realtime belongs to a package with '
+          '`target: flutter`.',
+          span: table.span,
+        ),
+      );
+    }
+  }
+}
+
 /// The declarative description of one generated package.
 class Spec {
   /// Creates a [Spec].
@@ -1916,6 +1999,7 @@ class Spec {
     required this.tables,
     this.isWorkspaceMember = false,
     this.hasTesting = false,
+    this.target = Target.flutter,
     this.buckets = const [],
     this.structs = const [],
     this.auth,
@@ -1977,6 +2061,9 @@ class Spec {
   /// Whether the package has a `testing.dart` with models filled in for the
   /// tests of the application.
   final bool hasTesting;
+
+  /// Where the package runs: in a Flutter app or on a server.
+  final Target target;
 
   /// The tables to generate code for.
   final List<TableSpec> tables;

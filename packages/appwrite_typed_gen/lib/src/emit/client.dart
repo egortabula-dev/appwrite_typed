@@ -3,6 +3,7 @@ import 'package:appwrite_typed_gen/src/emit/exceptions.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/spec.dart';
 
 /// `postPreview` for `PostPreviewDocument`: the stem of the names of what
 /// the client keeps for a shape of its own.
@@ -292,6 +293,7 @@ String emitClient(
   required List<AggregateIR> aggregates,
   List<QueryIR> streams = const [],
   QueryIR? filter,
+  Target target = Target.flutter,
 }) {
   final id = '${camel(t.model)}Id';
   final tableId = '_${camel(t.plural)}TableId';
@@ -831,7 +833,9 @@ TaskEither.tryCatch(
     Operation.delete,
   ].where(offered.contains).toList();
   final staged = 'Staged${t.client}';
-  if (writes.isNotEmpty) {
+  // Transactions are a client of the Flutter SDK: a server package has none.
+  final transacts = writes.isNotEmpty && !target.isServer;
+  if (transacts) {
     methods.add('''
   /// The write operations of this client, staged in the transaction
   /// [transactionId] instead of applied at once.
@@ -848,7 +852,7 @@ TaskEither.tryCatch(
 ''');
   }
   final operations = '${t.client}Operations';
-  if (writes.isNotEmpty) {
+  if (transacts) {
     methods.add('''
   /// The write operations of this client as values, sent by
   /// `TransactionsClient.commit` together and in one request.
@@ -955,7 +959,7 @@ ${t.hasOperators ? '    operators: operators,\n' : ''}  );
       );
 ''',
   ];
-  final operationsClass = writes.isEmpty
+  final operationsClass = !transacts
       ? ''
       : '''
 /// The write operations of [${t.client}] as values: nothing is sent when
@@ -1106,7 +1110,7 @@ TaskEither.tryCatch(
   );
 ''',
   ];
-  final stagedClass = writes.isEmpty
+  final stagedClass = !transacts
       ? ''
       : '''
 /// The write operations of [${t.client}] staged in a transaction.
@@ -1141,6 +1145,20 @@ ${stagedMethods.join('\n')}
 }
 ''';
 
+  // Private named parameters are Dart 3.12, newer than a server package.
+  final constructor = target.isServer
+      ? '''
+const ${t.client}({
+    required TablesDB tablesDB,
+    required String databaseId,
+  }) : _tablesDB = tablesDB,
+       _databaseId = databaseId;'''
+      : '''
+const ${t.client}({
+    required this._tablesDB,
+    required this._databaseId,
+    ${t.watches ? 'required this._realtime,' : ''}
+  });''';
   final uris = {
     'package:appwrite/appwrite.dart',
     if (decodes) 'package:appwrite/models.dart',
@@ -1156,11 +1174,7 @@ ${imports(uris)}
 /// Client for the `${t.id}` table.${filter == null ? '' : '\n///\n${docComment('Reads only the rows that match the `where` of the table in the spec: ${t.spec.where.map((c) => c.label).join(' and ')}. Writes are not limited by it. It is a convenience, not a protection: what a user may read is decided by the permissions on the server.')}'}
 class ${t.client} {
   /// Creates ${article(t.client)} [${t.client}].
-  const ${t.client}({
-    required this._tablesDB,
-    required this._databaseId,
-    ${t.watches ? 'required this._realtime,' : ''}
-  });
+  $constructor
 
   static const $tableId = '${t.id}';
 

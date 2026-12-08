@@ -34,10 +34,11 @@
    [«Функции: пакет самой функции»](#функции-пакет-самой-функции). Дальше —
    клиенты таблиц сервера внутри функции (`uses`) и версии API функции.
 3. **Серверный SDK Appwrite** в том же стиле, что и клиентский: он нужен
-   внутри функций. Начато: общее ядро `appwrite_typed_core` без SDK и пакет
-   `appwrite_typed_server` поверх `dart_appwrite`, см.
-   [«Серверное ядро»](#серверное-ядро). Дальше — клиенты таблиц сервера из
-   спеки.
+   внутри функций. Начато: общее ядро `appwrite_typed_core` без SDK, пакет
+   `appwrite_typed_server` поверх `dart_appwrite` и клиенты таблиц для
+   сервера из спеки, `target: server`, см.
+   [«Серверное ядро»](#серверное-ядро). Дальше — массовые операции над
+   строками и права строк.
 4. **Другие языки** — если подход себя оправдает.
 
 Что из этого следует уже сейчас: имена пакетов и спеки не привязаны к
@@ -80,6 +81,7 @@ YAML-спеки рабочий пакет.
 | Presence: кто онлайн, статус, живой список | есть, проверено на сервере |
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package` | есть, проверено на сервере |
+| Клиенты таблиц для сервера на `dart_appwrite`, `target: server` | есть, проверено на сервере |
 | Свои типы колонок: JSON в текстовой колонке, `Uri`, `Duration` | есть, проверено на сервере |
 | Данные для тестов приложения: `fakePost()` и сравнение страниц, `testing` | есть |
 | Клиент в памяти для тестов приложения | нет |
@@ -95,7 +97,7 @@ YAML-спеки рабочий пакет.
 | [`packages/appwrite_typed_server`](../appwrite_typed_server) | Серверное ядро, Dart `^3.8`: общее ядро поверх SDK `dart_appwrite` и подключение функции к серверу, `AppwriteServer` |
 | [`packages/appwrite_typed_gen`](../appwrite_typed_gen) | Генератор, Dart CLI |
 | [`examples/orders`](../../examples/orders) | Пример со связью и политикой прав: спека, снимок схемы и сгенерированный `orders_client` с тестами |
-| [`examples/catalog`](../../examples/catalog) | Пример без связей и только на чтение: условие таблицы `where`, ключи в snake_case, значения по умолчанию, enum с дефисом |
+| [`examples/catalog`](../../examples/catalog) | Пример без связей: условие таблицы `where`, ключи в snake_case, значения по умолчанию, enum с дефисом; клиент для Flutter только читает, `products_server` — та же таблица для сервера, `target: server` |
 | [`examples/leads`](../../examples/leads) | Свои типы колонок: JSON в текстовых колонках по структурам из спеки, `Uri` и `Duration`. Снимок написан руками, живых тестов нет |
 | [`examples/reports`](../../examples/reports) | Функция из спеки: клиент `reports_client`, пакет самой функции `reports_function` (маршруты в `lib/routes.dart` и `test/` написаны руками) и `reports_e2e`, написанный руками целиком: клиент против функции в процессе и живой тест с выкаткой на сервер. Снимок не нужен |
 | [`examples/blog`](../../examples/blog) | Проект с тестового сервера: одна спека, два пакета. `users_client` и `posts_client` со связью поста на автора и комментариями к посту. Снимок забран командой `pull`, у обоих пакетов есть живые тесты |
@@ -161,8 +163,8 @@ dart pub global activate --source path packages/appwrite_typed_gen
 и отказывается работать с сервером другой линейки.
 
 `generate` пишет каждый пакет в его каталог, затем запускает в нём
-`flutter pub get` и `build_runner` (в пакете функции — `dart pub get` и
-`build_runner`). С флагом `--no-build` только пишет файлы.
+`flutter pub get` и `build_runner` (в пакете функции и в пакете с
+`target: server` — `dart pub get` и `build_runner`). С флагом `--no-build` только пишет файлы.
 Каталог `lib` клиентского пакета перезаписывается целиком, `test` не
 трогается. У пакета функции генератору принадлежат только `lib/main.dart`,
 экспорт пакета и `lib/src/generated/`, см.
@@ -170,8 +172,9 @@ dart pub global activate --source path packages/appwrite_typed_gen
 
 **`pubspec.yaml` — файл пакета, а не спеки.** Генератор пишет его, только
 когда его нет, с версиями с pub.dev: `appwrite` точной версией,
-`appwrite_typed: ">=2.7.0 <2.8.0"`, у пакета функции
-`appwrite_functions_router: ^0.2.0`. Дальше файл ваш: версия пакета, свои
+`appwrite_typed: ">=2.7.0 <2.8.0"`, у пакета с `target: server`
+`dart_appwrite` точной версией и `appwrite_typed_server: ">=2.7.0 <2.8.0"`,
+у пакета функции `appwrite_functions_router: ^0.2.0`. Дальше файл ваш: версия пакета, свои
 зависимости и то, откуда брать наши пакеты, вы меняете сами. Пока пакеты не
 опубликованы, после первого `generate` нужно заменить версию на `path:` или
 `git:`, как в любом Dart-проекте:
@@ -190,11 +193,14 @@ dependencies:
 
 - `name` не совпадает с именем пакета в спеке;
 - нет зависимости, которую код импортирует (у клиента `appwrite`,
-  `appwrite_typed`, `dart_mappable`, `flutter`, `fpdart`; у функции
-  `appwrite_functions_router` и `dart_mappable`) или сборщика моделей
+  `appwrite_typed`, `dart_mappable`, `flutter`, `fpdart`; у пакета с
+  `target: server` `appwrite_typed_server`, `dart_appwrite`,
+  `dart_mappable`, `fpdart`; у функции `appwrite_functions_router` и
+  `dart_mappable`) или сборщика моделей
   (`build_runner`, `dart_mappable_builder`);
 - версия с pub.dev не подходит: `appwrite` не допускает закреплённую версию
-  SDK, `appwrite_typed` — линейку 2.7, роутер — `^0.2.0`. Зависимость из
+  SDK, `dart_appwrite` — свою закреплённую версию, `appwrite_typed` и
+  `appwrite_typed_server` — линейку 2.7, роутер — `^0.2.0`. Зависимость из
   `path` или `git`, переопределённая в `dependency_overrides` или в
   `pubspec_overrides.yaml`, а также любая зависимость члена pub workspace (там
   переопределять может корневой `pubspec.yaml`) по версии не проверяется.
@@ -328,6 +334,8 @@ package:
   name: orders_client
   description: Client for the orders table.
   directory: orders_client      # куда писать пакет, путь от спеки
+  target: flutter               # необязательно: server — пакет для функции,
+                                # см. «Клиенты таблиц на сервере»
 
 tables:
   orders:
@@ -4593,6 +4601,8 @@ class CachedPost with CachedPostMappable { ... }
 | В `messaging` нет тем, тема указана дважды, её id не подходит или записан числом, две темы дают одно имя в Dart | Исправить список `topics`; id, похожий на число, взять в кавычки |
 | Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
+| В пакете с `target: server` есть `buckets`, `auth`, `teams`, `messaging` или `functions`, у таблицы `files`, `watch` или `streams`; в нём нет `tables` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
+| `target` не `flutter` и не `server` | Исправить значение |
 | Неизвестный ключ на любом уровне спеки | Опечатка в спеке; генератор называет ключ, который, скорее всего, имелся в виду |
 | Значение не той формы: список вместо описания таблицы, число вместо текста | Исправить по сообщению |
 
@@ -4891,9 +4901,9 @@ void onUnknownValue(ClientCall call, UnknownEnumValue unknown) {
 
 Внутри функции Appwrite работает SDK `dart_appwrite`, а не `appwrite` для
 Flutter. Общее у клиента и сервера вынесено в `appwrite_typed_core`, а
-`appwrite_typed_server` ставит его поверх серверного SDK. Клиентов таблиц для
-сервера генератор пока не пишет: пакет даёт то, на чём они будут стоять, и
-подключение к серверу.
+`appwrite_typed_server` ставит его поверх серверного SDK и подключает функцию
+к серверу. Клиенты таблиц для сервера генератор пишет из той же спеки, см.
+[«Клиенты таблиц на сервере»](#клиенты-таблиц-на-сервере-target-server).
 
 ### Три пакета
 
@@ -4903,9 +4913,9 @@ Flutter. Общее у клиента и сервера вынесено в `app
 | `appwrite_typed` | `appwrite 28.4.0` | `^3.12` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone`, и службы клиента: авторизация, Realtime, файлы, транзакции, команды, Presence, Locale, Avatars |
 | `appwrite_typed_server` | `dart_appwrite 31.3.0` | `^3.8` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone` для `dart_appwrite`, и `AppwriteServer` |
 
-Сгенерированные клиентские пакеты импортируют только
-`package:appwrite_typed/appwrite_typed.dart` и после выделения ядра не
-изменились. Порог Dart `^3.8` у общего и серверного ядра — тот же, что у
+Сгенерированные пакеты для Flutter импортируют только
+`package:appwrite_typed/appwrite_typed.dart`, пакеты для сервера — только
+`package:appwrite_typed_server/appwrite_typed_server.dart`. Порог Dart `^3.8` у общего и серверного ядра — тот же, что у
 пакетов функций: старые рантаймы Appwrite загружают их.
 
 Строки, которые читает сервер, строит само ядро: `WireQuery`, `WireOperator`
@@ -4957,6 +4967,54 @@ Future<dynamic> main(final context) async =>
 Проверено на сервере: ключ выполнения читает и пишет строки, токен
 пользователя видит только строки, где у пользователя есть право чтения. См.
 [«Серверное ядро»](#серверное-ядро-1) в разделе о проверке на сервере.
+
+### Клиенты таблиц на сервере: `target: server`
+
+Пакет с `target: server` — те же клиенты таблиц, но для функции или
+бэкенда: на `dart_appwrite` и `appwrite_typed_server`, на Dart `^3.8`.
+Модели, ошибки, фильтры, именованные запросы и агрегации те же, что у пакета
+для Flutter; меняются SDK, импорты и конструктор.
+
+```yaml
+packages:
+  products_client:              # для приложения
+    tables:
+      products:
+        operations: [get, list]
+  products_server:              # для функции
+    target: server
+    tables:
+      products:
+        operations: [get, list, create, update, upsert, delete]
+        queries:
+          getProductBySku: {by: sku}
+```
+
+```dart
+final products = ProductsClient(
+  tablesDB: TablesDB(server.client), // права функции
+  databaseId: 'production',
+  observer: Some(LineObserver(context.log)), // необязательно
+);
+final product = await products.getProductBySku(sku: 'T-1').run();
+```
+
+- Конструктор принимает `observer`, `timeout` и, если клиент читает,
+  `retry` обычными параметрами, как требует Dart 3.8; поведение то же, что
+  у пакета для Flutter.
+- С чьими правами работает клиент, решает `TablesDB`, который ему передан:
+  `TablesDB(server.client)` — права функции,
+  `server.asUser.map(TablesDB.new)` — `Some` с правами вызвавшего
+  пользователя или `None`. См. «Подключение функции».
+- Нет транзакций (`staged`, `operations`): серверные транзакции — отдельная
+  задача. Нет `watch` и `streams`: Realtime у сервера нет.
+- В пакете для сервера только таблицы: `buckets`, `auth`, `teams`,
+  `messaging`, `functions` и `files` у таблицы генератор отклоняет.
+- Новый `pubspec.yaml` берёт `appwrite_typed_server` с pub.dev, где его ещё
+  нет: возьмите его через `path:` или `git:`, как в
+  [`examples/catalog/products_server`](../../examples/catalog/products_server).
+  Генератор проверяет, что в нём есть `appwrite_typed_server`, `dart_appwrite
+  31.3.0`, `dart_mappable` и `fpdart`.
 
 ## Версии и совместимость
 
@@ -5038,7 +5096,8 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Avatars | все 11 методов клиентского SDK: картинки — `AvatarsClient`, фото пользователя и своё фото — у клиента авторизации. Часовой пояс и заголовки скриншота — нет, см. раздел «Avatars» |
 | Locale | все 8 методов клиентского SDK, `LocaleClient`, см. раздел «Locale» |
 | Presences | список, запись, изменение, удаление и `Realtime.upsertPresence`: `PresenceClient`, см. раздел «Presence». Чтения по id записи нет: у пользователя одна запись, её читает `getOf(userId:)`; `ttl` списка и `purge` не взяты |
-| Серверное API (`dart_appwrite`), включая bulk-операции | нет |
+| TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации. Массовые операции, права строк, транзакции и Realtime — нет. См. «Клиенты таблиц на сервере» |
+| Остальное серверное API (`dart_appwrite`): Users, Storage, Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
 
@@ -5972,6 +6031,24 @@ url попадает «not a url», `append` к email и к enum проходи�
 | Оператор колонки `increment` через `ColumnOperator.merged` | значение выросло |
 | `asUser` с JWT пользователя: `Account.get` | тот же пользователь |
 | `asUser` читает таблицу с проверкой прав строк | только строку, где у пользователя есть право чтения |
+
+### Клиенты таблиц на сервере
+
+Живой тест `examples/catalog/products_server/test/live/products_live_test.dart`,
+Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `ProductsClient`
+пакета с `target: server`. Клиент берёт базу параметром, поэтому тест создаёт
+свою базу `frl388_<случайное>` с таблицей `products` из снимка и в конце
+удаляет её.
+
+| Что | Результат |
+|---|---|
+| `createProduct` со своим id и правами; значения по умолчанию сервера | строка, `stock` 0, `currency` `RUB` |
+| `getProduct`, `getProductBySku`, именованный запрос `getProductsOfKind`, `getProducts` | строки и `total` |
+| `getProductBySku` без такой строки | `None` |
+| `updateProduct` с оператором `multiply`, `incrementProduct`, `decrementProduct`, `upsertProduct` | новые значения |
+| Агрегация `getCatalogStats` | число строк |
+| `deleteProduct`, затем `getProduct` | `GetProductNotFound` |
+| `createProduct` с занятым id | `CreateProductAlreadyExists` |
 
 ### Не подтверждено
 

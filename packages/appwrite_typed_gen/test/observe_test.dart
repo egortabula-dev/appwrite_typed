@@ -272,4 +272,52 @@ class PostsClient {
       throwsA(isA<GenerationException>()),
     );
   });
+
+  group('with public named parameters, as Dart 3.8 needs', () {
+    String observed(String constructor) => _squashed(
+      observe(
+        '''
+class PostsClient {
+  $constructor
+
+  TaskEither<GetPostException, Post> getPost() => TaskEither.right(Post());
+}
+''',
+        clients: const {
+          'PostsClient': ObservedTarget(
+            kind: 'table',
+            id: 'posts',
+            transfers: {'getPost'},
+            reads: {'GetPost'},
+          ),
+        },
+        publicNamed: true,
+      ),
+    );
+
+    test('sets the fields in a new initializer list', () {
+      expect(
+        observed('const PostsClient({required Db db});'),
+        contains(
+          'constPostsClient({requiredDbdb,'
+          'Option<ClientObserver>observer=constOption.none(),'
+          'Option<Duration>timeout=constSome(defaultCallTimeout),'
+          'Option<Duration>transferTimeout=constOption.none(),'
+          'Option<RetryPolicy>retry=constOption.none(),})'
+          ':_observer=observer,_timeout=timeout,'
+          '_transferTimeout=transferTimeout,_retry=retry;',
+        ),
+      );
+    });
+
+    test('sets them after the initializers the constructor has', () {
+      expect(
+        observed('const PostsClient({required Db db}) : _db = db;'),
+        contains(
+          ':_db=db,_observer=observer,_timeout=timeout,'
+          '_transferTimeout=transferTimeout,_retry=retry;',
+        ),
+      );
+    });
+  });
 }

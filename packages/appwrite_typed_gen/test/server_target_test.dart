@@ -1,0 +1,327 @@
+import 'dart:io';
+
+import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
+import 'package:path/path.dart' as p;
+import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
+
+const _snapshot = r'''
+{"appwrite": "2.7",
+ "tables": [
+  {"$id": "posts", "columns": [
+    {"key": "title", "type": "varchar", "size": 255, "required": true},
+    {"key": "likes", "type": "integer", "required": true},
+    {"key": "key", "type": "string", "format": "enum", "elements": ["a", "b"], "required": false}
+  ]}
+ ]}''';
+
+/// A spec of one package named `posts_server` with [target] and [rest]
+/// added to its settings.
+String _spec({String target = 'server', String rest = ''}) =>
+    '''
+appwrite: "2.7"
+package: {name: posts_server, target: $target}
+tables:
+  posts:
+    operations: [get, list, create, update, upsert, delete]
+$rest''';
+
+Map<String, String> _generate([String rest = '']) =>
+    generate(Spec.fromYaml(_spec(rest: rest)), Snapshot.fromJson(_snapshot));
+
+Matcher _fails(String fragment) => throwsA(
+  isA<GenerationException>().having(
+    (error) => error.toString(),
+    'message',
+    contains(fragment),
+  ),
+);
+
+/// The message of what [run] throws.
+String _error(void Function() run) {
+  try {
+    run();
+  } on GenerationException catch (error) {
+    return error.toString();
+  }
+  fail('Nothing was thrown.');
+}
+
+/// [source] without whitespace, so a check does not depend on how the
+/// formatter breaks lines.
+String _squashed(String source) => source.replaceAll(RegExp(r'\s+'), '');
+
+void main() {
+  group('a package with `target: server`', () {
+    test('imports dart_appwrite and the server core, not the Flutter '
+        'ones', () {
+      // Act
+      final files = _generate();
+
+      // Assert
+      final client = files['lib/src/posts_client.dart']!;
+      expect(
+        client,
+        contains("import 'package:dart_appwrite/dart_appwrite.dart';"),
+      );
+      expect(
+        files['lib/posts_server.dart'],
+        contains(
+          "export 'package:appwrite_typed_server/appwrite_typed_server.dart';",
+        ),
+      );
+      for (final MapEntry(key: path, value: source) in files.entries) {
+        expect(source, isNot(contains('package:appwrite/')), reason: path);
+        expect(
+          source,
+          isNot(contains('package:appwrite_typed/')),
+          reason: path,
+        );
+      }
+    });
+
+    test('has a constructor Dart 3.8 compiles: public parameters set in '
+        'the initializer list', () {
+      // Act
+      final client = _squashed(_generate()['lib/src/posts_client.dart']!);
+
+      // Assert
+      expect(
+        client,
+        contains(
+          'constPostsClient({requiredTablesDBtablesDB,'
+          'requiredStringdatabaseId,'
+          'Option<ClientObserver>observer=constOption.none(),'
+          'Option<Duration>timeout=constSome(defaultCallTimeout),'
+          'Option<RetryPolicy>retry=constOption.none(),})'
+          ':_tablesDB=tablesDB,_databaseId=databaseId,'
+          '_observer=observer,_timeout=timeout,_retry=retry;',
+        ),
+      );
+      expect(client, isNot(contains('this._')));
+    });
+
+    test('has no transactions: the server ones are a later step', () {
+      // Act
+      final client = _generate()['lib/src/posts_client.dart']!;
+
+      // Assert
+      expect(client, isNot(contains('staged(')));
+      expect(client, isNot(contains('get operations')));
+      expect(client, isNot(contains('StagedPostsClient')));
+    });
+
+    test('is created with a pubspec on Dart 3.8 and dart_appwrite', () {
+      // Act
+      final pubspec = _generate()['pubspec.yaml']!;
+
+      // Assert
+      expect(pubspec, contains('sdk: ^3.8.0'));
+      expect(pubspec, contains('dart_appwrite: $dartAppwriteSdkVersion'));
+      expect(pubspec, contains('appwrite_typed_server:'));
+      expect(pubspec, isNot(contains('flutter')));
+      expect(pubspec, isNot(contains('appwrite_typed:')));
+    });
+
+    test('pins the dart_appwrite of the server core', () {
+      // Arrange
+      final core =
+          loadYaml(
+                File(
+                  '../appwrite_typed_server/pubspec.yaml',
+                ).readAsStringSync(),
+              )
+              as YamlMap;
+
+      // Assert
+      expect(
+        (core['dependencies'] as YamlMap)['dart_appwrite'],
+        dartAppwriteSdkVersion,
+      );
+    });
+
+    for (final (what, rest, message) in [
+      (
+        'buckets',
+        'buckets:\n  avatars: {}\n',
+        '`buckets`, bucket clients, belongs to a package with '
+            '`target: flutter`',
+      ),
+      (
+        'auth',
+        'auth: {}\n',
+        '`auth`, the account of the user, belongs to a package with '
+            '`target: flutter`',
+      ),
+      (
+        'teams',
+        'teams: {}\n',
+        '`teams`, the teams of the account, belongs',
+      ),
+      (
+        'messaging',
+        'messaging: {}\n',
+        '`messaging`, the topics of the account, belongs',
+      ),
+      (
+        'functions',
+        'functions:\n  reports: {}\n',
+        '`functions`, the clients that call functions, belongs',
+      ),
+    ]) {
+      test('refuses $what', () {
+        expect(
+          () => Spec.fromYaml(_spec(rest: rest)),
+          _fails(message),
+        );
+      });
+    }
+
+    test('refuses `files` of a table, which point at bucket clients', () {
+      expect(
+        () => Spec.fromYaml(_spec(rest: '    files: {title: avatars}\n')),
+        _fails('table `posts` cannot declare `files`'),
+      );
+    });
+
+    test('without tables is told it needs them, and nothing a server '
+        'package cannot have', () {
+      // Act
+      final error = _error(
+        () => Spec.fromYaml(
+          'appwrite: "2.7"\n'
+          'package: {name: posts_server, target: server}\n'
+          'teams: {}\n',
+        ),
+      );
+
+      // Assert
+      expect(error, contains('needs a `tables` mapping: a package with'));
+      expect(error, contains('`teams`, the teams of the account, belongs'));
+      expect(error, isNot(contains('needs `auth`')));
+      expect(error, isNot(contains('a `buckets` mapping')));
+    });
+
+    test('may take a name only the Flutter runtime declares', () {
+      // Act: `SessionId` is declared by `appwrite_typed` alone.
+      final files = generate(
+        Spec.fromYaml(
+          _spec().replaceFirst('  posts:\n', '  posts:\n    model: Session\n'),
+        ),
+        Snapshot.fromJson(_snapshot),
+      );
+
+      // Assert
+      expect(files['lib/src/models/session_id.dart'], contains('SessionId'));
+    });
+
+    test('may not take a name of the server runtime, and says which', () {
+      // The enum of the column `key` of the model `Missing` is `MissingKey`.
+      expect(
+        () => generate(
+          Spec.fromYaml(
+            _spec().replaceFirst(
+              '  posts:\n',
+              '  posts:\n    model: Missing\n',
+            ),
+          ),
+          Snapshot.fromJson(_snapshot),
+        ),
+        _fails('which the runtime package appwrite_typed_server declares'),
+      );
+    });
+
+    test('refuses a table that watches rows or declares streams', () {
+      expect(
+        () => Spec.fromYaml(
+          _spec().replaceFirst('delete]', 'delete, watch]'),
+        ),
+        _fails('table `posts` cannot `watch` rows or declare `streams`'),
+      );
+    });
+
+    test('is `flutter` or `server`, nothing else', () {
+      expect(
+        () => Spec.fromYaml(_spec(target: 'web')),
+        _fails('`target` is `flutter` or `server`, not `web`'),
+      );
+    });
+
+    test('is a Flutter package when `target` is not given', () {
+      // Act
+      final spec = Spec.fromYaml(
+        _spec().replaceFirst(', target: server', ''),
+      );
+
+      // Assert
+      expect(spec.target, Target.flutter);
+    });
+  });
+
+  group('the pubspec of a server package', () {
+    late Directory directory;
+
+    setUp(() {
+      directory = Directory.systemTemp.createTempSync('server_target_');
+      File(
+        p.join(directory.path, 'appwrite_typed.yaml'),
+      ).writeAsStringSync(_spec());
+      File(
+        p.join(directory.path, 'schema.snapshot.json'),
+      ).writeAsStringSync(_snapshot);
+    });
+
+    tearDown(() => directory.deleteSync(recursive: true));
+
+    String spec() => p.join(directory.path, 'appwrite_typed.yaml');
+
+    File pubspec() =>
+        File(p.join(directory.path, 'posts_server', 'pubspec.yaml'));
+
+    test('is resolved with dart, not flutter', () {
+      // Act
+      final package =
+          generateProject(spec())[p.join(
+            directory.path,
+            'posts_server',
+          )]!;
+
+      // Assert
+      expect(package.build, GeneratedPackage.functionBuild);
+    });
+
+    test('is taken as it is created', () {
+      // Arrange
+      generateToDisk(spec());
+
+      // Act and assert
+      expect(() => generateProject(spec()), returnsNormally);
+    });
+
+    for (final (what, edit, message) in [
+      (
+        'no dart_appwrite',
+        (String pubspec) =>
+            pubspec.replaceFirst(RegExp('  dart_appwrite: .*\n'), ''),
+        '`dart_appwrite` is not a dependency',
+      ),
+      (
+        'no server core',
+        (String pubspec) => pubspec.replaceFirst(
+          RegExp('  appwrite_typed_server: .*\n'),
+          '',
+        ),
+        '`appwrite_typed_server` is not a dependency',
+      ),
+    ]) {
+      test('stops the run when it has $what', () {
+        // Arrange
+        generateToDisk(spec());
+        pubspec().writeAsStringSync(edit(pubspec().readAsStringSync()));
+
+        // Act and assert
+        expect(() => generateProject(spec()), _fails(message));
+      });
+    }
+  });
+}

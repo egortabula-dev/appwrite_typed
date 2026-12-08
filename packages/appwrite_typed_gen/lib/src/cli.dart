@@ -329,7 +329,7 @@ abstract class _SpecCommand extends Command<int> {
             ..writeln(result.stderr);
           if (command.contains('pub')) {
             io.err.writeln(
-              'If pub cannot find appwrite_typed or '
+              'If pub cannot find appwrite_typed, appwrite_typed_server or '
               'appwrite_functions_router, they are not on pub.dev yet: in '
               '$output/pubspec.yaml take them by `path:` or `git:`, then run '
               '`awgen generate` again. The generator does not rewrite that '

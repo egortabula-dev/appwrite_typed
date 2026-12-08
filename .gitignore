@@ -9,6 +9,7 @@ coverage/
 # Lock files of the packages; the example application keeps its own.
 /packages/*/pubspec.lock
 /examples/*/*_client/pubspec.lock
+/examples/*/*_server/pubspec.lock
 /examples/*/*_function/pubspec.lock
 /examples/*/*_e2e/pubspec.lock
 
