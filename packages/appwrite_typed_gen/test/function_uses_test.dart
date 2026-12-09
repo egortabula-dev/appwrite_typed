@@ -187,7 +187,7 @@ void main() {
       // Assert
       expect(
         files['lib/src/generated/tables.dart'],
-        contains("const reportsScopes = ['rows.read'];"),
+        contains('const reportsScopes = [ProjectKeyScopes.rowsRead];'),
       );
     });
 
@@ -240,7 +240,10 @@ void main() {
       expect(client, contains('setPurchasePermissions('));
       expect(
         files['lib/src/generated/tables.dart'],
-        contains("const reportsScopes = ['rows.read', 'rows.write'];"),
+        contains(
+          'const reportsScopes = '
+          '[ProjectKeyScopes.rowsRead, ProjectKeyScopes.rowsWrite];',
+        ),
       );
     });
 
@@ -539,11 +542,14 @@ void main() {
 
     test('read or write rows, never the schema', () {
       for (final scopes in FunctionSpec.operationScopes.values) {
-        expect(scopes.toSet().difference({'rows.read', 'rows.write'}), isEmpty);
+        expect(
+          scopes.toSet().difference({KeyScope.rowsRead, KeyScope.rowsWrite}),
+          isEmpty,
+        );
       }
       expect(FunctionSpec.operationScopes['permissions'], [
-        'rows.read',
-        'rows.write',
+        KeyScope.rowsRead,
+        KeyScope.rowsWrite,
       ]);
       expect(FunctionSpec.operationScopes['operators'], isEmpty);
     });

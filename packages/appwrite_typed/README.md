@@ -2331,8 +2331,9 @@ final page = await reports
 | `method` | метод запроса | `requestMethod` |
 | `path` | путь запроса | `requestPath` |
 
-`FunctionExecution` несёт ещё `method` и `path`: по ним видно, какой маршрут
-запускался. Отказ сервера на фильтр — `GetExecutionsRejected` с текстом.
+`FunctionExecution` несёт ещё `method` (`Option<ExecutionMethod>` SDK:
+`None`, если сервер метода не назвал или назвал незнакомый) и `path`: по ним
+видно, какой маршрут запускался. Отказ сервера на фильтр — `GetExecutionsRejected` с текстом.
 Какие поля сервер даёт фильтровать, сверено с исходниками Appwrite
 (`Validator/Queries/Executions.php`, ветка `main`, 02.12.2026); на живом
 сервере не проверено. Сервер фильтрует ещё по `trigger` и `deploymentId`,
@@ -2519,7 +2520,7 @@ ReportsEnv(reportsRegion: 'eu'))`.
 final functions = FakeFunctions({
   'reports': (call) async {
     final response = await FunctionTester(main).send(
-      call.method, call.path, text: call.body, headers: call.headers,
+      call.method.value, call.path, text: call.body, headers: call.headers,
     );
     return FakeFunctionAnswer(
       response.status, body: response.text, headers: response.headers,
@@ -2604,7 +2605,8 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
   выполнения, а без неё —
   `database` спеки, константа `reportsDatabaseId`. Так одна сборка работает
   с базой другого окружения.
-- **Права ключа функции** выводятся из `uses`: константа `reportsScopes`.
+- **Права ключа функции** выводятся из `uses`: константа `reportsScopes`,
+  список `ProjectKeyScopes` из `dart_appwrite`.
   Чтение (`get`, `list`, именованные запросы, агрегации) — `rows.read`,
   запись (`create`, `update`, `upsert`, счётчики, `delete` и операции над
   многими строками) — `rows.write`, `permissions` — оба, `operators` —
@@ -2674,7 +2676,7 @@ functions:
       name: Reports              # имя на сервере; по умолчанию id
       runtime: dart-3.11         # Dart 3.8 или новее; по умолчанию dart-3.11
       timeout: 15                # секунды; по умолчанию 15
-      execute: [users]           # кто может вызвать; по умолчанию никто, кроме ключей API
+      execute: [users]           # роли, кто может вызвать; по умолчанию никто, кроме ключей API
       schedule: "0 3 * * *"      # CRON
       events: [users.*.create]   # события сервера
       logging: true              # по умолчанию true
@@ -2695,6 +2697,13 @@ awgen deploy [--env <имя>] [--function <id>] [--env-file <путь>] [--dry-r
   Настройки, которых спека не описывает (подключение к git-репозиторию,
   `specification`), обновление оставляет как есть. Без `execute` функцию
   вызывают только с ключом API, и `deploy` об этом напоминает.
+- **Роли и права проверяются в спеке.** `execute` — роли Appwrite: `any`,
+  `guests`, `users`, `users/verified`, `users/unverified`, `user:<id>`,
+  `user:<id>/verified`, `team:<id>`, `team:<id>/<роль>`, `member:<id>`,
+  `label:<метка>`. `scopes` — права ключа так, как их называет сервер
+  (`users.read`, `files.write`), из списка `ProjectKeyScopes` SDK
+  `dart_appwrite` 31.3.0. Незнакомую роль или право спека не примет, с
+  местом в файле.
 - **Значения переменных** спека не хранит: они из окружения процесса и из
   файлов `--env-file` (строки `KEY=value`; окружение процесса важнее).
   Обязательная переменная без значения — ошибка до любой записи на сервер.

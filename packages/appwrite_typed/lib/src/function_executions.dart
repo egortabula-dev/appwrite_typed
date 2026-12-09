@@ -49,7 +49,7 @@ final class FunctionExecution {
     required this.id,
     required this.state,
     required this.createdAt,
-    this.method = '',
+    this.method = const Option.none(),
     this.path = '',
     this.statusCode = const Option.none(),
     this.scheduledAt = const Option.none(),
@@ -61,7 +61,13 @@ final class FunctionExecution {
     id: ExecutionId(execution.$id),
     state: ExecutionState.values.byName(execution.status.value),
     createdAt: DateTime.parse(execution.$createdAt),
-    method: execution.requestMethod,
+    method: Option.fromNullable(
+      ExecutionMethod.values
+          .where(
+            (known) => known.value == execution.requestMethod.toUpperCase(),
+          )
+          .firstOrNull,
+    ),
     path: execution.requestPath,
     // The server sends 0 until the function has answered.
     statusCode: Option.fromPredicate(
@@ -83,8 +89,10 @@ final class FunctionExecution {
   /// When the execution was created.
   final DateTime createdAt;
 
-  /// The method of HTTP the function was called with, such as `POST`.
-  final String method;
+  /// The method of HTTP the function was called with, such as
+  /// [ExecutionMethod.pOST]; none when the server names none, or one this
+  /// build does not know.
+  final Option<ExecutionMethod> method;
 
   /// The path the function was called with, with its query, if any.
   final String path;
@@ -527,7 +535,7 @@ final class FunctionExecutions {
   /// function's to say. A failure is only what kept the function from
   /// being asked.
   TaskEither<ExecutionFailure, FunctionResponse> call({
-    required String method,
+    required ExecutionMethod method,
     required String path,
     Option<String> body = const Option.none(),
     Map<String, String> headers = const {},
@@ -571,7 +579,7 @@ final class FunctionExecutions {
   /// Nothing the function answers comes back: the server keeps only the
   /// state of the execution and its status code, which [get] reads.
   TaskEither<ExecutionFailure, ExecutionId> start({
-    required String method,
+    required ExecutionMethod method,
     required String path,
     Option<String> body = const Option.none(),
     Map<String, String> headers = const {},
@@ -650,7 +658,7 @@ final class FunctionExecutions {
   );
 
   TaskEither<ExecutionFailure, models.Execution> _create({
-    required String method,
+    required ExecutionMethod method,
     required String path,
     required Option<String> body,
     required Map<String, String> headers,
@@ -662,9 +670,7 @@ final class FunctionExecutions {
       body: body.toNullable(),
       xasync: async,
       path: path,
-      method: ExecutionMethod.values.firstWhere(
-        (known) => known.value == method,
-      ),
+      method: method,
       headers: {
         ...headers,
         if (body.isSome()) 'content-type': 'application/json',

@@ -40,7 +40,7 @@ class ReportsFunctionClient {
     required String idempotencyKey,
   }) => _executions
       .call(
-        method: 'POST',
+        method: ExecutionMethod.pOST,
         path: '/reports',
         body: Some(jsonEncode(input.toMap())),
         headers: {'Idempotency-Key': idempotencyKey},
@@ -67,7 +67,7 @@ class ReportsFunctionClient {
     Option<String> language = const Option.none(),
   }) => _executions
       .call(
-        method: 'GET',
+        method: ExecutionMethod.gET,
         path: '/reports/${Uri.encodeComponent(reportId)}',
         headers: {
           if (language case Some(:final value)) 'Accept-Language': value,
@@ -91,7 +91,10 @@ class ReportsFunctionClient {
   TaskEither<DeleteReportException, Unit> deleteReport({
     required String reportId,
   }) => _executions
-      .call(method: 'DELETE', path: '/reports/${Uri.encodeComponent(reportId)}')
+      .call(
+        method: ExecutionMethod.dELETE,
+        path: '/reports/${Uri.encodeComponent(reportId)}',
+      )
       .mapLeft(DeleteReportException.fromFailure)
       .chainEither(DeleteReportException.fromResponse)
       .timedOut(_timeout, DeleteReportTimedOut.new)
@@ -107,7 +110,7 @@ class ReportsFunctionClient {
 
   /// Calls `GET /tags` of the function `reports` and waits for its answer.
   TaskEither<GetTagsException, List<String>> getTags() => _executions
-      .call(method: 'GET', path: '/tags')
+      .call(method: ExecutionMethod.gET, path: '/tags')
       .mapLeft(GetTagsException.fromFailure)
       .chainEither(GetTagsException.fromResponse)
       .timedOut(_timeout, GetTagsTimedOut.new)
@@ -131,7 +134,7 @@ class ReportsFunctionClient {
     Option<DateTime> at = const Option.none(),
   }) => _executions
       .start(
-        method: 'POST',
+        method: ExecutionMethod.pOST,
         path: '/views',
         body: Some(jsonEncode(input.toMap())),
         at: at,
@@ -154,7 +157,7 @@ class ReportsFunctionClient {
     required String reportId,
   }) => _executions
       .call(
-        method: 'GET',
+        method: ExecutionMethod.gET,
         path: '/reports/${Uri.encodeComponent(reportId)}/views',
       )
       .mapLeft(GetViewsException.fromFailure)

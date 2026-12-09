@@ -818,11 +818,14 @@ String _emitTables(FunctionSpec function, UsedTables tables, String package) {
   final name = function.tablesClass;
   final prefix = camel(function.name);
   final retries = tables.clients.any((client) => client.retries);
-  final scopes = function.scopes.map((scope) => "'$scope'").join(', ');
+  final scopes = function.scopes
+      .map((scope) => 'ProjectKeyScopes.${scope.name}')
+      .join(', ');
   final uris = {
     'package:appwrite_functions_router/appwrite_functions_router.dart',
     'package:appwrite_typed_server/appwrite_typed_server.dart',
     'package:dart_appwrite/dart_appwrite.dart',
+    'package:dart_appwrite/enums.dart',
     'package:fpdart/fpdart.dart',
     for (final client in tables.clients)
       'package:$package/${client.path.substring('lib/'.length)}',

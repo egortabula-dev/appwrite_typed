@@ -191,7 +191,11 @@ void main() {
       expect(await viewsStatus(), 500);
 
       // Restore the scopes of the spec.
-      await _call('PUT', '/functions/$_functionId', _settings(reportsScopes));
+      await _call(
+        'PUT',
+        '/functions/$_functionId',
+        _settings([for (final scope in reportsScopes) scope.value]),
+      );
       expect(await viewsStatus(), 200);
     });
 
