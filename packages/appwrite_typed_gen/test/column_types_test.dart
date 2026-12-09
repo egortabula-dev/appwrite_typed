@@ -347,9 +347,10 @@ structs:
       final names = {
         for (final directory in [dir, '../appwrite_typed_core/lib/src'])
           for (final file in Directory(directory).listSync().whereType<File>())
-            // The strings of the server are built in a library the generated
-            // packages do not import.
-            if (!file.path.endsWith('/wire.dart'))
+            // The strings of the server and the steps of a transaction are
+            // in a library the generated packages do not import.
+            if (!file.path.endsWith('/wire.dart') &&
+                !file.path.endsWith('/transaction_engine.dart'))
               for (final match in declared.allMatches(file.readAsStringSync()))
                 match[1]!,
       };

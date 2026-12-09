@@ -364,6 +364,95 @@ void main() {
       expect(await count(const []), 0);
     });
 
+    test('commits a transaction of several steps, and rolls back one that '
+        'fails', () async {
+      // Arrange
+      final transactions = TransactionsClient(tablesDB: tables);
+      const a = ProductId('tx-a');
+      const b = ProductId('tx-b');
+      Future<Option<int>> stockOf(ProductId id) async =>
+          (await products.getProduct(productId: id).run()).match(
+            (_) => const None(),
+            (product) => Some(product.stock),
+          );
+
+      // Act: two rows and a counter in one request
+      await _value(
+        transactions.commit([
+          products.operations.createProduct(
+            productId: a,
+            payload: const ProductCreatePayload(
+              title: 'A',
+              sku: 'TX-A',
+              price: 1,
+            ),
+            permissions: const [],
+          ),
+          products.operations.createProduct(
+            productId: b,
+            payload: const ProductCreatePayload(
+              title: 'B',
+              sku: 'TX-B',
+              price: 1,
+              stock: 2,
+            ),
+            permissions: const [],
+          ),
+          products.operations.incrementProduct(
+            productId: a,
+            column: ProductFields.stock,
+            by: 3,
+          ),
+        ]),
+      );
+
+      // Assert
+      expect(await stockOf(a), const Some(3));
+      expect(await stockOf(b), const Some(2));
+
+      // Act: staged calls, and a body that fails after them
+      final failed = await transactions
+          .run<String, Unit>(
+            body: (id) => products
+                .staged(id)
+                .deleteProduct(productId: a)
+                .mapLeft((failure) => '$failure')
+                .flatMap((_) => TaskEither.left('stop')),
+            onException: (exception) => '$exception',
+          )
+          .run();
+
+      // Assert: rolled back, nothing applied
+      expect(failed, const Left<String, Unit>('stop'));
+      expect(await stockOf(a), const Some(3));
+
+      // Act: the same steps, committed
+      await _value(
+        transactions.run<String, Unit>(
+          body: (id) {
+            final staged = products.staged(id);
+            return staged
+                .deleteProduct(productId: a)
+                .mapLeft((failure) => '$failure')
+                .flatMap(
+                  (_) => staged
+                      .updateProduct(
+                        productId: b,
+                        payload: const ProductUpdatePayload(title: Some('B2')),
+                      )
+                      .mapLeft((failure) => '$failure'),
+                );
+          },
+          onException: (exception) => '$exception',
+        ),
+      );
+
+      // Assert
+      expect(await stockOf(a), const None());
+      expect((await _value(products.getProduct(productId: b))).title, 'B2');
+      await _value(products.deleteProduct(productId: b));
+    });
+
     test('reads and replaces the permissions of a row', () async {
       // Arrange: a row made with an API key and no permissions has none
       const id = ProductId('perm');

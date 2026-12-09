@@ -1035,8 +1035,7 @@ TaskEither<${updateMany}Exception, Map<String, dynamic>>.fromPredicate(
     Operation.delete,
   ].where(offered.contains).toList();
   final staged = 'Staged${t.client}';
-  // Transactions are a client of the Flutter SDK: a server package has none.
-  final transacts = writes.isNotEmpty && !target.isServer;
+  final transacts = writes.isNotEmpty;
   if (transacts) {
     methods.add('''
   /// The write operations of this client, staged in the transaction

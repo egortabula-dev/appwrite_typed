@@ -52,7 +52,7 @@ const _families =
       'ClearPresence': ClearPresenceException.fromError,
       'SubscribeToTopic': SubscribeToTopicException.fromError,
       'UnsubscribeFromTopic': UnsubscribeFromTopicException.fromError,
-      'Transaction': TransactionException.fromError,
+      'Transaction': transactionExceptionOf,
       'CreateTeam': CreateTeamException.fromError,
       'GetTeams': GetTeamsException.fromError,
       'GetTeam': GetTeamException.fromError,
@@ -85,10 +85,17 @@ final _declaration = RegExp(
   multiLine: true,
 );
 
+/// The files that declare the failures of the package: its own, and the
+/// transactions it shares with the server through the core.
+List<File> _sources() => [
+  ...Directory('lib/src').listSync().whereType<File>(),
+  File('../appwrite_typed_core/lib/src/transactions.dart'),
+];
+
 /// Every variant the package declares: its name, its family, and what it
 /// implements.
 List<({String name, String family, String? interface})> _variants() => [
-  for (final file in Directory('lib/src').listSync().whereType<File>())
+  for (final file in _sources())
     for (final match in _declaration.allMatches(file.readAsStringSync()))
       (name: match[1]!, family: match[2]!, interface: match[3]),
 ];
@@ -193,7 +200,7 @@ void main() {
         multiLine: true,
       );
       final all = [
-        for (final file in Directory('lib/src').listSync().whereType<File>())
+        for (final file in _sources())
           ...declared.allMatches(file.readAsStringSync()),
       ];
 

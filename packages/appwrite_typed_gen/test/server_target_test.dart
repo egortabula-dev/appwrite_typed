@@ -98,17 +98,24 @@ void main() {
           '_observer=observer,_timeout=timeout,_retry=retry;',
         ),
       );
-      expect(client, isNot(contains('this._')));
+      // Private named parameters are Dart 3.12; positional ones are older.
+      expect(client, isNot(contains('required this._')));
     });
 
-    test('has no transactions: the server ones are a later step', () {
+    test('stages its writes in a transaction and gives them as operations, '
+        'on Dart 3.8', () {
       // Act
       final client = _generate()['lib/src/posts_client.dart']!;
 
       // Assert
-      expect(client, isNot(contains('staged(')));
-      expect(client, isNot(contains('get operations')));
-      expect(client, isNot(contains('StagedPostsClient')));
+      expect(client, contains('StagedPostsClient staged(TransactionId'));
+      expect(client, contains('PostsClientOperations get operations'));
+      expect(client, contains('transactionId: _transactionId.value,'));
+      expect(
+        client,
+        contains("import 'package:dart_appwrite/dart_appwrite.dart';"),
+      );
+      expect(client, isNot(contains('package:appwrite/')));
     });
 
     test('is created with a pubspec on Dart 3.8 and dart_appwrite', () {

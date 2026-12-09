@@ -854,6 +854,406 @@ class ProductsClient {
               target: 'products',
             ),
           );
+
+  /// The write operations of this client, staged in the transaction
+  /// [transactionId] instead of applied at once.
+  ///
+  /// The transaction is opened and committed by `TransactionsClient.run`.
+  StagedProductsClient staged(TransactionId transactionId) =>
+      StagedProductsClient._(
+        _tablesDB,
+        _databaseId,
+        transactionId,
+        _observer,
+        _timeout,
+      );
+
+  /// The write operations of this client as values, sent by
+  /// `TransactionsClient.commit` together and in one request.
+  ProductsClientOperations get operations =>
+      ProductsClientOperations._(_databaseId);
+}
+
+/// The write operations of [ProductsClient] staged in a transaction.
+///
+/// Obtained from [ProductsClient.staged]. Nothing staged here is applied, or
+/// visible to other reads, until the transaction is committed; if it is
+/// rolled back or its commit fails, none of it happens.
+///
+/// A staged call returns no row: the row the server answers with is not
+/// complete before the commit. Read it afterwards if it is needed.
+class StagedProductsClient {
+  const StagedProductsClient._(
+    this._tablesDB,
+    this._databaseId,
+    this._transactionId,
+    this._observer,
+    this._timeout,
+  );
+
+  /// The observer of the client these operations come from.
+  final Option<ClientObserver> _observer;
+
+  /// The time limit of the client these operations come from.
+  final Option<Duration> _timeout;
+
+  final TablesDB _tablesDB;
+  final String _databaseId;
+  final TransactionId _transactionId;
+
+  /// Stages the creation of a product from [payload] and
+  /// returns the id the row will have.
+  ///
+  /// The row does not exist until the transaction is committed. The server
+  /// checks the values at that moment too: a wrong value fails the commit,
+  /// not this call.
+  TaskEither<CreateProductException, ProductId> createProduct({
+    required ProductCreatePayload payload,
+
+    Option<ProductId> productId = const Option.none(),
+    Option<List<String>> permissions = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.createRow(
+              databaseId: _databaseId,
+              tableId: ProductsClient._productsTableId,
+              rowId: productId.map((id) => id.value).getOrElse(ID.unique),
+              data: payload.toData(),
+              permissions: permissions.toNullable(),
+              transactionId: _transactionId.value,
+            ),
+            CreateProductException.fromError,
+          )
+          .map((row) => ProductId(row.$id))
+          .timedOut(_timeout, CreateProductTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'StagedProductsClient',
+              method: 'createProduct',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+            ),
+          );
+
+  /// Stages the change of the columns set in [payload] on the product with
+  /// [productId].
+  ///
+  /// The change is applied when the transaction is committed, and the values
+  /// are checked at that moment.
+  ///
+  /// [operators] change more columns on the server, from the values the row
+  /// has at that moment. A column the payload sets cannot have an operator too.
+  TaskEither<UpdateProductException, Unit> updateProduct({
+    required ProductId productId,
+    ProductUpdatePayload payload = const ProductUpdatePayload(),
+    Option<List<String>> permissions = const Option.none(),
+    List<ColumnOperator<ProductDocument>> operators = const [],
+  }) =>
+      TaskEither<UpdateProductException, Map<String, dynamic>>.fromEither(
+            ColumnOperator.merged(
+                  payload.toData(),
+                  operators,
+                  replacesData: false,
+                )
+                .mapLeft<UpdateProductException>(
+                  UpdateProductInvalidOperator.new,
+                )
+                .filterOrElse(
+                  (data) => data.isNotEmpty || permissions.isSome(),
+                  (_) => const UpdateProductNothingToUpdate(),
+                ),
+          )
+          .flatMap(
+            (data) => TaskEither.tryCatch(() async {
+              // The answer is not read: until the commit, the row it holds
+              // carries operators in place of their results.
+              await _tablesDB.updateRow(
+                databaseId: _databaseId,
+                tableId: ProductsClient._productsTableId,
+                rowId: productId.value,
+                data: data,
+                permissions: permissions.toNullable(),
+                transactionId: _transactionId.value,
+              );
+              return unit;
+            }, UpdateProductException.fromError),
+          )
+          .timedOut(_timeout, UpdateProductTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedProductsClient',
+              method: 'updateProduct',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+          );
+
+  /// Stages the creation of the product with [productId] from [payload], or the
+  /// replacement of its columns when it already exists.
+  ///
+  /// An operator of [operators] takes the place of the value [payload] has
+  /// for its column. On a new row it starts from an empty cell: an
+  /// increment by 5 gives 5.
+  TaskEither<UpsertProductException, Unit> upsertProduct({
+    required ProductId productId,
+    required ProductCreatePayload payload,
+
+    Option<List<String>> permissions = const Option.none(),
+    List<ColumnOperator<ProductDocument>> operators = const [],
+  }) =>
+      TaskEither<UpsertProductException, Map<String, dynamic>>.fromEither(
+            ColumnOperator.merged(
+              payload.toData(),
+              operators,
+              replacesData: true,
+            ).mapLeft<UpsertProductException>(UpsertProductInvalidOperator.new),
+          )
+          .flatMap(
+            (data) => TaskEither.tryCatch(() async {
+              await _tablesDB.upsertRow(
+                databaseId: _databaseId,
+                tableId: ProductsClient._productsTableId,
+                rowId: productId.value,
+                data: data,
+                permissions: permissions.toNullable(),
+                transactionId: _transactionId.value,
+              );
+              return unit;
+            }, UpsertProductException.fromError),
+          )
+          .timedOut(_timeout, UpsertProductTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedProductsClient',
+              method: 'upsertProduct',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+          );
+
+  /// Stages adding [by] to [column] of the product with [productId].
+  ///
+  /// The change is applied when the transaction is committed.
+  TaskEither<IncrementProductException, Unit> incrementProduct({
+    required ProductId productId,
+    required NumColumn<ProductDocument, num> column,
+    num by = 1,
+    Option<num> max = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(() async {
+            await _tablesDB.incrementRowColumn(
+              databaseId: _databaseId,
+              tableId: ProductsClient._productsTableId,
+              rowId: productId.value,
+              column: column.key,
+              value: by.toDouble(),
+              max: max.map((value) => value.toDouble()).toNullable(),
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          }, IncrementProductException.fromError)
+          .timedOut(_timeout, IncrementProductTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedProductsClient',
+              method: 'incrementProduct',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+          );
+
+  /// Stages subtracting [by] from [column] of the product with [productId].
+  ///
+  /// The change is applied when the transaction is committed.
+  TaskEither<DecrementProductException, Unit> decrementProduct({
+    required ProductId productId,
+    required NumColumn<ProductDocument, num> column,
+    num by = 1,
+    Option<num> min = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(() async {
+            await _tablesDB.decrementRowColumn(
+              databaseId: _databaseId,
+              tableId: ProductsClient._productsTableId,
+              rowId: productId.value,
+              column: column.key,
+              value: by.toDouble(),
+              min: min.map((value) => value.toDouble()).toNullable(),
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          }, DecrementProductException.fromError)
+          .timedOut(_timeout, DecrementProductTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedProductsClient',
+              method: 'decrementProduct',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+          );
+
+  /// Stages the deletion of the product with [productId].
+  ///
+  /// The row is deleted when the transaction is committed.
+  TaskEither<DeleteProductException, Unit> deleteProduct({
+    required ProductId productId,
+  }) =>
+      TaskEither.tryCatch(() async {
+            await _tablesDB.deleteRow(
+              databaseId: _databaseId,
+              tableId: ProductsClient._productsTableId,
+              rowId: productId.value,
+              transactionId: _transactionId.value,
+            );
+            return unit;
+          }, DeleteProductException.fromError)
+          .timedOut(_timeout, DeleteProductTimedOut.new)
+          .observed(
+            _observer,
+            ClientCall(
+              client: 'StagedProductsClient',
+              method: 'deleteProduct',
+              targetKind: CallTargetKind.table,
+              target: 'products',
+              itemId: Some(productId.value),
+            ),
+          );
+}
+
+/// The write operations of [ProductsClient] as values: nothing is sent when
+/// one is made.
+///
+/// Obtained from [ProductsClient.operations]. `TransactionsClient.commit`
+/// sends them, with those of other clients, in one request, and applies
+/// all of them or none.
+class ProductsClientOperations {
+  const ProductsClientOperations._(this._databaseId);
+
+  final String _databaseId;
+
+  /// The creation of the product [productId] from [payload].
+  ///
+  /// The id is made by the caller: `commit` answers with no rows, and the
+  /// id is what the row is read by afterwards, and what tells a repeated
+  /// write from a new one.
+  ///
+  /// The row gets [permissions] and no others: unlike a row created by
+  /// itself, it does not get those of its creator. Pass `const []` for a
+  /// table without row security.
+  RowOperation createProduct({
+    required ProductId productId,
+    required ProductCreatePayload payload,
+    required List<String> permissions,
+  }) => RowOperation.create(
+    databaseId: _databaseId,
+    tableId: ProductsClient._productsTableId,
+    rowId: productId.value,
+    data: payload.toData(),
+    permissions: permissions,
+  );
+
+  /// The change of the columns set in [payload] on the product with [productId].
+  ///
+  /// A change of nothing is refused by `commit` before it sends anything.
+  ///
+  /// Pass [permissions] to replace the permissions of the row. They can be
+  /// changed on their own, with an empty [payload].
+  ///
+  /// [operators] change more columns on the server, from the values the row
+  /// has at that moment. A column the payload sets cannot have an operator too.
+  RowOperation updateProduct({
+    required ProductId productId,
+    ProductUpdatePayload payload = const ProductUpdatePayload(),
+    Option<List<String>> permissions = const Option.none(),
+    List<ColumnOperator<ProductDocument>> operators = const [],
+  }) => RowOperation.update(
+    databaseId: _databaseId,
+    tableId: ProductsClient._productsTableId,
+    rowId: productId.value,
+    data: payload.toData(),
+    permissions: permissions,
+    operators: operators,
+  );
+
+  /// The creation of the product with [productId] from [payload], or the
+  /// replacement of its columns when it already exists.
+  ///
+  /// The row gets [permissions] and no others: unlike a row created by
+  /// itself, it does not get those of its creator. Pass `const []` for a
+  /// table without row security.
+  ///
+  /// An operator of [operators] takes the place of the value [payload] has
+  /// for its column. On a new row it starts from an empty cell: an
+  /// increment by 5 gives 5.
+  RowOperation upsertProduct({
+    required ProductId productId,
+    required ProductCreatePayload payload,
+    required List<String> permissions,
+    List<ColumnOperator<ProductDocument>> operators = const [],
+  }) => RowOperation.upsert(
+    databaseId: _databaseId,
+    tableId: ProductsClient._productsTableId,
+    rowId: productId.value,
+    data: payload.toData(),
+    permissions: permissions,
+    operators: operators,
+  );
+
+  /// The addition of [by] to [column] of the product with [productId], in one
+  /// step on the server.
+  ///
+  /// The commit fails when the value would go past [max] or the bound of the
+  /// column, and nothing is applied.
+  RowOperation incrementProduct({
+    required ProductId productId,
+    required NumColumn<ProductDocument, num> column,
+    num by = 1,
+    Option<num> max = const Option.none(),
+  }) => RowOperation.increment(
+    databaseId: _databaseId,
+    tableId: ProductsClient._productsTableId,
+    rowId: productId.value,
+    column: column.key,
+    by: by,
+    max: max,
+  );
+
+  /// The subtraction of [by] from [column] of the product with [productId], in
+  /// one step on the server.
+  ///
+  /// The commit fails when the value would go past [min] or the bound of the
+  /// column, and nothing is applied.
+  RowOperation decrementProduct({
+    required ProductId productId,
+    required NumColumn<ProductDocument, num> column,
+    num by = 1,
+    Option<num> min = const Option.none(),
+  }) => RowOperation.decrement(
+    databaseId: _databaseId,
+    tableId: ProductsClient._productsTableId,
+    rowId: productId.value,
+    column: column.key,
+    by: by,
+    min: min,
+  );
+
+  /// The deletion of the product with [productId].
+  RowOperation deleteProduct({required ProductId productId}) =>
+      RowOperation.delete(
+        databaseId: _databaseId,
+        tableId: ProductsClient._productsTableId,
+        rowId: productId.value,
+      );
 }
 
 /// The cursors of a page of [ProductDocument] rows.

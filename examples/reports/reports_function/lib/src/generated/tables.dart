@@ -74,6 +74,16 @@ final class ReportsTables {
   final Option<Duration> _timeout;
   final Option<RetryPolicy> _retry;
 
+  /// Runs the writes of the clients as one transaction: their
+  /// `operations` with `commit`, their `staged` calls with `run`. With the
+  /// same key, observer and time limit as the clients.
+  late final TransactionsClient transactions = TransactionsClient(
+    tablesDB: _tablesDB,
+    observer: _observer,
+    timeout: _timeout,
+    retry: _retry,
+  );
+
   /// The client of the table `report_views`.
   late final ReportViewsClient reportViews = ReportViewsClient(
     tablesDB: _tablesDB,
