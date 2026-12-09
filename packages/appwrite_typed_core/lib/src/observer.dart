@@ -41,6 +41,10 @@ enum CallTargetKind {
   /// user. The connection of `goOnline` is reported as a stream named
   /// `online`.
   presence,
+
+  /// The users of the project, managed with a key on the server. The target
+  /// is `users`; the item is the id of the user.
+  users,
 }
 
 /// One call of a method of a generated client, as a [ClientObserver] sees

@@ -11,6 +11,9 @@ and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
 - `isNoConnection` and `serverErrorCode` for the errors of `dart_appwrite`.
 - `RowX.toModelMap` and `rowOrNone` for its rows.
 - `AppwriteServer`: the connections of one execution of a function.
+- `ProjectUsers`: the users of the project over the `Users` service, read
+  into the `AuthAccount` of the core, with typed failures. The generator
+  wraps it in `ProjectUsersClient` for a package with a `users` section.
 
 ```dart
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';

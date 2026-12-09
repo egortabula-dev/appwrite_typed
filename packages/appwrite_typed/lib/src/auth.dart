@@ -22,96 +22,6 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:rxdart/rxdart.dart';
 
-/// The account of a user of the project.
-///
-/// [I] is the type of its id, [P] the type of its preferences and [L] the
-/// type of its labels.
-final class AuthAccount<I, P, L> implements ReportsUnknownValues {
-  /// Creates an [AuthAccount].
-  const AuthAccount({
-    required this.id,
-    required this.name,
-    required this.email,
-    required this.phone,
-    required this.isEmailVerified,
-    required this.isPhoneVerified,
-    required this.hasMfa,
-    required this.isActive,
-    required this.labels,
-    required this.unknownLabels,
-    required this.prefs,
-    required this.targets,
-    required this.registeredAt,
-  });
-
-  /// The id of the account.
-  final I id;
-
-  /// The name, when the account has one.
-  final Option<String> name;
-
-  /// The email, when the account has one.
-  final Option<String> email;
-
-  /// The phone number, when the account has one.
-  final Option<String> phone;
-
-  /// Whether the email is verified.
-  final bool isEmailVerified;
-
-  /// Whether the phone number is verified.
-  final bool isPhoneVerified;
-
-  /// Whether a second factor is required to sign in.
-  final bool hasMfa;
-
-  /// Whether the account is active, as opposed to blocked.
-  final bool isActive;
-
-  /// The labels of the account that the spec knows.
-  final Set<L> labels;
-
-  /// The labels of the account that the spec does not list.
-  final Set<String> unknownLabels;
-
-  /// The preferences of the account.
-  final P prefs;
-
-  /// The targets of the account: its email, its phone number and the
-  /// devices registered for push notifications. Any of them can be
-  /// subscribed to a messaging topic.
-  final List<AuthTarget<I>> targets;
-
-  /// The [targets] that are the email of the account.
-  List<AuthEmailTarget<I>> get emailTargets =>
-      targets.whereType<AuthEmailTarget<I>>().toList();
-
-  /// The [targets] that are the phone number of the account.
-  List<AuthSmsTarget<I>> get smsTargets =>
-      targets.whereType<AuthSmsTarget<I>>().toList();
-
-  /// The [targets] that are devices registered for push notifications.
-  List<AuthPushTarget<I>> get pushTargets =>
-      targets.whereType<AuthPushTarget<I>>().toList();
-
-  /// When the account was created.
-  final DateTime registeredAt;
-
-  /// The values of enum preferences that this build does not know.
-  ///
-  /// The labels in [unknownLabels] are not among them: the spec lists the
-  /// labels the application needs, and the server may have others for its
-  /// own use.
-  @override
-  Iterable<UnknownEnumValue> get unknownValues => switch (prefs) {
-    final ReportsUnknownValues prefs => prefs.unknownValues,
-    _ => const [],
-  };
-
-  @override
-  String toString() => 'AuthAccount(id: $id, name: $name, email: $email)';
-}
-
 /// The id of a session.
 extension type const SessionId(String value) implements Object {}
 
@@ -1507,49 +1417,11 @@ final class AccountAuth<I extends Object, P, L> {
         (target) => _refreshed<PushTargetException>().map((_) => target),
       );
 
-  /// [target] as what it is an address of. Throws when the server sent a
-  /// date that cannot be read.
-  AuthTarget<I> _toTarget(models.Target target) =>
-      switch (target.providerType) {
-        'email' => AuthEmailTarget(
-          id: TargetId(target.$id),
-          email: target.identifier,
-          userId: _toId(target.userId),
-          providerId: _providerOf(target),
-          isExpired: target.expired,
-          registeredAt: DateTime.parse(target.$createdAt),
-        ),
-        'sms' => AuthSmsTarget(
-          id: TargetId(target.$id),
-          phone: target.identifier,
-          userId: _toId(target.userId),
-          providerId: _providerOf(target),
-          isExpired: target.expired,
-          registeredAt: DateTime.parse(target.$createdAt),
-        ),
-        'push' => _toPushTarget(target),
-        final kind => AuthOtherTarget(
-          id: TargetId(target.$id),
-          kind: kind,
-          address: target.identifier,
-          userId: _toId(target.userId),
-          providerId: _providerOf(target),
-          isExpired: target.expired,
-          registeredAt: DateTime.parse(target.$createdAt),
-        ),
-      };
-
-  AuthPushTarget<I> _toPushTarget(models.Target target) => AuthPushTarget(
-    id: PushTargetId(target.$id),
-    token: target.identifier,
-    userId: _toId(target.userId),
-    providerId: _providerOf(target),
-    isExpired: target.expired,
-    registeredAt: DateTime.parse(target.$createdAt),
-  );
-
-  Option<String> _providerOf(models.Target target) =>
-      Option.fromNullable(target.providerId).flatMap(_present);
+  /// [target], which the account registered as a device, as a push target
+  /// whatever kind the server names.
+  AuthPushTarget<I> _toPushTarget(models.Target target) =>
+      _reader.target({...target.toMap(), 'providerType': 'push'})
+          as AuthPushTarget<I>;
 
   /// Reads the identities of the account: the accounts at OAuth providers
   /// it is linked to. The server links one when the user signs in through a
@@ -2047,41 +1919,15 @@ final class AccountAuth<I extends Object, P, L> {
       password.length <= maximumPasswordLength;
 
   Either<MappingFailure, AuthAccount<I, P, L>> _toAccount(models.User user) =>
-      Either.tryCatch(
-        () => switch (user.labels.map(
-          (label) => (label, _toLabel(label)),
-        )) {
-          final labels => _describedBy(
-            user,
-            AuthAccount(
-              id: _toId(user.$id),
-              name: _present(user.name),
-              email: _present(user.email),
-              phone: _present(user.phone),
-              isEmailVerified: user.emailVerification,
-              isPhoneVerified: user.phoneVerification,
-              hasMfa: user.mfa,
-              isActive: user.status,
-              labels: {
-                for (final (_, known) in labels)
-                  if (known case Some(:final value)) value,
-              },
-              unknownLabels: {
-                for (final (label, known) in labels)
-                  if (known.isNone()) label,
-              },
-              prefs: _toPrefs(Map<String, dynamic>.from(user.prefs.data)),
-              targets: List.unmodifiable(user.targets.map(_toTarget)),
-              registeredAt: DateTime.parse(user.registration),
-            ),
-          ),
-        },
-        (error, stackTrace) => MappingFailure(
-          itemId: user.$id,
-          error: error,
-          stackTrace: stackTrace,
-        ),
-      );
+      _reader
+          .account(user.toMap())
+          .map((account) => _describedBy(user, account));
+
+  late final _reader = AccountReader<I, P, L>(
+    toId: _toId,
+    toPrefs: _toPrefs,
+    toLabel: _toLabel,
+  );
 
   /// Remembers that [account] was read from [user] and hands it on.
   AuthAccount<I, P, L> _describedBy(

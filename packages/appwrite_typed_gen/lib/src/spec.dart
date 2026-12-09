@@ -739,6 +739,54 @@ class PrefSpec {
   final Object? defaultValue;
 }
 
+/// The `users` section of a package with `target: server`: the client of
+/// the users of the project, managed with an API key.
+class UsersSpec {
+  /// Creates a [UsersSpec].
+  const UsersSpec({required this.labels, required this.prefs, this.span});
+
+  /// Reads the `users` section.
+  factory UsersSpec.read(SpecMap yaml) {
+    yaml.keys(const {'labels', 'prefs'});
+    final problems = yaml.problems;
+    final labels = problems.guard(() => readLabels(yaml, 'users'));
+    final prefs = [
+      for (final (name, node)
+          in problems.guard<List<(SpecText, SpecNode)>?>(
+                () => yaml['prefs']?.map().entries(),
+              ) ??
+              const <(SpecText, SpecNode)>[])
+        ?problems.guard(() => PrefSpec.read(name, node)),
+    ];
+    return UsersSpec(labels: labels ?? const [], prefs: prefs, span: yaml.span);
+  }
+
+  /// The labels of a user that the spec knows, as the server stores them.
+  final List<String> labels;
+
+  /// The preferences of a user.
+  final List<PrefSpec> prefs;
+
+  /// Where the section is in the spec.
+  final SourceSpan? span;
+}
+
+/// The labels listed under `labels` of the section [section] of [yaml]. A
+/// label listed twice is a mistake.
+List<String> readLabels(SpecMap yaml, String section) {
+  final listed = yaml['labels']?.list().names() ?? const <SpecText>[];
+  final seen = <String>{};
+  for (final label in listed) {
+    if (!seen.add(label.value)) {
+      throw GenerationException(
+        '`$section.labels` lists a label twice.',
+        span: label.span,
+      );
+    }
+  }
+  return seen.toList();
+}
+
 /// The `auth` section of a package: the client of the account of the user.
 class AuthSpec {
   /// Creates an [AuthSpec].
@@ -759,19 +807,7 @@ class AuthSpec {
     // The methods, the labels, the features and each preference are read on
     // their own: a mistake in one does not hide the mistakes in the others.
     final methods = problems.guard(() => _Methods.read(yaml));
-    final labels = problems.guard(() {
-      final listed = yaml['labels']?.list().names() ?? const <SpecText>[];
-      final seen = <String>{};
-      for (final label in listed) {
-        if (!seen.add(label.value)) {
-          throw GenerationException(
-            '`auth.labels` lists a label twice.',
-            span: label.span,
-          );
-        }
-      }
-      return seen.toList();
-    });
+    final labels = problems.guard(() => readLabels(yaml, 'auth'));
     final features = problems.guard(() {
       final listed = yaml['features']?.list().names() ?? const <SpecText>[];
       for (final feature in listed) {
@@ -1471,6 +1507,7 @@ class ProjectSpec {
           'auth',
           'teams',
           'messaging',
+          'users',
           'functions',
         },
       },
@@ -1629,6 +1666,20 @@ class ProjectSpec {
       final messaging = messagingNode == null
           ? null
           : problems.guard(() => MessagingSpec.read(messagingNode));
+      final usersNode = holder['users']?.mapOrEmpty('`users`');
+      final users = usersNode == null
+          ? null
+          : problems.guard(() {
+              if (target != Target.server) {
+                throw GenerationException(
+                  '$at: `users` manages the users of the project with an API '
+                  'key, and belongs to a package with `target: server`. The '
+                  'account of the signed-in user is `auth`.',
+                  span: usersNode.span,
+                );
+              }
+              return UsersSpec.read(usersNode);
+            });
       final functions = [
         for (final (id, node)
             in holder['functions']?.map('`functions`').entries() ??
@@ -1650,11 +1701,11 @@ class ProjectSpec {
           (holder['buckets']?.map().isEmpty ?? true) &&
           authNode == null &&
           messagingNode == null &&
+          usersNode == null &&
           (holder['functions']?.map().isEmpty ?? true)) {
         throw GenerationException(
           target == Target.server
-              ? '$at needs a `tables` mapping: a package with `target: '
-                    'server` has table clients only.'
+              ? '$at needs a `tables` mapping, a `users` mapping, or both.'
               : '$at needs a `tables` mapping, a `buckets` mapping, an '
                     '`auth` mapping, a `messaging` mapping, a `functions` '
                     'mapping, or several of them.',
@@ -1663,6 +1714,7 @@ class ProjectSpec {
       }
       return Spec(
         auth: auth,
+        users: users,
         teams: teams,
         messaging: messaging,
         functions: functions,
@@ -1726,7 +1778,7 @@ class ProjectSpec {
             ..keys(
               const {
                 'description', 'directory', 'workspace', 'testing', 'target', //
-                'tables', 'buckets', 'auth', 'teams', 'messaging', //
+                'tables', 'buckets', 'auth', 'teams', 'messaging', 'users', //
                 'functions',
               },
               hints: const {
@@ -2110,6 +2162,7 @@ class Spec {
     this.buckets = const [],
     this.structs = const [],
     this.auth,
+    this.users,
     this.teams,
     this.messaging,
     this.functions = const [],
@@ -2223,6 +2276,9 @@ class Spec {
 
   /// The client of the account of the user, when the package has one.
   final AuthSpec? auth;
+
+  /// The client of the users of the project, when the package has one.
+  final UsersSpec? users;
 
   /// The client of the teams, when the package has one.
   final TeamsSpec? teams;

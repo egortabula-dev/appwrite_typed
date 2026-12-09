@@ -5,7 +5,10 @@
 Typed filters, sorts and column operators, pages of rows that decode one by
 one (`PartialList`, `MappingFailure`), the `Option` mapper, enum values,
 the failures every operation shares, `ClientObserver`, `RetryPolicy` and
-call timeouts. It depends on no Appwrite SDK and runs on Dart `^3.8`, so
+call timeouts. The account of a user, `AuthAccount` with its targets, read
+from a map by `AccountReader`, and the failures of the users of the project
+(`GetProjectUserException` and the rest), which the device and the server
+both use. It depends on no Appwrite SDK and runs on Dart `^3.8`, so
 Appwrite's older function runtimes load it.
 
 Applications do not depend on it directly:
