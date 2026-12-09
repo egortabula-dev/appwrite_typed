@@ -217,6 +217,45 @@ void main() {
       );
     });
 
+    test('gives a bucket with `tokens` the file tokens, typed by its ids', () {
+      // Act
+      final files = _generate(
+        'buckets:\n'
+        '  covers:\n'
+        '    model: Cover\n'
+        '    operations: [get, tokens]\n',
+      );
+
+      // Assert
+      final client = _squashed(files['lib/src/covers_client.dart']!);
+      expect(client, contains('requiredTokenstokens,'));
+      for (final method in [
+        'PartialList<CoverToken>>getCoverTokens(',
+        'CoverToken>createCoverToken(',
+        'CoverToken>getCoverToken({requiredFileTokenIdtokenId',
+        'CoverToken>updateCoverToken(',
+        'Unit>deleteCoverToken(',
+      ]) {
+        expect(client, contains(method));
+      }
+      expect(
+        _squashed(files['lib/src/models/cover_file.dart']!),
+        contains('typedefCoverToken=FileToken<CoverId>;'),
+      );
+    });
+
+    test('refuses `tokens` in a Flutter package', () {
+      expect(
+        () => Spec.fromYaml(
+          _spec(
+            target: 'flutter',
+            rest: 'buckets:\n  covers:\n    operations: [get, tokens]\n',
+          ),
+        ),
+        _fails('bucket `covers` lists `tokens`'),
+      );
+    });
+
     test('refuses a bucket that watches files', () {
       expect(
         () => Spec.fromYaml(

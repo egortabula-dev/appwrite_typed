@@ -2,8 +2,8 @@
 // the test server, through dart_appwrite, as a function would use them.
 //
 // Skipped unless APPWRITE_API_KEY is set. The test uploads files of its own,
-// `frl389_<random>_…`, into `images` and makes a bucket `frl389_<random>`;
-// it deletes them all at the end.
+// `frl389_<random>_…`, into `images`, a token for it, and a bucket
+// `frl389_<random>`; it deletes them all at the end.
 @Timeout(Duration(minutes: 2))
 library;
 
@@ -41,10 +41,24 @@ Future<T> _value<E, T>(TaskEither<E, T> task) async =>
 Future<E> _failure<E, T>(TaskEither<E, T> task) async =>
     (await task.run()).fold((failure) => failure, (value) => fail('$value'));
 
+/// The status a guest gets for [url]: no session, no key.
+Future<int> _status(Uri url) async {
+  final client = HttpClient();
+  try {
+    final response = await (await client.getUrl(url)).close();
+    await response.drain<void>();
+    return response.statusCode;
+  } finally {
+    client.close();
+  }
+}
+
 void main() {
   late Storage storage;
   late PostImagesClient images;
   late ProjectBuckets buckets;
+  late Tokens tokens;
+  final madeTokens = <FileTokenId>[];
   var uploaded = false;
   var made = false;
 
@@ -56,11 +70,20 @@ void main() {
       apiKey: _key!,
     );
     storage = Storage(server.client);
-    images = PostImagesClient(storage: storage);
+    tokens = Tokens(server.client);
+    images = PostImagesClient(storage: storage, tokens: tokens);
     buckets = ProjectBuckets(storage: storage);
   });
 
   tearDownAll(() async {
+    // Deleting a file leaves its tokens.
+    for (final id in madeTokens) {
+      try {
+        await tokens.delete(tokenId: id.value);
+      } on AppwriteException catch (error) {
+        if (error.code != 404) rethrow;
+      }
+    }
     if (uploaded) {
       try {
         await storage.deleteFile(bucketId: 'images', fileId: _imageId.value);
@@ -147,6 +170,68 @@ void main() {
           '$_endpoint/storage/buckets/images/files/${_imageId.value}/view'
               '?project=$_project',
         );
+      });
+
+      test('a token opens the file to a guest, until it is deleted', () async {
+        // Act
+        final token = await _value(
+          images.createPostImageToken(postImageId: _imageId),
+        );
+        madeTokens.add(token.id);
+        final withToken = await _status(
+          images.viewUrl(postImageId: _imageId, token: Some(token.secret)),
+        );
+        final without = await _status(images.viewUrl(postImageId: _imageId));
+        final listed = await _value(
+          images.getPostImageTokens(postImageId: _imageId),
+        );
+        final later = DateTime.now().toUtc().add(const Duration(days: 1));
+        final dated = await _value(
+          images.updatePostImageToken(
+            tokenId: token.id,
+            expiresAt: Some(later),
+          ),
+        );
+        final past = await _failure(
+          images.updatePostImageToken(
+            tokenId: token.id,
+            expiresAt: Some(DateTime.utc(2020)),
+          ),
+        );
+        await _value(images.deletePostImageToken(tokenId: token.id));
+        final gone = await _failure(
+          images.getPostImageToken(tokenId: token.id),
+        );
+        final deleted = await _status(
+          images.viewUrl(postImageId: _imageId, token: Some(token.secret)),
+        );
+
+        // Assert
+        expect(token.bucketId, 'images');
+        expect(token.fileId, _imageId);
+        expect(token.expiresAt, const None());
+        expect(withToken, 200);
+        expect(without, 404);
+        expect(listed.items.map((each) => each.id), [token.id]);
+        expect(
+          dated.expiresAt.map((at) => at.difference(later).inSeconds.abs()),
+          const Some(0),
+        );
+        expect(past, isA<UpdateFileTokenRejected>());
+        expect(gone, isA<GetFileTokenNotFound>());
+        expect(deleted, isNot(200));
+      });
+
+      test('a token for a file that is not there is not found', () async {
+        // Act
+        final failure = await _failure(
+          images.createPostImageToken(
+            postImageId: PostImageId('frl389_${_suffix}_missing'),
+          ),
+        );
+
+        // Assert
+        expect(failure, isA<CreateFileTokenNotFound>());
       });
 
       test('deletes the file, after which it is not found', () async {

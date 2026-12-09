@@ -1356,6 +1356,7 @@ class BucketSpec {
     'view',
     'preview',
     'watch',
+    'tokens',
   ];
 
   /// The operations of a client whose spec does not list them.
@@ -1695,7 +1696,7 @@ class ProjectSpec {
       if (target == Target.server) {
         _checkServer(at, holder, tables, buckets, problems);
       } else {
-        _checkFlutter(at, tables, problems);
+        _checkFlutter(at, tables, buckets, problems);
       }
       if ((holder['tables']?.map().isEmpty ?? true) &&
           (holder['buckets']?.map().isEmpty ?? true) &&
@@ -2129,7 +2130,23 @@ void checkServerTables(
 
 /// What a package for a Flutter app cannot hold: the operations on many
 /// rows and on the permissions of a row, which need an API key.
-void _checkFlutter(String at, List<TableSpec> tables, Problems problems) {
+void _checkFlutter(
+  String at,
+  List<TableSpec> tables,
+  List<BucketSpec> buckets,
+  Problems problems,
+) {
+  for (final bucket in buckets) {
+    if (bucket.operations.contains('tokens')) {
+      problems.add(
+        Problem(
+          '$at: bucket `${bucket.id}` lists `tokens`. File tokens are made '
+          'with an API key and belong to a package with `target: server`.',
+          span: bucket.span,
+        ),
+      );
+    }
+  }
   for (final table in tables) {
     final bulk = TableSpec.bulkOperations.where(table.operations.contains);
     if (bulk.isNotEmpty) {

@@ -42,6 +42,9 @@ class BucketIR {
   /// `PostImageFile`.
   String get fileType => '${model}File';
 
+  /// `PostImageToken`.
+  String get tokenType => '${model}Token';
+
   /// `PostImageFields`.
   String get fields => '${model}Fields';
 
@@ -68,6 +71,13 @@ class BucketIR {
     if (has('view')) 'view$model',
     if (has('preview')) 'preview$model',
     if (has('watch')) ...['watch$plural', 'watch$model'],
+    if (has('tokens')) ...[
+      'get${model}Tokens',
+      'create${model}Token',
+      'get${model}Token',
+      'update${model}Token',
+      'delete${model}Token',
+    ],
     'viewUrl',
     'downloadUrl',
     if (schema.hasTransformations) 'previewUrl',
@@ -87,7 +97,10 @@ ${imports({_core, 'package:$package/src/models/${file}_id.dart'})}
 
 /// The description of a file of the `$id` bucket.
 typedef $fileType = StoredFile<$idType>;
-
+${has('tokens') ? '''
+/// A token that opens a file of the `$id` bucket without a session.
+typedef $tokenType = FileToken<$idType>;
+''' : ''}
 /// Typed references to what the files of the `$id` bucket can be filtered
 /// and sorted by.
 abstract final class $fields {
@@ -317,6 +330,44 @@ abstract final class $fields {
   }) => _files.watch(realtime: _realtime, fileId: Option.of($idParameter));
 ''',
       ],
+      if (has('tokens')) ...[
+        '''
+  /// Reads the tokens of the $noun with [$idParameter].
+  TaskEither<ListFileTokensException, PartialList<$tokenType>>
+  get${model}Tokens({required $idType $idParameter}) =>
+      _tokens.list(fileId: $idParameter);
+''',
+        '''
+  /// Makes a token that opens the $noun with [$idParameter] to whoever
+  /// holds it, until [expiresAt] or for ever. Put its `secret` in the
+  /// `token` of [viewUrl] or [downloadUrl].
+  TaskEither<CreateFileTokenException, $tokenType> create${model}Token({
+    required $idType $idParameter,
+    Option<DateTime> expiresAt = const Option.none(),
+  }) => _tokens.create(fileId: $idParameter, expiresAt: expiresAt);
+''',
+        '''
+  /// Reads the token with [tokenId].
+  TaskEither<GetFileTokenException, $tokenType> get${model}Token({
+    required FileTokenId tokenId,
+  }) => _tokens.get(tokenId);
+''',
+        '''
+  /// Sets when the token with [tokenId] stops working: at [expiresAt], or
+  /// never without it.
+  TaskEither<UpdateFileTokenException, $tokenType> update${model}Token({
+    required FileTokenId tokenId,
+    Option<DateTime> expiresAt = const Option.none(),
+  }) => _tokens.update(tokenId, expiresAt: expiresAt);
+''',
+        '''
+  /// Deletes the token with [tokenId]. Deleting the $noun does not delete
+  /// its tokens.
+  TaskEither<DeleteFileTokenException, Unit> delete${model}Token({
+    required FileTokenId tokenId,
+  }) => _tokens.delete(tokenId);
+''',
+      ],
       '''
   /// The direct link that shows the $noun with [$idParameter]: an address
   /// for `Image.network`, a player or a browser.
@@ -376,8 +427,8 @@ ${docComment(limits)}
 class $client {
   /// Creates ${article(client)} [$client].
   $client({
-    required Storage storage,${has('watch') ? '\n    required this._realtime,' : ''}
-  }) : _files = BucketFiles(
+    required Storage storage,${has('watch') ? '\n    required this._realtime,' : ''}${has('tokens') ? '\n    required Tokens tokens,' : ''}
+  }) : ${has('tokens') ? '_tokens = FileTokens(tokens: tokens, bucketId: bucketId, toId: $idType.new),\n      ' : ''}_files = BucketFiles(
         storage: storage,
         bucketId: bucketId,
         toId: $idType.new,
@@ -397,6 +448,7 @@ class $client {
   static const allowedExtensions = <String>[${extensions.map(literal).join(', ')}];
 
   final BucketFiles<$idType> _files;
+  ${has('tokens') ? 'final FileTokens<$idType> _tokens;' : ''}
   ${has('watch') ? 'final Realtime _realtime;' : ''}
 
 ${methods.join('\n')}

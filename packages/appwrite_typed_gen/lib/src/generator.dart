@@ -336,7 +336,13 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
                 if (RegExp('^(upload|download|view|preview)').hasMatch(method))
                   method,
             },
-            reads: const {'GetFile', 'GetFiles', 'ReadFile'},
+            reads: const {
+              'GetFile',
+              'GetFiles',
+              'ReadFile',
+              'GetFileToken',
+              'ListFileTokens',
+            },
           ),
         },
         publicNamed: spec.target.isServer,

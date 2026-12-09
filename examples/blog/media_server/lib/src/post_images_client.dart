@@ -14,11 +14,17 @@ class PostImagesClient {
   /// Creates a [PostImagesClient].
   PostImagesClient({
     required Storage storage,
+    required Tokens tokens,
     Option<ClientObserver> observer = const Option.none(),
     Option<Duration> timeout = const Some(defaultCallTimeout),
     Option<Duration> transferTimeout = const Option.none(),
     Option<RetryPolicy> retry = const Option.none(),
-  }) : _files = BucketFiles(
+  }) : _tokens = FileTokens(
+         tokens: tokens,
+         bucketId: bucketId,
+         toId: PostImageId.new,
+       ),
+       _files = BucketFiles(
          storage: storage,
          bucketId: bucketId,
          toId: PostImageId.new,
@@ -57,6 +63,7 @@ class PostImagesClient {
   static const allowedExtensions = <String>[];
 
   final BucketFiles<PostImageId> _files;
+  final FileTokens<PostImageId> _tokens;
 
   /// Uploads [file] as a post image, into the virtual [folder]
   /// when it is given, such as `covers/`.
@@ -341,6 +348,120 @@ class PostImagesClient {
           targetKind: CallTargetKind.bucket,
           target: 'images',
           itemId: Some(postImageId.value),
+        ),
+      );
+
+  /// Reads the tokens of the post image with [postImageId].
+  TaskEither<ListFileTokensException, PartialList<PostImageToken>>
+  getPostImageTokens({required PostImageId postImageId}) => _tokens
+      .list(fileId: postImageId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'getPostImageTokens',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, ListFileTokensTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'getPostImageTokens',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+      );
+
+  /// Makes a token that opens the post image with [postImageId] to whoever
+  /// holds it, until [expiresAt] or for ever. Put its `secret` in the
+  /// `token` of [viewUrl] or [downloadUrl].
+  TaskEither<CreateFileTokenException, PostImageToken> createPostImageToken({
+    required PostImageId postImageId,
+    Option<DateTime> expiresAt = const Option.none(),
+  }) => _tokens
+      .create(fileId: postImageId, expiresAt: expiresAt)
+      .timedOut(_timeout, CreateFileTokenTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'createPostImageToken',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(postImageId.value),
+        ),
+      );
+
+  /// Reads the token with [tokenId].
+  TaskEither<GetFileTokenException, PostImageToken> getPostImageToken({
+    required FileTokenId tokenId,
+  }) => _tokens
+      .get(tokenId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'getPostImageToken',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(tokenId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetFileTokenTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'getPostImageToken',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(tokenId.value),
+        ),
+      );
+
+  /// Sets when the token with [tokenId] stops working: at [expiresAt], or
+  /// never without it.
+  TaskEither<UpdateFileTokenException, PostImageToken> updatePostImageToken({
+    required FileTokenId tokenId,
+    Option<DateTime> expiresAt = const Option.none(),
+  }) => _tokens
+      .update(tokenId, expiresAt: expiresAt)
+      .timedOut(_timeout, UpdateFileTokenTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'updatePostImageToken',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(tokenId.value),
+        ),
+      );
+
+  /// Deletes the token with [tokenId]. Deleting the post image does not delete
+  /// its tokens.
+  TaskEither<DeleteFileTokenException, Unit> deletePostImageToken({
+    required FileTokenId tokenId,
+  }) => _tokens
+      .delete(tokenId)
+      .timedOut(_timeout, DeleteFileTokenTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'PostImagesClient',
+          method: 'deletePostImageToken',
+          targetKind: CallTargetKind.bucket,
+          target: 'images',
+          itemId: Some(tokenId.value),
         ),
       );
 

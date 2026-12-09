@@ -84,7 +84,7 @@ YAML-спеки рабочий пакет.
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы внутри функции, `uses` | есть, проверено на сервере |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
-| Файлы на сервере: клиенты бакетов в пакете с `target: server`, `BucketFiles` для бакета по id, бакеты `ProjectBuckets` | есть, проверено на сервере |
+| Файлы на сервере: клиенты бакетов в пакете с `target: server`, `BucketFiles` для бакета по id, бакеты `ProjectBuckets`, токены файлов `tokens` | есть, проверено на сервере |
 | Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, MFA, цели, личности, членства, passkeys, импорт с хешами, удаление | есть, проверено на сервере |
 | Свои типы колонок: JSON в текстовой колонке, `Uri`, `Duration` | есть, проверено на сервере |
 | Данные для тестов приложения: `fakePost()` и сравнение страниц, `testing` | есть |
@@ -2807,6 +2807,7 @@ Image.network('$url');
 | `view` | `viewPostImage`: содержимое байтами, как показал бы браузер | нет |
 | `preview` | `previewPostImage`: превью картинки байтами | нет |
 | `watch` | `watchPostImages`, `watchPostImage`: потоки событий Realtime | нет |
+| `tokens` | токены файла, только в пакете с `target: server`: см. «Файлы и бакеты на сервере» | нет |
 
 **Проверка до запроса.** `upload` сверяет расширение с настройками бакета и
 возвращает `UploadFileExtensionNotAllowed`, ничего не отправляя. Размер
@@ -4839,6 +4840,7 @@ class CachedPost with CachedPostMappable { ... }
 | В `messaging` нет тем, тема указана дважды, её id не подходит или записан числом, две темы дают одно имя в Dart | Исправить список `topics`; id, похожий на число, взять в кавычки |
 | Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
+| У бакета пакета без `target: server` есть `tokens` | Перенести бакет в пакет с `target: server` |
 | В пакете с `target: server` есть `auth`, `teams`, `messaging` или `functions`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`. У таблицы в `uses` функции есть `files`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
 | `createRows`, `upsertRows`, `updateRows` или `deleteRows` в пакете без `target: server`, или у таблицы с колонкой-связью | Перенести в пакет с `target: server`; у таблицы со связями — убрать: сервер их там не выполняет |
 | Таблица в `uses` функции без `operations` или с пустым списком, с `watch`, `streams` или `files`; `uses` без `package` или без `database` в спеке | Перечислить операции (у связанной таблицы — `client: false`), убрать то, чего в функции нет, добавить `package` и `database` |
@@ -5557,6 +5559,36 @@ final file = await images
 чтение, изменение и удаление файла дают `NotFound`, загрузка и список —
 `Rejected`.
 
+**Токены файлов.** Операция `tokens` — только для пакета с `target: server`
+— даёт ссылку на файл тому, у кого нет прав его читать. Клиент бакета тогда
+принимает ещё `Tokens` из `dart_appwrite`:
+
+| Метод | Что делает | Ошибки |
+|---|---|---|
+| `createPostImageToken` | токен файла; работает до `expiresAt` или бессрочно | `CreateFileTokenException` |
+| `getPostImageTokens` | токены файла | `ListFileTokensException` |
+| `getPostImageToken` | токен по `FileTokenId` | `GetFileTokenException` |
+| `updatePostImageToken` | новый срок; без `expiresAt` — бессрочно | `UpdateFileTokenException` |
+| `deletePostImageToken` | удаляет токен: ссылки с ним перестают открываться | `DeleteFileTokenException` |
+
+```dart
+final token = await images
+    .createPostImageToken(
+      postImageId: id,
+      expiresAt: Some(DateTime.now().add(const Duration(days: 7))),
+    )
+    .run();
+// token.secret — в ссылку: images.viewUrl(postImageId: id, token: Some(secret))
+```
+
+`PostImageToken` (`FileToken<PostImageId>`) знает бакет, id файла, срок,
+дату создания и последнего использования (сервер обновляет её не чаще раза в
+сутки); в `toString` секрета нет. Срок в прошлом сервер отклоняет —
+`Rejected`. Нет токена — `NotFound`; при создании и в списке `NotFound`
+значит, что нет файла или бакета. **Удаление файла не удаляет его токены** —
+их удаляют отдельно. Для бакета по id есть `FileTokens<I>`. Ключу нужны
+`tokens.read` и `tokens.write`.
+
 **Сами бакеты** — `ProjectBuckets(storage: …)`, генератор его не создаёт:
 
 | Метод | Что делает | Ошибки |
@@ -5671,6 +5703,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`, права строки `permissions`, транзакции (`staged`, `operations`, `TransactionsClient`). Realtime — нет. См. «Клиенты таблиц на сервере» |
 | Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление, сессии, токен входа, JWT, право действовать от имени других, MFA и коды восстановления, личности, членства, цели, passkeys, импорт с хешами паролей всех семи алгоритмов. Журнала в SDK нет. См. «Пользователи проекта на сервере» |
 | Storage на сервере (`dart_appwrite`) | все 13 методов: файлы — клиент бакета из `buckets` пакета с `target: server` или `BucketFiles` по id; бакеты — `ProjectBuckets`. Realtime — нет. См. «Файлы и бакеты на сервере» |
+| Tokens на сервере (`dart_appwrite`) | все 5 методов: операция `tokens` бакета в пакете с `target: server` или `FileTokens` по id бакета. См. «Файлы и бакеты на сервере» |
 | Остальное серверное API (`dart_appwrite`): Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
@@ -6683,14 +6716,19 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
 Живой тест `examples/blog/media_server/test/live/storage_live_test.dart`,
 Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
 `PostImagesClient` бакета `images`, `BucketFiles` и `ProjectBuckets`. Тест
-загружает свой файл `frl389_<случайное>_a` и создаёт бакет
-`frl389_<случайное>`, в конце удаляет их.
+загружает свой файл `frl389_<случайное>_a`, делает для него токен и создаёт
+бакет `frl389_<случайное>`, в конце удаляет их.
 
 | Что | Результат |
 |---|---|
 | `uploadPostImage` PNG со своим id в папку `frl389/`; `getPostImage` | имя, `image/png`, размер, `folder` `frl389/` |
 | `getPostImages` с фильтром по id и поиском; `updatePostImage` с новым именем; `downloadPostImage`, `viewPostImage`, `previewPostImage` шириной 4 в PNG | один файл; новое имя; те же байты дважды; PNG |
 | `viewUrl` | адрес из конечной точки, проекта и id |
+| `createPostImageToken` без срока; ссылка `viewUrl` с его секретом и без, гостем | токен бакета `images` этого файла, бессрочный; `200` с токеном, `404` без |
+| `getPostImageTokens`; `updatePostImageToken` на сутки вперёд, затем на 2020 год | этот токен; новый срок; `UpdateFileTokenRejected` |
+| `deletePostImageToken`; `getPostImageToken`; ссылка с удалённым токеном | `GetFileTokenNotFound`; ссылка не открывается |
+| `createPostImageToken` для несуществующего файла | `CreateFileTokenNotFound` |
+| Удаление файла, у которого есть токен (проверено запросом к API) | токен остаётся; тест удаляет свои токены сам |
 | `deletePostImage`, затем `getPostImage` | `GetFileNotFound` |
 | `ProjectBuckets.create` с лимитом 1000 байт, `png`, gzip, без шифрования и антивируса, с `fileSecurity`; снова с тем же id | бакет с этими настройками; `CreateBucketAlreadyExists` |
 | `list` с поиском по id, `get` | этот бакет, описание на месте |

@@ -19,6 +19,8 @@ and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
 - `BucketFiles`: the files of one bucket, given by its id; the generator
   wraps it in the client of a bucket of the spec. `ProjectBuckets`: the
   buckets themselves. File URLs and `ImagePreview` on `dart_appwrite`.
+- `FileTokens`: the tokens that open one file without a session, read into
+  `FileToken`.
 
 ```dart
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
