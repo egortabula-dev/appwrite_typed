@@ -84,7 +84,7 @@ YAML-спеки рабочий пакет.
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы внутри функции, `uses` | есть, проверено на сервере |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
-| Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, MFA, цели, личности, членства, passkeys, удаление | есть, проверено на сервере |
+| Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, MFA, цели, личности, членства, passkeys, импорт с хешами, удаление | есть, проверено на сервере |
 | Свои типы колонок: JSON в текстовой колонке, `Uri`, `Duration` | есть, проверено на сервере |
 | Данные для тестов приложения: `fakePost()` и сравнение страниц, `testing` | есть |
 | Клиент в памяти для тестов приложения | нет |
@@ -5447,6 +5447,7 @@ final page = await users.getUsers(search: const Some('ann')).run();
 | `getUser` | пользователь по id | `GetProjectUserException` |
 | `getUsers` | страница пользователей: `search`, `limit` (25, если не задан), `after`, `total` | `ListProjectUsersException` |
 | `createUser` | новый пользователь; всё необязательно, без `userId` id выбирает сервер | `CreateProjectUserException` |
+| `importUser` | пользователь с паролем, захешированным другой системой: входит со старым паролем, политика паролей не применяется. Почта обязательна | `CreateProjectUserException` |
 | `updateName`, `updateEmail`, `updatePhone`, `updatePassword` | одно поле аккаунта | `UpdateProjectUserException` |
 | `blockUser`, `unblockUser` | статус: заблокированный не входит | `UpdateProjectUserException` |
 | `setEmailVerified`, `setPhoneVerified` | отметка о подтверждении, `verified: false` снимает | `UpdateProjectUserException` |
@@ -5489,8 +5490,29 @@ final page = await users.getUsers(search: const Some('ann')).run();
 вместо него другое значение из 64 символов, не сам секрет. JWT —
 `AuthUserJwt`, токен — `AuthUserToken`; в `toString` их секретов нет.
 
-Импорт пользователей с хешами паролей в `ProjectUsersClient` пока не
-входит. Журнала действий пользователя
+Хеш для `importUser` — `HashedPassword` из `appwrite_typed_server`, у
+каждого алгоритма свой класс со своими параметрами:
+
+| Класс | Алгоритм | Параметры |
+|---|---|---|
+| `Argon2Hash` | Argon2, строка `$argon2i$...` | внутри строки |
+| `BcryptHash` | bcrypt, `$2a$...`, `$2b$...`, `$2y$...` | внутри строки |
+| `Md5Hash` | MD5 в hex, без соли | — |
+| `PhpassHash` | PHPass, `$P$...`, `$H$...` (WordPress, phpBB) | внутри строки |
+| `ScryptHash` | scrypt в hex | `salt`, `cpuCost`, `memoryCost`, `parallelism`, `length` |
+| `ScryptModifiedHash` | модифицированный scrypt Firebase Authentication | `salt`, `saltSeparator`, `signerKey`, всё в Base64 |
+| `ShaHash` | SHA в hex, без соли | `version`: `PasswordHash` из `package:dart_appwrite/enums.dart`, без него SHA-256 |
+
+```dart
+await users
+    .importUser(
+      email: 'ann@example.com',
+      password: const BcryptHash(r'$2a$10$...'),
+    )
+    .run();
+```
+
+В `toString` хеша нет. Журнала действий пользователя
 (`listLogs`) в `dart_appwrite` 31.3.0 нет. Функция с `uses` пользователей пока
 не получает: клиент создаётся сам, из `Users` SDK.
 
@@ -5575,7 +5597,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Locale | все 8 методов клиентского SDK, `LocaleClient`, см. раздел «Locale» |
 | Presences | список, запись, изменение, удаление и `Realtime.upsertPresence`: `PresenceClient`, см. раздел «Presence». Чтения по id записи нет: у пользователя одна запись, её читает `getOf(userId:)`; `ttl` списка и `purge` не взяты |
 | TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`, права строки `permissions`, транзакции (`staged`, `operations`, `TransactionsClient`). Realtime — нет. См. «Клиенты таблиц на сервере» |
-| Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление, сессии, токен входа, JWT, право действовать от имени других, MFA и коды восстановления, личности, членства, цели, passkeys. Импорт с хешами — нет; журнала в SDK нет. См. «Пользователи проекта на сервере» |
+| Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление, сессии, токен входа, JWT, право действовать от имени других, MFA и коды восстановления, личности, членства, цели, passkeys, импорт с хешами паролей всех семи алгоритмов. Журнала в SDK нет. См. «Пользователи проекта на сервере» |
 | Остальное серверное API (`dart_appwrite`): Storage, Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
@@ -6553,8 +6575,9 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `Prod
 
 Живой тест `examples/blog/accounts_server/test/live/users_live_test.dart`,
 Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
-`ProjectUsersClient`. Тест создаёт пользователя `frl669_<случайное>` и
-команду `frl671_<случайное>` и в конце удаляет их.
+`ProjectUsersClient`. Тест создаёт пользователя `frl669_<случайное>`,
+команду `frl671_<случайное>` и импортированных пользователей
+`frl672_<алгоритм>_<случайное>` и в конце удаляет их.
 
 | Что | Результат |
 |---|---|
@@ -6578,6 +6601,8 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
 | `createUserTarget` с несуществующим `providerId` (проверено запросом к API) | цель создана: сервер провайдера не проверяет |
 | Команда `frl671_<случайное>`, пользователь в ней с ролью `agent`; `getUserMemberships` | одно членство, `agent` в `unknownRoles`; команда удалена в конце |
 | `getUserIdentities`, `getUserPasskeys`; `deleteUserIdentity` и `getUserPasskey` с чужими id | пустые списки; `UpdateProjectUserNotFound`, `GetProjectUserNotFound` |
+| `importUser` с хешами пароля `appwrite` из тестов Appwrite: Argon2, bcrypt, MD5, PHPass, scrypt, модифицированный scrypt, SHA-512 и SHA без `version`; вход гостем по почте и паролю `appwrite`, затем с неверным паролем | пользователи созданы; сессия у каждого; `401` на неверный пароль. Без `version` сервер берёт SHA-256 |
+| `importUser` с занятым id | `CreateProjectUserAlreadyExists` |
 | `deleteUser`, затем `getUser` | `GetProjectUserNotFound` |
 
 ### Не подтверждено

@@ -1,5 +1,6 @@
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:appwrite_typed_server/src/connection.dart';
+import 'package:appwrite_typed_server/src/hashed_password.dart';
 import 'package:appwrite_typed_server/src/session.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:dart_appwrite/enums.dart' as enums;
@@ -229,6 +230,77 @@ final class ProjectUsers<I extends Object, P, L> {
     ),
     createProjectUserExceptionOf,
   ).flatMap((user) => _account(user, CreateProjectUserMalformed.new));
+
+  /// Creates a user with a [password] hashed by another system, to move
+  /// users over without asking them for a new password: they sign in with
+  /// the old one. The password policy of the project does not apply.
+  ///
+  /// Without [id] the server picks one.
+  TaskEither<CreateProjectUserException, AuthAccount<I, P, L>> import({
+    required String email,
+    required HashedPassword password,
+    Option<I> id = const Option.none(),
+    Option<String> name = const Option.none(),
+  }) {
+    final userId = id.map(_idOf).getOrElse(ID.unique);
+    final userName = name.toNullable();
+    return _call(
+      () => switch (password) {
+        Argon2Hash(:final hash) => _users.createArgon2User(
+          userId: userId,
+          email: email,
+          password: hash,
+          name: userName,
+        ),
+        BcryptHash(:final hash) => _users.createBcryptUser(
+          userId: userId,
+          email: email,
+          password: hash,
+          name: userName,
+        ),
+        Md5Hash(:final hash) => _users.createMD5User(
+          userId: userId,
+          email: email,
+          password: hash,
+          name: userName,
+        ),
+        PhpassHash(:final hash) => _users.createPHPassUser(
+          userId: userId,
+          email: email,
+          password: hash,
+          name: userName,
+        ),
+        ScryptHash() => _users.createScryptUser(
+          userId: userId,
+          email: email,
+          password: password.hash,
+          passwordSalt: password.salt,
+          passwordCpu: password.cpuCost,
+          passwordMemory: password.memoryCost,
+          passwordParallel: password.parallelism,
+          passwordLength: password.length,
+          name: userName,
+        ),
+        ScryptModifiedHash() => _users.createScryptModifiedUser(
+          userId: userId,
+          email: email,
+          password: password.hash,
+          passwordSalt: password.salt,
+          passwordSaltSeparator: password.saltSeparator,
+          passwordSignerKey: password.signerKey,
+          name: userName,
+        ),
+        ShaHash(:final hash, :final version) => _users.createSHAUser(
+          userId: userId,
+          email: email,
+          password: hash,
+          passwordVersion: version.toNullable(),
+          name: userName,
+        ),
+      },
+      createProjectUserExceptionOf,
+    ).flatMap((user) => _account(user, CreateProjectUserMalformed.new));
+  }
 
   /// Sets the name of the user with [id].
   TaskEither<UpdateProjectUserException, AuthAccount<I, P, L>> updateName(

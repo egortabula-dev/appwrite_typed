@@ -100,7 +100,7 @@ void main() {
       );
     });
 
-    test('gives MFA, identities, memberships, targets and passkeys', () {
+    test('gives MFA, identities, memberships, targets, passkeys, import', () {
       // Act
       final files = _generate('{}');
 
@@ -115,6 +115,8 @@ void main() {
         'List<AuthUserMembership>>getUserMemberships(',
         'AuthUserTarget>createUserTarget(',
         'AuthPasskey>renameUserPasskey(',
+        'AuthUser>importUser({requiredStringemail,',
+        'requiredHashedPasswordpassword,',
       ]) {
         expect(client, contains(method));
       }

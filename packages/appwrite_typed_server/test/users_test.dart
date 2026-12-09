@@ -275,6 +275,86 @@ class _FakeUsers implements Users {
     }),
   );
 
+  models.User _imported(String call, String userId) {
+    calls.add(call);
+    stored = {...stored, r'$id': userId};
+    return models.User.fromMap(stored);
+  }
+
+  @override
+  Future<models.User> createArgon2User({
+    required String userId,
+    required String email,
+    required String password,
+    String? name,
+  }) async => _imported('argon2 $userId $email $password $name', userId);
+
+  @override
+  Future<models.User> createBcryptUser({
+    required String userId,
+    required String email,
+    required String password,
+    String? name,
+  }) async => _imported('bcrypt $userId $email $password $name', userId);
+
+  @override
+  Future<models.User> createMD5User({
+    required String userId,
+    required String email,
+    required String password,
+    String? name,
+  }) async => _imported('md5 $userId $email $password $name', userId);
+
+  @override
+  Future<models.User> createPHPassUser({
+    required String userId,
+    required String email,
+    required String password,
+    String? name,
+  }) async => _imported('phpass $userId $email $password $name', userId);
+
+  @override
+  Future<models.User> createScryptUser({
+    required String userId,
+    required String email,
+    required String password,
+    required String passwordSalt,
+    required int passwordCpu,
+    required int passwordMemory,
+    required int passwordParallel,
+    required int passwordLength,
+    String? name,
+  }) async => _imported(
+    'scrypt $userId $password $passwordSalt $passwordCpu $passwordMemory '
+    '$passwordParallel $passwordLength',
+    userId,
+  );
+
+  @override
+  Future<models.User> createScryptModifiedUser({
+    required String userId,
+    required String email,
+    required String password,
+    required String passwordSalt,
+    required String passwordSaltSeparator,
+    required String passwordSignerKey,
+    String? name,
+  }) async => _imported(
+    'scryptModified $userId $password $passwordSalt $passwordSaltSeparator '
+    '$passwordSignerKey',
+    userId,
+  );
+
+  @override
+  Future<models.User> createSHAUser({
+    required String userId,
+    required String email,
+    required String password,
+    PasswordHash? passwordVersion,
+    String? name,
+  }) async =>
+      _imported('sha $userId $password ${passwordVersion?.value}', userId);
+
   @override
   Object? noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('${invocation.memberName}');
@@ -699,6 +779,58 @@ void main() {
         ),
         isA<UpdateProjectUserRejected>(),
       );
+    });
+  });
+
+  group('import with a hash', () {
+    test('each hash goes to its own endpoint with its parameters', () async {
+      final users = _FakeUsers(stored: _user());
+      final client = _client(users);
+      const hashes = <HashedPassword>[
+        Argon2Hash('a2'),
+        BcryptHash('bc'),
+        Md5Hash('m5'),
+        PhpassHash('pp'),
+        ScryptHash(
+          'sc',
+          salt: 'salt',
+          cpuCost: 16384,
+          memoryCost: 13,
+          parallelism: 2,
+          length: 64,
+        ),
+        ScryptModifiedHash('sm', salt: 's', saltSeparator: 'b', signerKey: 'k'),
+        ShaHash('sh', version: Some(PasswordHash.sha512)),
+        ShaHash('sh'),
+      ];
+      for (final hash in hashes) {
+        final user = await client
+            .import(
+              email: 'ann@example.com',
+              password: hash,
+              id: const Option.of(_UserId('ann')),
+              name: const Option.of('Ann'),
+            )
+            .run();
+        expect(
+          user.map((account) => account.id),
+          const Right<Object, _UserId>(_UserId('ann')),
+        );
+      }
+      expect(users.calls, [
+        'argon2 ann ann@example.com a2 Ann',
+        'bcrypt ann ann@example.com bc Ann',
+        'md5 ann ann@example.com m5 Ann',
+        'phpass ann ann@example.com pp Ann',
+        'scrypt ann sc salt 16384 13 2 64',
+        'scryptModified ann sm s b k',
+        'sha ann sh sha512',
+        'sha ann sh null',
+      ]);
+    });
+
+    test('a hash does not show in its text', () {
+      expect(const BcryptHash('secret').toString(), 'BcryptHash(hidden)');
     });
   });
 }
