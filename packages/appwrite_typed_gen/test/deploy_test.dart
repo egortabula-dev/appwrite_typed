@@ -30,7 +30,7 @@ const _files = {
 
 class _FakeServer implements FunctionServer {
   Map<String, dynamic>? existing;
-  final stored = <String, ({String id, String value})>{};
+  final stored = <String, FunctionVariable>{};
   final calls = <String>[];
   List<String> statuses = ['building', 'ready'];
   Uint8List? uploaded;
@@ -51,9 +51,9 @@ class _FakeServer implements FunctionServer {
   ) async => calls.add('update $functionId');
 
   @override
-  Future<Map<String, ({String id, String value})>> variables(
-    String functionId,
-  ) async => {...stored};
+  Future<Map<String, FunctionVariable>> variables(String functionId) async => {
+    ...stored,
+  };
 
   @override
   Future<void> setVariable(
@@ -61,13 +61,23 @@ class _FakeServer implements FunctionServer {
     String key,
     String value, {
     String? variableId,
+    bool secret = false,
   }) async {
     calls.add('${variableId == null ? 'add' : 'change'} $key=$value');
-    stored[key] = (id: variableId ?? 'v${stored.length}', value: value);
+    stored[key] = (
+      id: variableId ?? 'v${stored.length}',
+      value: value,
+      secret: secret,
+    );
   }
 
   @override
-  Future<String> createDeployment(String functionId, Uint8List code) async {
+  Future<String> createDeployment(
+    String functionId,
+    Uint8List code, {
+    required String entrypoint,
+    String? commands,
+  }) async {
     calls.add('upload');
     uploaded = code;
     return 'd1';
@@ -194,8 +204,16 @@ void main() {
         'that differ', () async {
       final server = _FakeServer()
         ..existing = {'enabled': true}
-        ..stored['APPWRITE_TYPED_YANDEX_CLIENT_ID'] = (id: 'v0', value: 'ours')
-        ..stored[authFunctionVersionVariable] = (id: 'v1', value: 'old');
+        ..stored['APPWRITE_TYPED_YANDEX_CLIENT_ID'] = (
+          id: 'v0',
+          value: 'ours',
+          secret: false,
+        )
+        ..stored[authFunctionVersionVariable] = (
+          id: 'v1',
+          value: 'old',
+          secret: false,
+        );
 
       await _deploy(_project(_withYandex), server);
 
@@ -264,8 +282,13 @@ void main() {
         ..stored['APPWRITE_TYPED_YANDEX_CLIENT_ID'] = (
           id: 'v0',
           value: 'theirs',
+          secret: false,
         )
-        ..stored[authFunctionVersionVariable] = (id: 'v1', value: 'old');
+        ..stored[authFunctionVersionVariable] = (
+          id: 'v1',
+          value: 'old',
+          secret: false,
+        );
 
       expect(await check(_project(_withYandex), server), [
         'function $authFunctionId: disabled',

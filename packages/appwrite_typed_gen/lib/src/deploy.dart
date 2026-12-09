@@ -6,6 +6,7 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:appwrite_typed_gen/src/deploy/bundle.dart';
 import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -80,48 +81,11 @@ Future<Map<String, List<int>>> authFunctionFiles() async {
 }
 
 /// The version of the code in [files]: it changes whenever a file does.
-String authFunctionVersion(Map<String, List<int>> files) {
-  // FNV-1a over the paths and the contents, in a fixed order.
-  var hash = 0x811c9dc5;
-  void add(int byte) => hash = ((hash ^ byte) * 0x01000193) & 0xffffffff;
-  for (final path in files.keys.toList()..sort()) {
-    utf8.encode(path).forEach(add);
-    add(0);
-    files[path]!.forEach(add);
-    add(0);
-  }
-  return hash.toRadixString(16).padLeft(8, '0');
-}
+String authFunctionVersion(Map<String, List<int>> files) =>
+    bundleVersion(files);
 
-/// Packs [files] into the gzipped tar archive the server takes as the code
-/// of a deployment.
-Uint8List tarGz(Map<String, List<int>> files) {
-  final tar = BytesBuilder();
-  for (final MapEntry(key: path, value: content) in files.entries) {
-    final header = Uint8List(512);
-    void put(int offset, String text) =>
-        header.setAll(offset, ascii.encode(text));
-    String octal(int value, int width) =>
-        value.toRadixString(8).padLeft(width - 1, '0');
-    put(0, path);
-    put(100, '${octal(420, 8)}\x00');
-    put(108, '${octal(0, 8)}\x00');
-    put(116, '${octal(0, 8)}\x00');
-    put(124, '${octal(content.length, 12)}\x00');
-    put(136, '${octal(0, 12)}\x00');
-    put(148, '        ');
-    put(156, '0');
-    put(257, 'ustar\x0000');
-    final sum = header.fold(0, (total, byte) => total + byte);
-    put(148, '${octal(sum, 7)}\x00 ');
-    tar
-      ..add(header)
-      ..add(content)
-      ..add(Uint8List((512 - content.length % 512) % 512));
-  }
-  tar.add(Uint8List(1024));
-  return Uint8List.fromList(gzip.encode(tar.takeBytes()));
-}
+/// A variable of a function on the server.
+typedef FunctionVariable = ({String id, String value, bool secret});
 
 /// What `deploy` and `check` need from the server about functions.
 abstract interface class FunctionServer {
@@ -134,23 +98,29 @@ abstract interface class FunctionServer {
   /// Replaces the settings of [functionId] with [settings].
   Future<void> updateFunction(String functionId, Map<String, dynamic> settings);
 
-  /// The variables of [functionId]: the key to the id and the value.
-  Future<Map<String, ({String id, String value})>> variables(
-    String functionId,
-  );
+  /// The variables of [functionId]: the key to the id, the value and
+  /// whether it is a secret, whose value the server does not give back.
+  Future<Map<String, FunctionVariable>> variables(String functionId);
 
-  /// Sets the variable [key] of [functionId] to [value]. [variableId] is the
-  /// id of the variable when it exists already.
+  /// Sets the variable [key] of [functionId] to [value], as a [secret] or
+  /// not. [variableId] is the id of the variable when it exists already.
   Future<void> setVariable(
     String functionId,
     String key,
     String value, {
     String? variableId,
+    bool secret = false,
   });
 
-  /// Uploads [code] as the new active deployment of [functionId] and returns
-  /// the id of the deployment.
-  Future<String> createDeployment(String functionId, Uint8List code);
+  /// Uploads [code] as the new active deployment of [functionId], started
+  /// from [entrypoint] and built by [commands], and returns the id of the
+  /// deployment.
+  Future<String> createDeployment(
+    String functionId,
+    Uint8List code, {
+    required String entrypoint,
+    String? commands,
+  });
 
   /// The deployment [deploymentId] of [functionId].
   Future<Map<String, dynamic>> deployment(
@@ -262,6 +232,7 @@ Future<List<String>> deployAuthFunction(
   final deploymentId = await server.createDeployment(
     authFunctionId,
     tarGz(code),
+    entrypoint: authFunctionEntrypoint,
   );
   final deadline = DateTime.now().add(timeout);
   while (true) {
@@ -395,9 +366,7 @@ class HttpFunctionServer implements FunctionServer {
   );
 
   @override
-  Future<Map<String, ({String id, String value})>> variables(
-    String functionId,
-  ) async => {
+  Future<Map<String, FunctionVariable>> variables(String functionId) async => {
     for (final variable
         in (await _expect(
                   _send('GET', '/functions/$functionId/variables'),
@@ -405,12 +374,12 @@ class HttpFunctionServer implements FunctionServer {
                 ))['variables']
                 as List<dynamic>? ??
             const [])
-      if (variable case {
-        r'$id': final String id,
-        'key': final String key,
-        'value': final String value,
-      })
-        key: (id: id, value: value),
+      if (variable case {r'$id': final String id, 'key': final String key})
+        key: (
+          id: id,
+          value: variable['value'] as String? ?? '',
+          secret: variable['secret'] == true,
+        ),
   };
 
   @override
@@ -419,6 +388,7 @@ class HttpFunctionServer implements FunctionServer {
     String key,
     String value, {
     String? variableId,
+    bool secret = false,
   }) => _expect(
     variableId == null
         ? _send(
@@ -428,29 +398,35 @@ class HttpFunctionServer implements FunctionServer {
               'variableId': 'unique()',
               'key': key,
               'value': value,
-              'secret': false,
+              'secret': secret,
             },
           )
         : _send(
             'PUT',
             '/functions/$functionId/variables/$variableId',
-            json: {'key': key, 'value': value},
+            json: {'key': key, 'value': value, 'secret': secret},
           ),
     'Setting the variable $key',
   );
 
   @override
-  Future<String> createDeployment(String functionId, Uint8List code) async {
+  Future<String> createDeployment(
+    String functionId,
+    Uint8List code, {
+    required String entrypoint,
+    String? commands,
+  }) async {
     const boundary = '----appwrite-typed-gen-boundary';
+    String field(String name, String value) =>
+        '--$boundary\r\n'
+        'Content-Disposition: form-data; name="$name"\r\n\r\n'
+        '$value\r\n';
     final body = BytesBuilder()
       ..add(
         utf8.encode(
-          '--$boundary\r\n'
-          'Content-Disposition: form-data; name="activate"\r\n\r\n'
-          'true\r\n'
-          '--$boundary\r\n'
-          'Content-Disposition: form-data; name="entrypoint"\r\n\r\n'
-          '$authFunctionEntrypoint\r\n'
+          '${field('activate', 'true')}'
+          '${field('entrypoint', entrypoint)}'
+          '${commands == null ? '' : field('commands', commands)}'
           '--$boundary\r\n'
           'Content-Disposition: form-data; name="code"; '
           'filename="code.tar.gz"\r\n'

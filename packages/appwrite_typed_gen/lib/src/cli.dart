@@ -4,6 +4,7 @@
 import 'dart:io';
 
 import 'package:appwrite_typed_gen/src/deploy.dart';
+import 'package:appwrite_typed_gen/src/deploy/functions.dart';
 import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/generator.dart';
@@ -828,14 +829,26 @@ final class _Check extends _SpecCommand {
       io.environment,
       selected: argResults!.option('env'),
     );
-    final hasFunction = functionProvidersOf(spec).isNotEmpty;
+    final hasAuth = functionProvidersOf(spec).isNotEmpty;
+    final deployed = [
+      for (final function in spec.functionPackages)
+        if (function.deploy != null) function,
+    ];
+    final hasFunction = hasAuth || deployed.isNotEmpty;
     if (!hasSchema(spec) && !hasFunction) {
       io.out.writeln(
-        'Nothing to check: the spec has no tables, no buckets and no '
-        'provider that signs in through the function.',
+        'Nothing to check: the spec has no tables, no buckets, no function '
+        'to deploy and no provider that signs in through the function.',
       );
       return 0;
     }
+    // Values only the process has: a secret left out of CI is not checked.
+    final values = {
+      for (final function in deployed)
+        for (final variable in function.env)
+          variable.key: ?io.environment[variable.key],
+    };
+    final root = p.dirname(p.absolute(specPath));
     // What is wrong with the files is wrong once, not once for every
     // server.
     final file = snapshotFile(spec);
@@ -858,9 +871,19 @@ final class _Check extends _SpecCommand {
                 snapshot,
                 await fromServer(spec, environment, previous: snapshot),
               );
-        function = hasFunction
-            ? await checkAuthFunction(spec, functionServerFor(environment))
-            : const [];
+        function = [
+          if (hasAuth)
+            ...await checkAuthFunction(spec, functionServerFor(environment)),
+          for (final own in deployed)
+            ...(await planFunction(
+              own,
+              directory: p.join(root, own.package!.directory),
+              values: values,
+              database: environment.database,
+              server: functionServerFor(environment),
+              requireValues: false,
+            )).lines,
+        ];
       } on GenerationException catch (error) {
         // One server that cannot be asked does not hide what the others
         // say; a run with a single one fails as any command does.
@@ -1061,9 +1084,36 @@ final class _Deploy extends _SpecCommand {
   _Deploy(super.io) {
     addEnvOption(
       help:
-          'The environment of the spec whose server the function goes to. '
+          'The environment of the spec whose server the functions go to. '
           'Only for a spec with `environments`, which needs it.',
     );
+    argParser
+      ..addMultiOption(
+        'function',
+        abbr: 'f',
+        valueHelp: 'id',
+        help:
+            'Deploy only this function: an id of the spec, or '
+            '`${FunctionSpec.reservedFunctionId}` for the sign-in function. '
+            'Repeat it for several.',
+      )
+      ..addMultiOption(
+        'env-file',
+        valueHelp: 'path',
+        help:
+            'A file of `KEY=value` lines with the values of the variables of '
+            '`env`. The environment of the process wins over it.',
+      )
+      ..addFlag(
+        'dry-run',
+        negatable: false,
+        help: 'Show what would change on the server, and change nothing.',
+      )
+      ..addFlag(
+        'force',
+        negatable: false,
+        help: 'Upload the code even when it did not change.',
+      );
   }
 
   @override
@@ -1071,14 +1121,15 @@ final class _Deploy extends _SpecCommand {
 
   @override
   String get description =>
-      'Create or update the sign-in function on the server.';
+      'Create or update the functions of the spec on the server.';
 
   @override
   String get usageFooter =>
       '\n'
-      'Does something only when a provider of the spec signs in through the\n'
-      'function. Writes to the server. Needs the functions.read and\n'
-      'functions.write scopes.';
+      'Deploys every function of the spec with `package`, but those with\n'
+      '`deploy: false`, and the sign-in function when a provider of the spec\n'
+      'signs in through it. Writes to the server. Needs the functions.read\n'
+      'and functions.write scopes; --dry-run needs functions.read alone.';
 
   @override
   Future<int> run() async {
@@ -1088,17 +1139,93 @@ final class _Deploy extends _SpecCommand {
       io.environment,
       selected: argResults!.option('env'),
     );
-    if (functionProvidersOf(spec).isEmpty) {
+    final dryRun = argResults!.flag('dry-run');
+    final own = [
+      for (final function in spec.functionPackages)
+        if (function.deploy != null) function,
+    ];
+    final hasAuth = functionProvidersOf(spec).isNotEmpty;
+    final known = [
+      for (final function in own) function.id,
+      if (hasAuth) FunctionSpec.reservedFunctionId,
+    ];
+    final asked = argResults!.multiOption('function');
+    for (final id in asked) {
+      if (known.contains(id)) continue;
+      throw GenerationException(
+        spec.functionPackages.any((function) => function.id == id)
+            ? 'Function `$id` has `deploy: false`.'
+            : 'There is no function `$id` to deploy. Known: '
+                  '${known.isEmpty ? 'none' : known.join(', ')}.',
+        hint: didYouMean(id, known),
+      );
+    }
+    bool chosen(String id) => asked.isEmpty || asked.contains(id);
+    final functions = [
+      for (final function in own)
+        if (chosen(function.id)) function,
+    ];
+    final withAuth = hasAuth && chosen(FunctionSpec.reservedFunctionId);
+    if (functions.isEmpty && !withAuth) {
       io.out.writeln(
-        'Nothing to deploy: no provider of the spec signs in through the '
-        'function.',
+        'Nothing to deploy: the spec has no function with `package` to '
+        'deploy, and no provider signs in through the sign-in function.',
       );
       return 0;
     }
-    (await deployAuthFunction(
-      spec,
-      functionServerFor(environment),
-    )).forEach(io.out.writeln);
+    final declared = {
+      for (final function in functions)
+        for (final variable in function.env) variable.key,
+    };
+    final values = <String, String>{
+      for (final path in argResults!.multiOption('env-file'))
+        ...readEnvFile(path),
+      for (final MapEntry(:key, :value) in io.environment.entries)
+        if (declared.contains(key)) key: value,
+    };
+    final server = functionServerFor(environment);
+    final root = p.dirname(p.absolute(specPath));
+    // Everything that can fail before the server is written to fails first.
+    final plans = [
+      for (final function in functions)
+        await planFunction(
+          function,
+          directory: p.join(root, function.package!.directory),
+          values: values,
+          database: environment.database,
+          server: server,
+          force: argResults!.flag('force'),
+        ),
+    ];
+    if (dryRun) {
+      final lines = [
+        if (withAuth) ...await checkAuthFunction(spec, server),
+        for (final plan in plans) ...plan.lines,
+      ];
+      io.out.writeln(
+        _sentence(
+          environment,
+          lines.isEmpty
+              ? 'nothing to change: the functions are as the spec says'
+              : 'deploy would change:',
+        ),
+      );
+      io.out.writeAll([for (final line in lines) '  $line\n']);
+      return 0;
+    }
+    if (withAuth) {
+      (await deployAuthFunction(spec, server)).forEach(io.out.writeln);
+    }
+    for (final plan in plans) {
+      (await applyFunctionPlan(plan, server)).forEach(io.out.writeln);
+      if (plan.function.deploy!.execute.isEmpty && plan.existing == null) {
+        io.out.writeln(
+          'Function `${plan.function.id}` has no `deploy.execute`: only API '
+          'keys can execute it. Give it `execute: [users]` for signed-in '
+          'users.',
+        );
+      }
+    }
     return 0;
   }
 }

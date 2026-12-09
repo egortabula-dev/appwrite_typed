@@ -1,18 +1,19 @@
-// Deploys the generated reports function to the test server and calls it
-// with the generated client.
+// Deploys the generated reports function to the test server with
+// `awgen deploy` and calls it with the generated client.
 //
 // Skipped unless APPWRITE_API_KEY is set. The client calls the function
 // `reports`, so the test creates a function with that id, and stops when the
 // server has one already: it deletes only what it created.
 //
-// The function is uploaded as its package is, with its lock file, and with
-// the router, the context and the server core next to it under `vendor/`:
-// the server has only what is uploaded.
+// `awgen deploy` uploads only the package of the function, so the test
+// deploys a copy of the example whose pubspec takes the packages of this
+// repository by `git:`, at the commit it runs on: that commit has to be
+// pushed.
 //
 // The function writes its views to the table `report_views`. The test makes
-// a database of its own for it, `frl628_<random>`, names it to the function
-// in `APPWRITE_TYPED_DATABASE_ID`, gives the function the scopes its spec
-// derives, `reportsScopes`, and deletes the database at the end.
+// a database of its own for it, `frl628_<random>`, names it in the spec of
+// the copy, from which deploy gives it to the function, and deletes it at
+// the end.
 //
 // The appwrite package asks path_provider for a directory to keep cookies
 // in, and the test binding blocks real HTTP. [_useRealServer] answers the
@@ -22,7 +23,6 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:flutter/services.dart';
@@ -68,6 +68,19 @@ void _useRealServer() {
       );
 }
 
+/// The spec of the copy of the example the test deploys.
+File? _spec;
+
+/// A client of the function on the server, which calls it with the key.
+ReportsFunctionClient _client() => ReportsFunctionClient(
+  functions: Functions(
+    Client()
+        .setEndpoint(_endpoint)
+        .setProject(_project)
+        .addHeader('X-Appwrite-Key', _key!),
+  ),
+);
+
 void main() {
   var created = false;
   var databaseMade = false;
@@ -99,55 +112,62 @@ void main() {
       {'key': 'report_id', 'size': 64, 'required': true},
     );
     await _waitForColumn('report_views', 'report_id');
-    await _call('POST', '/functions', {
-      'functionId': _functionId,
-      ..._settings(reportsScopes),
-    });
+    _spec = await _copyExample();
     created = true;
-    for (final (key, value) in [
-      ('REPORTS_REGION', _region),
-      ('APPWRITE_TYPED_DATABASE_ID', _database),
-    ]) {
-      await _call('POST', '/functions/$_functionId/variables', {
-        'variableId': 'unique()',
-        'key': key,
-        'value': value,
-        'secret': false,
-      });
-    }
-    final deployment = await _deploy(await _bundle());
-    await _waitForBuild(deployment);
+    final deployed = await _awgen(['deploy']);
+    expect(deployed.stdout, contains('Created the function reports'));
   });
 
   tearDownAll(() async {
-    if (created) await _call('DELETE', '/functions/$_functionId');
+    if (created) {
+      try {
+        await _call('DELETE', '/functions/$_functionId');
+      } on HttpException catch (error) {
+        if (!error.message.contains('→ 404')) rethrow;
+      }
+    }
+    final copy = _spec?.parent;
+    if (copy != null && copy.existsSync()) copy.deleteSync(recursive: true);
     if (databaseMade) await _call('DELETE', '/tablesdb/$_database');
   });
 
   group('live', skip: _key == null ? 'APPWRITE_API_KEY is not set' : null, () {
     reportsScenarios(
-      () => ReportsFunctionClient(
-        functions: Functions(
-          Client()
-              .setEndpoint(_endpoint)
-              .setProject(_project)
-              .addHeader('X-Appwrite-Key', _key!),
-        ),
-      ),
+      _client,
       region: _region,
       describeExecution: _describeExecution,
     );
 
+    test('a second deploy has nothing to do', () async {
+      // Act
+      final again = await _awgen(['deploy']);
+
+      // Assert
+      expect(again.stdout, contains('function reports: up to date'));
+      final deployments =
+          (await _call('GET', '/functions/$_functionId/deployments'))!
+              as Map<String, dynamic>;
+      expect(deployments['total'], 1);
+    });
+
+    test('a dry run shows a changed variable and changes nothing', () async {
+      // Act
+      final dry = await _awgen(
+        ['deploy', '--dry-run'],
+        region: 'other-region',
+      );
+
+      // Assert
+      expect(
+        dry.stdout,
+        contains('variable REPORTS_REGION: $_region → other-region'),
+      );
+      expect(await _variable('REPORTS_REGION'), _region);
+    });
+
     test('the key of the function can do no more than its scopes', () async {
       // Arrange
-      final client = ReportsFunctionClient(
-        functions: Functions(
-          Client()
-              .setEndpoint(_endpoint)
-              .setProject(_project)
-              .addHeader('X-Appwrite-Key', _key!),
-        ),
-      );
+      final client = _client();
       Future<int> viewsStatus() async =>
           switch (await client.getViews(reportId: 'r-scopes').run()) {
             Right() => 200,
@@ -190,6 +210,25 @@ void main() {
         contains('GET /tags → 200'),
       );
     });
+
+    test('a changed variable is deployed with the code built again', () async {
+      // Act
+      final redeployed = await _awgen(['deploy'], region: 'new-region');
+      final report = success(
+        await _client()
+            .createReport(
+              input: const ReportRequest(
+                period: KnownValue(ReportRequestPeriod.week),
+              ),
+              idempotencyKey: 'k-redeploy',
+            )
+            .run(),
+      );
+
+      // Assert
+      expect(redeployed.stdout, contains('Set the variable REPORTS_REGION'));
+      expect(report.lines.single.title, 'new-region');
+    });
   });
 }
 
@@ -209,99 +248,6 @@ Future<Object?> _call(String method, String path, [Object? body]) async {
       throw HttpException('$method $path → ${response.statusCode}: $text');
     }
     return text.isEmpty ? null : jsonDecode(text);
-  } finally {
-    client.close();
-  }
-}
-
-/// Packs `reports_function` as it is, with the router and the context
-/// under `vendor/`.
-Future<File> _bundle() async {
-  final function = Directory('../reports_function').absolute.path;
-  final packages = Directory('../../../packages').absolute.path;
-  final dir = await Directory.systemTemp.createTemp('reports-live-');
-  Future<void> copy(String from, String to) async {
-    final result = await Process.run('cp', ['-R', from, to]);
-    if (result.exitCode != 0) throw StateError('${result.stderr}');
-  }
-
-  await copy('$function/lib', '${dir.path}/lib');
-  if (File('$function/pubspec.lock').existsSync()) {
-    await copy('$function/pubspec.lock', '${dir.path}/pubspec.lock');
-  }
-  await Directory('${dir.path}/vendor').create();
-  for (final package in [
-    'appwrite_functions_context',
-    'appwrite_functions_router',
-    'appwrite_typed_core',
-    'appwrite_typed_server',
-  ]) {
-    final target = '${dir.path}/vendor/$package';
-    await Directory(target).create();
-    await copy('$packages/$package/lib', '$target/lib');
-    await copy('$packages/$package/pubspec.yaml', '$target/pubspec.yaml');
-  }
-  // The packages of the repository are vendored next to the function, so
-  // the pubspec says so. They point at each other as siblings already.
-  var pubspec = File('$function/pubspec.yaml').readAsStringSync();
-  for (final package in [
-    'appwrite_functions_router',
-    'appwrite_typed_server',
-  ]) {
-    pubspec = pubspec.replaceFirst(
-      RegExp('$package:\\n\\s+path: \\S+'),
-      '$package:\n    path: vendor/$package',
-    );
-  }
-  await File('${dir.path}/pubspec.yaml').writeAsString(pubspec);
-  final archive = File('${dir.path}.tar.gz');
-  final tar = await Process.run('tar', [
-    '-czf',
-    archive.path,
-    '-C',
-    dir.path,
-    '.',
-  ]);
-  if (tar.exitCode != 0) throw StateError('${tar.stderr}');
-  await dir.delete(recursive: true);
-  return archive;
-}
-
-/// Uploads [archive] as an active deployment; returns its id.
-Future<String> _deploy(File archive) async {
-  const boundary = 'reports-live-boundary';
-  final bytes = await archive.readAsBytes();
-  await archive.delete();
-  final body = BytesBuilder()
-    ..add(
-      utf8.encode(
-        '--$boundary\r\n'
-        'Content-Disposition: form-data; name="activate"\r\n\r\ntrue\r\n'
-        '--$boundary\r\n'
-        'Content-Disposition: form-data; name="code"; '
-        'filename="code.tar.gz"\r\n'
-        'Content-Type: application/gzip\r\n\r\n',
-      ),
-    )
-    ..add(bytes)
-    ..add(utf8.encode('\r\n--$boundary--\r\n'));
-
-  final client = HttpClient();
-  try {
-    final request = await client.postUrl(
-      Uri.parse('$_endpoint/functions/$_functionId/deployments'),
-    );
-    request.headers
-      ..set('x-appwrite-project', _project)
-      ..set('x-appwrite-key', _key!)
-      ..set('content-type', 'multipart/form-data; boundary=$boundary');
-    request.add(body.takeBytes());
-    final response = await request.close();
-    final text = await utf8.decodeStream(response);
-    if (response.statusCode >= 300) {
-      throw HttpException('deploy → ${response.statusCode}: $text');
-    }
-    return (jsonDecode(text) as Map<String, dynamic>)[r'$id'] as String;
   } finally {
     client.close();
   }
@@ -355,23 +301,119 @@ Future<void> _waitForColumn(String table, String key) async {
   throw StateError('The column $key did not become available.');
 }
 
-Future<void> _waitForBuild(String deployment) async {
-  for (var i = 0; i < 120; i++) {
-    final got =
-        (await _call(
-              'GET',
-              '/functions/$_functionId/deployments/$deployment',
-            ))!
-            as Map<String, dynamic>;
-    switch (got['status']) {
-      case 'ready':
-        // The new deployment takes a moment to become the active one.
-        await Future<void>.delayed(const Duration(seconds: 3));
-        return;
-      case 'failed' || 'canceled':
-        throw StateError('Build ${got['status']}: ${got['buildLogs']}');
-    }
-    await Future<void>.delayed(const Duration(seconds: 3));
+/// The repository this example is in.
+final String _repository = Directory('../../..').absolute.path;
+
+/// Copies the spec of the example and the package of its function to a
+/// temporary directory, with the database of the test in the spec and the
+/// packages of the repository taken by `git:` at the commit the test runs
+/// on. Returns the spec of the copy.
+Future<File> _copyExample() async {
+  final head = await Process.run('git', [
+    'rev-parse',
+    'HEAD',
+  ], workingDirectory: _repository);
+  final commit = '${head.stdout}'.trim();
+  final pushed = await Process.run('git', [
+    'branch',
+    '-r',
+    '--contains',
+    commit,
+  ], workingDirectory: _repository);
+  if ('${pushed.stdout}'.trim().isEmpty) {
+    throw StateError(
+      'The commit $commit is not on GitHub, and the function takes the '
+      'packages of the repository from there: push it first.',
+    );
   }
-  throw StateError('The build did not finish in 6 minutes.');
+  final copy = await Directory.systemTemp.createTemp('reports-live-');
+  final example = Directory('..').absolute.path;
+  for (final path in ['schema.snapshot.json', 'reports_function']) {
+    final result = await Process.run('cp', [
+      '-R',
+      '$example/$path',
+      copy.path,
+    ]);
+    if (result.exitCode != 0) throw StateError('${result.stderr}');
+  }
+  for (final path in ['.dart_tool', 'build', 'pubspec.lock']) {
+    final entity = '${copy.path}/reports_function/$path';
+    if (FileSystemEntity.typeSync(entity) != FileSystemEntityType.notFound) {
+      await Process.run('rm', ['-rf', entity]);
+    }
+  }
+  final spec = File('${copy.path}/appwrite_typed.yaml')
+    ..writeAsStringSync(
+      File('$example/appwrite_typed.yaml').readAsStringSync().replaceFirst(
+        RegExp(r'^database: \S+', multiLine: true),
+        'database: $_database',
+      ),
+    );
+  final pubspec = File('${copy.path}/reports_function/pubspec.yaml');
+  var text = pubspec.readAsStringSync();
+  for (final package in [
+    'appwrite_functions_router',
+    'appwrite_typed_server',
+  ]) {
+    text = text.replaceFirst(
+      RegExp('$package:\\n\\s+path: \\S+'),
+      '$package:\n'
+      '    git:\n'
+      '      url: https://github.com/egortabula-dev/appwrite_typed\n'
+      '      path: packages/$package\n'
+      '      ref: $commit',
+    );
+  }
+  pubspec.writeAsStringSync(text);
+  return spec;
+}
+
+/// Runs `awgen` of this repository with [arguments] on the copy of the
+/// example, with [region] as the value of `REPORTS_REGION`. Fails when it
+/// fails.
+Future<ProcessResult> _awgen(
+  List<String> arguments, {
+  String region = _region,
+}) async {
+  final generator = '$_repository/packages/appwrite_typed_gen';
+  final result = await Process.run(
+    'dart',
+    [
+      'run',
+      '$generator/bin/appwrite_typed_gen.dart',
+      ...arguments,
+      '--spec',
+      _spec!.path,
+    ],
+    workingDirectory: generator,
+    environment: {
+      'APPWRITE_ENDPOINT': _endpoint,
+      'APPWRITE_PROJECT': _project,
+      'APPWRITE_API_KEY': _key!,
+      'REPORTS_REGION': region,
+    },
+  );
+  if (result.exitCode != 0) {
+    throw StateError(
+      'awgen ${arguments.join(' ')} failed with ${result.exitCode}:\n'
+      '${result.stdout}\n${result.stderr}',
+    );
+  }
+  return result;
+}
+
+/// The value of the variable [key] of the function on the server.
+Future<String?> _variable(String key) async {
+  final list =
+      (await _call('GET', '/functions/$_functionId/variables'))!
+          as Map<String, dynamic>;
+  for (final variable in list['variables'] as List<dynamic>) {
+    if (variable case {
+      'key': final String found,
+      'value': final String value,
+    } when found == key) {
+      return value;
+    }
+  }
+  return null;
 }
