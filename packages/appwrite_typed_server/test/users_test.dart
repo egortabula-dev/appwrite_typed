@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:dart_appwrite/enums.dart';
 import 'package:dart_appwrite/models.dart' as models;
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';
@@ -43,6 +46,49 @@ Map<String, dynamic> _user({
   ],
   'accessedAt': '',
 };
+
+/// A session of [userId] in Chrome, as the server describes it.
+Map<String, dynamic> _session(String userId) => {
+  r'$id': 'sess1',
+  r'$createdAt': '2026-12-09T00:00:00.000+00:00',
+  r'$updatedAt': '2026-12-09T00:00:00.000+00:00',
+  'userId': userId,
+  'userName': 'Ann',
+  'expire': '2027-12-09T00:00:00.000+00:00',
+  'provider': 'server',
+  'providerUid': '',
+  'providerAccessToken': '',
+  'providerAccessTokenExpiry': '',
+  'providerRefreshToken': '',
+  'ip': '127.0.0.1',
+  'osCode': '',
+  'osName': '',
+  'osVersion': '',
+  'clientType': 'browser',
+  'clientCode': 'CH',
+  'clientName': 'Chrome',
+  'clientVersion': '',
+  'clientEngine': '',
+  'clientEngineVersion': '',
+  'deviceName': '',
+  'deviceBrand': '',
+  'deviceModel': '',
+  'countryCode': '--',
+  'countryName': '',
+  'current': false,
+  'factors': ['server'],
+  'secret': '',
+  'mfaUpdatedAt': '',
+};
+
+/// A JWT the server would make for [userId] in [sessionId].
+String _jwt(String userId, String sessionId) {
+  String part(Map<String, dynamic> json) =>
+      base64Url.encode(utf8.encode(jsonEncode(json))).replaceAll('=', '');
+  return '${part({'alg': 'HS256'})}.'
+      '${part({'userId': userId, 'sessionId': sessionId, 'exp': 1796774400})}'
+      '.sig';
+}
 
 /// The Users service of dart_appwrite over [stored], with the calls
 /// written down.
@@ -106,6 +152,60 @@ class _FakeUsers implements Users {
     required bool status,
   }) => _answer('status $userId $status', () {
     stored = {...stored, 'status': status};
+    return models.User.fromMap(stored);
+  });
+
+  @override
+  Future<models.SessionList> listSessions({
+    required String userId,
+    bool? total,
+  }) => _answer(
+    'listSessions $userId',
+    () => models.SessionList.fromMap({
+      'total': 1,
+      'sessions': [_session(userId)],
+    }),
+  );
+
+  @override
+  Future<models.Session> createSession({required String userId}) => _answer(
+    'createSession $userId',
+    () => models.Session.fromMap({..._session(userId), 'secret': 's3cret'}),
+  );
+
+  @override
+  Future<models.Token> createToken({
+    required String userId,
+    int? length,
+    int? expire,
+  }) => _answer(
+    'createToken $userId $length $expire',
+    () => models.Token.fromMap({
+      r'$id': 'tok',
+      r'$createdAt': '2026-12-09T00:00:00.000+00:00',
+      'userId': userId,
+      'secret': '123456',
+      'expire': '2026-12-09T00:15:00.000+00:00',
+      'phrase': '',
+    }),
+  );
+
+  @override
+  Future<models.Jwt> createJWT({
+    required String userId,
+    String? sessionId,
+    int? duration,
+  }) => _answer(
+    'createJWT $userId $sessionId $duration',
+    () => models.Jwt.fromMap({'jwt': _jwt(userId, sessionId ?? 'recent')}),
+  );
+
+  @override
+  Future<models.User> updateImpersonator({
+    required String userId,
+    required bool impersonator,
+  }) => _answer('impersonator $userId $impersonator', () {
+    stored = {...stored, 'impersonator': impersonator};
     return models.User.fromMap(stored);
   });
 
@@ -337,6 +437,113 @@ void main() {
           StackTrace.current,
         ),
         isA<DeleteProjectUserNotFound>(),
+      );
+    });
+  });
+
+  group('sessions, tokens and JWTs', () {
+    test('sessions are read with the browser of dart_appwrite', () async {
+      // Arrange
+      final users = _FakeUsers(stored: _user());
+
+      // Act
+      final result = await _client(users).sessions(const _UserId('u1')).run();
+
+      // Assert
+      final session = result.getOrElse((failure) => fail('$failure')).single;
+      expect(session.id, const SessionId('sess1'));
+      expect(session.userId, const _UserId('u1'));
+      expect(session.browser, const Some(Browser.googleChrome));
+      expect(session.countryCode, const Option<CountryCode>.none());
+      expect(session.secret, const Option<String>.none());
+    });
+
+    test('a session created on the server carries its secret', () async {
+      // Arrange
+      final users = _FakeUsers(stored: _user());
+
+      // Act
+      final result = await _client(
+        users,
+      ).createSession(const _UserId('u1')).run();
+
+      // Assert
+      expect(
+        result.map((session) => session.secret),
+        const Right<Object, Option<String>>(Some('s3cret')),
+      );
+    });
+
+    test('a token takes its length and lifetime in seconds', () async {
+      // Arrange
+      final users = _FakeUsers(stored: _user());
+
+      // Act
+      final result = await _client(users)
+          .createToken(
+            const _UserId('u1'),
+            length: const Some(8),
+            expire: const Some(Duration(minutes: 5)),
+          )
+          .run();
+
+      // Assert
+      final token = result.getOrElse((failure) => fail('$failure'));
+      expect(token.secret, '123456');
+      expect(token.phrase, const Option<String>.none());
+      expect(users.calls.single, 'createToken u1 8 300');
+    });
+
+    test('a JWT is read for its user, session and expiry', () async {
+      // Arrange
+      final users = _FakeUsers(stored: _user());
+
+      // Act
+      final result = await _client(users)
+          .createJwt(
+            const _UserId('u1'),
+            session: const Some(SessionId('sess1')),
+            duration: const Some(Duration(minutes: 10)),
+          )
+          .run();
+
+      // Assert
+      final jwt = result.getOrElse((failure) => fail('$failure'));
+      expect(jwt.userId, const _UserId('u1'));
+      expect(jwt.sessionId, const SessionId('sess1'));
+      expect(jwt.expiresAt, DateTime.utc(2026, 12, 9));
+      expect(users.calls.single, 'createJWT u1 sess1 600');
+    });
+
+    test('impersonation is allowed and taken back', () async {
+      // Arrange
+      final users = _FakeUsers(stored: _user());
+      final client = _client(users);
+
+      // Act
+      final allowed = await client.setImpersonator(const _UserId('u1')).run();
+      final taken = await client
+          .setImpersonator(const _UserId('u1'), allowed: false)
+          .run();
+
+      // Assert
+      expect(
+        allowed.map((account) => account.canImpersonate),
+        const Right<Object, bool>(true),
+      );
+      expect(
+        taken.map((account) => account.canImpersonate),
+        const Right<Object, bool>(false),
+      );
+    });
+
+    test('a session that is not there is not found', () {
+      expect(
+        updateProjectUserExceptionOf(
+          AppwriteException('No', 404, 'user_session_not_found'),
+          StackTrace.current,
+        ),
+        isA<UpdateProjectUserNotFound>(),
       );
     });
   });

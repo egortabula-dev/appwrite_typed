@@ -10,7 +10,6 @@ import 'package:appwrite_typed/src/account_extras.dart';
 import 'package:appwrite_typed/src/auth_exceptions.dart';
 import 'package:appwrite_typed/src/auth_store.dart';
 import 'package:appwrite_typed/src/auth_token_exceptions.dart';
-import 'package:appwrite_typed/src/country_code.dart';
 import 'package:appwrite_typed/src/identities.dart';
 import 'package:appwrite_typed/src/jwt.dart';
 import 'package:appwrite_typed/src/mfa.dart';
@@ -22,106 +21,9 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:rxdart/rxdart.dart';
 
-/// The id of a session.
-extension type const SessionId(String value) implements Object {}
-
-/// How a session was started.
-enum SessionKind {
-  /// With an email and a password.
-  emailPassword('email'),
-
-  /// Without credentials, as a guest account.
-  anonymous('anonymous'),
-
-  /// With a link sent by email.
-  magicUrl('magic-url'),
-
-  /// With a code sent to a phone.
-  phone('phone'),
-
-  /// With a one-time secret: a code sent by email, or a token made on the
-  /// server. The server gives both the same name; after a code sent by email
-  /// the factors of the session hold `email`.
-  token('token'),
-
-  /// Through another provider, such as an OAuth provider. Its name is in
-  /// [AuthSession.provider].
-  other('');
-
-  const SessionKind(this.value);
-
-  /// The name the server gives to this way of signing in.
-  final String value;
-}
-
-/// A session of an account. [I] is the type of the account id.
-final class AuthSession<I> {
-  /// Creates an [AuthSession].
-  const AuthSession({
-    required this.id,
-    required this.userId,
-    required this.kind,
-    required this.provider,
-    required this.isCurrent,
-    required this.createdAt,
-    required this.expiresAt,
-    required this.factors,
-    required this.clientName,
-    required this.osName,
-    required this.deviceName,
-    required this.countryCode,
-    required this.browser,
-    required this.ip,
-  });
-
-  /// The id of the session.
-  final SessionId id;
-
-  /// The account the session belongs to.
-  final I userId;
-
-  /// How the session was started.
-  final SessionKind kind;
-
-  /// The name of the provider as the server sends it, such as `email` or
-  /// `google`.
-  final String provider;
-
-  /// Whether this is the session the requests are made with.
-  final bool isCurrent;
-
-  /// When the session was started.
-  final DateTime createdAt;
-
-  /// When the session ends.
-  final DateTime expiresAt;
-
-  /// The factors the user proved, such as `password`.
-  final Set<String> factors;
-
-  /// The name of the client application, when the server recognised it.
-  final Option<String> clientName;
-
-  /// The name of the operating system, when the server recognised it.
-  final Option<String> osName;
-
-  /// The name of the device, when the server recognised it.
-  final Option<String> deviceName;
-
-  /// The country the session was started from.
-  final Option<CountryCode> countryCode;
-
-  /// The browser the session was started in, when it was one the server
-  /// knows. Its icon is a `BrowserImage`.
-  final Option<Browser> browser;
-
-  /// The address the session was started from.
-  final String ip;
-
-  @override
-  String toString() =>
-      'AuthSession(id: $id, kind: $kind, isCurrent: $isCurrent)';
-}
+/// A session of an account. [I] is the type of the account id; the browser
+/// is the one of the SDK `appwrite`.
+typedef AuthSession<I> = AccountSession<I, Browser>;
 
 /// Whether somebody is signed in. [U] is the type of the account.
 sealed class AuthState<U> {
@@ -1289,30 +1191,11 @@ final class AccountAuth<I extends Object, P, L> {
           .chainEither((jwt) => _toJwt(jwt.jwt));
 
   /// Reads who a JWT speaks for and until when out of its middle part.
-  Either<CreateJwtException, AuthJwt<I>> _toJwt(String jwt) => Either.tryCatch(
-    () => switch (jsonDecode(
-      utf8.decode(base64Url.decode(base64Url.normalize(jwt.split('.')[1]))),
-    )) {
-      {
-        'userId': final String userId,
-        'sessionId': final String sessionId,
-        'exp': final int expiry,
-      } =>
-        AuthJwt(
-          value: jwt,
-          userId: _toId(userId),
-          sessionId: SessionId(sessionId),
-          expiresAt: DateTime.fromMillisecondsSinceEpoch(
-            expiry * 1000,
-            isUtc: true,
-          ),
-        ),
-      _ => throw const FormatException(
-        'The JWT lacks userId, sessionId or exp',
-      ),
-    },
-    CreateJwtMalformed.new,
-  );
+  Either<CreateJwtException, AuthJwt<I>> _toJwt(String jwt) => _reader
+      .jwt(jwt)
+      .mapLeft(
+        (failure) => CreateJwtMalformed(failure.error, failure.stackTrace),
+      );
 
   /// Reads one session of the account: the one with [sessionId], or the one
   /// the requests are made with when it is left out.
@@ -1963,37 +1846,11 @@ final class AccountAuth<I extends Object, P, L> {
   );
 
   Either<MappingFailure, AuthSession<I>> _toSession(models.Session session) =>
-      Either.tryCatch(
-        () => AuthSession(
-          id: SessionId(session.$id),
-          userId: _toId(session.userId),
-          kind: SessionKind.values.firstWhere(
-            (kind) => kind.value == session.provider,
-            orElse: () => SessionKind.other,
-          ),
-          provider: session.provider,
-          isCurrent: session.current,
-          createdAt: DateTime.parse(session.$createdAt),
-          expiresAt: DateTime.parse(session.expire),
-          factors: session.factors.toSet(),
-          clientName: _present(session.clientName),
-          osName: _present(session.osName),
-          deviceName: _present(session.deviceName),
-          countryCode: CountryCode.parse(session.countryCode),
-          browser: Option.of(session.clientCode)
-              .filter((_) => session.clientType == 'browser')
-              .flatMap(
-                (code) => Browser.values
-                    .where((browser) => browser.value == code.toLowerCase())
-                    .firstOption,
-              ),
-          ip: session.ip,
-        ),
-        (error, stackTrace) => MappingFailure(
-          itemId: session.$id,
-          error: error,
-          stackTrace: stackTrace,
-        ),
+      _reader.session(
+        session.toMap(),
+        toBrowser: (code) => Browser.values
+            .where((browser) => browser.value == code)
+            .firstOption,
       );
 }
 

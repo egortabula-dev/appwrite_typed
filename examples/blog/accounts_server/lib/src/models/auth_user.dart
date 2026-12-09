@@ -20,3 +20,12 @@ typedef AuthUserSmsTarget = AuthSmsTarget<AuthUserId>;
 
 /// A device the server can send push notifications of a user to.
 typedef AuthUserPushTarget = AuthPushTarget<AuthUserId>;
+
+/// A session of a user: a device they are signed in on.
+typedef AuthUserSession = AuthSession<AuthUserId>;
+
+/// A token that signs a user in once.
+typedef AuthUserToken = AuthToken<AuthUserId>;
+
+/// A JWT that acts as a user.
+typedef AuthUserJwt = AuthJwt<AuthUserId>;

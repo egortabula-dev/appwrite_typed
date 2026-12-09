@@ -3,38 +3,6 @@ import 'package:appwrite_typed/src/auth.dart';
 import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 
-/// A short-lived token that proves to another server who the user is.
-///
-/// Send it to the backend of the application or to a function; there the
-/// server SDK takes it with `setJWT` and acts as the user, with the rights
-/// of the user. [I] is the type of the account id.
-final class AuthJwt<I> {
-  /// Creates an [AuthJwt].
-  const AuthJwt({
-    required this.value,
-    required this.userId,
-    required this.sessionId,
-    required this.expiresAt,
-  });
-
-  /// The token itself.
-  final String value;
-
-  /// The account the token speaks for.
-  final I userId;
-
-  /// The session the token was made in. The token stops working when the
-  /// session ends, whatever [expiresAt] says.
-  final SessionId sessionId;
-
-  /// When the token stops working.
-  final DateTime expiresAt;
-
-  // The token is left out on purpose: this text ends up in logs.
-  @override
-  String toString() => 'AuthJwt(userId: $userId, expiresAt: $expiresAt)';
-}
-
 /// The ways creating a JWT can fail.
 sealed class CreateJwtException implements Exception {
   const CreateJwtException();

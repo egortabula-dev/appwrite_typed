@@ -72,8 +72,31 @@ void main() {
       expect(client, contains("method:'getUser'"));
       expect(
         RegExp(r'\.retried\(').allMatches(client).length,
-        2,
-        reason: 'getUser and getUsers',
+        3,
+        reason: 'getUser, getUsers and getUserSessions',
+      );
+    });
+
+    test('gives sessions, tokens, JWTs and impersonation', () {
+      // Act
+      final files = _generate('{}');
+
+      // Assert
+      final client = _squashed(files['lib/src/project_users_client.dart']!);
+      for (final method in [
+        '<GetProjectUserException,List<AuthUserSession>>getUserSessions(',
+        '<UpdateProjectUserException,AuthUserSession>createUserSession(',
+        'TaskEither<UpdateProjectUserException,Unit>deleteUserSession(',
+        'TaskEither<UpdateProjectUserException,Unit>deleteUserSessions(',
+        'TaskEither<UpdateProjectUserException,AuthUserToken>createUserToken(',
+        'TaskEither<UpdateProjectUserException,AuthUserJwt>createUserJwt(',
+        'TaskEither<UpdateProjectUserException,AuthUser>setImpersonator(',
+      ]) {
+        expect(client, contains(method));
+      }
+      expect(
+        files['lib/src/models/auth_user.dart'],
+        contains('typedef AuthUserSession = AuthSession<AuthUserId>;'),
       );
     });
 

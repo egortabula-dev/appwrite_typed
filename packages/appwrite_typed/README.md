@@ -84,7 +84,7 @@ YAML-спеки рабочий пакет.
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы внутри функции, `uses` | есть, проверено на сервере |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
-| Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, удаление | есть, проверено на сервере |
+| Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, удаление | есть, проверено на сервере |
 | Свои типы колонок: JSON в текстовой колонке, `Uri`, `Duration` | есть, проверено на сервере |
 | Данные для тестов приложения: `fakePost()` и сравнение страниц, `testing` | есть |
 | Клиент в памяти для тестов приложения | нет |
@@ -5452,12 +5452,19 @@ final page = await users.getUsers(search: const Some('ann')).run();
 | `setEmailVerified`, `setPhoneVerified` | отметка о подтверждении, `verified: false` снимает | `UpdateProjectUserException` |
 | `updateLabels` | читает метки, применяет функцию, пишет; чужие метки сохраняет | `UpdateProjectUserException` |
 | `updatePrefs` | читает настройки, применяет функцию, пишет только изменённые поверх остальных; ничего не изменилось — запроса нет | `UpdateProjectUserException` |
+| `getUserSessions` | сессии пользователя: устройства, на которых он вошёл | `GetProjectUserException` |
+| `createUserSession` | вход на сервере: сессия сразу работает, `secret` у неё — для бэкенда, который сам держит сессию клиента, например в cookie | `UpdateProjectUserException` |
+| `deleteUserSession`, `deleteUserSessions` | выход на одном устройстве или везде | `UpdateProjectUserException` |
+| `createUserToken` | токен для одного входа: клиент отдаёт `userId` и `secret` в `signInWithCustomToken`. `length` — длина секрета (6, если не задана), `expire` — срок (15 минут) | `UpdateProjectUserException` |
+| `createUserJwt` | JWT от имени пользователя в сессии `sessionId` или в последней; `duration` — не больше часа (15 минут, если не задан) | `UpdateProjectUserException` |
+| `setImpersonator` | разрешить пользователю действовать от имени других, `allowed: false` — запретить; виден в `canImpersonate` | `UpdateProjectUserException` |
 | `deleteUser` | удаляет пользователя | `DeleteProjectUserException` |
 
-Варианты ошибок: `NotFound`; `AlreadyExists` — занят id, почта или
+Варианты ошибок: `NotFound` — нет пользователя или его сессии; `AlreadyExists` — занят id, почта или
 телефон; `PasswordRejected` с причиной `PasswordRejection.recentlyUsed` или
 `personalData` — пароль из истории или из данных пользователя;
-`Rejected` с текстом сервера — например, короткий пароль; `Forbidden` — у
+`Rejected` с текстом сервера — например, короткий пароль или JWT дольше
+часа; `Forbidden` — у
 ключа нет `users.read` или `users.write`; общие `NoConnection`,
 `TimedOut`, `RateLimited`, `ServerError`, `Malformed`, `Unexpected`.
 Вызовы видит наблюдатель (`CallTargetKind.users`), чтения повторяются по
@@ -5466,8 +5473,15 @@ final page = await users.getUsers(search: const Some('ann')).run();
 Имена с `Project` не случайны: таблица `users` порождает свои
 `UsersClient` и `GetUserException`, и они с этими не пересекаются.
 
-Сессии, токены, MFA, цели, личности и импорт пользователей с хешами паролей
-в `ProjectUsersClient` пока не входят. Функция с `uses` пользователей пока
+Сессия приходит как `AuthUserSession` — та же `AuthSession`, что у клиента
+авторизации, только браузер в ней из `dart_appwrite`. `secret` есть у
+только что созданной на сервере сессии; в списке с ключом сервер отдаёт
+вместо него другое значение из 64 символов, не сам секрет. JWT —
+`AuthUserJwt`, токен — `AuthUserToken`; в `toString` их секретов нет.
+
+MFA, цели, личности и импорт пользователей с хешами паролей в
+`ProjectUsersClient` пока не входят. Журнала действий пользователя
+(`listLogs`) в `dart_appwrite` 31.3.0 нет. Функция с `uses` пользователей пока
 не получает: клиент создаётся сам, из `Users` SDK.
 
 ## Версии и совместимость
@@ -5551,7 +5565,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Locale | все 8 методов клиентского SDK, `LocaleClient`, см. раздел «Locale» |
 | Presences | список, запись, изменение, удаление и `Realtime.upsertPresence`: `PresenceClient`, см. раздел «Presence». Чтения по id записи нет: у пользователя одна запись, её читает `getOf(userId:)`; `ttl` списка и `purge` не взяты |
 | TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`, права строки `permissions`, транзакции (`staged`, `operations`, `TransactionsClient`). Realtime — нет. См. «Клиенты таблиц на сервере» |
-| Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление. Сессии, токены, MFA, цели, личности, журнал и импорт с хешами — нет. См. «Пользователи проекта на сервере» |
+| Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление, сессии, токен входа, JWT, право действовать от имени других. MFA, цели, личности и импорт с хешами — нет; журнала в SDK нет. См. «Пользователи проекта на сервере» |
 | Остальное серверное API (`dart_appwrite`): Storage, Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
@@ -6541,6 +6555,12 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
 | `updatePrefs` при настройке `other`, которой нет в спеке | `theme` и `onboarded` записаны, `other` на месте |
 | `updateName`, `setEmailVerified`, `blockUser`, `unblockUser` | новое имя, почта подтверждена, статус меняется туда и обратно |
 | `updatePassword` с коротким паролем | `UpdateProjectUserRejected` |
+| `createUserSession` дважды, `getUserSessions` | обе сессии в списке; у созданной `secret` из 388 символов, у той же сессии в списке — другое значение |
+| `createUserJwt` с `sessionId` и `duration` 5 минут; без них | JWT этой сессии, срок 5 минут; JWT последней сессии |
+| `createUserJwt` с `duration` 2 часа | `UpdateProjectUserRejected` |
+| `createUserToken` с `length` 8 и `expire` 5 минут | секрет из 8 символов, срок 5 минут |
+| `deleteUserSession`, `deleteUserSessions`, снова `deleteUserSession` той же | на одну сессию меньше; ни одной; `UpdateProjectUserNotFound` |
+| `setImpersonator`, затем с `allowed: false` | `canImpersonate` `true`, затем `false` |
 | `deleteUser`, затем `getUser` | `GetProjectUserNotFound` |
 
 ### Не подтверждено
