@@ -159,7 +159,7 @@ class AuthIR {
 /// The id of an account.
 extension type const AuthUserId(String value) implements Object {}
 ''',
-    if (hasLabels) 'lib/src/models/auth_label.dart': _emitLabels(),
+    if (hasLabels) 'lib/src/models/auth_label.dart': emitLabels(),
     if (_has('oauthBrowser'))
       'lib/src/models/auth_oauth_provider.dart': _emitProviders(),
     ...prefs.emit(package),
@@ -202,7 +202,8 @@ enum AuthOAuthProvider {
 }
 ''';
 
-  String _emitLabels() =>
+  /// The enum of the labels the spec lists.
+  String emitLabels() =>
       '''
 import '$_fpdart';
 

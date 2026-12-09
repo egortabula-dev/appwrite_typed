@@ -416,3 +416,17 @@ packages:
     # MessagingTopic.
     messaging:
       topics: [news, promo]
+
+  # Пользователи проекта на сервере: функция или бэкенд с ключом API.
+  # Даёт ProjectUsersClient: найти, создать, заблокировать, удалить
+  # пользователя, сменить ему метки и настройки. Метки и настройки — та же
+  # запись, что у auth, и те же классы AuthLabel и AuthPrefs.
+  accounts_server:
+    target: server
+    description: Server client for the users of the project.
+    users:
+      labels: [admin, premium]
+      prefs:
+        theme: { type: enum, values: [light, dark], default: light }
+        locale: string
+        onboarded: { type: bool, default: false }

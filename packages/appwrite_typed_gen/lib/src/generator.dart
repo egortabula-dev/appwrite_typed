@@ -12,6 +12,7 @@ import 'package:appwrite_typed_gen/src/emit/models.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
 import 'package:appwrite_typed_gen/src/emit/teams.dart';
 import 'package:appwrite_typed_gen/src/emit/testing.dart';
+import 'package:appwrite_typed_gen/src/emit/users.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
@@ -367,6 +368,21 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       dart[path] = source;
     }
   }
+  if (spec.users case final users?) {
+    for (final MapEntry(key: path, value: source) in UsersIR(
+      users,
+    ).emit(package).entries) {
+      if (dart.containsKey(path)) {
+        throw GenerationException(
+          '`users`: its `${p.basename(path)}` has the name of a file '
+          'generated for a table. Rename the model of that table, or the '
+          'preference.',
+          span: users.span,
+        );
+      }
+      dart[path] = source;
+    }
+  }
   if (spec.teams case final teams?) {
     for (final MapEntry(key: path, value: source) in TeamsIR(
       teams,
@@ -518,6 +534,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       for (final table in clients) 'src/${snake(table.client)}.dart',
       for (final bucket in buckets) 'src/${snake(bucket.client)}.dart',
       if (spec.auth != null) 'src/auth_client.dart',
+      if (spec.users != null) 'src/project_users_client.dart',
       if (spec.teams != null) 'src/teams_client.dart',
       if (spec.messaging != null) 'src/messaging_client.dart',
       for (final function in spec.functions)

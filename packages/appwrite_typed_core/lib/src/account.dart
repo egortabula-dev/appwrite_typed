@@ -1,0 +1,354 @@
+import 'package:appwrite_typed_core/src/mapping_failure.dart';
+import 'package:appwrite_typed_core/src/unknown_values.dart';
+import 'package:fpdart/fpdart.dart';
+
+/// The account of a user of the project.
+///
+/// [I] is the type of its id, [P] the type of its preferences and [L] the
+/// type of its labels.
+final class AuthAccount<I, P, L> implements ReportsUnknownValues {
+  /// Creates an [AuthAccount].
+  const AuthAccount({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.phone,
+    required this.isEmailVerified,
+    required this.isPhoneVerified,
+    required this.hasMfa,
+    required this.isActive,
+    required this.labels,
+    required this.unknownLabels,
+    required this.prefs,
+    required this.targets,
+    required this.registeredAt,
+  });
+
+  /// The id of the account.
+  final I id;
+
+  /// The name, when the account has one.
+  final Option<String> name;
+
+  /// The email, when the account has one.
+  final Option<String> email;
+
+  /// The phone number, when the account has one.
+  final Option<String> phone;
+
+  /// Whether the email is verified.
+  final bool isEmailVerified;
+
+  /// Whether the phone number is verified.
+  final bool isPhoneVerified;
+
+  /// Whether a second factor is required to sign in.
+  final bool hasMfa;
+
+  /// Whether the account is active, as opposed to blocked.
+  final bool isActive;
+
+  /// The labels of the account that the spec knows.
+  final Set<L> labels;
+
+  /// The labels of the account that the spec does not list.
+  final Set<String> unknownLabels;
+
+  /// The preferences of the account.
+  final P prefs;
+
+  /// The targets of the account: its email, its phone number and the
+  /// devices registered for push notifications. Any of them can be
+  /// subscribed to a messaging topic.
+  final List<AuthTarget<I>> targets;
+
+  /// The [targets] that are the email of the account.
+  List<AuthEmailTarget<I>> get emailTargets =>
+      targets.whereType<AuthEmailTarget<I>>().toList();
+
+  /// The [targets] that are the phone number of the account.
+  List<AuthSmsTarget<I>> get smsTargets =>
+      targets.whereType<AuthSmsTarget<I>>().toList();
+
+  /// The [targets] that are devices registered for push notifications.
+  List<AuthPushTarget<I>> get pushTargets =>
+      targets.whereType<AuthPushTarget<I>>().toList();
+
+  /// When the account was created.
+  final DateTime registeredAt;
+
+  /// The values of enum preferences that this build does not know.
+  ///
+  /// The labels in [unknownLabels] are not among them: the spec lists the
+  /// labels the application needs, and the server may have others for its
+  /// own use.
+  @override
+  Iterable<UnknownEnumValue> get unknownValues => switch (prefs) {
+    final ReportsUnknownValues prefs => prefs.unknownValues,
+    _ => const [],
+  };
+
+  @override
+  String toString() => 'AuthAccount(id: $id, name: $name, email: $email)';
+}
+
+/// The id of a target of an account: an address the server can send the
+/// messages of the account to.
+extension type const TargetId(String value) implements Object {}
+
+/// The id of a push target. It is a [TargetId]: whatever takes a target of
+/// any kind takes it.
+extension type const PushTargetId(String value) implements TargetId {}
+
+/// A target of an account: an address the server can send its messages to,
+/// and what a messaging topic is subscribed with. [I] is the type of the
+/// account id.
+///
+/// What it is an address of is its type: [AuthEmailTarget], [AuthSmsTarget],
+/// [AuthPushTarget], or [AuthOtherTarget] for a kind a newer server adds.
+sealed class AuthTarget<I> {
+  const AuthTarget({
+    required this.userId,
+    required this.providerId,
+    required this.isExpired,
+    required this.registeredAt,
+  });
+
+  /// The id of the target.
+  TargetId get id;
+
+  /// The account the target belongs to.
+  final I userId;
+
+  /// The messaging provider of the project the target is bound to, when it
+  /// is bound to one.
+  final Option<String> providerId;
+
+  /// Whether messages no longer reach the address, as a push service says
+  /// of a token it has refused.
+  final bool isExpired;
+
+  /// When the target was made.
+  final DateTime registeredAt;
+}
+
+/// The email of the account as a target. The server makes it itself when
+/// the account gets an email.
+final class AuthEmailTarget<I> extends AuthTarget<I> {
+  /// Creates an [AuthEmailTarget].
+  const AuthEmailTarget({
+    required this.id,
+    required this.email,
+    required super.userId,
+    required super.providerId,
+    required super.isExpired,
+    required super.registeredAt,
+  });
+
+  @override
+  final TargetId id;
+
+  /// The address messages go to.
+  final String email;
+
+  @override
+  String toString() => 'AuthEmailTarget(id: $id)';
+}
+
+/// The phone number of the account as a target. The server makes it itself
+/// when the account gets a phone number.
+final class AuthSmsTarget<I> extends AuthTarget<I> {
+  /// Creates an [AuthSmsTarget].
+  const AuthSmsTarget({
+    required this.id,
+    required this.phone,
+    required super.userId,
+    required super.providerId,
+    required super.isExpired,
+    required super.registeredAt,
+  });
+
+  @override
+  final TargetId id;
+
+  /// The number messages go to.
+  final String phone;
+
+  @override
+  String toString() => 'AuthSmsTarget(id: $id)';
+}
+
+/// A device the server can send push notifications of the account to: the
+/// token the push service of the device gave the application, registered
+/// with the account.
+final class AuthPushTarget<I> extends AuthTarget<I> {
+  /// Creates an [AuthPushTarget].
+  const AuthPushTarget({
+    required this.id,
+    required this.token,
+    required super.userId,
+    required super.providerId,
+    required super.isExpired,
+    required super.registeredAt,
+  });
+
+  @override
+  final PushTargetId id;
+
+  /// The token of the device at its push service: FCM or APNs.
+  final String token;
+
+  @override
+  String toString() => 'AuthPushTarget(id: $id, isExpired: $isExpired)';
+}
+
+/// A target of a kind this version of the package does not know: a server
+/// newer than it has it.
+final class AuthOtherTarget<I> extends AuthTarget<I> {
+  /// Creates an [AuthOtherTarget].
+  const AuthOtherTarget({
+    required this.id,
+    required this.kind,
+    required this.address,
+    required super.userId,
+    required super.providerId,
+    required super.isExpired,
+    required super.registeredAt,
+  });
+
+  @override
+  final TargetId id;
+
+  /// What the server calls the kind.
+  final String kind;
+
+  /// The address as the server holds it.
+  final String address;
+
+  @override
+  String toString() => 'AuthOtherTarget(id: $id, kind: $kind)';
+}
+
+/// Reads accounts and their targets from what the server sent, as a map:
+/// the `toMap()` of a `User` or a `Target` of either SDK. [I] is the type
+/// of the account id, [P] of its preferences and [L] of its labels.
+final class AccountReader<I, P, L> {
+  /// Creates an [AccountReader] that types the id with [toId], the
+  /// preferences with [toPrefs] and a label with [toLabel]: `None` for a
+  /// label the spec does not list.
+  const AccountReader({
+    required this.toId,
+    required this.toPrefs,
+    required this.toLabel,
+  });
+
+  /// The typed id of the account with the id [id].
+  final I Function(String id) toId;
+
+  /// The typed preferences of the account from their map.
+  final P Function(Map<String, dynamic> prefs) toPrefs;
+
+  /// The typed label stored as [label], when the spec lists it.
+  final Option<L> Function(String label) toLabel;
+
+  /// The account in [user], the `toMap()` of a `User`. A value that does
+  /// not decode is a [MappingFailure].
+  Either<MappingFailure, AuthAccount<I, P, L>> account(
+    Map<String, dynamic> user,
+  ) => Either.tryCatch(
+    () {
+      final labels = [
+        for (final label in user['labels'] as List<dynamic>)
+          (label as String, toLabel(label)),
+      ];
+      return AuthAccount(
+        id: toId(user[r'$id'] as String),
+        name: _present(user['name']),
+        email: _present(user['email']),
+        phone: _present(user['phone']),
+        isEmailVerified: user['emailVerification'] as bool,
+        isPhoneVerified: user['phoneVerification'] as bool,
+        hasMfa: user['mfa'] as bool,
+        isActive: user['status'] as bool,
+        labels: {
+          for (final (_, known) in labels)
+            if (known case Some(:final value)) value,
+        },
+        unknownLabels: {
+          for (final (label, known) in labels)
+            if (known.isNone()) label,
+        },
+        prefs: toPrefs(_prefsOf(user['prefs'])),
+        targets: List.unmodifiable([
+          for (final target in user['targets'] as List<dynamic>? ?? const [])
+            this.target(Map<String, dynamic>.from(target as Map)),
+        ]),
+        registeredAt: DateTime.parse(user['registration'] as String),
+      );
+    },
+    (error, stackTrace) => MappingFailure(
+      itemId: '${user[r'$id']}',
+      error: error,
+      stackTrace: stackTrace,
+    ),
+  );
+
+  /// [target], the `toMap()` of a `Target`, as what it is an address of.
+  /// Throws when a value does not decode.
+  AuthTarget<I> target(Map<String, dynamic> target) {
+    final id = target[r'$id'] as String;
+    final address = target['identifier'] as String;
+    final userId = toId(target['userId'] as String);
+    final providerId = _present(target['providerId']);
+    final isExpired = target['expired'] as bool? ?? false;
+    final registeredAt = DateTime.parse(target[r'$createdAt'] as String);
+    return switch (target['providerType'] as String) {
+      'email' => AuthEmailTarget(
+        id: TargetId(id),
+        email: address,
+        userId: userId,
+        providerId: providerId,
+        isExpired: isExpired,
+        registeredAt: registeredAt,
+      ),
+      'sms' => AuthSmsTarget(
+        id: TargetId(id),
+        phone: address,
+        userId: userId,
+        providerId: providerId,
+        isExpired: isExpired,
+        registeredAt: registeredAt,
+      ),
+      'push' => AuthPushTarget(
+        id: PushTargetId(id),
+        token: address,
+        userId: userId,
+        providerId: providerId,
+        isExpired: isExpired,
+        registeredAt: registeredAt,
+      ),
+      final kind => AuthOtherTarget(
+        id: TargetId(id),
+        kind: kind,
+        address: address,
+        userId: userId,
+        providerId: providerId,
+        isExpired: isExpired,
+        registeredAt: registeredAt,
+      ),
+    };
+  }
+}
+
+/// The preferences in `Preferences.toMap()` of the SDK, which wraps them in
+/// `data`.
+Map<String, dynamic> _prefsOf(Object? prefs) => switch (prefs) {
+  {'data': final Map<dynamic, dynamic> data} => Map<String, dynamic>.from(data),
+  _ => const {},
+};
+
+/// The server sends an empty string for what is not set.
+Option<String> _present(Object? value) => switch (value) {
+  final String value when value.isNotEmpty => Option.of(value),
+  _ => const Option.none(),
+};

@@ -58,7 +58,7 @@ jobs:
       fail-fast: false
       matrix:
         sdk: ["3.8", "3.11", stable]
-        package: [examples/catalog/products_server]
+        package: [examples/catalog/products_server, examples/blog/accounts_server]
     defaults:
       run:
         working-directory: ${{ matrix.package }}

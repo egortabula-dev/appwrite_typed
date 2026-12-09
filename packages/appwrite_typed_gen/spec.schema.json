@@ -451,6 +451,68 @@
               }
             }
           },
+          "users": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The users of the project, managed with an API key: ProjectUsersClient finds, creates, blocks and deletes users and changes their labels and prefs. Only in a package with `target: server`; the account of the signed-in user is `auth`.",
+            "properties": {
+              "labels": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                },
+                "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
+              },
+              "prefs": {
+                "type": "object",
+                "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
+                "additionalProperties": {
+                  "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "string",
+                        "int",
+                        "double",
+                        "bool"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "string",
+                            "int",
+                            "double",
+                            "bool",
+                            "enum"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The values of an enum."
+                        },
+                        "default": {
+                          "description": "The value for an account that has not set the preference."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
           "teams": {
             "type": "object",
             "additionalProperties": false,
@@ -871,6 +933,68 @@
         }
       }
     },
+    "users": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The users of the project, managed with an API key: ProjectUsersClient finds, creates, blocks and deletes users and changes their labels and prefs. Only in a package with `target: server`; the account of the signed-in user is `auth`.",
+      "properties": {
+        "labels": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
+        },
+        "prefs": {
+          "type": "object",
+          "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
+          "additionalProperties": {
+            "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+            "oneOf": [
+              {
+                "enum": [
+                  "string",
+                  "int",
+                  "double",
+                  "bool"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "string",
+                      "int",
+                      "double",
+                      "bool",
+                      "enum"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The values of an enum."
+                  },
+                  "default": {
+                    "description": "The value for an account that has not set the preference."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
     "teams": {
       "type": "object",
       "additionalProperties": false,
@@ -1070,6 +1194,11 @@
         {
           "required": [
             "functions"
+          ]
+        },
+        {
+          "required": [
+            "users"
           ]
         }
       ]

@@ -1,0 +1,166 @@
+// The generated client of the users of the project against the test
+// server, through dart_appwrite, as a function would use it.
+//
+// Skipped unless APPWRITE_API_KEY is set. The test creates one user of its
+// own, `frl669_<random>`, and deletes it at the end.
+@Timeout(Duration(minutes: 2))
+library;
+
+import 'dart:io';
+import 'dart:math';
+
+import 'package:accounts_server/accounts_server.dart';
+import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:test/test.dart';
+
+final String _endpoint =
+    Platform.environment['APPWRITE_ENDPOINT'] ??
+    'https://appwrite.egortabula.dev/v1';
+final String _project =
+    Platform.environment['APPWRITE_PROJECT'] ?? 'testproject';
+final String? _key = Platform.environment['APPWRITE_API_KEY'];
+
+final String _suffix = Random().nextInt(1 << 32).toRadixString(36);
+final AuthUserId _id = AuthUserId('frl669_$_suffix');
+final String _email = 'frl669-$_suffix@example.com';
+
+/// The value of [task], or a failed test with its failure.
+Future<T> _value<E, T>(TaskEither<E, T> task) async =>
+    (await task.run()).getOrElse((failure) => fail('$failure'));
+
+/// The failure of [task], or a failed test with its value.
+Future<E> _failure<E, T>(TaskEither<E, T> task) async =>
+    (await task.run()).fold((failure) => failure, (value) => fail('$value'));
+
+void main() {
+  late Users sdk;
+  late ProjectUsersClient users;
+  var created = false;
+
+  setUpAll(() {
+    if (_key == null) return;
+    final server = AppwriteServer.connect(
+      endpoint: _endpoint,
+      project: _project,
+      apiKey: _key!,
+    );
+    sdk = Users(server.client);
+    users = ProjectUsersClient(users: sdk);
+  });
+
+  tearDownAll(() async {
+    if (created) await sdk.delete(userId: _id.value);
+  });
+
+  group('live', skip: _key == null ? 'APPWRITE_API_KEY is not set' : null, () {
+    test('creates a user and reads it back', () async {
+      // Act
+      final user = await _value(
+        users.createUser(
+          userId: Some(_id),
+          email: Some(_email),
+          password: Some('frl669-$_suffix-Pass!'),
+          name: const Some('FRL-669'),
+        ),
+      );
+      created = true;
+      final read = await _value(users.getUser(_id));
+
+      // Assert
+      expect(user.id, _id);
+      expect(read.email, Some(_email));
+      expect(read.name, const Some('FRL-669'));
+      expect(read.isActive, isTrue);
+      expect(read.prefs, const AuthPrefs());
+    });
+
+    test('a second user with the same id already exists', () async {
+      // Act
+      final failure = await _failure(
+        users.createUser(userId: Some(_id), email: Some('x$_email')),
+      );
+
+      // Assert
+      expect(failure, isA<CreateProjectUserAlreadyExists>());
+    });
+
+    test('finds the user by its email', () async {
+      // Act
+      final page = await _value(users.getUsers(search: Some(_email)));
+
+      // Assert
+      expect(page.items.map((user) => user.id), contains(_id));
+      expect(page.total.toNullable(), greaterThanOrEqualTo(1));
+    });
+
+    test('changes the labels and keeps one the spec does not list', () async {
+      // Arrange: a label only the server knows.
+      await sdk.updateLabels(userId: _id.value, labels: ['vip']);
+
+      // Act
+      final user = await _value(
+        users.updateLabels(_id, (labels) => {...labels, AuthLabel.premium}),
+      );
+
+      // Assert
+      expect(user.labels, {AuthLabel.premium});
+      expect(user.unknownLabels, {'vip'});
+    });
+
+    test('changes the prefs and keeps one the spec does not list', () async {
+      // Arrange: a pref only the server knows.
+      await sdk.updatePrefs(userId: _id.value, prefs: {'other': 1});
+
+      // Act
+      final prefs = await _value(
+        users.updatePrefs(
+          _id,
+          (prefs) => prefs.copyWith(
+            theme: const KnownValue(AuthTheme.dark),
+            onboarded: true,
+          ),
+        ),
+      );
+      final stored = await sdk.getPrefs(userId: _id.value);
+
+      // Assert
+      expect(prefs.theme, const KnownValue(AuthTheme.dark));
+      expect(prefs.onboarded, isTrue);
+      expect(stored.data, containsPair('other', 1));
+      expect(stored.data, containsPair('theme', 'dark'));
+    });
+
+    test('renames, verifies the email, blocks and unblocks', () async {
+      // Act
+      final renamed = await _value(users.updateName(_id, 'Renamed'));
+      final verified = await _value(users.setEmailVerified(_id));
+      final blocked = await _value(users.blockUser(_id));
+      final unblocked = await _value(users.unblockUser(_id));
+
+      // Assert
+      expect(renamed.name, const Some('Renamed'));
+      expect(verified.isEmailVerified, isTrue);
+      expect(blocked.isActive, isFalse);
+      expect(unblocked.isActive, isTrue);
+    });
+
+    test('a password that is too short is rejected', () async {
+      // Act
+      final failure = await _failure(users.updatePassword(_id, 'short'));
+
+      // Assert
+      expect(failure, isA<UpdateProjectUserRejected>());
+    });
+
+    test('deletes the user, after which it is not found', () async {
+      // Act
+      await _value(users.deleteUser(_id));
+      created = false;
+      final failure = await _failure(users.getUser(_id));
+
+      // Assert
+      expect(failure, isA<GetProjectUserNotFound>());
+    });
+  });
+}

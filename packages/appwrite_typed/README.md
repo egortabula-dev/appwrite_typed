@@ -84,6 +84,7 @@ YAML-спеки рабочий пакет.
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы внутри функции, `uses` | есть, проверено на сервере |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
+| Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, удаление | есть, проверено на сервере |
 | Свои типы колонок: JSON в текстовой колонке, `Uri`, `Duration` | есть, проверено на сервере |
 | Данные для тестов приложения: `fakePost()` и сравнение страниц, `testing` | есть |
 | Клиент в памяти для тестов приложения | нет |
@@ -102,7 +103,7 @@ YAML-спеки рабочий пакет.
 | [`examples/catalog`](../../examples/catalog) | Пример без связей: условие таблицы `where`, ключи в snake_case, значения по умолчанию, enum с дефисом; клиент для Flutter только читает, `products_server` — та же таблица для сервера, `target: server` |
 | [`examples/leads`](../../examples/leads) | Свои типы колонок: JSON в текстовых колонках по структурам из спеки, `Uri` и `Duration`. Снимок написан руками, живых тестов нет |
 | [`examples/reports`](../../examples/reports) | Функция из спеки: клиент `reports_client`, пакет самой функции `reports_function` (маршруты в `lib/routes.dart` и `test/` написаны руками) и `reports_e2e`, написанный руками целиком: клиент против функции в процессе и живой тест с выкаткой на сервер. Снимок не нужен |
-| [`examples/blog`](../../examples/blog) | Проект с тестового сервера: одна спека, два пакета. `users_client` и `posts_client` со связью поста на автора и комментариями к посту. Снимок забран командой `pull`, у обоих пакетов есть живые тесты |
+| [`examples/blog`](../../examples/blog) | Проект с тестового сервера: одна спека, два пакета. `users_client` и `posts_client` со связью поста на автора и комментариями к посту, `auth_client` и `accounts_server` — пользователи проекта на сервере, `users`. Снимок забран командой `pull`, у пакетов есть живые тесты |
 
 Сгенерированный код примеров лежит в репозитории, и тест генератора сверяет
 его с выводом побайтно. Поменял генератор — перегенерируй примеры.
@@ -4832,7 +4833,7 @@ class CachedPost with CachedPostMappable { ... }
 | В `messaging` нет тем, тема указана дважды, её id не подходит или записан числом, две темы дают одно имя в Dart | Исправить список `topics`; id, похожий на число, взять в кавычки |
 | Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
-| В пакете с `target: server` есть `buckets`, `auth`, `teams`, `messaging` или `functions`, у таблицы `files`, `watch` или `streams`; в нём нет `tables` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
+| В пакете с `target: server` есть `buckets`, `auth`, `teams`, `messaging` или `functions`, у таблицы `files`, `watch` или `streams`; в нём нет ни `tables`, ни `users`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
 | `createRows`, `upsertRows`, `updateRows` или `deleteRows` в пакете без `target: server`, или у таблицы с колонкой-связью | Перенести в пакет с `target: server`; у таблицы со связями — убрать: сервер их там не выполняет |
 | Таблица в `uses` функции без `operations` или с пустым списком, с `watch`, `streams` или `files`; `uses` без `package` или без `database` в спеке | Перечислить операции (у связанной таблицы — `client: false`), убрать то, чего в функции нет, добавить `package` и `database` |
 | Структура в `json` таблицы из `uses`, которую берёт и маршрут той же функции | Описать колонку своей структурой |
@@ -5397,6 +5398,78 @@ final current = await orders.getOrderPermissions(orderId: order.id).run();
 - У таблицы со связями операция есть: ограничение операций над многими
   строками её не касается.
 
+### Пользователи проекта на сервере: `users`
+
+Секция `users` пакета с `target: server` даёт `ProjectUsersClient`, клиент
+пользователей проекта с ключом API: найти, создать, переименовать,
+заблокировать и удалить пользователя, подтвердить ему почту или телефон,
+сменить метки и настройки. Это то, что функция или бэкенд делает с
+аккаунтами приложения. Вошедший пользователь со своим аккаунтом — `auth` в
+пакете для Flutter.
+
+```yaml
+packages:
+  accounts_server:
+    target: server
+    users:                       # может быть и пустой: users: {}
+      labels: [admin, premium]   # та же запись, что у auth.labels
+      prefs:                     # и у auth.prefs
+        theme: { type: enum, values: [light, dark], default: light }
+        locale: string
+        onboarded: { type: bool, default: false }
+```
+
+Пакету с `users` таблицы не нужны. Пользователь приходит как `AuthUser`, то
+есть `AuthAccount<AuthUserId, AuthPrefs, AuthLabel>`: тот же аккаунт, что
+у клиента авторизации, с метками, настройками и целями. Без `labels` метки
+`Never`, без `prefs` настройки `Unit`.
+
+```dart
+final users = ProjectUsersClient(users: Users(server.client));
+
+final user = await users.createUser(
+  email: const Some('ann@example.com'),
+  password: Some(password),
+  name: const Some('Ann'),
+).run();
+
+// Метки и настройки меняются функцией от текущих. Метки, которых нет в
+// спеке, и настройки, которых нет в спеке, остаются на сервере как были.
+await users.updateLabels(id, (labels) => {...labels, AuthLabel.premium}).run();
+await users.updatePrefs(id, (prefs) => prefs.copyWith(onboarded: true)).run();
+
+await users.blockUser(id).run();
+final page = await users.getUsers(search: const Some('ann')).run();
+```
+
+| Метод | Что делает | Ошибка |
+|---|---|---|
+| `getUser` | пользователь по id | `GetProjectUserException` |
+| `getUsers` | страница пользователей: `search`, `limit` (25, если не задан), `after`, `total` | `ListProjectUsersException` |
+| `createUser` | новый пользователь; всё необязательно, без `userId` id выбирает сервер | `CreateProjectUserException` |
+| `updateName`, `updateEmail`, `updatePhone`, `updatePassword` | одно поле аккаунта | `UpdateProjectUserException` |
+| `blockUser`, `unblockUser` | статус: заблокированный не входит | `UpdateProjectUserException` |
+| `setEmailVerified`, `setPhoneVerified` | отметка о подтверждении, `verified: false` снимает | `UpdateProjectUserException` |
+| `updateLabels` | читает метки, применяет функцию, пишет; чужие метки сохраняет | `UpdateProjectUserException` |
+| `updatePrefs` | читает настройки, применяет функцию, пишет только изменённые поверх остальных; ничего не изменилось — запроса нет | `UpdateProjectUserException` |
+| `deleteUser` | удаляет пользователя | `DeleteProjectUserException` |
+
+Варианты ошибок: `NotFound`; `AlreadyExists` — занят id, почта или
+телефон; `PasswordRejected` с причиной `PasswordRejection.recentlyUsed` или
+`personalData` — пароль из истории или из данных пользователя;
+`Rejected` с текстом сервера — например, короткий пароль; `Forbidden` — у
+ключа нет `users.read` или `users.write`; общие `NoConnection`,
+`TimedOut`, `RateLimited`, `ServerError`, `Malformed`, `Unexpected`.
+Вызовы видит наблюдатель (`CallTargetKind.users`), чтения повторяются по
+`retry`.
+
+Имена с `Project` не случайны: таблица `users` порождает свои
+`UsersClient` и `GetUserException`, и они с этими не пересекаются.
+
+Сессии, токены, MFA, цели, личности и импорт пользователей с хешами паролей
+в `ProjectUsersClient` пока не входят. Функция с `uses` пользователей пока
+не получает: клиент создаётся сам, из `Users` SDK.
+
 ## Версии и совместимость
 
 ### Правило
@@ -5478,7 +5551,8 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Locale | все 8 методов клиентского SDK, `LocaleClient`, см. раздел «Locale» |
 | Presences | список, запись, изменение, удаление и `Realtime.upsertPresence`: `PresenceClient`, см. раздел «Presence». Чтения по id записи нет: у пользователя одна запись, её читает `getOf(userId:)`; `ttl` списка и `purge` не взяты |
 | TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`, права строки `permissions`, транзакции (`staged`, `operations`, `TransactionsClient`). Realtime — нет. См. «Клиенты таблиц на сервере» |
-| Остальное серверное API (`dart_appwrite`): Users, Storage, Messaging и другие | нет |
+| Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление. Сессии, токены, MFA, цели, личности, журнал и импорт с хешами — нет. См. «Пользователи проекта на сервере» |
+| Остальное серверное API (`dart_appwrite`): Storage, Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
 
@@ -6450,6 +6524,24 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `Prod
 | `TransactionsClient.commit` из двух `operations.createProduct` и `operations.incrementProduct` | обе строки, счётчик увеличен |
 | `TransactionsClient.run` со `staged(...).deleteProduct`, и тело отказывает | транзакция откачена, строка на месте, ошибка тела как есть |
 | `run` со `staged(...).deleteProduct` и `staged(...).updateProduct` | строка удалена, другая изменена |
+
+### Пользователи проекта на сервере
+
+Живой тест `examples/blog/accounts_server/test/live/users_live_test.dart`,
+Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
+`ProjectUsersClient`. Тест создаёт пользователя `frl669_<случайное>` и в
+конце удаляет его.
+
+| Что | Результат |
+|---|---|
+| `createUser` со своим id, почтой, паролем и именем; `getUser` | пользователь, активен, настройки по умолчанию |
+| `createUser` с занятым id | `CreateProjectUserAlreadyExists` |
+| `getUsers` с поиском по почте | пользователь в странице, `total` |
+| `updateLabels` при метке `vip`, которой нет в спеке | `labels` `{premium}`, `unknownLabels` `{vip}`, `vip` на сервере осталась |
+| `updatePrefs` при настройке `other`, которой нет в спеке | `theme` и `onboarded` записаны, `other` на месте |
+| `updateName`, `setEmailVerified`, `blockUser`, `unblockUser` | новое имя, почта подтверждена, статус меняется туда и обратно |
+| `updatePassword` с коротким паролем | `UpdateProjectUserRejected` |
+| `deleteUser`, затем `getUser` | `GetProjectUserNotFound` |
 
 ### Не подтверждено
 

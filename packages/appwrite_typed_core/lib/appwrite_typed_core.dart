@@ -7,6 +7,7 @@
 /// SDK for Flutter and `appwrite_typed_server` with the one for Dart.
 library;
 
+export 'src/account.dart';
 export 'src/appwrite_target.dart';
 export 'src/call_retry.dart';
 export 'src/call_timeout.dart';
@@ -27,3 +28,4 @@ export 'src/team_ids.dart';
 export 'src/transactions.dart';
 export 'src/unique_row.dart';
 export 'src/unknown_values.dart';
+export 'src/users.dart';

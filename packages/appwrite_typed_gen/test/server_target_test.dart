@@ -203,7 +203,10 @@ void main() {
       );
 
       // Assert
-      expect(error, contains('needs a `tables` mapping: a package with'));
+      expect(
+        error,
+        contains('needs a `tables` mapping, a `users` mapping, or both'),
+      );
       expect(error, contains('`teams`, the teams of the account, belongs'));
       expect(error, isNot(contains('needs `auth`')));
       expect(error, isNot(contains('a `buckets` mapping')));

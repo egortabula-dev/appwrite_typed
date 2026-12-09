@@ -42,7 +42,7 @@ void main() {
         'The spec: unknown key `core`. Known keys: appwrite, auth, buckets, '
             'database, endpoint, environments, functions, messaging, package, '
             'project, pullFrom, snapshot, structs, tables, teams, testing, '
-            'workspace.',
+            'users, workspace.',
         4,
       ),
       'text where true or false goes': (

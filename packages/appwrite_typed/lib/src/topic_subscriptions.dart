@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:appwrite/appwrite.dart';
-import 'package:appwrite_typed/src/account_extras.dart';
 import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:crypto/crypto.dart';

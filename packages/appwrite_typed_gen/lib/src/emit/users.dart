@@ -1,0 +1,222 @@
+import 'package:appwrite_typed_gen/src/emit/auth.dart';
+import 'package:appwrite_typed_gen/src/emit/prefs.dart';
+import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/observe.dart';
+import 'package:appwrite_typed_gen/src/spec.dart';
+
+const _core = 'package:appwrite_typed/appwrite_typed.dart';
+const _fpdart = 'package:fpdart/fpdart.dart';
+
+/// The `users` section of a server package translated to Dart.
+///
+/// The id, the labels and the preferences are generated with the names and
+/// the shapes the auth client of a Flutter package gives them, so a user
+/// read here is the same `AuthUser` the application signs in as.
+class UsersIR {
+  /// Translates [spec].
+  const UsersIR(this.spec);
+
+  /// The `users` section of the spec.
+  final UsersSpec spec;
+
+  AuthIR get _auth => AuthIR(
+    AuthSpec(methods: const {}, labels: spec.labels, prefs: spec.prefs),
+  );
+
+  bool get _hasLabels => spec.labels.isNotEmpty;
+
+  bool get _hasPrefs => spec.prefs.isNotEmpty;
+
+  PrefsIR get _prefs => _auth.prefs;
+
+  /// The names of the methods of the client.
+  static const methods = [
+    'getUser',
+    'getUsers',
+    'createUser',
+    'updateName',
+    'updateEmail',
+    'updatePhone',
+    'updatePassword',
+    'blockUser',
+    'unblockUser',
+    'setEmailVerified',
+    'setPhoneVerified',
+    'updateLabels',
+    'updatePrefs',
+    'deleteUser',
+  ];
+
+  /// The generated files, path to source.
+  Map<String, String> emit(String package) => {
+    'lib/src/models/auth_user_id.dart': '''
+/// The id of a user of the project.
+extension type const AuthUserId(String value) implements Object {}
+''',
+    if (_hasLabels) 'lib/src/models/auth_label.dart': _auth.emitLabels(),
+    ..._prefs.emit(package),
+    'lib/src/models/auth_user.dart': _emitUser(package),
+    'lib/src/project_users_client.dart': observe(
+      _emitClient(package),
+      clients: const {
+        'ProjectUsersClient': ObservedTarget(
+          kind: 'users',
+          id: 'users',
+          reads: {'GetProjectUser', 'ListProjectUsers'},
+        ),
+      },
+      publicNamed: true,
+    ),
+  };
+
+  String get _prefsType => _prefs.type;
+
+  String get _labelType => _hasLabels ? 'AuthLabel' : 'Never';
+
+  String _emitUser(String package) =>
+      '''
+${imports({_core, if (!_hasPrefs) _fpdart, 'package:$package/src/models/auth_user_id.dart', if (_hasLabels) 'package:$package/src/models/auth_label.dart', if (_hasPrefs) 'package:$package/src/models/auth_prefs.dart'})}
+
+/// A user of the project.
+typedef AuthUser = AuthAccount<AuthUserId, $_prefsType, $_labelType>;
+
+/// A target of a user: their email, their phone number or a device.
+typedef AuthUserTarget = AuthTarget<AuthUserId>;
+
+/// The email of a user as a target.
+typedef AuthUserEmailTarget = AuthEmailTarget<AuthUserId>;
+
+/// The phone number of a user as a target.
+typedef AuthUserSmsTarget = AuthSmsTarget<AuthUserId>;
+
+/// A device the server can send push notifications of a user to.
+typedef AuthUserPushTarget = AuthPushTarget<AuthUserId>;
+''';
+
+  String _emitClient(String package) {
+    const user = 'TaskEither<UpdateProjectUserException, AuthUser>';
+    return '''
+import 'package:appwrite/appwrite.dart';
+import '$_core';
+import '$_fpdart';
+import 'package:$package/src/models/models.dart';
+
+/// Client for the users of the project, managed with an API key: what a
+/// function or a backend does with the accounts of the application.
+///
+/// The key needs the `users.read` scope to read users and `users.write` to
+/// change them.
+class ProjectUsersClient {
+  /// Creates a [ProjectUsersClient].
+  ProjectUsersClient({required Users users})
+    : _users = ProjectUsers(
+        users: users,
+        reader: AccountReader(
+          toId: AuthUserId.new,
+          toPrefs: ${_hasPrefs ? 'AuthPrefs.fromMap' : '(_) => unit'},
+          toLabel: ${_hasLabels ? 'AuthLabel.fromValue' : '(_) => const Option.none()'},
+        ),
+        fromPrefs: ${_hasPrefs ? '(prefs) => prefs.toMap()' : '(_) => const {}'},
+        labelOf: ${_hasLabels ? '(label) => label.value' : '(label) => label'},
+      );
+
+  final ProjectUsers<AuthUserId, $_prefsType, $_labelType> _users;
+
+  /// Reads the user with [userId].
+  TaskEither<GetProjectUserException, AuthUser> getUser(AuthUserId userId) =>
+      _users.get(userId);
+
+  /// Reads a page of users.
+  ///
+  /// [search] looks for the text in the name, the email, the phone number
+  /// and the id. [limit] is the size of the page, 25 unless set; the next
+  /// page starts after the last user of this one, given as [after]. With
+  /// [total] the server also counts the users that match.
+  TaskEither<ListProjectUsersException, PartialList<AuthUser>> getUsers({
+    Option<String> search = const Option.none(),
+    Option<int> limit = const Option.none(),
+    Option<AuthUserId> after = const Option.none(),
+    bool total = true,
+  }) => _users.list(search: search, limit: limit, after: after, total: total);
+
+  /// Creates a user. Every part is optional; without [userId] the server
+  /// picks the id. The [password] goes through the password policy of the
+  /// project.
+  TaskEither<CreateProjectUserException, AuthUser> createUser({
+    Option<AuthUserId> userId = const Option.none(),
+    Option<String> email = const Option.none(),
+    Option<String> phone = const Option.none(),
+    Option<String> password = const Option.none(),
+    Option<String> name = const Option.none(),
+  }) => _users.create(
+    id: userId,
+    email: email,
+    phone: phone,
+    password: password,
+    name: name,
+  );
+
+  /// Sets the name of the user with [userId].
+  $user updateName(AuthUserId userId, String name) =>
+      _users.updateName(userId, name);
+
+  /// Sets the email of the user with [userId]. It is not verified until
+  /// [setEmailVerified] says so or the user confirms it.
+  $user updateEmail(AuthUserId userId, String email) =>
+      _users.updateEmail(userId, email);
+
+  /// Sets the phone number of the user with [userId], in the international
+  /// format: `+` and up to 15 digits.
+  $user updatePhone(AuthUserId userId, String phone) =>
+      _users.updatePhone(userId, phone);
+
+  /// Sets the password of the user with [userId]. It goes through the
+  /// password policy of the project; the sessions of the user stay.
+  $user updatePassword(AuthUserId userId, String password) =>
+      _users.updatePassword(userId, password);
+
+  /// Blocks the user with [userId]: they can no longer sign in, and their
+  /// sessions stop working.
+  $user blockUser(AuthUserId userId) => _users.block(userId);
+
+  /// Lets the user with [userId] sign in again after [blockUser].
+  $user unblockUser(AuthUserId userId) => _users.unblock(userId);
+
+  /// Marks the email of the user with [userId] as verified or not.
+  $user setEmailVerified(AuthUserId userId, {bool verified = true}) =>
+      _users.setEmailVerified(userId, verified: verified);
+
+  /// Marks the phone number of the user with [userId] as verified or not.
+  $user setPhoneVerified(AuthUserId userId, {bool verified = true}) =>
+      _users.setPhoneVerified(userId, verified: verified);
+
+  /// Changes the labels of the user with [userId]: [change] gets the labels
+  /// the spec lists and returns the ones to keep. The labels the spec does
+  /// not list stay as they are.
+  ///
+  /// The user is read first and written after, so a change made in between
+  /// by someone else is lost.
+  $user updateLabels(
+    AuthUserId userId,
+    Set<$_labelType> Function(Set<$_labelType> current) change,
+  ) => _users.updateLabels(userId, change);
+
+  /// Changes the preferences of the user with [userId]: [change] gets the
+  /// current ones and returns the new ones. Only what [change] changed is
+  /// written.
+  ///
+  /// The user is read first and written after, so a change made in between
+  /// by someone else to the same preference is lost.
+  TaskEither<UpdateProjectUserException, $_prefsType> updatePrefs(
+    AuthUserId userId,
+    $_prefsType Function($_prefsType current) change,
+  ) => _users.updatePrefs(userId, change);
+
+  /// Deletes the user with [userId], with their sessions, targets and
+  /// memberships.
+  TaskEither<DeleteProjectUserException, Unit> deleteUser(AuthUserId userId) =>
+      _users.delete(userId);
+}
+''';
+  }
+}
