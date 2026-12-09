@@ -1,65 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
-import 'package:fpdart/fpdart.dart';
-
-/// The id of an identity.
-extension type const IdentityId(String value) implements Object {}
-
-/// The link between an account and the account of the same person at an
-/// OAuth provider. The server makes one when the user signs in through the
-/// provider. [I] is the type of the account id.
-final class AuthIdentity<I> {
-  /// Creates an [AuthIdentity].
-  const AuthIdentity({
-    required this.id,
-    required this.userId,
-    required this.provider,
-    required this.providerUid,
-    required this.providerEmail,
-    required this.accessToken,
-    required this.accessTokenExpiresAt,
-    required this.refreshToken,
-    required this.linkedAt,
-    required this.updatedAt,
-  });
-
-  /// The id of the identity.
-  final IdentityId id;
-
-  /// The account the identity belongs to.
-  final I userId;
-
-  /// The name of the provider as the server sends it, such as `github`.
-  final String provider;
-
-  /// The id of the person at the provider.
-  final String providerUid;
-
-  /// The email of the person at the provider, when it gave one.
-  final Option<String> providerEmail;
-
-  /// The token to ask the API of the provider with, on behalf of the user,
-  /// when the server keeps one.
-  final Option<String> accessToken;
-
-  /// When [accessToken] stops working, when the provider said so.
-  final Option<DateTime> accessTokenExpiresAt;
-
-  /// The token to get a new [accessToken] with, when the server keeps one.
-  final Option<String> refreshToken;
-
-  /// When the account was linked to the provider.
-  final DateTime linkedAt;
-
-  /// When the identity last changed: the server refreshes it at every
-  /// sign-in through the provider.
-  final DateTime updatedAt;
-
-  // The tokens are left out on purpose: this text ends up in logs.
-  @override
-  String toString() => 'AuthIdentity(id: $id, provider: $provider)';
-}
 
 /// The ways listing the identities of the account can fail.
 sealed class GetIdentitiesException implements Exception {

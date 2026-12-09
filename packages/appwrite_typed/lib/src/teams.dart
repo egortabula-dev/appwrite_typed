@@ -126,60 +126,6 @@ final class AuthTeamMember<I, R> {
       'isConfirmed: $isConfirmed)';
 }
 
-/// The place of the signed-in account in a team, or an invitation to it.
-final class AuthMembership<I, R> {
-  /// Creates an [AuthMembership].
-  const AuthMembership({
-    required this.id,
-    required this.userId,
-    required this.teamId,
-    required this.teamName,
-    required this.roles,
-    required this.unknownRoles,
-    required this.isOwner,
-    required this.isConfirmed,
-    required this.invitedAt,
-    required this.joinedAt,
-  });
-
-  /// The id of the membership.
-  final MembershipId id;
-
-  /// The account that is a member.
-  final I userId;
-
-  /// The team.
-  final TeamId teamId;
-
-  /// The name of the team.
-  final String teamName;
-
-  /// The roles of the account in the team that the spec lists.
-  final Set<R> roles;
-
-  /// The roles of the account that the spec does not list, as the server
-  /// keeps them.
-  final Set<String> unknownRoles;
-
-  /// Whether the account has the role `owner` in the team.
-  final bool isOwner;
-
-  /// Whether the invitation was accepted. Until then the membership gives
-  /// no rights, and the team cannot be read.
-  final bool isConfirmed;
-
-  /// When the account was invited.
-  final DateTime invitedAt;
-
-  /// When the invitation was accepted, when it was.
-  final Option<DateTime> joinedAt;
-
-  @override
-  String toString() =>
-      'AuthMembership(teamId: $teamId, roles: $roles, '
-      'isConfirmed: $isConfirmed)';
-}
-
 /// An invitation to a team, as the link of the invitation email brings it
 /// back to the application.
 final class TeamInvitation {

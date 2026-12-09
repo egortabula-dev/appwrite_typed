@@ -1,37 +1,7 @@
 import 'package:appwrite/appwrite.dart';
-import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
-
-/// A second factor: a way to prove, besides the first sign-in, that the
-/// user is who they say.
-enum MfaFactor {
-  /// A code from an authenticator application.
-  totp('totp'),
-
-  /// A code the server sends to the email of the account.
-  email('email'),
-
-  /// A code the server sends by SMS to the phone of the account.
-  phone('phone'),
-
-  /// One of the recovery codes of the account. Each works once.
-  recoveryCode('recoverycode');
-
-  const MfaFactor(this.value);
-
-  /// The name the server gives to this factor.
-  final String value;
-
-  /// The factors [factors] says the account can use.
-  static Set<MfaFactor> available(models.MfaFactors factors) => {
-    if (factors.totp) MfaFactor.totp,
-    if (factors.email) MfaFactor.email,
-    if (factors.phone) MfaFactor.phone,
-    if (factors.recoveryCode) MfaFactor.recoveryCode,
-  };
-}
 
 /// A second-factor challenge the server started, waiting for its code.
 ///

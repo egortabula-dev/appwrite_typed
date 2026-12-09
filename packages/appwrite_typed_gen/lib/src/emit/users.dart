@@ -100,12 +100,23 @@ typedef AuthUserToken = AuthToken<AuthUserId>;
 
 /// A JWT that acts as a user.
 typedef AuthUserJwt = AuthJwt<AuthUserId>;
+
+/// An account of a user at an OAuth provider, linked to theirs.
+typedef AuthUserIdentity = AuthIdentity<AuthUserId>;
+
+/// The place of a user in a team. The users of a spec name no roles: every
+/// role is in `unknownRoles`.
+typedef AuthUserMembership = AuthMembership<AuthUserId, Never>;
+
+/// The code of a second-factor challenge of a user.
+typedef AuthUserMfaCode = MfaChallengeCode<AuthUserId>;
 ''';
 
   String _emitClient(String package) {
     const user = 'TaskEither<UpdateProjectUserException, AuthUser>';
     return '''
 import 'package:appwrite/appwrite.dart';
+import 'package:appwrite/enums.dart';
 import '$_core';
 import '$_fpdart';
 import 'package:$package/src/models/models.dart';
@@ -277,6 +288,143 @@ class ProjectUsersClient {
   /// account of that user is read-only to them.
   $user setImpersonator(AuthUserId userId, {bool allowed = true}) =>
       _users.setImpersonator(userId, allowed: allowed);
+
+  /// The second factors the user with [userId] can use.
+  TaskEither<GetProjectUserException, Set<MfaFactor>> getUserMfaFactors(
+    AuthUserId userId,
+  ) => _users.mfaFactors(userId);
+
+  /// Turns the second factor of the user with [userId] on, or off with
+  /// [enabled] false.
+  $user setUserMfa(AuthUserId userId, {bool enabled = true}) =>
+      _users.setMfa(userId, enabled: enabled);
+
+  /// Removes the authenticator application of the user with [userId]: they
+  /// set it up again to use it.
+  TaskEither<UpdateProjectUserException, Unit> deleteUserMfaAuthenticator(
+    AuthUserId userId,
+  ) => _users.deleteMfaAuthenticator(userId);
+
+  /// Reads the recovery codes of the user with [userId].
+  TaskEither<GetProjectUserException, List<String>> getUserMfaRecoveryCodes(
+    AuthUserId userId,
+  ) => _users.mfaRecoveryCodes(userId);
+
+  /// Makes the first recovery codes of the user with [userId]. Fails with
+  /// `AlreadyExists` when they have some: [regenerateUserMfaRecoveryCodes]
+  /// replaces them.
+  TaskEither<UpdateProjectUserException, List<String>>
+  createUserMfaRecoveryCodes(AuthUserId userId) =>
+      _users.createMfaRecoveryCodes(userId);
+
+  /// Replaces the recovery codes of the user with [userId] with new ones:
+  /// the old ones stop working.
+  TaskEither<UpdateProjectUserException, List<String>>
+  regenerateUserMfaRecoveryCodes(AuthUserId userId) =>
+      _users.regenerateMfaRecoveryCodes(userId);
+
+  /// Reads the code of the challenge [challengeId] of the user with
+  /// [userId], for an application that delivers the code itself. A
+  /// challenge that is not there, or no longer works, is `NotFound`.
+  TaskEither<GetProjectUserException, AuthUserMfaCode> getUserMfaChallengeCode(
+    AuthUserId userId,
+    String challengeId,
+  ) => _users.mfaChallengeCode(userId, challengeId);
+
+  /// Reads the identities of the user with [userId]: their accounts at
+  /// OAuth providers.
+  TaskEither<GetProjectUserException, List<AuthUserIdentity>>
+  getUserIdentities(AuthUserId userId) => _users.identities(userId);
+
+  /// Unlinks the identity [identityId]: its user no longer signs in through
+  /// that provider account.
+  TaskEither<UpdateProjectUserException, Unit> deleteUserIdentity(
+    IdentityId identityId,
+  ) => _users.deleteIdentity(identityId);
+
+  /// Reads the memberships of the user with [userId] in teams.
+  TaskEither<GetProjectUserException, List<AuthUserMembership>>
+  getUserMemberships(AuthUserId userId) => _users.memberships(userId);
+
+  /// Reads the targets of the user with [userId]: the addresses messages
+  /// reach them at.
+  TaskEither<GetProjectUserException, List<AuthUserTarget>> getUserTargets(
+    AuthUserId userId,
+  ) => _users.targets(userId);
+
+  /// Reads the target [targetId] of the user with [userId].
+  TaskEither<GetProjectUserException, AuthUserTarget> getUserTarget(
+    AuthUserId userId,
+    TargetId targetId,
+  ) => _users.target(userId, targetId);
+
+  /// Adds a target to the user with [userId]: [address] is an email, a
+  /// phone number or the token of a device, as [type] says. Without
+  /// [targetId] the server picks the id; [providerId] picks the provider
+  /// that sends to it, when the project has several. The server does not
+  /// check that the provider exists.
+  TaskEither<UpdateProjectUserException, AuthUserTarget> createUserTarget(
+    AuthUserId userId, {
+    required MessagingProviderType type,
+    required String address,
+    Option<TargetId> targetId = const Option.none(),
+    Option<String> providerId = const Option.none(),
+    Option<String> name = const Option.none(),
+  }) => _users.createTarget(
+    userId,
+    type: type,
+    address: address,
+    targetId: targetId,
+    providerId: providerId,
+    name: name,
+  );
+
+  /// Changes the target [targetId] of the user with [userId]: what is
+  /// given is written, the rest stays.
+  TaskEither<UpdateProjectUserException, AuthUserTarget> updateUserTarget(
+    AuthUserId userId,
+    TargetId targetId, {
+    Option<String> address = const Option.none(),
+    Option<String> providerId = const Option.none(),
+    Option<String> name = const Option.none(),
+  }) => _users.updateTarget(
+    userId,
+    targetId,
+    address: address,
+    providerId: providerId,
+    name: name,
+  );
+
+  /// Removes the target [targetId] of the user with [userId].
+  TaskEither<UpdateProjectUserException, Unit> deleteUserTarget(
+    AuthUserId userId,
+    TargetId targetId,
+  ) => _users.deleteTarget(userId, targetId);
+
+  /// Reads the passkeys of the user with [userId].
+  TaskEither<GetProjectUserException, List<AuthPasskey>> getUserPasskeys(
+    AuthUserId userId,
+  ) => _users.passkeys(userId);
+
+  /// Reads the passkey [passkeyId] of the user with [userId].
+  TaskEither<GetProjectUserException, AuthPasskey> getUserPasskey(
+    AuthUserId userId,
+    PasskeyId passkeyId,
+  ) => _users.passkey(userId, passkeyId);
+
+  /// Renames the passkey [passkeyId] of the user with [userId].
+  TaskEither<UpdateProjectUserException, AuthPasskey> renameUserPasskey(
+    AuthUserId userId,
+    PasskeyId passkeyId,
+    String name,
+  ) => _users.renamePasskey(userId, passkeyId, name);
+
+  /// Removes the passkey [passkeyId] of the user with [userId]: it no
+  /// longer signs them in.
+  TaskEither<UpdateProjectUserException, Unit> deleteUserPasskey(
+    AuthUserId userId,
+    PasskeyId passkeyId,
+  ) => _users.deletePasskey(userId, passkeyId);
 
   /// Deletes the user with [userId], with their sessions, targets and
   /// memberships.

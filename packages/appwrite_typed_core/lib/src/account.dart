@@ -1,7 +1,9 @@
 import 'dart:convert';
 
+import 'package:appwrite_typed_core/src/account_links.dart';
 import 'package:appwrite_typed_core/src/mapping_failure.dart';
 import 'package:appwrite_typed_core/src/session.dart';
+import 'package:appwrite_typed_core/src/team_ids.dart';
 import 'package:appwrite_typed_core/src/unknown_values.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -433,6 +435,100 @@ final class AccountReader<I, P, L> {
           stackTrace: stackTrace,
         ),
       );
+
+  /// Reads the identity [identity] gives, the `toMap()` of an `Identity` of
+  /// the SDK.
+  Either<MappingFailure, AuthIdentity<I>> identity(
+    Map<String, dynamic> identity,
+  ) => Either.tryCatch(
+    () => AuthIdentity(
+      id: IdentityId(identity[r'$id'] as String),
+      userId: toId(identity['userId'] as String),
+      provider: identity['provider'] as String,
+      providerUid: identity['providerUid'] as String,
+      providerEmail: _present(identity['providerEmail']),
+      accessToken: _present(identity['providerAccessToken']),
+      accessTokenExpiresAt: _present(
+        identity['providerAccessTokenExpiry'],
+      ).flatMap((text) => Option.fromNullable(DateTime.tryParse(text))),
+      refreshToken: _present(identity['providerRefreshToken']),
+      linkedAt: DateTime.parse(identity[r'$createdAt'] as String),
+      updatedAt: DateTime.parse(identity[r'$updatedAt'] as String),
+    ),
+    (error, stackTrace) => _failure(identity, error, stackTrace),
+  );
+
+  /// Reads the membership [membership] gives, the `toMap()` of a
+  /// `Membership` of the SDK. [toRole] finds a role the application knows;
+  /// the others go to [AuthMembership.unknownRoles].
+  Either<MappingFailure, AuthMembership<I, R>> membership<R>(
+    Map<String, dynamic> membership, {
+    required Option<R> Function(String role) toRole,
+  }) => Either.tryCatch(() {
+    final raw = [
+      for (final role in membership['roles'] as List<dynamic>) role as String,
+    ];
+    final roles = [for (final role in raw) (role, toRole(role))];
+    return AuthMembership(
+      id: MembershipId(membership[r'$id'] as String),
+      userId: toId(membership['userId'] as String),
+      teamId: TeamId(membership['teamId'] as String),
+      teamName: membership['teamName'] as String,
+      roles: {
+        for (final (_, known) in roles)
+          if (known case Some(:final value)) value,
+      },
+      unknownRoles: {
+        for (final (role, known) in roles)
+          if (known.isNone()) role,
+      },
+      isOwner: raw.contains('owner'),
+      isConfirmed: membership['confirm'] as bool,
+      invitedAt: DateTime.parse(membership['invited'] as String),
+      joinedAt: _present(
+        membership['joined'],
+      ).flatMap((text) => Option.fromNullable(DateTime.tryParse(text))),
+    );
+  }, (error, stackTrace) => _failure(membership, error, stackTrace));
+
+  /// Reads the passkey [passkey] gives, the `toMap()` of a `Passkey` of the
+  /// SDK.
+  Either<MappingFailure, AuthPasskey> passkey(Map<String, dynamic> passkey) =>
+      Either.tryCatch(
+        () => AuthPasskey(
+          id: PasskeyId(passkey[r'$id'] as String),
+          name: passkey['name'] as String,
+          createdAt: DateTime.parse(passkey[r'$createdAt'] as String),
+          lastUsedAt: _present(
+            passkey['accessedAt'],
+          ).flatMap((text) => Option.fromNullable(DateTime.tryParse(text))),
+        ),
+        (error, stackTrace) => _failure(passkey, error, stackTrace),
+      );
+
+  /// Reads the code of a challenge [challenge] gives, the `toMap()` of an
+  /// `MfaChallengeSecret` of the SDK.
+  Either<MappingFailure, MfaChallengeCode<I>> mfaCode(
+    Map<String, dynamic> challenge,
+  ) => Either.tryCatch(
+    () => MfaChallengeCode(
+      challengeId: challenge[r'$id'] as String,
+      userId: toId(challenge['userId'] as String),
+      code: challenge['code'] as String,
+      expiresAt: DateTime.parse(challenge['expire'] as String),
+    ),
+    (error, stackTrace) => _failure(challenge, error, stackTrace),
+  );
+
+  static MappingFailure _failure(
+    Map<String, dynamic> item,
+    Object error,
+    StackTrace stackTrace,
+  ) => MappingFailure(
+    itemId: '${item[r'$id']}',
+    error: error,
+    stackTrace: stackTrace,
+  );
 }
 
 /// The preferences in `Preferences.toMap()` of the SDK, which wraps them in

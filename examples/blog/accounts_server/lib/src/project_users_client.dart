@@ -2,6 +2,7 @@
 // Do not edit by hand: the next run overwrites this file.
 
 import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:dart_appwrite/enums.dart';
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:accounts_server/src/models/models.dart';
@@ -477,6 +478,480 @@ class ProjectUsersClient {
         ClientCall(
           client: 'ProjectUsersClient',
           method: 'setImpersonator',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// The second factors the user with [userId] can use.
+  TaskEither<GetProjectUserException, Set<MfaFactor>> getUserMfaFactors(
+    AuthUserId userId,
+  ) => _users
+      .mfaFactors(userId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserMfaFactors',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserMfaFactors',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Turns the second factor of the user with [userId] on, or off with
+  /// [enabled] false.
+  TaskEither<UpdateProjectUserException, AuthUser> setUserMfa(
+    AuthUserId userId, {
+    bool enabled = true,
+  }) => _users
+      .setMfa(userId, enabled: enabled)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'setUserMfa',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Removes the authenticator application of the user with [userId]: they
+  /// set it up again to use it.
+  TaskEither<UpdateProjectUserException, Unit> deleteUserMfaAuthenticator(
+    AuthUserId userId,
+  ) => _users
+      .deleteMfaAuthenticator(userId)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'deleteUserMfaAuthenticator',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Reads the recovery codes of the user with [userId].
+  TaskEither<GetProjectUserException, List<String>> getUserMfaRecoveryCodes(
+    AuthUserId userId,
+  ) => _users
+      .mfaRecoveryCodes(userId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserMfaRecoveryCodes',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserMfaRecoveryCodes',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Makes the first recovery codes of the user with [userId]. Fails with
+  /// `AlreadyExists` when they have some: [regenerateUserMfaRecoveryCodes]
+  /// replaces them.
+  TaskEither<UpdateProjectUserException, List<String>>
+  createUserMfaRecoveryCodes(AuthUserId userId) => _users
+      .createMfaRecoveryCodes(userId)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'createUserMfaRecoveryCodes',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Replaces the recovery codes of the user with [userId] with new ones:
+  /// the old ones stop working.
+  TaskEither<UpdateProjectUserException, List<String>>
+  regenerateUserMfaRecoveryCodes(AuthUserId userId) => _users
+      .regenerateMfaRecoveryCodes(userId)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'regenerateUserMfaRecoveryCodes',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Reads the code of the challenge [challengeId] of the user with
+  /// [userId], for an application that delivers the code itself. A
+  /// challenge that is not there, or no longer works, is `NotFound`.
+  TaskEither<GetProjectUserException, AuthUserMfaCode> getUserMfaChallengeCode(
+    AuthUserId userId,
+    String challengeId,
+  ) => _users
+      .mfaChallengeCode(userId, challengeId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserMfaChallengeCode',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserMfaChallengeCode',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Reads the identities of the user with [userId]: their accounts at
+  /// OAuth providers.
+  TaskEither<GetProjectUserException, List<AuthUserIdentity>> getUserIdentities(
+    AuthUserId userId,
+  ) => _users
+      .identities(userId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserIdentities',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserIdentities',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Unlinks the identity [identityId]: its user no longer signs in through
+  /// that provider account.
+  TaskEither<UpdateProjectUserException, Unit> deleteUserIdentity(
+    IdentityId identityId,
+  ) => _users
+      .deleteIdentity(identityId)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'deleteUserIdentity',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(identityId.value),
+        ),
+      );
+
+  /// Reads the memberships of the user with [userId] in teams.
+  TaskEither<GetProjectUserException, List<AuthUserMembership>>
+  getUserMemberships(AuthUserId userId) => _users
+      .memberships(userId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserMemberships',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserMemberships',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Reads the targets of the user with [userId]: the addresses messages
+  /// reach them at.
+  TaskEither<GetProjectUserException, List<AuthUserTarget>> getUserTargets(
+    AuthUserId userId,
+  ) => _users
+      .targets(userId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserTargets',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserTargets',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Reads the target [targetId] of the user with [userId].
+  TaskEither<GetProjectUserException, AuthUserTarget> getUserTarget(
+    AuthUserId userId,
+    TargetId targetId,
+  ) => _users
+      .target(userId, targetId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserTarget',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserTarget',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Adds a target to the user with [userId]: [address] is an email, a
+  /// phone number or the token of a device, as [type] says. Without
+  /// [targetId] the server picks the id; [providerId] picks the provider
+  /// that sends to it, when the project has several. The server does not
+  /// check that the provider exists.
+  TaskEither<UpdateProjectUserException, AuthUserTarget> createUserTarget(
+    AuthUserId userId, {
+    required MessagingProviderType type,
+    required String address,
+    Option<TargetId> targetId = const Option.none(),
+    Option<String> providerId = const Option.none(),
+    Option<String> name = const Option.none(),
+  }) => _users
+      .createTarget(
+        userId,
+        type: type,
+        address: address,
+        targetId: targetId,
+        providerId: providerId,
+        name: name,
+      )
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'createUserTarget',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Changes the target [targetId] of the user with [userId]: what is
+  /// given is written, the rest stays.
+  TaskEither<UpdateProjectUserException, AuthUserTarget> updateUserTarget(
+    AuthUserId userId,
+    TargetId targetId, {
+    Option<String> address = const Option.none(),
+    Option<String> providerId = const Option.none(),
+    Option<String> name = const Option.none(),
+  }) => _users
+      .updateTarget(
+        userId,
+        targetId,
+        address: address,
+        providerId: providerId,
+        name: name,
+      )
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'updateUserTarget',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Removes the target [targetId] of the user with [userId].
+  TaskEither<UpdateProjectUserException, Unit> deleteUserTarget(
+    AuthUserId userId,
+    TargetId targetId,
+  ) => _users
+      .deleteTarget(userId, targetId)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'deleteUserTarget',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Reads the passkeys of the user with [userId].
+  TaskEither<GetProjectUserException, List<AuthPasskey>> getUserPasskeys(
+    AuthUserId userId,
+  ) => _users
+      .passkeys(userId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserPasskeys',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserPasskeys',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Reads the passkey [passkeyId] of the user with [userId].
+  TaskEither<GetProjectUserException, AuthPasskey> getUserPasskey(
+    AuthUserId userId,
+    PasskeyId passkeyId,
+  ) => _users
+      .passkey(userId, passkeyId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserPasskey',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserPasskey',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Renames the passkey [passkeyId] of the user with [userId].
+  TaskEither<UpdateProjectUserException, AuthPasskey> renameUserPasskey(
+    AuthUserId userId,
+    PasskeyId passkeyId,
+    String name,
+  ) => _users
+      .renamePasskey(userId, passkeyId, name)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'renameUserPasskey',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Removes the passkey [passkeyId] of the user with [userId]: it no
+  /// longer signs them in.
+  TaskEither<UpdateProjectUserException, Unit> deleteUserPasskey(
+    AuthUserId userId,
+    PasskeyId passkeyId,
+  ) => _users
+      .deletePasskey(userId, passkeyId)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'deleteUserPasskey',
           targetKind: CallTargetKind.users,
           target: 'users',
           itemId: Some(userId.value),

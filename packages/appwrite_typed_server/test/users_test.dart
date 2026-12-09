@@ -210,6 +210,72 @@ class _FakeUsers implements Users {
   });
 
   @override
+  Future<models.MfaFactors> listMFAFactors({required String userId}) => _answer(
+    'factors $userId',
+    () => models.MfaFactors.fromMap({
+      'totp': true,
+      'phone': false,
+      'email': true,
+      'recoveryCode': false,
+      'custom': false,
+    }),
+  );
+
+  @override
+  Future<models.MembershipList> listMemberships({
+    required String userId,
+    List<String>? queries,
+    String? search,
+    bool? total,
+  }) => _answer(
+    'memberships $userId',
+    () => models.MembershipList.fromMap({
+      'total': 1,
+      'memberships': [
+        {
+          r'$id': 'm1',
+          r'$createdAt': '2026-12-09T00:00:00.000+00:00',
+          r'$updatedAt': '2026-12-09T00:00:00.000+00:00',
+          'userId': userId,
+          'userName': 'Ann',
+          'userEmail': 'ann@example.com',
+          'userPhone': '',
+          'teamId': 't1',
+          'teamName': 'Team',
+          'invited': '2026-12-09T00:00:00.000+00:00',
+          'joined': '',
+          'confirm': false,
+          'mfa': false,
+          'userAccessedAt': '',
+          'roles': ['owner', 'agent'],
+        },
+      ],
+    }),
+  );
+
+  @override
+  Future<models.Target> createTarget({
+    required String userId,
+    required String targetId,
+    required MessagingProviderType providerType,
+    required String identifier,
+    String? providerId,
+    String? name,
+  }) => _answer(
+    'createTarget $userId ${providerType.value} $identifier $providerId',
+    () => models.Target.fromMap({
+      r'$id': targetId,
+      r'$createdAt': '2026-12-09T00:00:00.000+00:00',
+      r'$updatedAt': '2026-12-09T00:00:00.000+00:00',
+      'name': name ?? '',
+      'userId': userId,
+      'providerType': providerType.value,
+      'identifier': identifier,
+      'expired': false,
+    }),
+  );
+
+  @override
   Object? noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('${invocation.memberName}');
 }
@@ -544,6 +610,94 @@ void main() {
           StackTrace.current,
         ),
         isA<UpdateProjectUserNotFound>(),
+      );
+    });
+  });
+
+  group('MFA, memberships and targets', () {
+    test('the factors are read from the flags of the server', () async {
+      // Act
+      final result = await _client(
+        _FakeUsers(stored: _user()),
+      ).mfaFactors(const _UserId('u1')).run();
+
+      // Assert
+      expect(result.getOrElse((failure) => fail('$failure')), {
+        MfaFactor.totp,
+        MfaFactor.email,
+      });
+    });
+
+    test('memberships keep every role, and know the owner', () async {
+      // Act
+      final result = await _client(
+        _FakeUsers(stored: _user()),
+      ).memberships(const _UserId('u1')).run();
+
+      // Assert
+      final membership = result.getOrElse((failure) => fail('$failure')).single;
+      expect(membership.teamId, const TeamId('t1'));
+      expect(membership.isOwner, isTrue);
+      expect(membership.unknownRoles, {'owner', 'agent'});
+      expect(membership.joinedAt, const Option<DateTime>.none());
+    });
+
+    test('a target is created with a new id and read by its kind', () async {
+      // Arrange
+      final users = _FakeUsers(stored: _user());
+
+      // Act
+      final result = await _client(users)
+          .createTarget(
+            const _UserId('u1'),
+            type: MessagingProviderType.sms,
+            address: '+79990000000',
+          )
+          .run();
+
+      // Assert
+      final target = result.getOrElse((failure) => fail('$failure'));
+      expect(target, isA<AuthSmsTarget<_UserId>>());
+      expect((target as AuthSmsTarget<_UserId>).phone, '+79990000000');
+      expect(users.calls.single, 'createTarget u1 sms +79990000000 null');
+    });
+
+    test('a missing part of a user is not found', () {
+      for (final type in [
+        'user_target_not_found',
+        'user_identity_not_found',
+        'user_passkey_not_found',
+        'user_authenticator_not_found',
+        'user_recovery_codes_not_found',
+      ]) {
+        final error = AppwriteException('No', 404, type);
+        expect(
+          getProjectUserExceptionOf(error, StackTrace.current),
+          isA<GetProjectUserNotFound>(),
+          reason: type,
+        );
+        expect(
+          updateProjectUserExceptionOf(error, StackTrace.current),
+          isA<UpdateProjectUserNotFound>(),
+          reason: type,
+        );
+      }
+    });
+
+    test('a taken target and an unknown provider are told apart', () {
+      expect(
+        updateProjectUserExceptionOf(
+          AppwriteException('Taken', 409, 'user_target_already_exists'),
+          StackTrace.current,
+        ),
+        isA<UpdateProjectUserAlreadyExists>(),
+      );
+      expect(
+        updateProjectUserExceptionOf(
+          AppwriteException('No provider', 404, 'provider_not_found'),
+          StackTrace.current,
+        ),
+        isA<UpdateProjectUserRejected>(),
       );
     });
   });

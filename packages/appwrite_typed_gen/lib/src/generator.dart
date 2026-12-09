@@ -650,6 +650,10 @@ String _onServer(String source) => source
       "'package:dart_appwrite/models.dart'",
     )
     .replaceAll(
+      "'package:appwrite/enums.dart'",
+      "'package:dart_appwrite/enums.dart'",
+    )
+    .replaceAll(
       "'${_runtime(Target.flutter)}'",
       "'${_runtime(Target.server)}'",
     );
