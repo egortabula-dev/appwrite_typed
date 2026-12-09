@@ -21,6 +21,10 @@ and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
   buckets themselves. File URLs and `ImagePreview` on `dart_appwrite`.
 - `FileTokens`: the tokens that open one file without a session, read into
   `FileToken`.
+- `ProjectMessages`: sends emails, text messages and pushes, reads, changes
+  and deletes them. `ProjectTopics`: the topics and their subscribers, with
+  the subscriber ids the client package makes. The generated
+  `ProjectMessagingClient` types them by the topics and pushes of the spec.
 
 ```dart
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';

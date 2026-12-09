@@ -28,6 +28,7 @@ export 'src/query.dart';
 export 'src/related_id_hook.dart';
 export 'src/row_permissions.dart';
 export 'src/session.dart';
+export 'src/subscriber_id.dart';
 export 'src/team_ids.dart';
 export 'src/transactions.dart';
 export 'src/unique_row.dart';

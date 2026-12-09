@@ -1144,15 +1144,19 @@ final class _Methods {
   }
 }
 
-/// The `messaging` section of a package: the topics the application
-/// subscribes the targets of an account to.
+/// The `messaging` section of a package: the topics of the project and
+/// the kinds of push the application gets.
 class MessagingSpec {
   /// Creates a [MessagingSpec].
-  const MessagingSpec({required this.topics, this.span});
+  const MessagingSpec({
+    required this.topics,
+    this.push = const [],
+    this.span,
+  });
 
   /// Reads the `messaging` section.
   factory MessagingSpec.read(SpecMap yaml) {
-    yaml.keys(const {'topics'});
+    yaml.keys(const {'topics', 'push'});
     final listed = yaml['topics'];
     if (listed is! SpecList || listed.isEmpty) {
       (listed ?? yaml).fail(
@@ -1195,18 +1199,153 @@ class MessagingSpec {
         );
       }
     }
-    return MessagingSpec(topics: topics, span: yaml.span);
+    final push = [
+      for (final (name, node)
+          in yaml['push']?.map('`messaging.push`').entries() ??
+              const <(SpecText, SpecNode)>[])
+        PushKindSpec.read(name, node),
+    ];
+    if (yaml['push'] case final SpecMap node when push.isEmpty) {
+      node.fail('`messaging.push` lists the kinds of push; it is empty.');
+    }
+    return MessagingSpec(topics: topics, push: push, span: yaml.span);
   }
+
+  /// The kinds of push, in the order of the spec. Empty when the spec
+  /// lists none: the data of a push is then a map of text.
+  final List<PushKindSpec> push;
 
   /// What the generated enum of the topics declares besides its constants:
   /// no constant can take such a name.
-  static const enumMembers = {'id'};
+  static const enumMembers = {'id', 'of'};
 
   /// The ids of the topics.
   final List<SpecText> topics;
 
   /// Where the section is in the spec file.
   final SourceSpan? span;
+}
+
+/// A kind of push of `messaging.push`: its name and the values it
+/// carries.
+class PushKindSpec {
+  /// Creates a [PushKindSpec].
+  const PushKindSpec({required this.name, required this.fields});
+
+  /// Reads the kind [name].
+  factory PushKindSpec.read(SpecText name, SpecNode node) {
+    final at = '`messaging.push.$name`';
+    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name.value)) {
+      throw GenerationException(
+        '$at: a kind of push is named in lowerCamelCase, for example '
+        '`newComment`.',
+        span: name.span,
+      );
+    }
+    final fields = switch (node) {
+      SpecScalar(value: null) => const <PushFieldSpec>[],
+      _ => [
+        for (final (field, value) in node.map(at).entries())
+          PushFieldSpec.read(field, value, at: '$at.$field'),
+      ],
+    };
+    return PushKindSpec(name: name.value, fields: fields);
+  }
+
+  /// The name of the kind: the value of the key `type` of the data.
+  final String name;
+
+  /// The values the push carries.
+  final List<PushFieldSpec> fields;
+}
+
+/// A value a kind of push carries.
+class PushFieldSpec {
+  /// Creates a [PushFieldSpec].
+  const PushFieldSpec({
+    required this.name,
+    required this.type,
+    required this.values,
+    required this.optional,
+  });
+
+  /// Reads the field [name], at [at] in the spec.
+  factory PushFieldSpec.read(
+    SpecText name,
+    SpecNode node, {
+    required String at,
+  }) {
+    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name.value)) {
+      throw GenerationException(
+        '`$at`: a value of a push is named in lowerCamelCase, for example '
+        '`postId`.',
+        span: name.span,
+      );
+    }
+    if (reserved.contains(name.value)) {
+      throw GenerationException(
+        '`$at`: `${name.value}` is taken. The key `type` says the kind of the '
+        'push, and the generated classes declare `toData`. Choose another '
+        'name.',
+        span: name.span,
+      );
+    }
+    final settings = switch (node) {
+      SpecScalar(value: String()) => null,
+      SpecMap() => node.map(
+        '`$at`',
+      )..keys(const {'type', 'values', 'optional'}),
+      _ => node.fail('`$at` must be a type or a mapping with `type`.'),
+    };
+    final typeNode = settings == null ? node : settings['type'];
+    final type = typeNode?.name();
+    if (type == null || !types.contains(type)) {
+      (typeNode ?? node).fail(
+        '`$at`: unknown type `$type`. Known types: ${types.join(', ')}.',
+        hint: type == null ? null : didYouMean(type, types),
+      );
+    }
+    final values = [
+      for (final value in settings?['values']?.list().names() ?? <SpecText>[])
+        value.value,
+    ];
+    if ((type == 'enum') != values.isNotEmpty) {
+      node.fail(
+        '`$at`: `values` lists the values of an `enum` and goes with no '
+        'other type.',
+      );
+    }
+    final optionalNode = settings?['optional'];
+    final optional = switch (optionalNode) {
+      null => false,
+      SpecScalar(:final bool value) => value,
+      _ => optionalNode.fail('`$at`: `optional` is `true` or `false`.'),
+    };
+    return PushFieldSpec(
+      name: name.value,
+      type: type,
+      values: values,
+      optional: optional,
+    );
+  }
+
+  /// The types a value of a push can have. On the wire every one is text.
+  static const types = ['string', 'int', 'double', 'bool', 'enum'];
+
+  /// The names no field can take.
+  static const reserved = {'type', 'toData', 'hashCode', 'runtimeType'};
+
+  /// The key of the value, which is also the name of its field.
+  final String name;
+
+  /// One of [types].
+  final String type;
+
+  /// The values of an `enum`.
+  final List<String> values;
+
+  /// Whether a push may come without the value.
+  final bool optional;
 }
 
 /// The `teams` section of a package: the roles members have in the teams of
@@ -1707,7 +1846,7 @@ class ProjectSpec {
         throw GenerationException(
           target == Target.server
               ? '$at needs a `tables` mapping, a `buckets` mapping, a `users` '
-                    'mapping, or several of them.'
+                    'mapping, a `messaging` mapping, or several of them.'
               : '$at needs a `tables` mapping, a `buckets` mapping, an '
                     '`auth` mapping, a `messaging` mapping, a `functions` '
                     'mapping, or several of them.',
@@ -2069,7 +2208,6 @@ void _checkServer(
   for (final (key, what) in const [
     ('auth', 'the account of the user'),
     ('teams', 'the teams of the account'),
-    ('messaging', 'the topics of the account'),
     ('functions', 'the clients that call functions'),
   ]) {
     if (holder[key] case final node?) {

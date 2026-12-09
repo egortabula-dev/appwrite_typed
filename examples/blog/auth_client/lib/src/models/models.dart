@@ -8,6 +8,7 @@ export 'auth_theme.dart';
 export 'auth_user.dart';
 export 'auth_user_id.dart';
 export 'messaging_topic.dart';
+export 'push_data.dart';
 export 'team.dart';
 export 'team_plan.dart';
 export 'team_prefs.dart';

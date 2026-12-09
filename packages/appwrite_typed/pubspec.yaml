@@ -13,7 +13,6 @@ dependencies:
   appwrite_typed_core:
     path: ../appwrite_typed_core
   clock: ^1.1.2
-  crypto: ^3.0.8
   dart_mappable: ^4.10.0
   flutter:
     sdk: flutter

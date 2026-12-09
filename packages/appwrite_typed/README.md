@@ -78,6 +78,7 @@ YAML-спеки рабочий пакет.
 | Storage: клиент бакета, прямые ссылки, типизированные id файлов в таблицах | есть, проверено на сервере |
 | Авторизация: почта и пароль, поток состояния входа | есть, проверено на сервере |
 | Messaging: подписка на темы | есть; на сервере проверена только ошибка «темы нет» |
+| Messaging на сервере: письма, SMS и пуши, темы и подписчики, `ProjectMessagingClient`; виды пушей из спеки, `push` | есть, проверено на сервере (без провайдера: доставка не проверена) |
 | Avatars: флаги, иконки, инициалы, QR, скриншоты; своё фото пользователя | есть, проверено на сервере |
 | Locale: страны, телефонные коды, языки, валюты, страна по IP | есть, проверено на сервере |
 | Presence: кто онлайн, статус, живой список | есть, проверено на сервере |
@@ -2105,6 +2106,51 @@ await messaging
 Не сделано: список подписок аккаунта — клиентский SDK его не даёт. Цель SMS
 на сервере не проверялась вовсе: тесты с телефоном идут только на номере
 владельца проекта.
+
+#### Виды пушей: `push`
+
+Данные пуша — словарь, который сервер кладёт в пуш, а приложение получает.
+`push` описывает его виды и что каждый несёт; одна и та же запись в пакете
+приложения и в пакете сервера даёт один и тот же класс:
+
+```yaml
+messaging:
+  topics: [news, promo]
+  push:
+    newComment:
+      postId: string
+      commentCount: int
+    promo:
+      code: string
+      percent: { type: int, optional: true }
+      channel: { type: enum, values: [inbox, banner] }
+```
+
+Генерируется закрытый класс `PushData` и класс на каждый вид:
+`NewCommentPush`, `PromoPush`; у значения `enum` — своё перечисление,
+`PromoPushChannel`. Сервер отправляет пуш с `data: Some(PromoPush(...))`
+(см. «Messaging на сервере»), приложение разбирает пришедшие данные:
+
+```dart
+switch (PushData.fromData(message.data)) {
+  case Some(value: NewCommentPush(:final postId)): openPost(postId);
+  case Some(value: PromoPush(:final code)): showPromo(code);
+  case None(): break;                       // вид не из спеки или данные не те
+}
+```
+
+- **Вид едет в ключе `type`, все значения — текстом**, как их везут службы
+  пушей: `int` `20` уходит как `'20'`. `fromData` принимает и текст, и
+  JSON-значения: так он читает и данные сообщения с сервера.
+- **Типы значений:** `string`, `int`, `double`, `bool`, `enum`. Значение
+  обязательно, если нет `optional: true`; необязательное — `Option`.
+- **`fromData` отдаёт `None`,** когда вида нет в спеке (пуш от новой версии
+  сервера), обязательного значения нет или оно не того типа. Пуш
+  приложения это не ломает.
+- Имена `type` и `toData` заняты; вид и значение пишутся в lowerCamelCase.
+
+Получение пуша на устройстве — дело `firebase_messaging` и не входит в
+пакет (см. WDG-63).
 
 ### Функции: вызов с клиента
 
@@ -4841,7 +4887,7 @@ class CachedPost with CachedPostMappable { ... }
 | Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
 | У бакета пакета без `target: server` есть `tokens` | Перенести бакет в пакет с `target: server` |
-| В пакете с `target: server` есть `auth`, `teams`, `messaging` или `functions`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`. У таблицы в `uses` функции есть `files`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
+| В пакете с `target: server` есть `auth`, `teams` или `functions`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`, ни `messaging`. У таблицы в `uses` функции есть `files`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
 | `createRows`, `upsertRows`, `updateRows` или `deleteRows` в пакете без `target: server`, или у таблицы с колонкой-связью | Перенести в пакет с `target: server`; у таблицы со связями — убрать: сервер их там не выполняет |
 | Таблица в `uses` функции без `operations` или с пустым списком, с `watch`, `streams` или `files`; `uses` без `package` или без `database` в спеке | Перечислить операции (у связанной таблицы — `client: false`), убрать то, чего в функции нет, добавить `package` и `database` |
 | Структура в `json` таблицы из `uses`, которую берёт и маршрут той же функции | Описать колонку своей структурой |
@@ -5620,6 +5666,102 @@ final token = await images
 Выключенный бакет (`enabled: false`) запросам с API-ключом не мешает:
 проверено на сервере.
 
+### Messaging на сервере: `ProjectMessagingClient`
+
+Пакет с `target: server` и секцией `messaging` получает
+`ProjectMessagingClient`: отправку писем, SMS и пушей и управление темами
+спеки и их подписчиками, с API-ключом. Темы и виды пушей — та же запись,
+что в пакете приложения, и те же классы `MessagingTopic` и `PushData`.
+
+```yaml
+accounts_server:
+  target: server
+  users: {}                 # необязательно: тогда users — это AuthUserId
+  messaging:
+    topics: [news, promo]
+    push:
+      promo:
+        code: string
+```
+
+```dart
+final messaging = ProjectMessagingClient(messaging: Messaging(server.client));
+
+await messaging
+    .sendPush(
+      title: const Some('Скидка'),
+      data: const Some(PromoPush(code: 'SALE')),
+      topics: [MessagingTopic.promo],
+    )
+    .run();                                   // Right(ProjectMessage)
+
+await messaging
+    .sendEmail(
+      subject: 'Привет',
+      content: '<b>Добро пожаловать</b>',
+      html: true,
+      users: [userId],
+      delivery: MessageDelivery.at(DateTime.now().add(const Duration(hours: 1))),
+    )
+    .run();
+```
+
+| Метод | Что делает | Ошибки |
+|---|---|---|
+| `sendEmail`, `sendSms`, `sendPush` | сообщение темам, пользователям (всем их целям этого вида) и целям сразу | `SendProjectMessageException` |
+| `updateEmail`, `updateSms`, `updatePush` | меняет то, что передано, остальное остаётся | `UpdateProjectMessageException` |
+| `getMessage`, `getMessages` | сообщение; страница, новые первыми, с поиском | `GetProjectMessageException`, `ListProjectMessagesException` |
+| `getMessageTargets` | страница целей сообщения | `GetProjectMessageException` |
+| `deleteMessage` | удаляет сообщение | `DeleteProjectMessageException` |
+| `createTopic`, `getTopic`, `updateTopic`, `deleteTopic` | тема спеки | `CreateProjectTopicException`, `GetProjectTopicException`, `UpdateProjectTopicException`, `DeleteProjectTopicException` |
+| `getTopics` | страница всех тем проекта; `MessagingTopic.of(id)` отличает темы спеки | `ListProjectTopicsException` |
+| `subscribe`, `unsubscribe`, `removeSubscriber` | подписка цели на тему и её снятие | `UpdateProjectTopicException`, `DeleteProjectTopicException` |
+| `getSubscriber`, `getSubscribers` | подписчик темы; страница с поиском | `GetProjectTopicException`, `ListProjectTopicsException` |
+
+- **Когда уходит сообщение,** решает `delivery`: `MessageDelivery.now()`
+  (по умолчанию), `.at(время)` или `.draft()` — черновик, который никуда не
+  идёт. Черновик отправляют `update…(delivery: Some(MessageDelivery.now()))`.
+- **Сообщение читается как `ProjectMessage`:** id, статус `MessageStatus`
+  (`draft`, `scheduled`, `processing`, `sent`, `failed`), получатели,
+  `deliveryErrors` и содержимое по виду — `EmailContent`, `SmsContent`,
+  `PushContent` или `OtherContent` для вида, которого пакет не знает. Данные
+  пуша — `PushContent.data`, разбираются `PushData.fromData`.
+- **Без провайдера** нужного вида сообщение принимается и уходит в `failed`
+  с ошибкой `No enabled provider found.` в `deliveryErrors`.
+- **Обновление частичное:** что не передано, остаётся. Значение можно
+  заменить, но не стереть: SDK не отправляет пустые поля. У темы так же
+  нельзя убрать `qos` и `expiry`, уже заданные.
+- **Отложенное сообщение не удаляется:** сервер отвечает
+  `message_already_scheduled`, клиент — `DeleteProjectMessageScheduled`.
+  Сначала его делают черновиком (`update…` с `MessageDelivery.draft()`).
+- **Время отложенного сообщения не читается:** Appwrite 2.7.3 хранит его,
+  но отдаёт `scheduledAt` пустым, и `ProjectMessage.scheduledAt` — `None`.
+- **Подписка с сервера и из приложения — одна.** `subscribe` делает
+  подписчика с тем же id, что `MessagingClient` приложения
+  (`SubscriberId.of(тема, цель)`), так что отписать цель можно с любой
+  стороны. Повторная подписка — `UpdateProjectTopicAlreadyExists`, цели или
+  темы нет — `UpdateProjectTopicNotFound`.
+- **Цель подписчика или сообщения** — `MessageTarget`: id, пользователь,
+  вид (`email`, `sms`, `push`) и адрес. Адрес (токен устройства, почта) в
+  `toString` не попадает.
+- `qos` и `expiry` темы (`TopicQos`, `Duration`) — настройки доставки
+  Appwrite Push. `subscribe` темы — роли, которые могут подписывать свои
+  цели сами, например `users`.
+
+Без генератора — `ProjectMessages` и `ProjectTopics` из
+`appwrite_typed_server`: темы там — строки id, данные пуша — словарь.
+
+Варианты ошибок: `NotFound` — нет сообщения, темы, подписчика, а при
+отправке — получателя; `AlreadyExists` — id занят или цель уже подписана;
+`Rejected` — сервер отказал в запросе как неверном: например, сообщение без
+получателей или SMS на цель почты; `Malformed` — ответ не разобран; общие
+`NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`, `ServerError`,
+`Unexpected`. Ключу нужны `messages.*`, `topics.*`, `subscribers.*` и
+`targets.read`.
+
+Провайдеров (SMTP, FCM, APNs, Twilio и других) клиент не настраивает: это
+настройка проекта, FRL-665.
+
 ## Версии и совместимость
 
 ### Правило
@@ -5704,7 +5846,8 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление, сессии, токен входа, JWT, право действовать от имени других, MFA и коды восстановления, личности, членства, цели, passkeys, импорт с хешами паролей всех семи алгоритмов. Журнала в SDK нет. См. «Пользователи проекта на сервере» |
 | Storage на сервере (`dart_appwrite`) | все 13 методов: файлы — клиент бакета из `buckets` пакета с `target: server` или `BucketFiles` по id; бакеты — `ProjectBuckets`. Realtime — нет. См. «Файлы и бакеты на сервере» |
 | Tokens на сервере (`dart_appwrite`) | все 5 методов: операция `tokens` бакета в пакете с `target: server` или `FileTokens` по id бакета. См. «Файлы и бакеты на сервере» |
-| Остальное серверное API (`dart_appwrite`): Messaging и другие | нет |
+| Messaging на сервере (`dart_appwrite`) | 19 методов: сообщения (письмо, SMS, пуш — создание и изменение; чтение, страница, цели сообщения, удаление), темы (5) и подписчики (4). `ProjectMessagingClient` из `messaging` пакета с `target: server`, или `ProjectMessages` и `ProjectTopics`. Провайдеры (29 методов) — нет, см. FRL-665. См. «Messaging на сервере» |
+| Остальное серверное API (`dart_appwrite`): Teams и другие | нет |
 
 ### Методы TablesDB клиентского SDK
 
@@ -6736,6 +6879,29 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
 | `BucketFiles` по id нового бакета: PNG, затем `note.txt` | файл загружен; сервер отвечает `storage_file_type_unsupported`, клиент отдаёт `UploadFileExtensionNotAllowed` |
 | `update` с `enabled: false`, затем список файлов с ключом | бакет выключен; список читается |
 | `delete`; затем `get`, чтение файла, загрузка, снова `delete` | `GetBucketNotFound`, `GetFileNotFound`, `UploadFileRejected`, `DeleteBucketNotFound` |
+
+### Messaging на сервере
+
+Живой тест `examples/blog/accounts_server/test/live/messaging_live_test.dart`,
+Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`, сгенерированный
+`ProjectMessagingClient`. Тест создаёт темы спеки `news` и `promo`, если их
+нет, пользователя `frl391_<случайное>`, чья почта — подписываемая цель, и
+сообщения `frl391_<случайное>_<n>`; в конце удаляет всё. Провайдеров в
+проекте нет.
+
+| Что | Результат |
+|---|---|
+| `createTopic` для тем спеки с `subscribe: [users]` и `qos`; `getTopic`, `getTopics` | темы с этими настройками, `expiry` — `None`; `MessagingTopic.of` узнаёт обе |
+| `createTopic` снова; `updateTopic` с описанием и `expiry` | `CreateProjectTopicAlreadyExists`; новое описание и срок, `qos` и роли прежние |
+| `subscribe` цели почты; `getSubscriber` по `SubscriberId.of`; `getSubscribers` | подписчик с id из темы и цели, цель пользователя вида `email`; он в списке |
+| `subscribe` снова; цели нет | `UpdateProjectTopicAlreadyExists`; `UpdateProjectTopicNotFound` |
+| `sendPush` черновиком с `PromoPush`; `updatePush` с текстом; `getMessage`, `getMessages` | статус `draft`; заголовок и данные остались; `PushData.fromData` даёт тот же `PromoPush` |
+| `sendEmail` черновиком пользователю и его цели; `getMessageTargets`; `updateEmail` с темой и `MessageDelivery.now()` | цель в списке; письмо ушло, статус `failed`, `deliveryErrors` не пусты |
+| `sendSms` теме на 30 дней вперёд; снова с тем же id; без получателей; чужой id | `scheduled`, `scheduledAt` — `None`; `SendProjectMessageAlreadyExists`; `SendProjectMessageRejected`; `GetProjectMessageNotFound` |
+| `deleteMessage` отложенного; `updateSms` с `draft()`; снова `deleteMessage`; `getMessage`; ещё раз `deleteMessage` | `DeleteProjectMessageScheduled`; `draft`; удалено; `GetProjectMessageNotFound`; `DeleteProjectMessageNotFound` |
+| `unsubscribe`; `getSubscriber`; снова `unsubscribe` | `GetProjectTopicNotFound`; `DeleteProjectTopicNotFound` |
+| SMS цели почты (запрос к API) | `400`: цель — не SMS |
+| `updatePush` и `updateTopic` только с одним полем (запросы к API) | остальное остаётся; `null` у `qos` и `expiry` темы их стирает, но SDK `null` не шлёт |
 
 ### Не подтверждено
 

@@ -45,6 +45,14 @@ void main() {
       expect(topics, contains("nameValue('name');"));
     });
 
+    test('one named as the lookup of the enum gets a name of its own', () {
+      final topics = _generate(
+        '  topics: [of]\n',
+      )['lib/src/models/messaging_topic.dart']!;
+
+      expect(topics, contains("ofValue('of');"));
+    });
+
     test('get a client that subscribes a target and removes the '
         'subscription by the same two', () {
       final client = _squashed(
@@ -142,7 +150,111 @@ packages:
     });
   });
 
+  group('kinds of push', () {
+    test('become a sealed class with one class a kind, read from text', () {
+      final push = _squashed(
+        _generate(
+          '  topics: [news]\n'
+          '  push:\n'
+          '    newComment:\n'
+          '      postId: string\n'
+          '      count: int\n'
+          '      ratio: {type: double, optional: true}\n'
+          '      seen: bool\n'
+          '      channel: {type: enum, values: [inbox, banner]}\n'
+          '    ping:\n',
+        )['lib/src/models/push_data.dart']!,
+      );
+
+      expect(push, contains('sealedclassPushData{'));
+      expect(
+        push,
+        contains(
+          "switch(data['type']){'newComment'=>NewCommentPush._from(data),"
+          "'ping'=>PingPush._from(data),_=>constOption.none(),}",
+        ),
+      );
+      expect(
+        push,
+        contains(
+          'constNewCommentPush({requiredthis.postId,requiredthis.count,'
+          'requiredthis.seen,requiredthis.channel,'
+          'this.ratio=constOption.none(),});',
+        ),
+      );
+      expect(push, contains('finalOption<double>ratio;'));
+      expect(push, contains(r"'count':'$count',"));
+      expect(push, contains("'channel':channel.value,"));
+      expect(push, contains(r"channel:$(_enum(data['channel'],"));
+      expect(push, contains(r"ratio:$(_optional(data['ratio'],_double)),"));
+      expect(push, contains('enumNewCommentPushChannelimplements_PushValue{'));
+      expect(push, contains('Option.of(constPingPush())'));
+      expect(push, contains('Option<bool>_bool('));
+    });
+
+    test('a package without them has none', () {
+      final files = _generate('  topics: [news]\n');
+
+      expect(files.keys, isNot(contains('lib/src/models/push_data.dart')));
+    });
+
+    test('the topics can be found by their ids', () {
+      final topics = _generate(
+        '  topics: [news]\n',
+      )['lib/src/models/messaging_topic.dart']!;
+
+      expect(
+        _squashed(topics),
+        contains('staticOption<MessagingTopic>of(Stringid)'),
+      );
+    });
+  });
+
   group('a `messaging` section is rejected when', () {
+    test('a kind of push is not lowerCamelCase', () {
+      expect(
+        () => _generate('  topics: [n]\n  push:\n    NewComment: {}\n'),
+        _fails('a kind of push is named in lowerCamelCase'),
+      );
+    });
+
+    test('a value of a push takes a name the classes use', () {
+      expect(
+        () => _generate('  topics: [n]\n  push:\n    a: {type: string}\n'),
+        _fails('`type` is taken'),
+      );
+      expect(
+        () => _generate('  topics: [n]\n  push:\n    a: {toData: int}\n'),
+        _fails('`toData` is taken'),
+      );
+    });
+
+    test('a value of a push has a type it cannot have', () {
+      expect(
+        () => _generate('  topics: [n]\n  push:\n    a: {b: datetime}\n'),
+        _fails('unknown type `datetime`'),
+      );
+      expect(
+        () => _generate(
+          '  topics: [n]\n  push:\n    a: {b: {type: string, values: [x]}}\n',
+        ),
+        _fails('`values` lists the values of an `enum`'),
+      );
+      expect(
+        () => _generate(
+          '  topics: [n]\n  push:\n    a: {b: {type: int, optional: 1}}\n',
+        ),
+        _fails('`optional` is `true` or `false`'),
+      );
+    });
+
+    test('it lists no kinds of push', () {
+      expect(
+        () => _generate('  topics: [n]\n  push: {}\n'),
+        _fails('`messaging.push` lists the kinds of push; it is empty.'),
+      );
+    });
+
     test('it lists no topics', () {
       expect(() => _generate('  topics: []\n'), _fails('needs `topics`'));
       expect(() => _generate('  {}\n'), _fails('needs `topics`'));
