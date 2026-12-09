@@ -57,7 +57,8 @@ class PostImagesClient {
   final BucketFiles<PostImageId> _files;
   final Realtime _realtime;
 
-  /// Uploads [file] as a post image.
+  /// Uploads [file] as a post image, into the virtual [folder]
+  /// when it is given, such as `covers/`.
   ///
   /// The extension is checked against the bucket before anything is sent,
   /// and so is the size when the file is given as bytes. Pass [postImageId]
@@ -68,6 +69,7 @@ class PostImagesClient {
 
     Option<PostImageId> postImageId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
+    Option<String> folder = const Option.none(),
     Option<void Function(UploadProgress progress)> onProgress =
         const Option.none(),
   }) => _files
@@ -75,6 +77,7 @@ class PostImagesClient {
         file: file,
         fileId: postImageId,
         permissions: permissions,
+        folder: folder,
         onProgress: onProgress,
       )
       .timedOut(_transferTimeout, UploadFileTimedOut.new)

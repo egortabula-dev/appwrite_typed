@@ -153,7 +153,8 @@ abstract final class $fields {
     final methods = [
       if (has('upload'))
         '''
-  /// Uploads [file] as ${article(noun)} $noun.
+  /// Uploads [file] as ${article(noun)} $noun, into the virtual [folder]
+  /// when it is given, such as `covers/`.
   ///
   /// The extension is checked against the bucket before anything is sent,
   /// and so is the size when the file is given as bytes. Pass [$idParameter]
@@ -164,12 +165,14 @@ abstract final class $fields {
     $policyParameters
     Option<$idType> $idParameter = const Option.none(),
     $uploadPermissions
+    Option<String> folder = const Option.none(),
     Option<void Function(UploadProgress progress)> onProgress =
         const Option.none(),
   }) => _files.upload(
     file: file,
     fileId: $idParameter,
     $uploadArgument
+    folder: folder,
     onProgress: onProgress,
   );
 ''',
@@ -373,8 +376,7 @@ ${docComment(limits)}
 class $client {
   /// Creates ${article(client)} [$client].
   $client({
-    required Storage storage,
-    ${has('watch') ? 'required this._realtime,' : ''}
+    required Storage storage,${has('watch') ? '\n    required this._realtime,' : ''}
   }) : _files = BucketFiles(
         storage: storage,
         bucketId: bucketId,

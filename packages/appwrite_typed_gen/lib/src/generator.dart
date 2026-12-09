@@ -339,6 +339,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
             reads: const {'GetFile', 'GetFiles', 'ReadFile'},
           ),
         },
+        publicNamed: spec.target.isServer,
       ),
     };
     for (final MapEntry(key: path, value: source) in files.entries) {

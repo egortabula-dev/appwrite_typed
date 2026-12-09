@@ -1693,7 +1693,7 @@ class ProjectSpec {
           ),
       ];
       if (target == Target.server) {
-        _checkServer(at, holder, tables, problems);
+        _checkServer(at, holder, tables, buckets, problems);
       } else {
         _checkFlutter(at, tables, problems);
       }
@@ -1705,7 +1705,8 @@ class ProjectSpec {
           (holder['functions']?.map().isEmpty ?? true)) {
         throw GenerationException(
           target == Target.server
-              ? '$at needs a `tables` mapping, a `users` mapping, or both.'
+              ? '$at needs a `tables` mapping, a `buckets` mapping, a `users` '
+                    'mapping, or several of them.'
               : '$at needs a `tables` mapping, a `buckets` mapping, an '
                     '`auth` mapping, a `messaging` mapping, a `functions` '
                     'mapping, or several of them.',
@@ -2061,10 +2062,10 @@ void _checkServer(
   String at,
   SpecMap holder,
   List<TableSpec> tables,
+  List<BucketSpec> buckets,
   Problems problems,
 ) {
   for (final (key, what) in const [
-    ('buckets', 'bucket clients'),
     ('auth', 'the account of the user'),
     ('teams', 'the teams of the account'),
     ('messaging', 'the topics of the account'),
@@ -2080,19 +2081,35 @@ void _checkServer(
       );
     }
   }
-  checkServerTables(at, tables, problems);
-}
-
-/// What a table that runs on a server cannot have: the parts that point at
-/// bucket clients or at Realtime. [at] says where the tables are.
-void checkServerTables(String at, List<TableSpec> tables, Problems problems) {
-  for (final table in tables) {
-    if (table.files.isNotEmpty) {
+  for (final bucket in buckets) {
+    if (bucket.operations.contains('watch')) {
       problems.add(
         Problem(
-          '$at runs on a server: table `${table.id}` cannot declare `files`, '
-          'which point at bucket clients. Bucket clients belong to a package '
-          'with `target: flutter`.',
+          '$at runs on a server: bucket `${bucket.id}` cannot `watch` files. '
+          'Realtime belongs to a package with `target: flutter`.',
+          span: bucket.span,
+        ),
+      );
+    }
+  }
+  checkServerTables(at, tables, problems, files: true);
+}
+
+/// What a table that runs on a server cannot have: Realtime, and `files`
+/// unless [files] says the package has bucket clients for them. [at] says
+/// where the tables are.
+void checkServerTables(
+  String at,
+  List<TableSpec> tables,
+  Problems problems, {
+  bool files = false,
+}) {
+  for (final table in tables) {
+    if (!files && table.files.isNotEmpty) {
+      problems.add(
+        Problem(
+          '$at: table `${table.id}` cannot declare `files`, which point at '
+          'the bucket clients of a package. A function has none.',
           span: table.span,
         ),
       );

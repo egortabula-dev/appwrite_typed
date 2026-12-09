@@ -192,7 +192,7 @@ void main() {
 
     test('a preview of a bucket that makes none is not about the rights of '
         'the user', () {
-      ReadFileException classify(String type) => ReadFileException.fromError(
+      ReadFileException classify(String type) => readFileExceptionOf(
         AppwriteException('no', 403, type),
         StackTrace.empty,
       );
