@@ -1,5 +1,4 @@
 import 'package:appwrite/appwrite.dart';
-import 'package:appwrite/enums.dart';
 import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:fpdart/fpdart.dart';
@@ -13,6 +12,7 @@ models.Execution _execution({
   int code = 200,
   String body = '',
   String? scheduledAt,
+  String method = 'POST',
 }) => models.Execution.fromMap({
   r'$id': 'e1',
   r'$createdAt': '2026-01-02T03:04:05.000+00:00',
@@ -23,7 +23,7 @@ models.Execution _execution({
   'deploymentId': 'd1',
   'trigger': 'http',
   'status': status,
-  'requestMethod': 'POST',
+  'requestMethod': method,
   'requestPath': '/',
   'requestHeaders': <Object>[],
   'responseStatusCode': code,
@@ -64,7 +64,11 @@ void main() {
       answer(() async => _execution(code: 429, body: '{"used":3}'));
 
       final result = await executions
-          .call(method: 'PUT', path: '/reports/1', body: const Some('{"a":1}'))
+          .call(
+            method: ExecutionMethod.pUT,
+            path: '/reports/1',
+            body: const Some('{"a":1}'),
+          )
           .run();
 
       result.match((failure) => fail('$failure'), (response) {
@@ -88,7 +92,7 @@ void main() {
     test('sends no body and no headers without a body', () async {
       answer(() async => _execution());
 
-      await executions.call(method: 'GET', path: '/').run();
+      await executions.call(method: ExecutionMethod.gET, path: '/').run();
 
       verify(
         () => functions.createExecution(
@@ -105,7 +109,9 @@ void main() {
       for (final code in [500, 0]) {
         answer(() async => _execution(status: 'failed', code: code));
 
-        final result = await executions.call(method: 'POST', path: '/').run();
+        final result = await executions
+            .call(method: ExecutionMethod.pOST, path: '/')
+            .run();
 
         expect(
           result.map((response) => response.finished),
@@ -126,7 +132,9 @@ void main() {
           () async => _execution(status: 'failed', code: code, body: body),
         );
 
-        final result = await executions.call(method: 'POST', path: '/').run();
+        final result = await executions
+            .call(method: ExecutionMethod.pOST, path: '/')
+            .run();
 
         result.match((failure) => fail('$failure'), (response) {
           expect(response.finished, isTrue, reason: '$code');
@@ -144,7 +152,7 @@ void main() {
 
       final result = await executions
           .start(
-            method: 'POST',
+            method: ExecutionMethod.pOST,
             path: '/views',
             at: Some(DateTime.utc(2026, 12, 3, 10)),
           )
@@ -173,7 +181,7 @@ void main() {
 
       await executions
           .call(
-            method: 'POST',
+            method: ExecutionMethod.pOST,
             path: '/',
             body: const Some('{}'),
             headers: const {'Idempotency-Key': 'k1'},
@@ -195,6 +203,20 @@ void main() {
       ).called(1);
     },
   );
+
+  test('reads the method of an execution, and none for one it does not '
+      'know', () {
+    expect(
+      FunctionExecution.of(_execution(method: 'get')).method,
+      const Some(ExecutionMethod.gET),
+    );
+    for (final method in ['', 'PROPFIND']) {
+      expect(
+        FunctionExecution.of(_execution(method: method)).method,
+        isA<None>(),
+      );
+    }
+  });
 
   group('list', () {
     test(
@@ -224,7 +246,7 @@ void main() {
 
         result.match((failure) => fail('$failure'), (page) {
           expect(page.items, hasLength(2));
-          expect(page.items.first.method, 'POST');
+          expect(page.items.first.method, const Some(ExecutionMethod.pOST));
           expect(page.total, const Some(7));
           expect(page.nextCursor, const Some(ExecutionId('e1')));
         });

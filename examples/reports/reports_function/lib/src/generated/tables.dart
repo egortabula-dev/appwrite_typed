@@ -4,12 +4,13 @@
 import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:dart_appwrite/enums.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:reports_function/src/generated/tables/report_views_client.dart';
 
 /// The scopes the key of the function `reports` needs for the tables
 /// it uses, and no more: what the operations of `uses` read and write.
-const reportsScopes = ['rows.read', 'rows.write'];
+const reportsScopes = [ProjectKeyScopes.rowsRead, ProjectKeyScopes.rowsWrite];
 
 /// The id of the database of the tables, when the variable
 /// `APPWRITE_TYPED_DATABASE_ID` of the function does not name another.

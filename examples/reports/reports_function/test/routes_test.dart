@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:appwrite_functions_router/testing.dart';
 import 'package:dart_appwrite/dart_appwrite.dart' show AppwriteException;
 import 'package:dart_appwrite/dart_appwrite.dart' as sdk;
+import 'package:dart_appwrite/enums.dart' show ProjectKeyScopes;
 import 'package:dart_appwrite/models.dart' as models;
 import 'package:reports_function/reports_function.dart';
 import 'package:reports_function/routes.dart';
@@ -340,7 +341,10 @@ void main() {
 
   test('the key of the function needs to read and write rows, and no '
       'more', () {
-    expect(reportsScopes, ['rows.read', 'rows.write']);
+    expect(reportsScopes, [
+      ProjectKeyScopes.rowsRead,
+      ProjectKeyScopes.rowsWrite,
+    ]);
   });
 
   test('logs a line per request', () async {

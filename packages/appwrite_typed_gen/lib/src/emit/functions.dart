@@ -474,7 +474,7 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
         ].join(),
   ];
   final arguments = [
-    "method: '${route.method}'",
+    'method: ExecutionMethod.${_sdkMethod(route.method)}',
     'path: ${_path(route)}',
     if (route.input case final input?)
       'body: Some(jsonEncode(${_encode(input)}))',
@@ -511,3 +511,8 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
 ${docComment([doc, ...notes].join('\n\n'), indent: 2).split('\n').map((line) => '  $line').join('\n')}
   TaskEither<$family, $returns> ${route.name}$signature => $body;''';
 }
+
+/// The name of the value of `ExecutionMethod` of the SDK for [method]:
+/// `pOST` for `POST`.
+String _sdkMethod(String method) =>
+    '${method[0].toLowerCase()}${method.substring(1)}';

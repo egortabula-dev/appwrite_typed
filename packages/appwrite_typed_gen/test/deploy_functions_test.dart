@@ -563,6 +563,21 @@ functions:
         '`timeout` is a number of seconds',
       ),
       ('an unknown key', '    deploy: {memory: 512}\n', 'memory'),
+      (
+        'a role that Appwrite does not have',
+        '    deploy: {execute: [everyone]}\n',
+        '`everyone` in `execute` is not a role of Appwrite',
+      ),
+      (
+        'a role with an empty id',
+        '    deploy: {execute: ["team:"]}\n',
+        '`team:` in `execute` is not a role of Appwrite',
+      ),
+      (
+        'a scope that Appwrite does not have',
+        '    deploy: {scopes: [rows.readwrite]}\n',
+        '`rows.readwrite` in `scopes` is not a scope',
+      ),
     ]) {
       test('refuses $what', () {
         expect(
@@ -577,6 +592,28 @@ functions:
         );
       });
     }
+
+    test('takes every kind of role of Appwrite', () {
+      const roles = [
+        'any',
+        'guests',
+        'users',
+        'users/verified',
+        'user:u1',
+        'user:u1/unverified',
+        'team:t1',
+        'team:t1/owner',
+        'member:m1',
+        'label:vip',
+      ];
+      final quoted = roles.map((role) => '"$role"').join(', ');
+      expect(
+        _function(
+          '    deploy: {execute: [$quoted]}\n',
+        ).deploy!.execute.map((role) => role.value),
+        roles,
+      );
+    });
 
     test('refuses the id of the sign-in function', () {
       expect(

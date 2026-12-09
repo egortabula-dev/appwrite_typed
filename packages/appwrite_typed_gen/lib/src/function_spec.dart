@@ -1,4 +1,5 @@
 import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/key_scope.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
@@ -240,41 +241,41 @@ class FunctionSpec {
 
   /// The scopes of the key of the function, from [uses]: what every
   /// operation it lists needs, and nothing more. Empty without [uses].
-  List<String> get scopes {
+  List<KeyScope> get scopes {
     final needed = {
       for (final table in uses) ...[
         for (final operation in table.operations)
           ...operationScopes[operation]!,
         if (table.queries.isNotEmpty || table.aggregates.isNotEmpty)
-          'rows.read',
+          KeyScope.rowsRead,
       ],
     };
     return [
-      for (final scope in const ['rows.read', 'rows.write'])
+      for (final scope in const [KeyScope.rowsRead, KeyScope.rowsWrite])
         if (needed.contains(scope)) scope,
     ];
   }
 
   /// The scopes of the key each operation of a table needs. The clients
   /// read and write rows only, never the schema.
-  static const operationScopes = <String, List<String>>{
-    'get': ['rows.read'],
-    'list': ['rows.read'],
-    'watch': ['rows.read'],
-    'create': ['rows.write'],
-    'update': ['rows.write'],
-    'upsert': ['rows.write'],
-    'increment': ['rows.write'],
-    'decrement': ['rows.write'],
-    'delete': ['rows.write'],
+  static const operationScopes = <String, List<KeyScope>>{
+    'get': [KeyScope.rowsRead],
+    'list': [KeyScope.rowsRead],
+    'watch': [KeyScope.rowsRead],
+    'create': [KeyScope.rowsWrite],
+    'update': [KeyScope.rowsWrite],
+    'upsert': [KeyScope.rowsWrite],
+    'increment': [KeyScope.rowsWrite],
+    'decrement': [KeyScope.rowsWrite],
+    'delete': [KeyScope.rowsWrite],
     // Changes the server makes within update and upsert.
     'operators': [],
-    'createRows': ['rows.write'],
-    'upsertRows': ['rows.write'],
-    'updateRows': ['rows.write'],
-    'deleteRows': ['rows.write'],
+    'createRows': [KeyScope.rowsWrite],
+    'upsertRows': [KeyScope.rowsWrite],
+    'updateRows': [KeyScope.rowsWrite],
+    'deleteRows': [KeyScope.rowsWrite],
     // Reads the row, and replaces its permissions.
-    'permissions': ['rows.read', 'rows.write'],
+    'permissions': [KeyScope.rowsRead, KeyScope.rowsWrite],
   };
 
   /// The name of the class of the clients of the tables of [uses].
@@ -1050,9 +1051,36 @@ class FunctionDeploySpec {
         '$where: `timeout` is a number of seconds, as `15`.',
       ),
     };
+    List<SpecText> texts(String key) =>
+        settings[key]?.list().names() ?? const <SpecText>[];
     List<String> names(String key) => [
-      for (final item in settings[key]?.list().names() ?? const <SpecText>[])
-        item.value,
+      for (final item in texts(key)) item.value,
+    ];
+    final execute = [
+      for (final item in texts('execute'))
+        ExecuteRole.parse(item.value) ??
+            (throw GenerationException(
+              '$where: `${item.value}` in `execute` is not a role of '
+              'Appwrite.',
+              span: item.span,
+              hint:
+                  'A role is `any`, `guests`, `users`, `users/verified`, '
+                  '`users/unverified`, `user:<id>`, `user:<id>/verified`, '
+                  '`team:<id>`, `team:<id>/<role>`, `member:<id>` or '
+                  '`label:<label>`.',
+            )),
+    ];
+    final scopes = [
+      for (final item in texts('scopes'))
+        KeyScope.parse(item.value) ??
+            (throw GenerationException(
+              '$where: `${item.value}` in `scopes` is not a scope of a key '
+              'of Appwrite.',
+              span: item.span,
+              hint:
+                  'Scopes are written as the server names them, such as '
+                  '`users.read` or `files.write`.',
+            )),
     ];
     final commandsNode = settings['commands'];
     final commands = commandsNode?.text() ?? defaultCommands;
@@ -1066,11 +1094,11 @@ class FunctionDeploySpec {
       name: settings['name']?.text(),
       runtime: runtime,
       timeout: timeout,
-      execute: names('execute'),
+      execute: execute,
       schedule: settings['schedule']?.text(),
       events: names('events'),
       logging: settings['logging']?.boolean() ?? true,
-      scopes: names('scopes'),
+      scopes: scopes,
       commands: commands,
     );
   }
@@ -1096,7 +1124,7 @@ class FunctionDeploySpec {
 
   /// Who may execute the function, as roles: `any`, `users`. Empty: only
   /// API keys.
-  final List<String> execute;
+  final List<ExecuteRole> execute;
 
   /// A CRON expression the function runs on, or null.
   final String? schedule;
@@ -1108,8 +1136,25 @@ class FunctionDeploySpec {
   final bool logging;
 
   /// Scopes of the key of the execution besides those `uses` needs.
-  final List<String> scopes;
+  final List<KeyScope> scopes;
 
   /// The commands that build the function on the server.
   final String commands;
+}
+
+/// A role of Appwrite that may execute a function: `any`, `users`,
+/// `team:<id>/<role>` and the like, as the server writes it.
+extension type const ExecuteRole._(String value) {
+  /// The role [value] names, or null when it is not a role of Appwrite.
+  static ExecuteRole? parse(String value) =>
+      _role.hasMatch(value) ? ExecuteRole._(value) : null;
+
+  /// A role that is not empty and holds no `:` or `/` of its own in an id.
+  static final _role = RegExp(
+    '^(any|guests|users(/(verified|unverified))?'
+    r'|user:[^:/\s]+(/(verified|unverified))?'
+    r'|team:[^:/\s]+(/[^:/\s]+)?'
+    r'|member:[^:/\s]+'
+    r'|label:[^:/\s]+)$',
+  );
 }

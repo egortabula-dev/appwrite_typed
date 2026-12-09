@@ -132,7 +132,7 @@ Map<String, dynamic> functionSettings(FunctionSpec function) {
   return {
     'name': deploy.name ?? function.id,
     'runtime': deploy.runtime,
-    'execute': deploy.execute,
+    'execute': [for (final role in deploy.execute) role.value],
     'events': deploy.events,
     'schedule': deploy.schedule ?? '',
     'timeout': deploy.timeout,
@@ -140,7 +140,9 @@ Map<String, dynamic> functionSettings(FunctionSpec function) {
     'logging': deploy.logging,
     'entrypoint': FunctionDeploySpec.entrypoint,
     'commands': deploy.commands,
-    'scopes': {...function.scopes, ...deploy.scopes}.toList(),
+    'scopes': [
+      for (final scope in {...function.scopes, ...deploy.scopes}) scope.value,
+    ],
   };
 }
 

@@ -1,7 +1,7 @@
 /// Shared runtime for generated Appwrite data clients.
 library;
 
-export 'package:appwrite/enums.dart' show OAuthProvider;
+export 'package:appwrite/enums.dart' show ExecutionMethod, OAuthProvider;
 export 'package:appwrite_typed_core/appwrite_typed_core.dart';
 export 'package:rxdart/rxdart.dart' show ValueStream;
 

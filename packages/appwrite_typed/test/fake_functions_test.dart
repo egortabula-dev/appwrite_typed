@@ -26,7 +26,7 @@ void main() {
     // Act
     final result = await executions
         .call(
-          method: 'POST',
+          method: ExecutionMethod.pOST,
           path: '/reports',
           body: const Some('{"a":1}'),
           headers: const {'Idempotency-Key': 'k1'},
@@ -39,7 +39,7 @@ void main() {
     expect(response.body, '{"a":1}');
     expect(response.finished, isTrue);
     final call = functions.calls.single;
-    expect(call.method, 'POST');
+    expect(call.method, ExecutionMethod.pOST);
     expect(call.path, '/reports');
     expect(call.headers, {
       'Idempotency-Key': 'k1',
@@ -50,7 +50,9 @@ void main() {
 
   test('keeps a 5xx with a body as the answer of the function', () async {
     // Act
-    final result = await executions.call(method: 'GET', path: '/busy').run();
+    final result = await executions
+        .call(method: ExecutionMethod.gET, path: '/busy')
+        .run();
 
     // Assert
     final response = result.getOrElse((failure) => fail('$failure'));
@@ -60,7 +62,9 @@ void main() {
 
   test('gives a function that throws as one that did not finish', () async {
     // Act
-    final result = await executions.call(method: 'GET', path: '/crash').run();
+    final result = await executions
+        .call(method: ExecutionMethod.gET, path: '/crash')
+        .run();
 
     // Assert
     final response = result.getOrElse((failure) => fail('$failure'));
@@ -74,7 +78,7 @@ void main() {
     final result = await FunctionExecutions(
       functions,
       functionId: 'other',
-    ).call(method: 'GET', path: '/').run();
+    ).call(method: ExecutionMethod.gET, path: '/').run();
 
     // Assert
     expect(result.getLeft().toNullable(), isA<ExecutionUnavailable>());
@@ -84,7 +88,7 @@ void main() {
     // Act
     final result = await executions
         .call(
-          method: 'GET',
+          method: ExecutionMethod.gET,
           path: '/',
           headers: const {'X-Appwrite-User-Id': 'u1'},
         )
@@ -97,8 +101,11 @@ void main() {
 
   test('starts a run without waiting, and keeps its result', () async {
     // Act
-    final id = (await executions.start(method: 'POST', path: '/views').run())
-        .getOrElse((failure) => fail('$failure'));
+    final id =
+        (await executions
+                .start(method: ExecutionMethod.pOST, path: '/views')
+                .run())
+            .getOrElse((failure) => fail('$failure'));
     final execution = (await executions.get(id).run()).getOrElse(
       (failure) => fail('$failure'),
     );
@@ -114,7 +121,7 @@ void main() {
     final id =
         (await executions
                 .start(
-                  method: 'POST',
+                  method: ExecutionMethod.pOST,
                   path: '/views',
                   at: Some(DateTime.utc(2030)),
                 )
@@ -131,8 +138,8 @@ void main() {
 
   test('lists the executions of the function', () async {
     // Arrange
-    await executions.call(method: 'GET', path: '/').run();
-    await executions.call(method: 'GET', path: '/busy').run();
+    await executions.call(method: ExecutionMethod.gET, path: '/').run();
+    await executions.call(method: ExecutionMethod.gET, path: '/busy').run();
 
     // Act
     final page = (await executions.list().run()).getOrElse(

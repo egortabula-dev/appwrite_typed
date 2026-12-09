@@ -19,8 +19,8 @@ final class FakeFunctionCall {
   /// The id of the function.
   final String functionId;
 
-  /// The method of HTTP, as `POST`.
-  final String method;
+  /// The method of HTTP, as [ExecutionMethod.pOST].
+  final ExecutionMethod method;
 
   /// The path, percent-encoded as it is sent, with its query when it has
   /// one.
@@ -134,7 +134,7 @@ final class FakeFunctions implements Functions {
     }
     final call = FakeFunctionCall(
       functionId: functionId,
-      method: method?.value ?? 'POST',
+      method: method ?? ExecutionMethod.pOST,
       path: path ?? '/',
       headers: sent,
       body: body,
@@ -231,7 +231,7 @@ final class FakeFunctions implements Functions {
       deploymentId: 'fake-deployment',
       trigger: ExecutionTrigger.http,
       status: status,
-      requestMethod: call.method,
+      requestMethod: call.method.value,
       requestPath: call.path,
       requestHeaders: [
         for (final MapEntry(:key, :value) in call.headers.entries)

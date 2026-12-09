@@ -6,7 +6,7 @@ import 'package:appwrite_typed/testing.dart';
 FakeFunctions reportsInProcess(FunctionEntryPoint function) => FakeFunctions({
   'reports': (call) async {
     final response = await FunctionTester(function).send(
-      call.method,
+      call.method.value,
       call.path,
       text: call.body,
       headers: call.headers,
