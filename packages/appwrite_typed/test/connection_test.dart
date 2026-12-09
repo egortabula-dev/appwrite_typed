@@ -87,7 +87,7 @@ void main() {
           'PushTarget': PushTargetException.fromError,
           'GetMemberships': GetMembershipsException.fromError,
           'GetUserPhoto': GetUserPhotoException.fromError,
-          'Transaction': TransactionException.fromError,
+          'Transaction': transactionExceptionOf,
         };
 
     expect(families, hasLength(34));

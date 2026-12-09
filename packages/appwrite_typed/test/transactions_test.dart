@@ -1067,7 +1067,7 @@ void main() {
   test('a row that is not there is a rejection with the text of the '
       'server', () {
     expect(
-      TransactionException.fromError(
+      transactionExceptionOf(
         AppwriteException('Row not found', 404, 'row_not_found'),
         StackTrace.empty,
       ).toString(),

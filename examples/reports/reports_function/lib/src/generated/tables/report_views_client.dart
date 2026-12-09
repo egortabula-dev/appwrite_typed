@@ -218,6 +218,120 @@ class ReportViewsClient {
               target: 'report_views',
             ),
           );
+
+  /// The write operations of this client, staged in the transaction
+  /// [transactionId] instead of applied at once.
+  ///
+  /// The transaction is opened and committed by `TransactionsClient.run`.
+  StagedReportViewsClient staged(TransactionId transactionId) =>
+      StagedReportViewsClient._(
+        _tablesDB,
+        _databaseId,
+        transactionId,
+        _observer,
+        _timeout,
+      );
+
+  /// The write operations of this client as values, sent by
+  /// `TransactionsClient.commit` together and in one request.
+  ReportViewsClientOperations get operations =>
+      ReportViewsClientOperations._(_databaseId);
+}
+
+/// The write operations of [ReportViewsClient] staged in a transaction.
+///
+/// Obtained from [ReportViewsClient.staged]. Nothing staged here is applied, or
+/// visible to other reads, until the transaction is committed; if it is
+/// rolled back or its commit fails, none of it happens.
+///
+/// A staged call returns no row: the row the server answers with is not
+/// complete before the commit. Read it afterwards if it is needed.
+class StagedReportViewsClient {
+  const StagedReportViewsClient._(
+    this._tablesDB,
+    this._databaseId,
+    this._transactionId,
+    this._observer,
+    this._timeout,
+  );
+
+  /// The observer of the client these operations come from.
+  final Option<ClientObserver> _observer;
+
+  /// The time limit of the client these operations come from.
+  final Option<Duration> _timeout;
+
+  final TablesDB _tablesDB;
+  final String _databaseId;
+  final TransactionId _transactionId;
+
+  /// Stages the creation of a report view from [payload] and
+  /// returns the id the row will have.
+  ///
+  /// The row does not exist until the transaction is committed. The server
+  /// checks the values at that moment too: a wrong value fails the commit,
+  /// not this call.
+  TaskEither<CreateReportViewException, ReportViewId> createReportView({
+    required ReportViewCreatePayload payload,
+
+    Option<ReportViewId> reportViewId = const Option.none(),
+    Option<List<String>> permissions = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.createRow(
+              databaseId: _databaseId,
+              tableId: ReportViewsClient._reportViewsTableId,
+              rowId: reportViewId.map((id) => id.value).getOrElse(ID.unique),
+              data: payload.toData(),
+              permissions: permissions.toNullable(),
+              transactionId: _transactionId.value,
+            ),
+            CreateReportViewException.fromError,
+          )
+          .map((row) => ReportViewId(row.$id))
+          .timedOut(_timeout, CreateReportViewTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'StagedReportViewsClient',
+              method: 'createReportView',
+              targetKind: CallTargetKind.table,
+              target: 'report_views',
+            ),
+          );
+}
+
+/// The write operations of [ReportViewsClient] as values: nothing is sent when
+/// one is made.
+///
+/// Obtained from [ReportViewsClient.operations]. `TransactionsClient.commit`
+/// sends them, with those of other clients, in one request, and applies
+/// all of them or none.
+class ReportViewsClientOperations {
+  const ReportViewsClientOperations._(this._databaseId);
+
+  final String _databaseId;
+
+  /// The creation of the report view [reportViewId] from [payload].
+  ///
+  /// The id is made by the caller: `commit` answers with no rows, and the
+  /// id is what the row is read by afterwards, and what tells a repeated
+  /// write from a new one.
+  ///
+  /// The row gets [permissions] and no others: unlike a row created by
+  /// itself, it does not get those of its creator. Pass `const []` for a
+  /// table without row security.
+  RowOperation createReportView({
+    required ReportViewId reportViewId,
+    required ReportViewCreatePayload payload,
+    required List<String> permissions,
+  }) => RowOperation.create(
+    databaseId: _databaseId,
+    tableId: ReportViewsClient._reportViewsTableId,
+    rowId: reportViewId.value,
+    data: payload.toData(),
+    permissions: permissions,
+  );
 }
 
 /// The cursors of a page of [ReportViewDocument] rows.

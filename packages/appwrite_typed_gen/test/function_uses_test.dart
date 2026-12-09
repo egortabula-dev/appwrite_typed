@@ -11,6 +11,9 @@ const _snapshot = r'''
     {"key": "title", "type": "varchar", "size": 255, "required": true},
     {"key": "total", "type": "integer", "required": true}
   ]},
+  {"$id": "transactions", "columns": [
+    {"key": "amount", "type": "integer", "required": true}
+  ]},
   {"$id": "users", "columns": [
     {"key": "name", "type": "varchar", "size": 255, "required": true}
   ]},
@@ -330,6 +333,26 @@ void main() {
           ),
         ),
         _fails('`deleteRows` cannot be offered'),
+      );
+    });
+
+    test('refuses a table `transactions`, whose names the runtime has, and '
+        'takes it with another `model`', () {
+      const uses = '    uses:\n      tables:\n        transactions: [get]\n';
+      expect(
+        () => functionPackage(_spec(uses)),
+        _fails('Give the table or the bucket another `model`'),
+      );
+      final package = functionPackage(
+        _spec(
+          '    uses:\n      tables:\n'
+          '        transactions:\n'
+          '          {operations: [get], model: Payment, plural: Payments}\n',
+        ),
+      );
+      expect(
+        package.files['lib/src/generated/tables.dart'],
+        contains('PaymentsClient payments'),
       );
     });
 

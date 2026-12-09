@@ -818,6 +818,15 @@ String _emitTables(FunctionSpec function, UsedTables tables, String package) {
   final name = function.tablesClass;
   final prefix = camel(function.name);
   final retries = tables.clients.any((client) => client.retries);
+  for (final client in tables.clients) {
+    if (client.field == 'transactions') {
+      throw GenerationException(
+        'Function `${function.id}`: the client of the table `${client.id}` '
+        'would be the field `transactions` of $name, which holds its '
+        'TransactionsClient. Rename the table, or give it a `model`.',
+      );
+    }
+  }
   final scopes = function.scopes
       .map((scope) => 'ProjectKeyScopes.${scope.name}')
       .join(', ');
@@ -896,6 +905,16 @@ final class $name {
   final Option<ClientObserver> _observer;
   final Option<Duration> _timeout;
   ${retries ? 'final Option<RetryPolicy> _retry;' : ''}
+
+  /// Runs the writes of the clients as one transaction: their
+  /// `operations` with `commit`, their `staged` calls with `run`. With the
+  /// same key, observer and time limit as the clients.
+  late final TransactionsClient transactions = TransactionsClient(
+    tablesDB: _tablesDB,
+    observer: _observer,
+    timeout: _timeout,
+    ${retries ? 'retry: _retry,' : ''}
+  );
 
 ${[
     for (final client in tables.clients) '''

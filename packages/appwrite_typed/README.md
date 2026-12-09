@@ -3508,7 +3508,16 @@ final groups = await users.countUsersByGender(minCount: 5).run();
 
 Транзакция объединяет записи нескольких клиентов: либо применяются все, либо
 ни одна. Это работа репозитория; клиенты дают для неё детали, а открывает,
-коммитит и откатывает транзакцию `TransactionsClient` из ядра.
+коммитит и откатывает транзакцию `TransactionsClient`.
+
+`TransactionsClient` есть в обоих пакетах: в `appwrite_typed` — на
+`TablesDB` SDK `appwrite`, в `appwrite_typed_server` — на `TablesDB`
+`dart_appwrite`, для функций и бэкенда. Что он делает, одно и то же: логика
+открытия, коммита, повторов и проверки потерянного ответа живёт в
+`appwrite_typed_core` один раз, а пакеты дают ей только вызовы своего SDK.
+`TransactionId`, `RowOperation` и ошибки `Transaction…` — из ядра.
+Сгенерированные клиенты с `target: server` тоже дают `staged(...)` и
+`operations`.
 
 Способов два:
 
@@ -5141,9 +5150,9 @@ Flutter. Общее у клиента и сервера вынесено в `app
 
 | Пакет | SDK | Dart | Что в нём |
 |---|---|---|---|
-| `appwrite_typed_core` | нет | `^3.8` | фильтры и сортировки колонок, операторы колонок, `PartialList`, `MappingFailure`, маппер `Option`, значения enum, общие интерфейсы ошибок, `ClientObserver`, `RetryPolicy`, `CallTimeout`, `onlyRow`, `readOrCreate`, готовые наборы прав `RowPermissions`, `TeamId` и `MembershipId` |
+| `appwrite_typed_core` | нет | `^3.8` | фильтры и сортировки колонок, операторы колонок, `PartialList`, `MappingFailure`, маппер `Option`, значения enum, общие интерфейсы ошибок, `ClientObserver`, `RetryPolicy`, `CallTimeout`, `onlyRow`, `readOrCreate`, готовые наборы прав `RowPermissions`, `TeamId` и `MembershipId`, `TransactionId`, `RowOperation`, ошибки транзакций и общая логика `TransactionsClient` |
 | `appwrite_typed` | `appwrite 28.4.0` | `^3.12` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone`, и службы клиента: авторизация, Realtime, файлы, транзакции, команды, Presence, Locale, Avatars |
-| `appwrite_typed_server` | `dart_appwrite 31.3.0` | `^3.8` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone` для `dart_appwrite`, и `AppwriteServer` |
+| `appwrite_typed_server` | `dart_appwrite 31.3.0` | `^3.8` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone` для `dart_appwrite`, `AppwriteServer` и `TransactionsClient` |
 
 Сгенерированные пакеты для Flutter импортируют только
 `package:appwrite_typed/appwrite_typed.dart`, пакеты для сервера — только
@@ -5244,8 +5253,14 @@ final product = await products.getProductBySku(sku: 'T-1').run();
   `TablesDB(server.client)` — права функции,
   `server.asUser.map(TablesDB.new)` — `Some` с правами вызвавшего
   пользователя или `None`. См. «Подключение функции».
-- Нет транзакций (`staged`, `operations`): серверные транзакции — отдельная
-  задача. Нет `watch` и `streams`: Realtime у сервера нет.
+- **Транзакции** — как у пакета для Flutter: `staged(...)` и `operations`
+  клиентов, `TransactionsClient(tablesDB: TablesDB(server.client))` из
+  `appwrite_typed_server`. См. «Транзакции».
+- **Операции над многими строками** (`createProducts`, `upsertProducts`,
+  `updateProducts`, `deleteProducts`) в транзакции не участвуют: у них нет
+  ни `staged`, ни `operations`. Каждая из них и так применяет всю пачку
+  одним запросом.
+- Нет `watch` и `streams`: Realtime у сервера нет.
 - В пакете для сервера только таблицы: `buckets`, `auth`, `teams`,
   `messaging`, `functions` и `files` у таблицы генератор отклоняет.
 - Новый `pubspec.yaml` берёт `appwrite_typed_server` с pub.dev, где его ещё
@@ -5462,7 +5477,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Avatars | все 11 методов клиентского SDK: картинки — `AvatarsClient`, фото пользователя и своё фото — у клиента авторизации. Часовой пояс и заголовки скриншота — нет, см. раздел «Avatars» |
 | Locale | все 8 методов клиентского SDK, `LocaleClient`, см. раздел «Locale» |
 | Presences | список, запись, изменение, удаление и `Realtime.upsertPresence`: `PresenceClient`, см. раздел «Presence». Чтения по id записи нет: у пользователя одна запись, её читает `getOf(userId:)`; `ttl` списка и `purge` не взяты |
-| TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`, права строки `permissions`. Транзакции и Realtime — нет. См. «Клиенты таблиц на сервере» |
+| TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`, права строки `permissions`, транзакции (`staged`, `operations`, `TransactionsClient`). Realtime — нет. См. «Клиенты таблиц на сервере» |
 | Остальное серверное API (`dart_appwrite`): Users, Storage, Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
@@ -6432,6 +6447,9 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `Prod
 | `setProductPermissions` с `create("any")`; с ролью `nobody` | `SetProductPermissionsRejected` с текстом сервера |
 | `setProductPermissions` с пустым списком | права сняты |
 | `getProductPermissions` и `setProductPermissions` без такой строки | `…NotFound` |
+| `TransactionsClient.commit` из двух `operations.createProduct` и `operations.incrementProduct` | обе строки, счётчик увеличен |
+| `TransactionsClient.run` со `staged(...).deleteProduct`, и тело отказывает | транзакция откачена, строка на месте, ошибка тела как есть |
+| `run` со `staged(...).deleteProduct` и `staged(...).updateProduct` | строка удалена, другая изменена |
 
 ### Не подтверждено
 
