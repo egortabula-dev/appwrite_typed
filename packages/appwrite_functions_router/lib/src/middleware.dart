@@ -80,7 +80,9 @@ Middleware requireUser({
 /// so that header cannot tell a backend from a user.
 ///
 /// ```dart
-/// router.use(requireSecret(Platform.environment['REPORTS_SECRET'] ?? ''));
+/// router.use(
+///   requireSecret(const AppwriteEnvironment().variable('REPORTS_SECRET') ?? ''),
+/// );
 /// ```
 Middleware requireSecret(String secret, {String header = 'x-function-secret'}) {
   if (secret.isEmpty) {

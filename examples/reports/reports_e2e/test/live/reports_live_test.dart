@@ -195,20 +195,22 @@ void main() {
       expect(await viewsStatus(), 200);
     });
 
-    test('the router logs a line per request on the server', () async {
+    test('the router logs a line per request on the server, and the '
+        'clients of the tables a line per call', () async {
       // Act
       final list =
           (await _call('GET', '/functions/$_functionId/executions'))!
               as Map<String, dynamic>;
+      String all(String key) => [
+        for (final execution in list['executions'] as List<dynamic>)
+          '${(execution as Map<String, dynamic>)[key]}',
+      ].join('\n');
 
       // Assert
-      expect(
-        [
-          for (final execution in list['executions'] as List<dynamic>)
-            '${(execution as Map<String, dynamic>)['logs']}',
-        ].join('\n'),
-        contains('GET /tags → 200'),
-      );
+      expect(all('logs'), contains('GET /tags → 200'));
+      expect(all('logs'), contains('✓ ReportViewsClient.'));
+      // The run without scopes failed its calls: they went to the errors.
+      expect(all('errors'), contains('✗ ReportViewsClient.'));
     });
 
     test('a changed variable is deployed with the code built again', () async {

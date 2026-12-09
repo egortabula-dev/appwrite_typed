@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 (2026-12-09)
+
+- Needs `appwrite_functions_context` 0.6.0: functions read their variables
+  through `ctx.env.variable(key)`, and tests give them with
+  `FunctionTester(main, environment: {...})`.
+
 ## 0.2.0 (2026-12-08)
 
 - `package:appwrite_functions_router/testing.dart` exports `FunctionTester`

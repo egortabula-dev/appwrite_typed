@@ -17,7 +17,7 @@ FunctionRouter buildReportsRouter(ReportsRoutes routes) {
     // read it.
     ..use(
       (next) => (request) {
-        routes.env;
+        routes.envOf(request);
         return next(request);
       },
     )

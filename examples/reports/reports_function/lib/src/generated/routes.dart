@@ -13,9 +13,9 @@ import 'package:reports_function/src/generated/tables.dart';
 /// Implement it in `lib/routes.dart`. A route of the spec that is not
 /// implemented there stops the package from compiling.
 abstract class ReportsRoutes {
-  /// Routes that read the environment from [env], or from the process when it
-  /// is null, and make the clients of the tables with [tables], or with the key
-  /// of each execution when it is null.
+  /// Routes that take the variables of the environment from [env], or from the
+  /// execution when it is null, and make the clients of the tables with
+  /// [tables], or with the key of each execution when it is null.
   ReportsRoutes({
     ReportsEnv? env,
     ReportsTables Function(RouteRequest request)? tables,
@@ -24,10 +24,23 @@ abstract class ReportsRoutes {
 
   ReportsEnv? _env;
 
-  /// The variables of the environment the spec lists, read once. Throws
-  /// [StateError] naming a variable that is not set or does not read; never
-  /// its value.
-  ReportsEnv get env => _env ??= ReportsEnv.read();
+  /// The variables of the environment the spec lists, as the router read
+  /// them from the first execution: see [envOf]. Read before that, they come
+  /// from the environment of the process.
+  ///
+  /// Throws [StateError] naming a variable that is not set or does not read;
+  /// never its value.
+  ReportsEnv get env => _env ??= ReportsEnv.read(const AppwriteEnvironment());
+
+  /// The variables of the environment the spec lists, read once from the
+  /// environment of the execution of [request]. The router calls it before
+  /// every route, so a variable that is not set fails every route, not only
+  /// the routes that read it.
+  ///
+  /// Throws [StateError] naming a variable that is not set or does not read;
+  /// never its value.
+  ReportsEnv envOf(RouteRequest request) =>
+      _env ??= ReportsEnv.read(request.context.env);
 
   final ReportsTables Function(RouteRequest request) _tables;
 

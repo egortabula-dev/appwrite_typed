@@ -2,20 +2,21 @@ import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';
 
-const _environment = {
-  'APPWRITE_FUNCTION_API_ENDPOINT': 'https://appwrite.example.com/v1',
-  'APPWRITE_FUNCTION_PROJECT_ID': 'project',
-};
+const _endpoint = 'https://appwrite.example.com/v1';
 
 AppwriteServer _server(Either<ServerSetupFailure, AppwriteServer> setUp) =>
     setUp.getOrElse((failure) => fail('Not set up: $failure'));
 
 void main() {
   group('AppwriteServer.forExecution', () {
-    test('connects with the key to the server of the environment', () {
+    test('connects with the key to the server it is given', () {
       // Act
       final server = _server(
-        AppwriteServer.forExecution(apiKey: 'key', environment: _environment),
+        AppwriteServer.forExecution(
+          endpoint: _endpoint,
+          project: 'project',
+          apiKey: 'key',
+        ),
       );
 
       // Assert
@@ -28,9 +29,10 @@ void main() {
       // Act
       final server = _server(
         AppwriteServer.forExecution(
+          endpoint: _endpoint,
+          project: 'project',
           apiKey: 'key',
           userJwt: const Some('jwt'),
-          environment: _environment,
         ),
       );
 
@@ -44,9 +46,10 @@ void main() {
       // Act
       final server = _server(
         AppwriteServer.forExecution(
+          endpoint: _endpoint,
+          project: 'project',
           apiKey: 'key',
           userJwt: const Some(''),
-          environment: _environment,
         ),
       );
 
@@ -54,25 +57,17 @@ void main() {
       expect(server.asUser, isA<None>());
     });
 
-    test('says what the environment and the request lack', () {
-      for (final (environment, apiKey, failure) in [
-        (<String, String>{}, 'key', isA<MissingEndpoint>()),
-        (
-          {'APPWRITE_FUNCTION_API_ENDPOINT': 'https://a.example.com/v1'},
-          'key',
-          isA<MissingProject>(),
-        ),
-        (
-          {..._environment, 'APPWRITE_FUNCTION_PROJECT_ID': ''},
-          'key',
-          isA<MissingProject>(),
-        ),
-        (_environment, '', isA<MissingKey>()),
+    test('says what is missing', () {
+      for (final (endpoint, project, apiKey, failure) in [
+        ('', 'project', 'key', isA<MissingEndpoint>()),
+        (_endpoint, '', 'key', isA<MissingProject>()),
+        (_endpoint, 'project', '', isA<MissingKey>()),
       ]) {
         expect(
           AppwriteServer.forExecution(
+            endpoint: endpoint,
+            project: project,
             apiKey: apiKey,
-            environment: environment,
           ).getLeft().toNullable(),
           failure,
         );
@@ -102,11 +97,15 @@ void main() {
     test('reads the key and the token of the user in any case', () {
       // Act
       final server = _server(
-        AppwriteServer.fromHeaders({
-          'X-Appwrite-Key': 'key',
-          'x-appwrite-user-jwt': 'jwt',
-          'content-length': 0,
-        }, environment: _environment),
+        AppwriteServer.fromHeaders(
+          {
+            'X-Appwrite-Key': 'key',
+            'x-appwrite-user-jwt': 'jwt',
+            'content-length': 0,
+          },
+          endpoint: _endpoint,
+          project: 'project',
+        ),
       );
 
       // Assert
@@ -116,9 +115,11 @@ void main() {
 
     test('fails without a key', () {
       expect(
-        AppwriteServer.fromHeaders({
-          'x-appwrite-user-jwt': 'jwt',
-        }, environment: _environment).getLeft().toNullable(),
+        AppwriteServer.fromHeaders(
+          {'x-appwrite-user-jwt': 'jwt'},
+          endpoint: _endpoint,
+          project: 'project',
+        ).getLeft().toNullable(),
         isA<MissingKey>(),
       );
     });

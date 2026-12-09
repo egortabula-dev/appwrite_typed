@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -77,26 +75,21 @@ final class AppwriteServer {
     );
   }
 
-  /// Connects with [apiKey] and, when there is one, [userJwt], to the server
-  /// [environment] names: `APPWRITE_FUNCTION_API_ENDPOINT` and
-  /// `APPWRITE_FUNCTION_PROJECT_ID`. The environment is the one of the
-  /// process unless it is given. [selfSigned] is as in
-  /// [AppwriteServer.connect].
+  /// Connects with [apiKey] and, when there is one, [userJwt], to
+  /// [project] on the server at [endpoint]: what Appwrite gives a function
+  /// in `APPWRITE_FUNCTION_API_ENDPOINT` and `APPWRITE_FUNCTION_PROJECT_ID`,
+  /// which `AppwriteContext` of `appwrite_functions_context` reads as
+  /// `env.apiEndpoint` and `env.projectId`. An empty value is a missing
+  /// one. [selfSigned] is as in [AppwriteServer.connect].
   static Either<ServerSetupFailure, AppwriteServer> forExecution({
+    required String endpoint,
+    required String project,
     required String apiKey,
     Option<String> userJwt = const None(),
-    Map<String, String>? environment,
     bool selfSigned = false,
   }) {
-    final env = environment ?? Platform.environment;
-    String? read(String name) => switch (env[name]) {
-      final value? when value.isNotEmpty => value,
-      _ => null,
-    };
-    final endpoint = read('APPWRITE_FUNCTION_API_ENDPOINT');
-    final project = read('APPWRITE_FUNCTION_PROJECT_ID');
-    if (endpoint == null) return const Left(MissingEndpoint());
-    if (project == null) return const Left(MissingProject());
+    if (endpoint.isEmpty) return const Left(MissingEndpoint());
+    if (project.isEmpty) return const Left(MissingProject());
     if (apiKey.isEmpty) return const Left(MissingKey());
     return Right(
       AppwriteServer.connect(
@@ -110,12 +103,12 @@ final class AppwriteServer {
   }
 
   /// Connects with the key and the token of the user in [headers], the
-  /// headers of the request of an execution, to the server [environment]
-  /// names. Header names are read in any case. [selfSigned] is as in
-  /// [AppwriteServer.connect].
+  /// headers of the request of an execution, to [project] on the server at
+  /// [endpoint], as [forExecution] does. Header names are read in any case.
   static Either<ServerSetupFailure, AppwriteServer> fromHeaders(
     Map<String, Object?> headers, {
-    Map<String, String>? environment,
+    required String endpoint,
+    required String project,
     bool selfSigned = false,
   }) {
     final lower = {
@@ -123,9 +116,10 @@ final class AppwriteServer {
         if (value is String) key.toLowerCase(): value,
     };
     return forExecution(
+      endpoint: endpoint,
+      project: project,
       apiKey: lower['x-appwrite-key'] ?? '',
       userJwt: Option.fromNullable(lower['x-appwrite-user-jwt']),
-      environment: environment,
       selfSigned: selfSigned,
     );
   }

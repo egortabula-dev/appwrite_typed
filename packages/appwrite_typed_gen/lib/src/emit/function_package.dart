@@ -297,12 +297,13 @@ String _emitRoutes(
   };
   final constructorDoc = switch ((hasEnv, hasTables)) {
     (true, true) =>
-      'Routes that read the environment from [env], or from the process '
-          'when it is null, and make the clients of the tables with '
-          '[tables], or with the key of each execution when it is null.',
+      'Routes that take the variables of the environment from [env], or '
+          'from the execution when it is null, and make the clients of the '
+          'tables with [tables], or with the key of each execution when it '
+          'is null.',
     (true, false) =>
-      'Routes that read the environment from [env], or from the process '
-          'when it is null.',
+      'Routes that take the variables of the environment from [env], or '
+          'from the execution when it is null.',
     _ =>
       'Routes that make the clients of the tables with [tables], or with '
           'the key of each execution when it is null.',
@@ -338,10 +339,24 @@ String _emitRoutes(
       ? '''
   ${function.envClass}? _env;
 
-  /// The variables of the environment the spec lists, read once. Throws
-  /// [StateError] naming a variable that is not set or does not read; never
-  /// its value.
-  ${function.envClass} get env => _env ??= ${function.envClass}.read();
+  /// The variables of the environment the spec lists, as the router read
+  /// them from the first execution: see [envOf]. Read before that, they come
+  /// from the environment of the process.
+  ///
+  /// Throws [StateError] naming a variable that is not set or does not read;
+  /// never its value.
+  ${function.envClass} get env =>
+      _env ??= ${function.envClass}.read(const AppwriteEnvironment());
+
+  /// The variables of the environment the spec lists, read once from the
+  /// environment of the execution of [request]. The router calls it before
+  /// every route, so a variable that is not set fails every route, not only
+  /// the routes that read it.
+  ///
+  /// Throws [StateError] naming a variable that is not set or does not read;
+  /// never its value.
+  ${function.envClass} envOf(RouteRequest request) =>
+      _env ??= ${function.envClass}.read(request.context.env);
 
 '''
       : '';
@@ -472,7 +487,7 @@ const _checkEnv = '''
     // read it.
     ..use(
       (next) => (request) {
-        routes.env;
+        routes.envOf(request);
         return next(request);
       },
     )''';
@@ -589,7 +604,7 @@ String _emitEnv(FunctionSpec function) {
   final types = {for (final variable in function.env) variable.type};
   final needs = function.env.any((variable) => variable.isRequired);
   return '''
-import 'dart:io';
+import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 
 /// The variables of the environment of the function `${function.id}`.
 final class $name {
@@ -598,17 +613,14 @@ final class $name {
     ${function.env.map(parameter).join('\n')}
   });
 
-  /// Reads the variables from [environment], or from the environment of the
-  /// process when it is null. A variable set to an empty value is not set.
+  /// Reads the variables from [environment]: `request.context.env` in a
+  /// route. A variable set to an empty value is not set.
   ///
   /// Throws [StateError] naming a variable that is required and not set, or
   /// does not read as its type; the message never holds a value.
-  factory $name.read([Map<String, String>? environment]) {
-    environment ??= Platform.environment;
-    return $name(
-      ${function.env.map(read).join('\n')}
-    );
-  }
+  factory $name.read(AppwriteEnvironment environment) => $name(
+    ${function.env.map(read).join('\n')}
+  );
 
 ${[
     for (final variable in function.env) '  /// `${variable.key}`.\n  final ${variable.dartType} ${variable.name};',
@@ -616,11 +628,11 @@ ${[
 }
 ${needs ? _need : ''}
 T? _maybe<T extends Object>(
-  Map<String, String> environment,
+  AppwriteEnvironment environment,
   String key,
   T Function(String key, String value) parse,
-) => switch (environment[key]) {
-  null || '' => null,
+) => switch (environment.variable(key)) {
+  null => null,
   final value => parse(key, value),
 };
 ${types.map((type) => _parsers[type]).join()}''';
@@ -630,7 +642,7 @@ ${types.map((type) => _parsers[type]).join()}''';
 const _need = r'''
 
 T _need<T extends Object>(
-  Map<String, String> environment,
+  AppwriteEnvironment environment,
   String key,
   T Function(String key, String value) parse,
 ) =>
@@ -764,7 +776,7 @@ enum ${field.enumName} {
 
 /// The versions of appwrite_functions_router the generated code is written
 /// for.
-const routerConstraint = '^0.2.0';
+const routerConstraint = '^0.3.0';
 
 String _pubspec(FunctionPackageSpec package, String dependencies) =>
     '''
@@ -808,7 +820,6 @@ String _emitTables(FunctionSpec function, UsedTables tables, String package) {
   final retries = tables.clients.any((client) => client.retries);
   final scopes = function.scopes.map((scope) => "'$scope'").join(', ');
   final uris = {
-    'dart:io',
     'package:appwrite_functions_router/appwrite_functions_router.dart',
     'package:appwrite_typed_server/appwrite_typed_server.dart',
     'package:dart_appwrite/dart_appwrite.dart',
@@ -842,27 +853,35 @@ final class $name {
        _timeout = timeout${retries ? ',\n       _retry = retry' : ''};
 
   /// The clients of the execution of [request]: with the key Appwrite gave
-  /// it, in the database `$databaseVariable` names, or in
-  /// [${prefix}DatabaseId]. [environment] is that of the process unless it
-  /// is given.
+  /// it, on the server and in the project of its environment, in the
+  /// database `$databaseVariable` names, or in [${prefix}DatabaseId].
+  ///
+  /// [observer] hears every call of the clients. Without one, the calls go
+  /// to the log of the execution, and the failed ones to its errors, unless
+  /// [logCalls] is false.
   ///
   /// Throws [ServerSetupFailure] when the execution has no key, or the
   /// environment has no endpoint or project of a function.
   factory $name.forExecution(
     RouteRequest request, {
-    Map<String, String>? environment,
+    Option<ClientObserver> observer = const Option.none(),
+    bool logCalls = true,
   }) {
-    final env = environment ?? Platform.environment;
+    final context = request.context;
     final server = AppwriteServer.forExecution(
-      apiKey: request.context.req.headers.apiKey,
-      environment: env,
+      endpoint: context.env.apiEndpoint,
+      project: context.env.projectId,
+      apiKey: context.req.headers.apiKey,
     ).fold((failure) => throw failure, (server) => server);
     return $name(
       tablesDB: TablesDB(server.client),
-      databaseId: switch (env['$databaseVariable']) {
-        final id? when id.isNotEmpty => id,
-        _ => ${prefix}DatabaseId,
-      },
+      databaseId:
+          context.env.variable('$databaseVariable') ?? ${prefix}DatabaseId,
+      observer: observer.alt(
+        () => logCalls
+            ? Some(LineObserver(context.log, writeFailure: context.error))
+            : const Option.none(),
+      ),
     );
   }
 

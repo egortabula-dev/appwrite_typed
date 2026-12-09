@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0 (2026-12-09)
+
+- `AppwriteEnvironment.variable(key)` reads any variable of the function,
+  such as one set in its settings; an empty one reads as not set.
+- `FunctionTester(main, environment: {...})` gives `ctx.env` the variables
+  of the function in place of those of the process.
+
 ## 0.5.0 (2026-12-07)
 
 A stub context in tests must follow the runtime more closely: `ctx.res.json`

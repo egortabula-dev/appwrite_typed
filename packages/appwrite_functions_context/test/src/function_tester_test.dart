@@ -223,4 +223,23 @@ void main() {
       expect(HttpMethodExtension.parse('PROPFIND'), HttpMethod.get);
     });
   });
+
+  group('FunctionTester with variables', () {
+    test('gives the context the variables it was given', () async {
+      // Arrange
+      final tester = FunctionTester(
+        (context) => AppwriteContext.handle(
+          context,
+          (ctx) => ctx.res.text(ctx.env.variable('REPORTS_REGION') ?? 'none'),
+        ),
+        environment: const {'REPORTS_REGION': 'eu'},
+      );
+
+      // Act
+      final response = await tester.get('/');
+
+      // Assert
+      expect(response.text, 'eu');
+    });
+  });
 }

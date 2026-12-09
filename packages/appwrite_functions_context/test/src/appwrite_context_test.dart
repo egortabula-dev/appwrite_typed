@@ -257,6 +257,16 @@ void main() {
   });
 
   group('AppwriteEnvironment', () {
+    test('reads a variable of the function, and not an empty one', () {
+      const env = AppwriteEnvironment(
+        environment: {'REPORTS_REGION': 'eu', 'REPORTS_EMPTY': ''},
+      );
+
+      expect(env.variable('REPORTS_REGION'), 'eu');
+      expect(env.variable('REPORTS_EMPTY'), isNull);
+      expect(env.variable('REPORTS_MISSING'), isNull);
+    });
+
     test('can use custom environment for testing', () {
       const testEnv = AppwriteEnvironment(
         environment: {

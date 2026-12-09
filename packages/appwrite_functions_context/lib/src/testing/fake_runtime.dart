@@ -7,11 +7,16 @@ import 'dart:convert';
 
 /// The context of one execution, shaped like the runtime's `RuntimeContext`.
 final class FakeRuntimeContext {
-  /// A context whose request is [req].
-  FakeRuntimeContext(this.req);
+  /// A context whose request is [req]. [environment], when given, stands
+  /// for the variables of the function in place of those of the process.
+  FakeRuntimeContext(this.req, {this.environment});
 
   /// The request, as `context.req`.
   final FakeRuntimeRequest req;
+
+  /// The variables of the function the context gives `ctx.env`, or null
+  /// for those of the process.
+  final Map<String, String>? environment;
 
   /// The response builders, as `context.res`.
   final FakeRuntimeResponse res = FakeRuntimeResponse();

@@ -5,6 +5,7 @@ import 'package:appwrite_functions_context/src/logger_zone.dart';
 import 'package:appwrite_functions_context/src/models/appwrite_environment.dart';
 import 'package:appwrite_functions_context/src/models/appwrite_request.dart';
 import 'package:appwrite_functions_context/src/models/appwrite_response.dart';
+import 'package:appwrite_functions_context/src/testing/fake_runtime.dart';
 
 /// {@template appwrite_functions_context}
 /// Type-safe wrapper for Appwrite Cloud Functions context.
@@ -24,7 +25,12 @@ class AppwriteContext {
     : this._(
         req: AppwriteRequest.fromContext(context),
         res: AppwriteResponse.fromContext(context),
-        env: const AppwriteEnvironment(),
+        env: switch (context) {
+          FakeRuntimeContext(:final environment?) => AppwriteEnvironment(
+            environment: environment,
+          ),
+          _ => const AppwriteEnvironment(),
+        },
         logger: logger,
       );
 
