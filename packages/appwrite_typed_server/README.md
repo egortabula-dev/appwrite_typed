@@ -14,6 +14,8 @@ and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
 - `ProjectUsers`: the users of the project over the `Users` service, read
   into the `AuthAccount` of the core, with typed failures. The generator
   wraps it in `ProjectUsersClient` for a package with a `users` section.
+- `HashedPassword`: a password hashed by another system, one class for
+  each algorithm Appwrite checks, for `ProjectUsers.import`.
 
 ```dart
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';

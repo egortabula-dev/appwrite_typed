@@ -176,6 +176,23 @@ class ProjectUsersClient {
     name: name,
   );
 
+  /// Creates a user with a [password] hashed by another system, such as
+  /// `BcryptHash` or `ScryptModifiedHash`, to move users over without
+  /// asking them for a new password: they sign in with the old one. The
+  /// password policy of the project does not apply; without [userId] the
+  /// server picks the id.
+  TaskEither<CreateProjectUserException, AuthUser> importUser({
+    required String email,
+    required HashedPassword password,
+    Option<AuthUserId> userId = const Option.none(),
+    Option<String> name = const Option.none(),
+  }) => _users.import(
+    email: email,
+    password: password,
+    id: userId,
+    name: name,
+  );
+
   /// Sets the name of the user with [userId].
   $user updateName(AuthUserId userId, String name) =>
       _users.updateName(userId, name);

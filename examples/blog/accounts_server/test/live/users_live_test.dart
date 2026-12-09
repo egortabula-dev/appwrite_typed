@@ -1,8 +1,9 @@
 // The generated client of the users of the project against the test
 // server, through dart_appwrite, as a function would use it.
 //
-// Skipped unless APPWRITE_API_KEY is set. The test creates one user of its
-// own, `frl669_<random>`, and deletes it at the end.
+// Skipped unless APPWRITE_API_KEY is set. The test creates a user
+// `frl669_<random>`, a team `frl671_<random>` and users imported with hashes,
+// `frl672_<algorithm>_<random>`, and deletes them all at the end.
 @Timeout(Duration(minutes: 2))
 library;
 
@@ -41,6 +42,7 @@ void main() {
   var teamMade = false;
   late ProjectUsersClient users;
   var created = false;
+  final imported = <AuthUserId>[];
 
   setUpAll(() {
     if (_key == null) return;
@@ -57,6 +59,9 @@ void main() {
   tearDownAll(() async {
     if (teamMade) await teams.delete(teamId: _team);
     if (created) await sdk.delete(userId: _id.value);
+    for (final id in imported) {
+      await sdk.delete(userId: id.value);
+    }
   });
 
   group('live', skip: _key == null ? 'APPWRITE_API_KEY is not set' : null, () {
@@ -382,6 +387,98 @@ void main() {
       expect(passkeys, isEmpty);
       expect(identity, isA<UpdateProjectUserNotFound>());
       expect(passkey, isA<GetProjectUserNotFound>());
+    });
+
+    test('imports users with hashes, who sign in with the password', () async {
+      // Arrange: the hashes of `appwrite` from Appwrite's own tests.
+      const hashes = <String, HashedPassword>{
+        'argon2': Argon2Hash(
+          r'$argon2i$v=19$m=20,t=3,p=2$YXBwd3JpdGU$'
+          'A/54i238ed09ZR4NwlACU5XnkjNBZU9QeOEuhjLiexI',
+        ),
+        'bcrypt': BcryptHash(
+          r'$2a$15$xX/myGbFU.ZSKHSi6EHdBOySTdYm8QxBLXmOPHrYMwV0mHRBBSBOq',
+        ),
+        'md5': Md5Hash('144fa7eaa4904e8ee120651997f70dcc'),
+        'phpass': PhpassHash(r'$P$Br387rwferoKN7uwHZqNMu98q3U8RO.'),
+        'scrypt': ScryptHash(
+          '3fdef49701bc4cfaacd551fe017283513284b4731e6945c263246ef948d3cf63'
+          'b5d269c31fd697246085111a428245e24a4ddc6b64c687bc60a8910dbafc1d5b',
+          salt: 'appwrite',
+          cpuCost: 16384,
+          memoryCost: 13,
+          parallelism: 2,
+          length: 64,
+        ),
+        'scryptmod': ScryptModifiedHash(
+          'UlM7JiXRcQhzAGlaonpSqNSLIz475WMddOgLjej5De9vxTy48K6WtqlEzrRFeK4t0'
+          'COfMhWCb8wuMHgxOFCHFQ==',
+          salt: 'UxLMreBr6tYyjQ==',
+          saltSeparator: 'Bw==',
+          signerKey:
+              'XyEKE9RcTDeLEsL/RjwPDBv/RqDl8fb3gpYEOQaPihbxf1ZAtSOHCjuAAa7Q3oHpC'
+              'YhXSN9tizHgVOwn6krflQ==',
+        ),
+        'sha512': ShaHash(
+          '4243da0a694e8a2f727c8060fe0507c8fa01ca68146c76d2c190805b638c20c6'
+          'bf6ba04e21f11ae138785d0bff63c416e6f87badbffad37f6dee50094cc38c70',
+          version: Some(PasswordHash.sha512),
+        ),
+        // No version: the server takes SHA-256.
+        'sha': ShaHash(
+          'ece375199f9118cf29e19e171742f668b6b13367dc1797d11da1c74795e758cc',
+        ),
+      };
+
+      for (final MapEntry(key: algorithm, value: hash) in hashes.entries) {
+        final id = AuthUserId('frl672_${algorithm}_$_suffix');
+        final email = 'frl672-$algorithm-$_suffix@example.com';
+
+        // Act
+        final user = await _value(
+          users.importUser(
+            email: email,
+            password: hash,
+            userId: Some(id),
+            name: Some('FRL-672 $algorithm'),
+          ),
+        );
+        imported.add(id);
+        final guest = Account(
+          Client().setEndpoint(_endpoint).setProject(_project),
+        );
+        final session = await guest.createEmailPasswordSession(
+          email: email,
+          password: 'appwrite',
+        );
+        final wrong = guest.createEmailPasswordSession(
+          email: email,
+          password: 'not-appwrite',
+        );
+
+        // Assert
+        expect(user.id, id, reason: algorithm);
+        expect(session.userId, id.value, reason: algorithm);
+        await expectLater(
+          wrong,
+          throwsA(isA<AppwriteException>().having((e) => e.code, 'code', 401)),
+          reason: algorithm,
+        );
+      }
+    });
+
+    test('an import with a taken id is told apart', () async {
+      // Act
+      final failure = await _failure(
+        users.importUser(
+          email: 'frl672-taken-$_suffix@example.com',
+          password: const Md5Hash('144fa7eaa4904e8ee120651997f70dcc'),
+          userId: Some(_id),
+        ),
+      );
+
+      // Assert
+      expect(failure, isA<CreateProjectUserAlreadyExists>());
     });
 
     test('deletes the user, after which it is not found', () async {
