@@ -55,6 +55,7 @@ class PostImagesClient {
   static const allowedExtensions = <String>[];
 
   final BucketFiles<PostImageId> _files;
+
   final Realtime _realtime;
 
   /// Uploads [file] as a post image, into the virtual [folder]

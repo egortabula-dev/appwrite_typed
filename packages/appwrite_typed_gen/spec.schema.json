@@ -165,10 +165,11 @@
                       "download",
                       "view",
                       "preview",
-                      "watch"
+                      "watch",
+                      "tokens"
                     ]
                   },
-                  "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
+                  "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime; a package with `target: server` has no watch. tokens, only with `target: server`, adds the file tokens and makes the client take a Tokens. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
                 },
                 "permissions": {
                   "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",
@@ -647,10 +648,11 @@
                 "download",
                 "view",
                 "preview",
-                "watch"
+                "watch",
+                "tokens"
               ]
             },
-            "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
+            "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime; a package with `target: server` has no watch. tokens, only with `target: server`, adds the file tokens and makes the client take a Tokens. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
           },
           "permissions": {
             "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",

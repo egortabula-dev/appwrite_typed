@@ -7,6 +7,9 @@ import 'package:media_server/src/models/post_image_id.dart';
 /// The description of a file of the `images` bucket.
 typedef PostImageFile = StoredFile<PostImageId>;
 
+/// A token that opens a file of the `images` bucket without a session.
+typedef PostImageToken = FileToken<PostImageId>;
+
 /// Typed references to what the files of the `images` bucket can be filtered
 /// and sorted by.
 abstract final class PostImageFields {

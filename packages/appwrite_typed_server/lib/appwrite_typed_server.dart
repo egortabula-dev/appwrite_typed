@@ -10,6 +10,8 @@ export 'src/buckets.dart';
 export 'src/bulk.dart';
 export 'src/connection.dart';
 export 'src/file_exceptions.dart';
+export 'src/file_token_exceptions.dart';
+export 'src/file_tokens.dart';
 export 'src/file_urls.dart';
 export 'src/hashed_password.dart';
 export 'src/row_extension.dart';

@@ -432,8 +432,10 @@ packages:
         onboarded: { type: bool, default: false }
 
   # Файлы бакета images на сервере, с API-ключом: тот же бакет, что у
-  # posts_client, без watch — Realtime у сервера нет. Сами бакеты
-  # (создать, настроить, удалить) — ProjectBuckets из appwrite_typed_server.
+  # posts_client, без watch — Realtime у сервера нет. tokens — токены
+  # файлов: ссылка, которую откроет любой, у кого она есть; только на
+  # сервере. Сами бакеты (создать, настроить, удалить) — ProjectBuckets из
+  # appwrite_typed_server.
   media_server:
     target: server
     description: Server client for the files of the images bucket.
@@ -441,4 +443,5 @@ packages:
       images:
         model: PostImage
         plural: PostImages
-        operations: [upload, get, list, update, delete, download, view, preview]
+        operations:
+          [upload, get, list, update, delete, download, view, preview, tokens]
