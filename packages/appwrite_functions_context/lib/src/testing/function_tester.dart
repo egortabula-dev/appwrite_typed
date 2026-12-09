@@ -24,10 +24,17 @@ typedef FunctionEntryPoint = FutureOr<dynamic> Function(dynamic context);
 /// ```
 final class FunctionTester {
   /// A tester of the function whose entry point is [entryPoint].
-  const FunctionTester(this.entryPoint);
+  ///
+  /// [environment], when given, is what `ctx.env` reads in place of the
+  /// variables of the process: the variables of the function, as its
+  /// settings on the server would set them.
+  const FunctionTester(this.entryPoint, {this.environment});
 
   /// The function under test.
   final FunctionEntryPoint entryPoint;
+
+  /// The variables of the function, or null for those of the process.
+  final Map<String, String>? environment;
 
   /// Sends an HTTP request and returns the function's answer.
   ///
@@ -123,6 +130,7 @@ final class FunctionTester {
             key.toLowerCase(): value,
         },
       ),
+      environment: environment,
     );
 
     final output = await entryPoint(context);

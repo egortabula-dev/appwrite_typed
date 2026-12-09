@@ -308,12 +308,7 @@ void main() {
           ReportsRoutesImpl(
             env: const ReportsEnv(reportsRegion: 'eu'),
             tables: (request) {
-              databases.add(
-                ReportsTables.forExecution(
-                  request,
-                  environment: environment,
-                ).databaseId,
-              );
+              databases.add(ReportsTables.forExecution(request).databaseId);
               return ReportsTables(
                 tablesDB: _FakeTablesDB(),
                 databaseId: 'test',
@@ -321,6 +316,7 @@ void main() {
             },
           ),
         ).handle,
+        environment: environment,
       );
       const function = {
         'APPWRITE_FUNCTION_API_ENDPOINT': 'http://localhost/v1',
@@ -367,7 +363,9 @@ void main() {
   group('ReportsEnv', () {
     test('reads the variables, with defaults', () {
       // Act
-      final env = ReportsEnv.read({'REPORTS_REGION': 'eu'});
+      final env = ReportsEnv.read(
+        const AppwriteEnvironment(environment: {'REPORTS_REGION': 'eu'}),
+      );
 
       // Assert
       expect(env.reportsRegion, 'eu');
@@ -377,10 +375,11 @@ void main() {
     test('names a variable that does not read, not its value', () {
       // Act and assert
       expect(
-        () => ReportsEnv.read({
-          'REPORTS_REGION': 'eu',
-          'REPORTS_MAX_LINES': 'many',
-        }),
+        () => ReportsEnv.read(
+          const AppwriteEnvironment(
+            environment: {'REPORTS_REGION': 'eu', 'REPORTS_MAX_LINES': 'many'},
+          ),
+        ),
         throwsA(
           isA<StateError>().having(
             (error) => error.message,
@@ -391,10 +390,27 @@ void main() {
       );
     });
 
+    test('are read from the environment of the execution', () async {
+      // Arrange
+      final tester = FunctionTester(
+        buildReportsRouter(ReportsRoutesImpl()).handle,
+        environment: {'REPORTS_REGION': 'us', 'REPORTS_MAX_LINES': '1'},
+      );
+
+      // Act
+      final tags = await tester.get('/tags');
+      final schedule = await tester.schedule();
+
+      // Assert
+      expect(tags.json, ['daily']);
+      expect(schedule.logs, contains('Reports of us are up to date.'));
+    });
+
     test('without a required variable, every route answers 500', () async {
       // Arrange
       final tester = FunctionTester(
-        buildReportsRouter(ReportsRoutesImpl(env: null)).handle,
+        buildReportsRouter(ReportsRoutesImpl()).handle,
+        environment: const {},
       );
 
       // Act

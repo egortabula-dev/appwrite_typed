@@ -419,6 +419,28 @@ void main() {
     );
   });
 
+  test('LineObserver writes the lines of failures to writeFailure when it '
+      'is given', () async {
+    // Arrange
+    final lines = <String>[];
+    final failures = <String>[];
+    final observer = Some(LineObserver(lines.add, writeFailure: failures.add));
+
+    // Act
+    await TaskEither<String, int>.right(1).observed(observer, _call).run();
+    await TaskEither<String, int>.left('no').observed(observer, _call).run();
+    await Stream<Either<String, int>>.value(
+      const Left('lost'),
+    ).observed(observer, _call).drain<void>();
+
+    // Assert
+    expect(lines.where((line) => line.startsWith('✗')), isEmpty);
+    expect(failures, [
+      matches(r'^✗ PostsClient\.getPost\(table posts, p1\) \d+ ms: no$'),
+      '✗ PostsClient.getPost(table posts, p1) event: lost',
+    ]);
+  });
+
   test('LineObserver writes the rows of a page that were not decoded and '
       'the failures of a stream', () async {
     // Arrange

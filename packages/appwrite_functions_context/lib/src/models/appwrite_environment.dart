@@ -107,6 +107,17 @@ class AppwriteEnvironment {
   /// Example: `3.0.0`
   String get runtimeVersion => _env['APPWRITE_FUNCTION_RUNTIME_VERSION'] ?? '';
 
+  /// The value of the variable [key] of the function, such as one set in
+  /// its settings: null when it is not set or is empty.
+  ///
+  /// ```dart
+  /// final region = ctx.env.variable('REPORTS_REGION') ?? 'eu';
+  /// ```
+  String? variable(String key) => switch (_env[key]) {
+    final value? when value.isNotEmpty => value,
+    _ => null,
+  };
+
   /// Convenient getter for [toMap()].
   /// Returns the headers as a Map with all fields.
   Map<String, String?> get asMap => toMap();

@@ -11,15 +11,17 @@ import 'package:reports_function/reports_function.dart';
 /// the tests and on the server. The views are rows of the table
 /// `report_views`, written and counted through [tables].
 class ReportsRoutesImpl extends ReportsRoutes {
-  /// Routes that read the environment from [env], or from the process, with
-  /// the clients of the tables from [tables], or from the key of each
-  /// execution.
+  /// Routes that take the variables of the environment from [env], or from
+  /// the execution, with the clients of the tables from [tables], or from the
+  /// key of each execution.
   ReportsRoutesImpl({super.env, super.tables});
 
   @override
   void configure(FunctionRouter router) {
     router.onSchedule((request) {
-      request.context.log('Reports of ${env.reportsRegion} are up to date.');
+      request.context.log(
+        'Reports of ${envOf(request).reportsRegion} are up to date.',
+      );
       return const RouteResponse.empty();
     });
   }

@@ -1,6 +1,6 @@
 name: appwrite_functions_context
 description: Type-safe wrapper for the Appwrite Cloud Functions context, with strongly typed request, response, headers, environment variables and logging.
-version: 0.5.0
+version: 0.6.0
 repository: https://github.com/egortabula/appwrite_typed/tree/main/packages/appwrite_functions_context
 issue_tracker: https://github.com/egortabula/appwrite_typed/issues
 

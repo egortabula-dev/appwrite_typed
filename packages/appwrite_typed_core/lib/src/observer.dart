@@ -169,12 +169,21 @@ abstract class ClientObserver {
 /// A [ClientObserver] that turns everything it hears into lines of text and
 /// hands them to [write]: a logger of any kind, or `print` while trying
 /// things out.
+///
+/// The lines of failures go to [writeFailure] when it is given: the error
+/// log of a function, say, where the rest goes to its log.
 final class LineObserver extends ClientObserver {
-  /// Creates a [LineObserver] that gives its lines to [write].
-  const LineObserver(this.write);
+  /// Creates a [LineObserver] that gives its lines to [write], and those of
+  /// failures to [writeFailure] when it is given.
+  const LineObserver(this.write, {this.writeFailure});
 
   /// Takes one line per event.
   final void Function(String line) write;
+
+  /// Takes the line of a call or a stream that failed, instead of [write].
+  final void Function(String line)? writeFailure;
+
+  void _fail(String line) => (writeFailure ?? write)(line);
 
   @override
   void onCall(ClientCall call) => write('→ $call');
@@ -185,7 +194,7 @@ final class LineObserver extends ClientObserver {
 
   @override
   void onFailure(ClientCall call, Object failure, Duration took) =>
-      write('✗ $call ${took.inMilliseconds} ms: $failure');
+      _fail('✗ $call ${took.inMilliseconds} ms: $failure');
 
   @override
   void onRetry(ClientCall call, int attempt, Object failure) =>
@@ -206,7 +215,7 @@ final class LineObserver extends ClientObserver {
 
   @override
   void onStreamFailure(ClientCall call, Object failure) =>
-      write('✗ $call event: $failure');
+      _fail('✗ $call event: $failure');
 
   @override
   void onClose(ClientCall call, Duration lasted) =>

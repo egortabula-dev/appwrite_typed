@@ -271,10 +271,8 @@ void main() {
 AppwriteServer _connect(Map<String, Object?> headers) =>
     switch (AppwriteServer.fromHeaders(
       headers,
-      environment: {
-        'APPWRITE_FUNCTION_API_ENDPOINT': _endpoint,
-        'APPWRITE_FUNCTION_PROJECT_ID': _project,
-      },
+      endpoint: _endpoint,
+      project: _project,
     )) {
       Right(:final value) => value,
       Left(:final value) => throw StateError('$value'),

@@ -2474,17 +2474,20 @@ class ReportsRoutesImpl extends ReportsRoutes {
   Если в `errors` маршрута объявлен 400, 405 или 500, клиент прочитает такой
   ответ роутера как этот отказ, а при отказе с `body` — как `…Malformed`.
   Отличайте их по `type` в теле или не объявляйте эти статусы.
-- **Переменные** — поля `ReportsEnv`, доступного как `env`. `string!` —
-  обязательная, `string` — `String?`, с `default` — значение, если не
-  задана. Пустая строка считается «не задана». Читаются один раз на первом
-  запросе; если обязательной нет или значение не того типа, каждый маршрут
-  отвечает 500, а в лог выполнения попадает имя переменной (не значение).
-  Переменные `APPWRITE_*` ставит сам Appwrite: их читают из
-  `request.context`.
+- **Переменные** — поля `ReportsEnv`, доступного как `env` и
+  `envOf(request)`. `string!` — обязательная, `string` — `String?`, с
+  `default` — значение, если не задана. Пустая строка считается «не
+  задана». Роутер читает их один раз, перед первым маршрутом, из окружения
+  выполнения — `request.context.env` пакета `appwrite_functions_context`,
+  а не из `Platform.environment` напрямую. Если обязательной нет или
+  значение не того типа, каждый маршрут отвечает 500, а в лог выполнения
+  попадает имя переменной (не значение). Переменные `APPWRITE_*` ставит сам
+  Appwrite: их читают из `request.context.env` (`apiEndpoint`, `projectId`
+  и другие), а свои без спеки — `request.context.env.variable('KEY')`.
 - **`configure`** вызывается один раз, после того как маршруты добавлены:
   здесь middleware и обработчики расписания и событий.
-- **Имена.** Маршрут нельзя назвать `configure` или `env` (а с `uses` — и
-  `tables`), параметр —
+- **Имена.** Маршрут нельзя назвать `configure`, `env` или `envOf` (а с
+  `uses` — и `tables`), параметр —
   `request`. Статус отказа должен быть 400 и выше, а имя отказа не может
   быть `RouteNotFound`: это ответ самого роутера. Пути, которые роутер
   читает иначе, чем клиент (пустой сегмент, `%`, `*`, `:` в начале
@@ -2496,13 +2499,17 @@ class ReportsRoutesImpl extends ReportsRoutes {
 
 ```dart
 final tester = FunctionTester(
-  buildReportsRouter(
-    ReportsRoutesImpl(env: const ReportsEnv(reportsRegion: 'eu')),
-  ).handle,
+  buildReportsRouter(ReportsRoutesImpl()).handle,
+  environment: {'REPORTS_REGION': 'eu'}, // окружение выполнения
 );
 final response = await tester.get('/reports/missing');
 expect(response.status, 404);
 ```
+
+`environment` у `FunctionTester` — окружение, которое выполнение видит в
+`request.context.env`; без него — окружение процесса. Готовые переменные
+можно передать и в обход окружения: `ReportsRoutesImpl(env: const
+ReportsEnv(reportsRegion: 'eu'))`.
 
 **Клиент и функция вместе, без сервера.** `FakeFunctions` из
 `package:appwrite_typed/testing.dart` (см. [«Тесты приложения»](#тесты-приложения))
@@ -2583,10 +2590,18 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
   каждую таблицу (`reportViews` для `report_views`). Клиенты создаются один
   раз на выполнение с ключом, который Appwrite выдаёт ему в
   `x-appwrite-key`: этот ключ живёт только одно выполнение, поэтому между
-  выполнениями клиенты не хранятся. Если ключа нет (код запущен не в
-  функции Appwrite), `tables` бросает `ServerSetupFailure`, и роутер
-  отвечает 500.
-- **База** — из переменной `APPWRITE_TYPED_DATABASE_ID` функции, а без неё —
+  выполнениями клиенты не хранятся. Сервер и проект — из окружения
+  выполнения, `request.context.env`. Если ключа, сервера или проекта нет
+  (код запущен не в функции Appwrite), `tables` бросает
+  `ServerSetupFailure`, и роутер отвечает 500.
+- **Лог вызовов.** Каждый вызов клиентов таблиц пишется в лог выполнения
+  строкой `LineObserver`, а неудачный — в его ошибки (`context.error`):
+  `✓ ReportViewsClient.getReportViews(table report_views) 41 ms`. Своего
+  наблюдателя или выключить лог — через `forExecution`:
+  `ReportsRoutesImpl(tables: (request) => ReportsTables.forExecution(request,
+  observer: Some(myObserver)))` или `logCalls: false`.
+- **База** — из переменной `APPWRITE_TYPED_DATABASE_ID` окружения
+  выполнения, а без неё —
   `database` спеки, константа `reportsDatabaseId`. Так одна сборка работает
   с базой другого окружения.
 - **Права ключа функции** выводятся из `uses`: константа `reportsScopes`.
@@ -5025,6 +5040,10 @@ PostsClient(..., observer: Some(LineObserver(logger.d)));
 // ✓ PostsClient.getPost(table posts, 6afd…) 84 ms
 ```
 
+Строки неудачных вызовов и ошибок потоков можно отправить отдельно:
+`LineObserver(logger.d, writeFailure: logger.e)`. Без `writeFailure` всё
+идёт в одну функцию.
+
 Проверено на сервере 2.7.3, тест `observer_live_test.dart`: успешный вызов,
 вызов с отказом (в наблюдателя приходит `GetPostNotFound` и id строки),
 открытие и закрытие потока событий.
@@ -5138,7 +5157,11 @@ Appwrite запускает функцию с адресом сервера и �
 
 ```dart
 Future<dynamic> main(final context) async =>
-    AppwriteServer.fromHeaders(context.req.headers).match(
+    AppwriteServer.fromHeaders(
+      context.req.headers,
+      endpoint: Platform.environment['APPWRITE_FUNCTION_API_ENDPOINT'] ?? '',
+      project: Platform.environment['APPWRITE_FUNCTION_PROJECT_ID'] ?? '',
+    ).match(
       // MissingEndpoint, MissingProject: код запущен не в функции;
       // MissingKey: выполнение пришло без ключа.
       (failure) => context.res.text('$failure', 500),
@@ -5157,9 +5180,11 @@ Future<dynamic> main(final context) async =>
   событие.
 - Ключ живёт одно выполнение, поэтому подключение создаётся на каждое
   выполнение и между ними не хранится.
-- `forExecution(apiKey:, userJwt:)` — то же, когда ключ и токен уже в руках.
-  Окружение по умолчанию — окружение процесса; параметр `environment` его
-  подменяет, например в тестах.
+- Адрес и проект передаются явно: пакет окружение не читает. В функции на
+  `appwrite_functions_context` это `ctx.env.apiEndpoint` и
+  `ctx.env.projectId`. Пустое значение — то же, что отсутствующее.
+- `forExecution(endpoint:, project:, apiKey:, userJwt:)` — то же, когда ключ
+  и токен уже в руках.
 - `AppwriteServer.connect(endpoint:, project:, apiKey:)` — для бэкенда, который
   не функция Appwrite: адрес, проект и ключ передаются как есть.
 - `selfSigned: true` у всех трёх принимает сертификат, подписанный самим

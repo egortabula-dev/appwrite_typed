@@ -548,7 +548,7 @@ class RouteSpec {
 
   /// The names the methods of the routes class of a function have already,
   /// which no route of a function with its own package can be named as.
-  static const routesMembers = {'configure', 'env'};
+  static const routesMembers = {'configure', 'env', 'envOf'};
 
   /// Fails when the generated function could not serve the route as the
   /// spec describes it. [at] names the function.

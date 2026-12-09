@@ -154,9 +154,20 @@ void main() {
       expect(tables, contains("constreportsDatabaseId='production';"));
       expect(
         tables,
-        contains(
-          "env['APPWRITE_TYPED_DATABASE_ID']){finalid?whenid.isNotEmpty=>id,"
-          '_=>reportsDatabaseId,}',
+        allOf(
+          contains(
+            "databaseId:context.env.variable('APPWRITE_TYPED_DATABASE_ID')??"
+            'reportsDatabaseId,',
+          ),
+          contains(
+            'endpoint:context.env.apiEndpoint,project:context.env.projectId,'
+            'apiKey:context.req.headers.apiKey,',
+          ),
+          contains(
+            'observer:observer.alt(()=>logCalls?Some(LineObserver('
+            'context.log,writeFailure:context.error)):constOption.none(),),',
+          ),
+          isNot(contains('Platform')),
         ),
       );
       expect(tables, contains('latefinalOrdersClientorders=OrdersClient('));

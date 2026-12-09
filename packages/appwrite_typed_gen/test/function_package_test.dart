@@ -282,11 +282,21 @@ void main() {
       );
       expect(
         _squashed(files['lib/src/generated/routes.dart']!),
-        contains('ReportsEnvgetenv=>_env??=ReportsEnv.read();'),
+        allOf(
+          contains(
+            'ReportsEnvgetenv=>'
+            '_env??=ReportsEnv.read(constAppwriteEnvironment());',
+          ),
+          contains(
+            'ReportsEnvenvOf(RouteRequestrequest)=>'
+            '_env??=ReportsEnv.read(request.context.env);',
+          ),
+        ),
       );
+      expect(env, isNot(contains('Platform')));
       expect(
         _squashed(files['lib/src/generated/router.dart']!),
-        contains('routes.env;returnnext(request);'),
+        contains('routes.envOf(request);returnnext(request);'),
       );
       expect(
         _squashed(
@@ -311,7 +321,7 @@ void main() {
       expect(pubspec, contains('sdk: ^3.8.0'));
       expect(
         pubspec,
-        contains('appwrite_functions_router: ^0.2.0\n'),
+        contains('appwrite_functions_router: ^0.3.0\n'),
       );
       expect(pubspec, contains('dart_mappable: ^4.10.0'));
       expect(pubspec, isNot(contains('appwrite_typed:')));
@@ -417,11 +427,11 @@ void main() {
       (
         'a router of another version',
         (String pubspec) => pubspec.replaceFirst(
-          'appwrite_functions_router: ^0.2.0',
+          'appwrite_functions_router: ^0.3.0',
           'appwrite_functions_router: ^0.1.0',
         ),
         '`appwrite_functions_router` is `^0.1.0`, and the code is written '
-            'for `^0.2.0`',
+            'for `^0.3.0`',
       ),
       (
         'no builder of the models',
@@ -537,6 +547,12 @@ void main() {
         '  reports:\n    package: {}\n    routes:\n'
             '      configure: {method: GET}\n',
         'every routes class of a function has `configure` already',
+      ),
+      (
+        'a route named as the reader of the environment',
+        '  reports:\n    package: {}\n    routes:\n'
+            '      envOf: {method: GET}\n',
+        'every routes class of a function has `envOf` already',
       ),
       (
         'a parameter named `request`',
@@ -728,7 +744,7 @@ packages:
         '      path: packages/appwrite_functions_router',
         '      url: https://x.test/r.git',
       ].join('\n'),
-      ' ^0.2.3',
+      ' ^0.3.1',
     ]) {
       test('takes the router from wherever the pubspec says: $source', () {
         // Arrange
@@ -739,7 +755,7 @@ packages:
         );
         pubspec.writeAsStringSync(
           pubspec.readAsStringSync().replaceFirst(
-            ' ^0.2.0',
+            ' ^0.3.0',
             source,
           ),
         );
@@ -757,7 +773,7 @@ packages:
         p.join(directory.path, 'reports_function', 'pubspec.yaml'),
       );
       pubspec.writeAsStringSync(
-        '${pubspec.readAsStringSync().replaceFirst(' ^0.2.0', ' ^0.1.0')}'
+        '${pubspec.readAsStringSync().replaceFirst(' ^0.3.0', ' ^0.2.0')}'
         'dependency_overrides:\n'
         '  appwrite_functions_router:\n'
         '    path: ../router\n',
