@@ -153,6 +153,107 @@ void main() {
       expect(failure, isA<UpdateProjectUserRejected>());
     });
 
+    test('creates sessions on the server and lists them', () async {
+      // Act
+      final first = await _value(users.createUserSession(_id));
+      final second = await _value(users.createUserSession(_id));
+      final sessions = await _value(users.getUserSessions(_id));
+
+      // Assert
+      expect(first.secret.isSome(), isTrue);
+      expect(first.userId, _id);
+      expect(
+        sessions.map((session) => session.id),
+        containsAll([first.id, second.id]),
+      );
+      // A listed session carries another value than the secret it was
+      // created with.
+      final listed = sessions.firstWhere((session) => session.id == first.id);
+      expect(listed.secret, isNot(first.secret));
+    });
+
+    test('makes a JWT in a session, and in the latest one', () async {
+      // Arrange
+      final session = (await _value(users.getUserSessions(_id))).first;
+
+      // Act
+      final inSession = await _value(
+        users.createUserJwt(
+          _id,
+          sessionId: Some(session.id),
+          duration: const Some(Duration(minutes: 5)),
+        ),
+      );
+      final latest = await _value(users.createUserJwt(_id));
+
+      // Assert
+      expect(inSession.userId, _id);
+      expect(inSession.sessionId, session.id);
+      expect(
+        inSession.expiresAt.difference(DateTime.now()).inMinutes,
+        inInclusiveRange(3, 5),
+      );
+      expect(latest.userId, _id);
+    });
+
+    test('a JWT longer than an hour is rejected', () async {
+      // Act
+      final failure = await _failure(
+        users.createUserJwt(_id, duration: const Some(Duration(hours: 2))),
+      );
+
+      // Assert
+      expect(failure, isA<UpdateProjectUserRejected>());
+    });
+
+    test('makes a token with its length and lifetime', () async {
+      // Act
+      final token = await _value(
+        users.createUserToken(
+          _id,
+          length: const Some(8),
+          expire: const Some(Duration(minutes: 5)),
+        ),
+      );
+
+      // Assert
+      expect(token.userId, _id);
+      expect(token.secret, hasLength(8));
+      expect(
+        token.expiresAt.difference(DateTime.now()).inMinutes,
+        inInclusiveRange(3, 5),
+      );
+    });
+
+    test('ends one session, then all of them', () async {
+      // Arrange
+      final sessions = await _value(users.getUserSessions(_id));
+
+      // Act
+      await _value(users.deleteUserSession(_id, sessions.first.id));
+      final left = await _value(users.getUserSessions(_id));
+      await _value(users.deleteUserSessions(_id));
+      final none = await _value(users.getUserSessions(_id));
+      final missing = await _failure(
+        users.deleteUserSession(_id, sessions.first.id),
+      );
+
+      // Assert
+      expect(left, hasLength(sessions.length - 1));
+      expect(none, isEmpty);
+      expect(missing, isA<UpdateProjectUserNotFound>());
+    });
+
+    test('allows impersonation and takes it back', () async {
+      // Act
+      final allowed = await _value(users.setImpersonator(_id));
+      final taken = await _value(users.setImpersonator(_id, allowed: false));
+
+      // Assert
+      expect(allowed.canImpersonate, isTrue);
+      expect(taken.canImpersonate, isFalse);
+    });
+
     test('deletes the user, after which it is not found', () async {
       // Act
       await _value(users.deleteUser(_id));

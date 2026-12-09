@@ -8,5 +8,6 @@ export 'src/bulk.dart';
 export 'src/connection.dart';
 export 'src/row_extension.dart';
 export 'src/server_connection.dart';
+export 'src/session.dart';
 export 'src/transactions.dart';
 export 'src/users.dart';

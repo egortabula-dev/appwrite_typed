@@ -1,6 +1,8 @@
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:appwrite_typed_server/src/connection.dart';
+import 'package:appwrite_typed_server/src/session.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:dart_appwrite/enums.dart' as enums;
 import 'package:dart_appwrite/models.dart' as models;
 import 'package:fpdart/fpdart.dart';
 
@@ -10,7 +12,8 @@ GetProjectUserException getProjectUserExceptionOf(
   StackTrace stackTrace,
 ) => switch (error) {
   _ when isNoConnection(error) => const GetProjectUserNoConnection(),
-  AppwriteException(type: 'user_not_found') => const GetProjectUserNotFound(),
+  AppwriteException(type: 'user_not_found' || 'user_session_not_found') =>
+    const GetProjectUserNotFound(),
   AppwriteException(code: 401 || 403) => const GetProjectUserForbidden(),
   AppwriteException(code: 429) => const GetProjectUserRateLimited(),
   AppwriteException(serverErrorCode: final code?) => GetProjectUserServerError(
@@ -61,7 +64,7 @@ UpdateProjectUserException updateProjectUserExceptionOf(
   StackTrace stackTrace,
 ) => switch (error) {
   _ when isNoConnection(error) => const UpdateProjectUserNoConnection(),
-  AppwriteException(type: 'user_not_found') =>
+  AppwriteException(type: 'user_not_found' || 'user_session_not_found') =>
     const UpdateProjectUserNotFound(),
   AppwriteException(type: final type?) when _taken.contains(type) =>
     const UpdateProjectUserAlreadyExists(),
@@ -342,6 +345,121 @@ final class ProjectUsers<I extends Object, P, L> {
     () => _users.delete(userId: _idOf(id)),
     deleteProjectUserExceptionOf,
   ).map((_) => unit);
+
+  /// Reads the sessions of the user with [id]: every device they are signed
+  /// in on. A session that does not decode fails the whole list.
+  TaskEither<GetProjectUserException, List<AuthSession<I>>> sessions(I id) =>
+      _call(
+        () => _users.listSessions(userId: _idOf(id)),
+        getProjectUserExceptionOf,
+      ).flatMap(
+        (list) => TaskEither.fromEither(
+          list.sessions
+              .map(_session)
+              .toList()
+              .sequenceEither()
+              .map(List<AuthSession<I>>.unmodifiable)
+              .mapLeft(GetProjectUserMalformed.new),
+        ),
+      );
+
+  /// Signs the user with [id] in on the server: a new session that works at
+  /// once, with its [AccountSession.secret], for a backend that keeps the
+  /// session of a client itself, such as in a cookie.
+  TaskEither<UpdateProjectUserException, AuthSession<I>> createSession(I id) =>
+      _call(
+        () => _users.createSession(userId: _idOf(id)),
+        updateProjectUserExceptionOf,
+      ).flatMap(
+        (session) => TaskEither.fromEither(
+          _session(session).mapLeft(UpdateProjectUserMalformed.new),
+        ),
+      );
+
+  /// Ends the session [session] of the user with [id]: that device is
+  /// signed out.
+  TaskEither<UpdateProjectUserException, Unit> deleteSession(
+    I id,
+    SessionId session,
+  ) => _call(
+    () => _users.deleteSession(userId: _idOf(id), sessionId: session.value),
+    updateProjectUserExceptionOf,
+  ).map((_) => unit);
+
+  /// Ends every session of the user with [id]: they are signed out
+  /// everywhere.
+  TaskEither<UpdateProjectUserException, Unit> deleteSessions(I id) => _call(
+    () => _users.deleteSessions(userId: _idOf(id)),
+    updateProjectUserExceptionOf,
+  ).map((_) => unit);
+
+  /// Makes a token that signs the user with [id] in once: the client gives
+  /// its user id and secret to `signInWithCustomToken`. For a sign-in of
+  /// the application's own, after the server has checked who the user is.
+  ///
+  /// [length] is the length of the secret, 6 unless set; [expire] is how
+  /// long the token works, 15 minutes unless set.
+  TaskEither<UpdateProjectUserException, AuthToken<I>> createToken(
+    I id, {
+    Option<int> length = const Option.none(),
+    Option<Duration> expire = const Option.none(),
+  }) =>
+      _call(
+        () => _users.createToken(
+          userId: _idOf(id),
+          length: length.toNullable(),
+          expire: expire.map((expire) => expire.inSeconds).toNullable(),
+        ),
+        updateProjectUserExceptionOf,
+      ).flatMap(
+        (token) => TaskEither.fromEither(
+          _reader.token(token.toMap()).mapLeft(UpdateProjectUserMalformed.new),
+        ),
+      );
+
+  /// Makes a JWT that acts as the user with [id], with their rights, in the
+  /// session [session], or in their latest one when it is not given. The
+  /// token stops working when that session ends.
+  ///
+  /// [duration] is how long the token works, at most an hour; 15 minutes
+  /// unless set.
+  TaskEither<UpdateProjectUserException, AuthJwt<I>> createJwt(
+    I id, {
+    Option<SessionId> session = const Option.none(),
+    Option<Duration> duration = const Option.none(),
+  }) =>
+      _call(
+        () => _users.createJWT(
+          userId: _idOf(id),
+          sessionId: session.map((session) => session.value).toNullable(),
+          duration: duration.map((duration) => duration.inSeconds).toNullable(),
+        ),
+        updateProjectUserExceptionOf,
+      ).flatMap(
+        (jwt) => TaskEither.fromEither(
+          _reader.jwt(jwt.jwt).mapLeft(UpdateProjectUserMalformed.new),
+        ),
+      );
+
+  /// Lets the user with [id] act as other users of the project, or stops
+  /// it with [allowed] false. While acting as another user, the account of
+  /// that user is read-only to them.
+  TaskEither<UpdateProjectUserException, AuthAccount<I, P, L>> setImpersonator(
+    I id, {
+    bool allowed = true,
+  }) => _update(
+    () => _users.updateImpersonator(userId: _idOf(id), impersonator: allowed),
+  );
+
+  Either<MappingFailure, AuthSession<I>> _session(models.Session session) =>
+      _reader.session(
+        session.toMap(),
+        toBrowser: (code) => Option.fromNullable(
+          enums.Browser.values
+              .where((browser) => browser.value == code)
+              .firstOrNull,
+        ),
+      );
 
   TaskEither<UpdateProjectUserException, AuthAccount<I, P, L>> _read(I id) =>
       _call(

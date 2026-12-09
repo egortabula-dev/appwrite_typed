@@ -13,7 +13,6 @@ export 'src/auth_token_exceptions.dart';
 export 'src/avatars.dart';
 export 'src/bucket_files.dart';
 export 'src/connection.dart';
-export 'src/country_code.dart';
 export 'src/file_exceptions.dart';
 export 'src/file_urls.dart';
 export 'src/function_executions.dart';

@@ -328,6 +328,161 @@ class ProjectUsersClient {
         ),
       );
 
+  /// Reads the sessions of the user with [userId]: every device they are
+  /// signed in on.
+  TaskEither<GetProjectUserException, List<AuthUserSession>> getUserSessions(
+    AuthUserId userId,
+  ) => _users
+      .sessions(userId)
+      .retried(
+        _retry,
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserSessions',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserSessions',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Signs the user with [userId] in on the server: a new session that
+  /// works at once, with its `secret`, for a backend that keeps the session
+  /// of a client itself, such as in a cookie.
+  TaskEither<UpdateProjectUserException, AuthUserSession> createUserSession(
+    AuthUserId userId,
+  ) => _users
+      .createSession(userId)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'createUserSession',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Ends the session [sessionId] of the user with [userId]: that device is
+  /// signed out.
+  TaskEither<UpdateProjectUserException, Unit> deleteUserSession(
+    AuthUserId userId,
+    SessionId sessionId,
+  ) => _users
+      .deleteSession(userId, sessionId)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'deleteUserSession',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Ends every session of the user with [userId]: they are signed out
+  /// everywhere.
+  TaskEither<UpdateProjectUserException, Unit> deleteUserSessions(
+    AuthUserId userId,
+  ) => _users
+      .deleteSessions(userId)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'deleteUserSessions',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Makes a token that signs the user with [userId] in once: the client
+  /// gives its `userId` and `secret` to `signInWithCustomToken`. For a
+  /// sign-in of the application's own, after the server has checked who the
+  /// user is.
+  ///
+  /// [length] is the length of the secret, 6 unless set; [expire] is how
+  /// long the token works, 15 minutes unless set.
+  TaskEither<UpdateProjectUserException, AuthUserToken> createUserToken(
+    AuthUserId userId, {
+    Option<int> length = const Option.none(),
+    Option<Duration> expire = const Option.none(),
+  }) => _users
+      .createToken(userId, length: length, expire: expire)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'createUserToken',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Makes a JWT that acts as the user with [userId], with their rights, in
+  /// the session [sessionId], or in their latest one when it is not given.
+  /// The token stops working when that session ends.
+  ///
+  /// [duration] is how long the token works, at most an hour; 15 minutes
+  /// unless set.
+  TaskEither<UpdateProjectUserException, AuthUserJwt> createUserJwt(
+    AuthUserId userId, {
+    Option<SessionId> sessionId = const Option.none(),
+    Option<Duration> duration = const Option.none(),
+  }) => _users
+      .createJwt(userId, session: sessionId, duration: duration)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'createUserJwt',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
+  /// Lets the user with [userId] act as other users of the project, or
+  /// stops it with [allowed] false. While acting as another user, the
+  /// account of that user is read-only to them.
+  TaskEither<UpdateProjectUserException, AuthUser> setImpersonator(
+    AuthUserId userId, {
+    bool allowed = true,
+  }) => _users
+      .setImpersonator(userId, allowed: allowed)
+      .timedOut(_timeout, UpdateProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'setImpersonator',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+          itemId: Some(userId.value),
+        ),
+      );
+
   /// Deletes the user with [userId], with their sessions, targets and
   /// memberships.
   TaskEither<DeleteProjectUserException, Unit> deleteUser(AuthUserId userId) =>

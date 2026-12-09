@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:appwrite_typed_core/src/mapping_failure.dart';
+import 'package:appwrite_typed_core/src/session.dart';
 import 'package:appwrite_typed_core/src/unknown_values.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -22,6 +25,7 @@ final class AuthAccount<I, P, L> implements ReportsUnknownValues {
     required this.prefs,
     required this.targets,
     required this.registeredAt,
+    this.canImpersonate = false,
   });
 
   /// The id of the account.
@@ -47,6 +51,10 @@ final class AuthAccount<I, P, L> implements ReportsUnknownValues {
 
   /// Whether the account is active, as opposed to blocked.
   final bool isActive;
+
+  /// Whether the user may act as other users of the project. Only a key on
+  /// the server can allow it.
+  final bool canImpersonate;
 
   /// The labels of the account that the spec knows.
   final Set<L> labels;
@@ -284,6 +292,7 @@ final class AccountReader<I, P, L> {
             this.target(Map<String, dynamic>.from(target as Map)),
         ]),
         registeredAt: DateTime.parse(user['registration'] as String),
+        canImpersonate: user['impersonator'] as bool? ?? false,
       );
     },
     (error, stackTrace) => MappingFailure(
@@ -338,6 +347,92 @@ final class AccountReader<I, P, L> {
       ),
     };
   }
+
+  /// Reads the session [session] gives, the `toMap()` of a `Session` of the
+  /// SDK. [toBrowser] finds the browser of the SDK by its code.
+  Either<MappingFailure, AccountSession<I, B>> session<B>(
+    Map<String, dynamic> session, {
+    required Option<B> Function(String code) toBrowser,
+  }) => Either.tryCatch(
+    () {
+      final provider = session['provider'] as String;
+      return AccountSession(
+        id: SessionId(session[r'$id'] as String),
+        userId: toId(session['userId'] as String),
+        kind: SessionKind.values.firstWhere(
+          (kind) => kind.value == provider,
+          orElse: () => SessionKind.other,
+        ),
+        provider: provider,
+        isCurrent: session['current'] as bool,
+        createdAt: DateTime.parse(session[r'$createdAt'] as String),
+        expiresAt: DateTime.parse(session['expire'] as String),
+        factors: {
+          for (final factor in session['factors'] as List<dynamic>)
+            factor as String,
+        },
+        clientName: _present(session['clientName']),
+        osName: _present(session['osName']),
+        deviceName: _present(session['deviceName']),
+        countryCode: CountryCode.parse(session['countryCode'] as String),
+        browser: _present(session['clientCode'])
+            .filter((_) => session['clientType'] == 'browser')
+            .flatMap((code) => toBrowser(code.toLowerCase())),
+        ip: session['ip'] as String,
+        secret: _present(session['secret']),
+      );
+    },
+    (error, stackTrace) => MappingFailure(
+      itemId: '${session[r'$id']}',
+      error: error,
+      stackTrace: stackTrace,
+    ),
+  );
+
+  /// Reads who the JWT [jwt] speaks for and until when, out of its middle
+  /// part.
+  Either<MappingFailure, AuthJwt<I>> jwt(String jwt) => Either.tryCatch(
+    () => switch (jsonDecode(
+      utf8.decode(base64Url.decode(base64Url.normalize(jwt.split('.')[1]))),
+    )) {
+      {
+        'userId': final String userId,
+        'sessionId': final String sessionId,
+        'exp': final int expiry,
+      } =>
+        AuthJwt(
+          value: jwt,
+          userId: toId(userId),
+          sessionId: SessionId(sessionId),
+          expiresAt: DateTime.fromMillisecondsSinceEpoch(
+            expiry * 1000,
+            isUtc: true,
+          ),
+        ),
+      _ => throw const FormatException(
+        'The JWT lacks userId, sessionId or exp',
+      ),
+    },
+    (error, stackTrace) =>
+        MappingFailure(itemId: '', error: error, stackTrace: stackTrace),
+  );
+
+  /// Reads the token [token] gives, the `toMap()` of a `Token` of the SDK.
+  Either<MappingFailure, AuthToken<I>> token(Map<String, dynamic> token) =>
+      Either.tryCatch(
+        () => AuthToken(
+          userId: toId(token['userId'] as String),
+          secret: token['secret'] as String,
+          createdAt: DateTime.parse(token[r'$createdAt'] as String),
+          expiresAt: DateTime.parse(token['expire'] as String),
+          phrase: _present(token['phrase']),
+        ),
+        (error, stackTrace) => MappingFailure(
+          itemId: '${token[r'$id']}',
+          error: error,
+          stackTrace: stackTrace,
+        ),
+      );
 }
 
 /// The preferences in `Preferences.toMap()` of the SDK, which wraps them in
