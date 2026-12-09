@@ -92,7 +92,10 @@
           "description": "The same as the top-level `testing`, for this package."
         },
         "target": {
-          "enum": ["flutter", "server"],
+          "enum": [
+            "flutter",
+            "server"
+          ],
           "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients without `watch` and `streams`, bucket clients without `watch`, and the client of the users of the project, but no `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows and on the permissions of a row."
         }
       }
@@ -586,7 +589,10 @@
             "description": "The same as the top-level `testing`, for this package only."
           },
           "target": {
-            "enum": ["flutter", "server"],
+            "enum": [
+              "flutter",
+              "server"
+            ],
             "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients without `watch` and `streams`, bucket clients without `watch`, and the client of the users of the project, but no `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows and on the permissions of a row."
           },
           "messaging": {
@@ -595,7 +601,7 @@
             "required": [
               "topics"
             ],
-            "description": "The client of messaging topics: subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. Generates `MessagingClient` and the enum `MessagingTopic`. The topics themselves are made on the server.",
+            "description": "Messaging. In a package with `target: flutter`: `MessagingClient`, which subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. In a package with `target: server`: `ProjectMessagingClient`, which sends emails, text messages and pushes and manages the topics and their subscribers with an API key. Both generate the enum `MessagingTopic`, and `PushData` when `push` lists kinds of push.",
             "properties": {
               "topics": {
                 "type": "array",
@@ -605,6 +611,77 @@
                 "items": {
                   "type": "string",
                   "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
+                }
+              },
+              "push": {
+                "type": "object",
+                "minProperties": 1,
+                "description": "The kinds of push the application gets, each with the values it carries: the sealed class `PushData` with a class a kind, such as `NewCommentPush` for `newComment`. The server sends one as the data of a push; the application reads the data with `PushData.fromData`. The key `type` carries the kind, and every value travels as text.",
+                "propertyNames": {
+                  "pattern": "^[a-z][A-Za-z0-9]*$"
+                },
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "pattern": "^[a-z][A-Za-z0-9]*$",
+                        "not": {
+                          "enum": [
+                            "type",
+                            "toData",
+                            "hashCode",
+                            "runtimeType"
+                          ]
+                        }
+                      },
+                      "additionalProperties": {
+                        "oneOf": [
+                          {
+                            "enum": [
+                              "string",
+                              "int",
+                              "double",
+                              "bool"
+                            ]
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "required": [
+                              "type"
+                            ],
+                            "properties": {
+                              "type": {
+                                "enum": [
+                                  "string",
+                                  "int",
+                                  "double",
+                                  "bool",
+                                  "enum"
+                                ]
+                              },
+                              "values": {
+                                "type": "array",
+                                "minItems": 1,
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The values of an `enum`."
+                              },
+                              "optional": {
+                                "type": "boolean",
+                                "description": "Whether a push may come without the value: the field is then an `Option`. False unless set."
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
                 }
               }
             }
@@ -1074,7 +1151,7 @@
       "required": [
         "topics"
       ],
-      "description": "The client of messaging topics: subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. Generates `MessagingClient` and the enum `MessagingTopic`. The topics themselves are made on the server.",
+      "description": "Messaging. In a package with `target: flutter`: `MessagingClient`, which subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. In a package with `target: server`: `ProjectMessagingClient`, which sends emails, text messages and pushes and manages the topics and their subscribers with an API key. Both generate the enum `MessagingTopic`, and `PushData` when `push` lists kinds of push.",
       "properties": {
         "topics": {
           "type": "array",
@@ -1084,6 +1161,77 @@
           "items": {
             "type": "string",
             "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
+          }
+        },
+        "push": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "The kinds of push the application gets, each with the values it carries: the sealed class `PushData` with a class a kind, such as `NewCommentPush` for `newComment`. The server sends one as the data of a push; the application reads the data with `PushData.fromData`. The key `type` carries the kind, and every value travels as text.",
+          "propertyNames": {
+            "pattern": "^[a-z][A-Za-z0-9]*$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[a-z][A-Za-z0-9]*$",
+                  "not": {
+                    "enum": [
+                      "type",
+                      "toData",
+                      "hashCode",
+                      "runtimeType"
+                    ]
+                  }
+                },
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "string",
+                        "int",
+                        "double",
+                        "bool"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "string",
+                            "int",
+                            "double",
+                            "bool",
+                            "enum"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The values of an `enum`."
+                        },
+                        "optional": {
+                          "type": "boolean",
+                          "description": "Whether a push may come without the value: the field is then an `Option`. False unless set."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
           }
         }
       }

@@ -409,6 +409,8 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
     for (final MapEntry(key: path, value: source) in emitMessaging(
       messaging,
       package,
+      server: spec.target.isServer,
+      userId: spec.users == null ? 'String' : 'AuthUserId',
     ).entries) {
       if (dart.containsKey(path)) {
         throw GenerationException(
@@ -543,7 +545,10 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       if (spec.auth != null) 'src/auth_client.dart',
       if (spec.users != null) 'src/project_users_client.dart',
       if (spec.teams != null) 'src/teams_client.dart',
-      if (spec.messaging != null) 'src/messaging_client.dart',
+      if (spec.messaging != null)
+        spec.target.isServer
+            ? 'src/project_messaging_client.dart'
+            : 'src/messaging_client.dart',
       for (final function in spec.functions)
         'src/${snake(function.client)}.dart',
     ]..sort())

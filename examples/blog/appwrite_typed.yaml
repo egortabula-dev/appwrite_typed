@@ -416,20 +416,48 @@ packages:
     # MessagingTopic.
     messaging:
       topics: [news, promo]
+      # Виды пушей и что каждый несёт: закрытый класс PushData, у вида свой
+      # класс (NewCommentPush, PromoPush). Сервер шлёт его, приложение
+      # читает данные пуша через PushData.fromData. Значения едут текстом.
+      push:
+        newComment:
+          postId: string
+          commentCount: int
+        promo:
+          code: string
+          percent: { type: int, optional: true }
+          channel: { type: enum, values: [inbox, banner] }
 
   # Пользователи проекта на сервере: функция или бэкенд с ключом API.
   # Даёт ProjectUsersClient: найти, создать, заблокировать, удалить
   # пользователя, сменить ему метки и настройки. Метки и настройки — та же
   # запись, что у auth, и те же классы AuthLabel и AuthPrefs.
+  #
+  # messaging на сервере даёт ProjectMessagingClient: письма, SMS и пуши
+  # пользователям, целям и темам; темы и их подписчики. Темы и виды пушей
+  # те же, что у auth_client, и классы те же: MessagingTopic, PushData.
   accounts_server:
     target: server
-    description: Server client for the users of the project.
+    description: Server client for the users and the messaging of the project.
     users:
       labels: [admin, premium]
       prefs:
         theme: { type: enum, values: [light, dark], default: light }
         locale: string
         onboarded: { type: bool, default: false }
+    messaging:
+      topics: [news, promo]
+      # Виды пушей и что каждый несёт: закрытый класс PushData, у вида свой
+      # класс (NewCommentPush, PromoPush). Сервер шлёт его, приложение
+      # читает данные пуша через PushData.fromData. Значения едут текстом.
+      push:
+        newComment:
+          postId: string
+          commentCount: int
+        promo:
+          code: string
+          percent: { type: int, optional: true }
+          channel: { type: enum, values: [inbox, banner] }
 
   # Файлы бакета images на сервере, с API-ключом: тот же бакет, что у
   # posts_client, без watch — Realtime у сервера нет. tokens — токены

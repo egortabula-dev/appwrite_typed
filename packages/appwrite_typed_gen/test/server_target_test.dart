@@ -165,11 +165,6 @@ void main() {
         '`teams`, the teams of the account, belongs',
       ),
       (
-        'messaging',
-        'messaging: {}\n',
-        '`messaging`, the topics of the account, belongs',
-      ),
-      (
         'functions',
         'functions:\n  reports: {}\n',
         '`functions`, the clients that call functions, belongs',
@@ -182,6 +177,58 @@ void main() {
         );
       });
     }
+
+    test('gives messaging a client that sends and manages the topics of '
+        'the spec, with the pushes of the spec as data', () {
+      // Act
+      final files = _generate(
+        'users: {}\n'
+        'messaging:\n'
+        '  topics: [news]\n'
+        '  push:\n'
+        '    promo:\n'
+        '      code: string\n'
+        '      percent: {type: int, optional: true}\n',
+      );
+
+      // Assert
+      final client = _squashed(
+        files['lib/src/project_messaging_client.dart']!,
+      );
+      expect(files, isNot(contains('lib/src/messaging_client.dart')));
+      expect(client, contains('classProjectMessagingClient{'));
+      expect(client, contains('Option<PushData>data=constOption.none(),'));
+      expect(client, contains('List<MessagingTopic>topics=const[],'));
+      expect(client, contains('List<AuthUserId>users=const[],'));
+      expect(client, contains('[for(finaluserinusers)user.value]'));
+      expect(client, contains('Option<ClientObserver>observer='));
+      expect(client, contains('createTopic(MessagingTopictopic,'));
+      expect(client, contains('getSubscribers(MessagingTopictopic,'));
+      final library = files['lib/posts_server.dart']!;
+      expect(library, contains("export 'src/project_messaging_client.dart';"));
+      final push = _squashed(files['lib/src/models/push_data.dart']!);
+      expect(push, contains('sealedclassPushData{'));
+      expect(push, contains('finalclassPromoPushextendsPushData{'));
+      expect(push, contains("'type':'promo',"));
+      expect(
+        push,
+        contains(r"if(percentcaseSome(:finalvalue))'percent':'$value',"),
+      );
+    });
+
+    test('gives messaging without pushes a map of text as the data, and '
+        'users by their ids as text', () {
+      // Act
+      final files = _generate('messaging:\n  topics: [news]\n');
+
+      // Assert
+      final client = _squashed(
+        files['lib/src/project_messaging_client.dart']!,
+      );
+      expect(client, contains('Map<String,String>data=const{},'));
+      expect(client, contains('List<String>users=const[],'));
+      expect(files, isNot(contains('lib/src/models/push_data.dart')));
+    });
 
     test('gives a bucket a client Dart 3.8 compiles, with the files of a '
         'table typed by it', () {
@@ -281,7 +328,7 @@ void main() {
         error,
         contains(
           'needs a `tables` mapping, a `buckets` mapping, a `users` mapping, '
-          'or several of them',
+          'a `messaging` mapping, or several of them',
         ),
       );
       expect(error, contains('`teams`, the teams of the account, belongs'));
