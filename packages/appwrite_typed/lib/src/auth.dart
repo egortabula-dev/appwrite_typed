@@ -934,7 +934,7 @@ final class AccountAuth<I extends Object, P, L> {
   TaskEither<GetMfaFactorsException, Set<MfaFactor>> getMfaFactors() => _ask(
     _account.listMFAFactors,
     GetMfaFactorsException.fromError,
-  ).map(MfaFactor.available);
+  ).map((factors) => MfaFactor.available(factors.toMap()));
 
   /// Starts a challenge for [factor]. For [MfaFactor.email] and
   /// [MfaFactor.phone] the server sends a code; for an authenticator and a
@@ -1823,27 +1823,7 @@ final class AccountAuth<I extends Object, P, L> {
 
   Either<MappingFailure, AuthIdentity<I>> _toIdentity(
     models.Identity identity,
-  ) => Either.tryCatch(
-    () => AuthIdentity(
-      id: IdentityId(identity.$id),
-      userId: _toId(identity.userId),
-      provider: identity.provider,
-      providerUid: identity.providerUid,
-      providerEmail: _present(identity.providerEmail),
-      accessToken: _present(identity.providerAccessToken),
-      accessTokenExpiresAt: Option.fromNullable(
-        DateTime.tryParse(identity.providerAccessTokenExpiry),
-      ),
-      refreshToken: _present(identity.providerRefreshToken),
-      linkedAt: DateTime.parse(identity.$createdAt),
-      updatedAt: DateTime.parse(identity.$updatedAt),
-    ),
-    (error, stackTrace) => MappingFailure(
-      itemId: identity.$id,
-      error: error,
-      stackTrace: stackTrace,
-    ),
-  );
+  ) => _reader.identity(identity.toMap());
 
   Either<MappingFailure, AuthSession<I>> _toSession(models.Session session) =>
       _reader.session(

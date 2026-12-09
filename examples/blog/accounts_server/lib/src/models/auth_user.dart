@@ -29,3 +29,13 @@ typedef AuthUserToken = AuthToken<AuthUserId>;
 
 /// A JWT that acts as a user.
 typedef AuthUserJwt = AuthJwt<AuthUserId>;
+
+/// An account of a user at an OAuth provider, linked to theirs.
+typedef AuthUserIdentity = AuthIdentity<AuthUserId>;
+
+/// The place of a user in a team. The users of a spec name no roles: every
+/// role is in `unknownRoles`.
+typedef AuthUserMembership = AuthMembership<AuthUserId, Never>;
+
+/// The code of a second-factor challenge of a user.
+typedef AuthUserMfaCode = MfaChallengeCode<AuthUserId>;

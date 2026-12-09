@@ -70,11 +70,11 @@ void main() {
       // Assert
       expect(client, contains('targetKind:CallTargetKind.users'));
       expect(client, contains("method:'getUser'"));
-      expect(
-        RegExp(r'\.retried\(').allMatches(client).length,
-        3,
-        reason: 'getUser, getUsers and getUserSessions',
-      );
+      final reads = RegExp(
+        'TaskEither<(GetProjectUser|ListProjectUsers)Exception,',
+      ).allMatches(client).length;
+      expect(reads, greaterThan(2));
+      expect(RegExp(r'\.retried\(').allMatches(client).length, reads);
     });
 
     test('gives sessions, tokens, JWTs and impersonation', () {
@@ -98,6 +98,27 @@ void main() {
         files['lib/src/models/auth_user.dart'],
         contains('typedef AuthUserSession = AuthSession<AuthUserId>;'),
       );
+    });
+
+    test('gives MFA, identities, memberships, targets and passkeys', () {
+      // Act
+      final files = _generate('{}');
+
+      // Assert
+      final client = _squashed(files['lib/src/project_users_client.dart']!);
+      for (final method in [
+        'Set<MfaFactor>>getUserMfaFactors(',
+        'AuthUser>setUserMfa(',
+        'List<String>>regenerateUserMfaRecoveryCodes(',
+        'AuthUserMfaCode>getUserMfaChallengeCode(',
+        'List<AuthUserIdentity>>getUserIdentities(',
+        'List<AuthUserMembership>>getUserMemberships(',
+        'AuthUserTarget>createUserTarget(',
+        'AuthPasskey>renameUserPasskey(',
+      ]) {
+        expect(client, contains(method));
+      }
+      expect(client, contains('requiredMessagingProviderTypetype'));
     });
 
     test('belongs to a server package', () {

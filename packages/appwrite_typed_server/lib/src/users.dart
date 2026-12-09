@@ -12,7 +12,7 @@ GetProjectUserException getProjectUserExceptionOf(
   StackTrace stackTrace,
 ) => switch (error) {
   _ when isNoConnection(error) => const GetProjectUserNoConnection(),
-  AppwriteException(type: 'user_not_found' || 'user_session_not_found') =>
+  AppwriteException(type: final type?) when _missing.contains(type) =>
     const GetProjectUserNotFound(),
   AppwriteException(code: 401 || 403) => const GetProjectUserForbidden(),
   AppwriteException(code: 429) => const GetProjectUserRateLimited(),
@@ -64,8 +64,10 @@ UpdateProjectUserException updateProjectUserExceptionOf(
   StackTrace stackTrace,
 ) => switch (error) {
   _ when isNoConnection(error) => const UpdateProjectUserNoConnection(),
-  AppwriteException(type: 'user_not_found' || 'user_session_not_found') =>
+  AppwriteException(type: final type?) when _missing.contains(type) =>
     const UpdateProjectUserNotFound(),
+  AppwriteException(type: 'provider_not_found', :final message) =>
+    UpdateProjectUserRejected(Option.fromNullable(message)),
   AppwriteException(type: final type?) when _taken.contains(type) =>
     const UpdateProjectUserAlreadyExists(),
   AppwriteException(type: final type?) when _rejection(type) != null =>
@@ -101,6 +103,21 @@ const _taken = {
   'user_already_exists',
   'user_email_already_exists',
   'user_phone_already_exists',
+  'user_target_already_exists',
+  'user_passkey_already_exists',
+  'user_recovery_codes_already_exists',
+};
+
+/// The types of the errors that say the user, or a part of them, is not
+/// there.
+const _missing = {
+  'user_not_found',
+  'user_session_not_found',
+  'user_target_not_found',
+  'user_identity_not_found',
+  'user_passkey_not_found',
+  'user_authenticator_not_found',
+  'user_recovery_codes_not_found',
 };
 
 PasswordRejection? _rejection(String type) => switch (type) {
@@ -449,6 +466,294 @@ final class ProjectUsers<I extends Object, P, L> {
     bool allowed = true,
   }) => _update(
     () => _users.updateImpersonator(userId: _idOf(id), impersonator: allowed),
+  );
+
+  /// The second factors the user with [id] can use.
+  TaskEither<GetProjectUserException, Set<MfaFactor>> mfaFactors(I id) => _call(
+    () => _users.listMFAFactors(userId: _idOf(id)),
+    getProjectUserExceptionOf,
+  ).map((factors) => MfaFactor.available(factors.toMap()));
+
+  /// Turns the second factor of the user with [id] on, or off with
+  /// [enabled] false.
+  TaskEither<UpdateProjectUserException, AuthAccount<I, P, L>> setMfa(
+    I id, {
+    bool enabled = true,
+  }) => _update(() => _users.updateMFA(userId: _idOf(id), mfa: enabled));
+
+  /// Removes the authenticator application of the user with [id]: they set
+  /// it up again to use it.
+  TaskEither<UpdateProjectUserException, Unit> deleteMfaAuthenticator(I id) =>
+      _call(
+        () => _users.deleteMFAAuthenticator(
+          userId: _idOf(id),
+          type: enums.AuthenticatorType.totp,
+        ),
+        updateProjectUserExceptionOf,
+      ).map((_) => unit);
+
+  /// Reads the recovery codes of the user with [id].
+  TaskEither<GetProjectUserException, List<String>> mfaRecoveryCodes(I id) =>
+      _call(
+        () => _users.getMFARecoveryCodes(userId: _idOf(id)),
+        getProjectUserExceptionOf,
+      ).map((codes) => List.unmodifiable(codes.recoveryCodes));
+
+  /// Makes the first recovery codes of the user with [id]. Fails with
+  /// `AlreadyExists` when they have some: [regenerateMfaRecoveryCodes]
+  /// replaces them.
+  TaskEither<UpdateProjectUserException, List<String>> createMfaRecoveryCodes(
+    I id,
+  ) => _call(
+    () => _users.createMFARecoveryCodes(userId: _idOf(id)),
+    updateProjectUserExceptionOf,
+  ).map((codes) => List.unmodifiable(codes.recoveryCodes));
+
+  /// Replaces the recovery codes of the user with [id] with new ones: the
+  /// old ones stop working.
+  TaskEither<UpdateProjectUserException, List<String>>
+  regenerateMfaRecoveryCodes(I id) => _call(
+    () => _users.updateMFARecoveryCodes(userId: _idOf(id)),
+    updateProjectUserExceptionOf,
+  ).map((codes) => List.unmodifiable(codes.recoveryCodes));
+
+  /// Reads the code of the challenge [challengeId] of the user with [id],
+  /// for an application that delivers the code itself. A challenge that is
+  /// not there, or no longer works, is `NotFound`: the server answers it
+  /// with `user_invalid_token`.
+  TaskEither<GetProjectUserException, MfaChallengeCode<I>> mfaChallengeCode(
+    I id,
+    String challengeId,
+  ) =>
+      _call(
+        () =>
+            _users.getMFAChallenge(userId: _idOf(id), challengeId: challengeId),
+        (error, stackTrace) => switch (error) {
+          AppwriteException(type: 'user_invalid_token') =>
+            const GetProjectUserNotFound(),
+          _ => getProjectUserExceptionOf(error, stackTrace),
+        },
+      ).flatMap(
+        (challenge) => TaskEither.fromEither(
+          _reader
+              .mfaCode(challenge.toMap())
+              .mapLeft(GetProjectUserMalformed.new),
+        ),
+      );
+
+  /// Reads the identities of the user with [id]: their accounts at OAuth
+  /// providers.
+  TaskEither<GetProjectUserException, List<AuthIdentity<I>>> identities(I id) =>
+      _call(
+        () => _users.listIdentities(
+          queries: [
+            Query.equal('userId', _idOf(id)),
+            Query.limit(maximumPageSize),
+          ],
+        ),
+        getProjectUserExceptionOf,
+      ).flatMap(
+        (list) => _all(
+          list.identities,
+          (identity) => _reader.identity(identity.toMap()),
+        ),
+      );
+
+  /// Unlinks the identity [identityId]: its user no longer signs in through
+  /// that provider account.
+  TaskEither<UpdateProjectUserException, Unit> deleteIdentity(
+    IdentityId identityId,
+  ) => _call(
+    () => _users.deleteIdentity(identityId: identityId.value),
+    updateProjectUserExceptionOf,
+  ).map((_) => unit);
+
+  /// Reads the memberships of the user with [id] in teams. The roles are
+  /// all in [AuthMembership.unknownRoles]: the users of a spec name none.
+  TaskEither<GetProjectUserException, List<AuthMembership<I, Never>>>
+  memberships(I id) =>
+      _call(
+        () => _users.listMemberships(
+          userId: _idOf(id),
+          queries: [Query.limit(maximumPageSize)],
+        ),
+        getProjectUserExceptionOf,
+      ).flatMap(
+        (list) => _all(
+          list.memberships,
+          (membership) => _reader.membership(
+            membership.toMap(),
+            toRole: (_) => const Option<Never>.none(),
+          ),
+        ),
+      );
+
+  /// Reads the targets of the user with [id]: the addresses messages reach
+  /// them at.
+  TaskEither<GetProjectUserException, List<AuthTarget<I>>> targets(I id) =>
+      _call(
+        () => _users.listTargets(
+          userId: _idOf(id),
+          queries: [Query.limit(maximumPageSize)],
+        ),
+        getProjectUserExceptionOf,
+      ).flatMap((list) => _all(list.targets, (target) => _target(target)));
+
+  /// Reads the target [targetId] of the user with [id].
+  TaskEither<GetProjectUserException, AuthTarget<I>> target(
+    I id,
+    TargetId targetId,
+  ) =>
+      _call(
+        () => _users.getTarget(userId: _idOf(id), targetId: targetId.value),
+        getProjectUserExceptionOf,
+      ).flatMap(
+        (target) => TaskEither.fromEither(
+          _target(target).mapLeft(GetProjectUserMalformed.new),
+        ),
+      );
+
+  /// Adds a target to the user with [id]: [address] is an email, a phone
+  /// number or the token of a device, as [type] says. [providerId] picks the
+  /// provider that sends to it, when the project has several; the server
+  /// does not check that the provider exists.
+  TaskEither<UpdateProjectUserException, AuthTarget<I>> createTarget(
+    I id, {
+    required enums.MessagingProviderType type,
+    required String address,
+    Option<TargetId> targetId = const Option.none(),
+    Option<String> providerId = const Option.none(),
+    Option<String> name = const Option.none(),
+  }) =>
+      _call(
+        () => _users.createTarget(
+          userId: _idOf(id),
+          targetId: targetId.match(ID.unique, (id) => id.value),
+          providerType: type,
+          identifier: address,
+          providerId: providerId.toNullable(),
+          name: name.toNullable(),
+        ),
+        updateProjectUserExceptionOf,
+      ).flatMap(
+        (target) => TaskEither.fromEither(
+          _target(target).mapLeft(UpdateProjectUserMalformed.new),
+        ),
+      );
+
+  /// Changes the target [targetId] of the user with [id]: what is given is
+  /// written, the rest stays.
+  TaskEither<UpdateProjectUserException, AuthTarget<I>> updateTarget(
+    I id,
+    TargetId targetId, {
+    Option<String> address = const Option.none(),
+    Option<String> providerId = const Option.none(),
+    Option<String> name = const Option.none(),
+  }) =>
+      _call(
+        () => _users.updateTarget(
+          userId: _idOf(id),
+          targetId: targetId.value,
+          identifier: address.toNullable(),
+          providerId: providerId.toNullable(),
+          name: name.toNullable(),
+        ),
+        updateProjectUserExceptionOf,
+      ).flatMap(
+        (target) => TaskEither.fromEither(
+          _target(target).mapLeft(UpdateProjectUserMalformed.new),
+        ),
+      );
+
+  /// Removes the target [targetId] of the user with [id].
+  TaskEither<UpdateProjectUserException, Unit> deleteTarget(
+    I id,
+    TargetId targetId,
+  ) => _call(
+    () => _users.deleteTarget(userId: _idOf(id), targetId: targetId.value),
+    updateProjectUserExceptionOf,
+  ).map((_) => unit);
+
+  /// Reads the passkeys of the user with [id].
+  TaskEither<GetProjectUserException, List<AuthPasskey>> passkeys(I id) =>
+      _call(
+        () => _users.listPasskeys(
+          userId: _idOf(id),
+          queries: [Query.limit(maximumPageSize)],
+        ),
+        getProjectUserExceptionOf,
+      ).flatMap(
+        (list) =>
+            _all(list.passkeys, (passkey) => _reader.passkey(passkey.toMap())),
+      );
+
+  /// Reads the passkey [passkeyId] of the user with [id].
+  TaskEither<GetProjectUserException, AuthPasskey> passkey(
+    I id,
+    PasskeyId passkeyId,
+  ) =>
+      _call(
+        () => _users.getPasskey(userId: _idOf(id), passkeyId: passkeyId.value),
+        getProjectUserExceptionOf,
+      ).flatMap(
+        (passkey) => TaskEither.fromEither(
+          _reader.passkey(passkey.toMap()).mapLeft(GetProjectUserMalformed.new),
+        ),
+      );
+
+  /// Renames the passkey [passkeyId] of the user with [id].
+  TaskEither<UpdateProjectUserException, AuthPasskey> renamePasskey(
+    I id,
+    PasskeyId passkeyId,
+    String name,
+  ) =>
+      _call(
+        () => _users.updatePasskey(
+          userId: _idOf(id),
+          passkeyId: passkeyId.value,
+          name: name,
+        ),
+        updateProjectUserExceptionOf,
+      ).flatMap(
+        (passkey) => TaskEither.fromEither(
+          _reader
+              .passkey(passkey.toMap())
+              .mapLeft(UpdateProjectUserMalformed.new),
+        ),
+      );
+
+  /// Removes the passkey [passkeyId] of the user with [id]: it no longer
+  /// signs them in.
+  TaskEither<UpdateProjectUserException, Unit> deletePasskey(
+    I id,
+    PasskeyId passkeyId,
+  ) => _call(
+    () => _users.deletePasskey(userId: _idOf(id), passkeyId: passkeyId.value),
+    updateProjectUserExceptionOf,
+  ).map((_) => unit);
+
+  Either<MappingFailure, AuthTarget<I>> _target(models.Target target) =>
+      Either.tryCatch(
+        () => _reader.target(target.toMap()),
+        (error, stackTrace) => MappingFailure(
+          itemId: target.$id,
+          error: error,
+          stackTrace: stackTrace,
+        ),
+      );
+
+  /// Every item of [items] read with [read], or the first that does not
+  /// decode.
+  static TaskEither<GetProjectUserException, List<T>> _all<S, T>(
+    List<S> items,
+    Either<MappingFailure, T> Function(S item) read,
+  ) => TaskEither.fromEither(
+    items
+        .map(read)
+        .toList()
+        .sequenceEither()
+        .map(List<T>.unmodifiable)
+        .mapLeft(GetProjectUserMalformed.new),
   );
 
   Either<MappingFailure, AuthSession<I>> _session(models.Session session) =>

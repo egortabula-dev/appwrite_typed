@@ -84,7 +84,7 @@ YAML-спеки рабочий пакет.
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы внутри функции, `uses` | есть, проверено на сервере |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
-| Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, удаление | есть, проверено на сервере |
+| Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, MFA, цели, личности, членства, passkeys, удаление | есть, проверено на сервере |
 | Свои типы колонок: JSON в текстовой колонке, `Uri`, `Duration` | есть, проверено на сервере |
 | Данные для тестов приложения: `fakePost()` и сравнение страниц, `testing` | есть |
 | Клиент в памяти для тестов приложения | нет |
@@ -5458,10 +5458,20 @@ final page = await users.getUsers(search: const Some('ann')).run();
 | `createUserToken` | токен для одного входа: клиент отдаёт `userId` и `secret` в `signInWithCustomToken`. `length` — длина секрета (6, если не задана), `expire` — срок (15 минут) | `UpdateProjectUserException` |
 | `createUserJwt` | JWT от имени пользователя в сессии `sessionId` или в последней; `duration` — не больше часа (15 минут, если не задан) | `UpdateProjectUserException` |
 | `setImpersonator` | разрешить пользователю действовать от имени других, `allowed: false` — запретить; виден в `canImpersonate` | `UpdateProjectUserException` |
+| `getUserMfaFactors`, `setUserMfa` | факторы MFA пользователя; включить второй фактор, `enabled: false` — выключить | `GetProjectUserException`, `UpdateProjectUserException` |
+| `deleteUserMfaAuthenticator` | убрать приложение-аутентификатор | `UpdateProjectUserException` |
+| `getUserMfaRecoveryCodes`, `createUserMfaRecoveryCodes`, `regenerateUserMfaRecoveryCodes` | коды восстановления: прочитать, создать первые (если уже есть — `AlreadyExists`), заменить новыми | `GetProjectUserException`, `UpdateProjectUserException` |
+| `getUserMfaChallengeCode` | код вызова MFA для приложения, которое доставляет его само; вызова нет или он истёк — `NotFound` | `GetProjectUserException` |
+| `getUserIdentities`, `deleteUserIdentity` | аккаунты пользователя у OAuth-провайдеров; отвязать один | `GetProjectUserException`, `UpdateProjectUserException` |
+| `getUserMemberships` | членства в командах; все роли в `unknownRoles`, `isOwner` для владельца | `GetProjectUserException` |
+| `getUserTargets`, `getUserTarget`, `createUserTarget`, `updateUserTarget`, `deleteUserTarget` | цели для сообщений: почта, телефон, устройство. `createUserTarget` берёт `MessagingProviderType` из `package:dart_appwrite/enums.dart`; что провайдер `providerId` существует, сервер не проверяет | `GetProjectUserException`, `UpdateProjectUserException` |
+| `getUserPasskeys`, `getUserPasskey`, `renameUserPasskey`, `deleteUserPasskey` | passkeys пользователя | `GetProjectUserException`, `UpdateProjectUserException` |
 | `deleteUser` | удаляет пользователя | `DeleteProjectUserException` |
 
-Варианты ошибок: `NotFound` — нет пользователя или его сессии; `AlreadyExists` — занят id, почта или
-телефон; `PasswordRejected` с причиной `PasswordRejection.recentlyUsed` или
+Варианты ошибок: `NotFound` — нет пользователя или его части: сессии,
+цели, личности, passkey, аутентификатора, кодов восстановления;
+`AlreadyExists` — занят id, почта, телефон, id цели, или коды восстановления
+уже есть; `PasswordRejected` с причиной `PasswordRejection.recentlyUsed` или
 `personalData` — пароль из истории или из данных пользователя;
 `Rejected` с текстом сервера — например, короткий пароль или JWT дольше
 часа; `Forbidden` — у
@@ -5479,8 +5489,8 @@ final page = await users.getUsers(search: const Some('ann')).run();
 вместо него другое значение из 64 символов, не сам секрет. JWT —
 `AuthUserJwt`, токен — `AuthUserToken`; в `toString` их секретов нет.
 
-MFA, цели, личности и импорт пользователей с хешами паролей в
-`ProjectUsersClient` пока не входят. Журнала действий пользователя
+Импорт пользователей с хешами паролей в `ProjectUsersClient` пока не
+входит. Журнала действий пользователя
 (`listLogs`) в `dart_appwrite` 31.3.0 нет. Функция с `uses` пользователей пока
 не получает: клиент создаётся сам, из `Users` SDK.
 
@@ -5565,7 +5575,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Locale | все 8 методов клиентского SDK, `LocaleClient`, см. раздел «Locale» |
 | Presences | список, запись, изменение, удаление и `Realtime.upsertPresence`: `PresenceClient`, см. раздел «Presence». Чтения по id записи нет: у пользователя одна запись, её читает `getOf(userId:)`; `ttl` списка и `purge` не взяты |
 | TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`, права строки `permissions`, транзакции (`staged`, `operations`, `TransactionsClient`). Realtime — нет. См. «Клиенты таблиц на сервере» |
-| Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление, сессии, токен входа, JWT, право действовать от имени других. MFA, цели, личности и импорт с хешами — нет; журнала в SDK нет. См. «Пользователи проекта на сервере» |
+| Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление, сессии, токен входа, JWT, право действовать от имени других, MFA и коды восстановления, личности, членства, цели, passkeys. Импорт с хешами — нет; журнала в SDK нет. См. «Пользователи проекта на сервере» |
 | Остальное серверное API (`dart_appwrite`): Storage, Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
@@ -6543,8 +6553,8 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `Prod
 
 Живой тест `examples/blog/accounts_server/test/live/users_live_test.dart`,
 Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
-`ProjectUsersClient`. Тест создаёт пользователя `frl669_<случайное>` и в
-конце удаляет его.
+`ProjectUsersClient`. Тест создаёт пользователя `frl669_<случайное>` и
+команду `frl671_<случайное>` и в конце удаляет их.
 
 | Что | Результат |
 |---|---|
@@ -6561,6 +6571,13 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
 | `createUserToken` с `length` 8 и `expire` 5 минут | секрет из 8 символов, срок 5 минут |
 | `deleteUserSession`, `deleteUserSessions`, снова `deleteUserSession` той же | на одну сессию меньше; ни одной; `UpdateProjectUserNotFound` |
 | `setImpersonator`, затем с `allowed: false` | `canImpersonate` `true`, затем `false` |
+| `setUserMfa`, затем с `enabled: false`; `getUserMfaFactors` | `hasMfa` `true`, затем `false`; `totp` среди факторов нет |
+| `createUserMfaRecoveryCodes` дважды, `getUserMfaRecoveryCodes`, `regenerateUserMfaRecoveryCodes` | коды; `UpdateProjectUserAlreadyExists`; те же коды; другие коды |
+| `deleteUserMfaAuthenticator` без аутентификатора; `getUserMfaChallengeCode` с чужим id | `UpdateProjectUserNotFound`; сервер отвечает `401 user_invalid_token`, клиент отдаёт `GetProjectUserNotFound` |
+| `getUserTargets`; `createUserTarget` SMS со своим id, снова с тем же id; `getUserTarget`, `updateUserTarget`, `deleteUserTarget`, снова `getUserTarget` | цель почты пользователя; `AuthUserSmsTarget`; `UpdateProjectUserAlreadyExists`; новый номер; `GetProjectUserNotFound` |
+| `createUserTarget` с несуществующим `providerId` (проверено запросом к API) | цель создана: сервер провайдера не проверяет |
+| Команда `frl671_<случайное>`, пользователь в ней с ролью `agent`; `getUserMemberships` | одно членство, `agent` в `unknownRoles`; команда удалена в конце |
+| `getUserIdentities`, `getUserPasskeys`; `deleteUserIdentity` и `getUserPasskey` с чужими id | пустые списки; `UpdateProjectUserNotFound`, `GetProjectUserNotFound` |
 | `deleteUser`, затем `getUser` | `GetProjectUserNotFound` |
 
 ### Не подтверждено

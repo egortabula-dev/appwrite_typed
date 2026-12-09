@@ -11,6 +11,7 @@ import 'dart:math';
 
 import 'package:accounts_server/accounts_server.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:dart_appwrite/enums.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';
 
@@ -24,6 +25,7 @@ final String? _key = Platform.environment['APPWRITE_API_KEY'];
 final String _suffix = Random().nextInt(1 << 32).toRadixString(36);
 final AuthUserId _id = AuthUserId('frl669_$_suffix');
 final String _email = 'frl669-$_suffix@example.com';
+final String _team = 'frl671_$_suffix';
 
 /// The value of [task], or a failed test with its failure.
 Future<T> _value<E, T>(TaskEither<E, T> task) async =>
@@ -35,6 +37,8 @@ Future<E> _failure<E, T>(TaskEither<E, T> task) async =>
 
 void main() {
   late Users sdk;
+  late Teams teams;
+  var teamMade = false;
   late ProjectUsersClient users;
   var created = false;
 
@@ -46,10 +50,12 @@ void main() {
       apiKey: _key!,
     );
     sdk = Users(server.client);
+    teams = Teams(server.client);
     users = ProjectUsersClient(users: sdk);
   });
 
   tearDownAll(() async {
+    if (teamMade) await teams.delete(teamId: _team);
     if (created) await sdk.delete(userId: _id.value);
   });
 
@@ -252,6 +258,130 @@ void main() {
       // Assert
       expect(allowed.canImpersonate, isTrue);
       expect(taken.canImpersonate, isFalse);
+    });
+
+    test('turns MFA on and off', () async {
+      // Act
+      final on = await _value(users.setUserMfa(_id));
+      final off = await _value(users.setUserMfa(_id, enabled: false));
+      final factors = await _value(users.getUserMfaFactors(_id));
+
+      // Assert
+      expect(on.hasMfa, isTrue);
+      expect(off.hasMfa, isFalse);
+      expect(factors, isNot(contains(MfaFactor.totp)));
+    });
+
+    test('makes recovery codes once, reads and replaces them', () async {
+      // Act
+      final made = await _value(users.createUserMfaRecoveryCodes(_id));
+      final again = await _failure(users.createUserMfaRecoveryCodes(_id));
+      final read = await _value(users.getUserMfaRecoveryCodes(_id));
+      final replaced = await _value(users.regenerateUserMfaRecoveryCodes(_id));
+
+      // Assert
+      expect(made, isNotEmpty);
+      expect(again, isA<UpdateProjectUserAlreadyExists>());
+      expect(read, made);
+      expect(replaced, isNot(made));
+    });
+
+    test('an authenticator or a challenge that is not there', () async {
+      // Act
+      final authenticator = await _failure(
+        users.deleteUserMfaAuthenticator(_id),
+      );
+      final challenge = await _failure(
+        users.getUserMfaChallengeCode(_id, 'nochallenge'),
+      );
+
+      // Assert
+      expect(authenticator, isA<UpdateProjectUserNotFound>());
+      expect(challenge, isA<GetProjectUserNotFound>());
+    });
+
+    test('adds, reads, changes and removes a target', () async {
+      // Arrange
+      const phone = '+79990000001';
+      final targetId = TargetId('t_$_suffix');
+
+      // Act
+      final email = (await _value(
+        users.getUserTargets(_id),
+      )).whereType<AuthUserEmailTarget>().single;
+      final made = await _value(
+        users.createUserTarget(
+          _id,
+          type: MessagingProviderType.sms,
+          address: phone,
+          targetId: Some(targetId),
+        ),
+      );
+      final taken = await _failure(
+        users.createUserTarget(
+          _id,
+          type: MessagingProviderType.sms,
+          address: '+79990000002',
+          targetId: Some(targetId),
+        ),
+      );
+      final read = await _value(users.getUserTarget(_id, targetId));
+      final changed = await _value(
+        users.updateUserTarget(
+          _id,
+          targetId,
+          address: const Some('+79990000003'),
+        ),
+      );
+      await _value(users.deleteUserTarget(_id, targetId));
+      final gone = await _failure(users.getUserTarget(_id, targetId));
+
+      // Assert
+      expect(email.email, _email);
+      expect(made, isA<AuthUserSmsTarget>());
+      expect((made as AuthUserSmsTarget).phone, phone);
+      expect(taken, isA<UpdateProjectUserAlreadyExists>());
+      expect(read.id, targetId);
+      expect((changed as AuthUserSmsTarget).phone, '+79990000003');
+      expect(gone, isA<GetProjectUserNotFound>());
+    });
+
+    test('reads the memberships of the user in teams', () async {
+      // Arrange
+      await teams.create(teamId: _team, name: 'FRL-671 live test');
+      teamMade = true;
+      await teams.createMembership(
+        teamId: _team,
+        roles: ['agent'],
+        userId: _id.value,
+      );
+
+      // Act
+      final memberships = await _value(users.getUserMemberships(_id));
+
+      // Assert
+      final membership = memberships.single;
+      expect(membership.teamId, TeamId(_team));
+      expect(membership.unknownRoles, contains('agent'));
+      expect(membership.userId, _id);
+    });
+
+    test('has no identities or passkeys, and says what is missing', () async {
+      // Act
+      final identities = await _value(users.getUserIdentities(_id));
+      final passkeys = await _value(users.getUserPasskeys(_id));
+      final identity = await _failure(
+        users.deleteUserIdentity(const IdentityId('noidentity')),
+      );
+      final passkey = await _failure(
+        users.getUserPasskey(_id, const PasskeyId('nopasskey')),
+      );
+
+      // Assert
+      expect(identities, isEmpty);
+      expect(passkeys, isEmpty);
+      expect(identity, isA<UpdateProjectUserNotFound>());
+      expect(passkey, isA<GetProjectUserNotFound>());
     });
 
     test('deletes the user, after which it is not found', () async {
