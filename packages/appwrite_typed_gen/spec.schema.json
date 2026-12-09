@@ -1735,6 +1735,10 @@
                       "type": "string",
                       "pattern": "^[a-z][A-Za-z0-9]*$",
                       "description": "The name of the field. Defaults to the key in lowerCamelCase."
+                    },
+                    "secret": {
+                      "type": "boolean",
+                      "description": "`awgen deploy` stores the value as a secret, which the API does not give back, and never prints it."
                     }
                   }
                 }
@@ -1744,6 +1748,67 @@
           "logRequests": {
             "type": "boolean",
             "description": "The router logs a line per execution: `GET /tags → 200 in 3 ms`. Needs `package`."
+          },
+          "deploy": {
+            "description": "How `awgen deploy` creates the function on the server. `false`: it does not. Needs `package`.",
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "description": "The name shown on the server. Defaults to the id."
+                  },
+                  "runtime": {
+                    "type": "string",
+                    "pattern": "^dart-\\d+\\.\\d+$",
+                    "description": "A Dart runtime of Appwrite, `dart-3.8` or newer. Defaults to `dart-3.11`."
+                  },
+                  "timeout": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Seconds an execution may take. Defaults to 15."
+                  },
+                  "execute": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Who may execute it: `any`, `users`, `team:<id>`. Defaults to nobody but API keys."
+                  },
+                  "schedule": {
+                    "type": "string",
+                    "description": "A CRON expression the function runs on."
+                  },
+                  "events": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Events of the server that start it, as `users.*.create`."
+                  },
+                  "logging": {
+                    "type": "boolean",
+                    "description": "The server keeps the logs of executions. Defaults to true."
+                  },
+                  "scopes": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Scopes of the key of an execution besides those `uses` needs."
+                  },
+                  "commands": {
+                    "type": "string",
+                    "description": "What builds the function on the server. Defaults to `dart pub get`."
+                  }
+                }
+              }
+            ]
           },
           "uses": {
             "type": "object",

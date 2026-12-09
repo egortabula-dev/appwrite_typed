@@ -19,6 +19,7 @@ class FunctionSpec {
     this.env = const [],
     this.logsRequests = false,
     this.uses = const [],
+    this.deploy,
     this.span,
   });
 
@@ -38,7 +39,15 @@ class FunctionSpec {
       );
     }
     yaml.keys(
-      const {'name', 'routes', 'package', 'env', 'logRequests', 'uses'},
+      const {
+        'name',
+        'routes',
+        'package',
+        'env',
+        'logRequests',
+        'uses',
+        'deploy',
+      },
       hints: const {'logging': 'It is called `logRequests`.'},
     );
     final nameNode = yaml['name'];
@@ -93,7 +102,7 @@ class FunctionSpec {
             () => FunctionPackageSpec.read(id.value, packageNode),
           );
     if (packageNode == null) {
-      for (final key in const ['env', 'logRequests', 'uses']) {
+      for (final key in const ['env', 'logRequests', 'uses', 'deploy']) {
         yaml[key]?.fail(
           '$at: `$key` describes the function itself, which is generated '
           'only with `package`.',
@@ -132,6 +141,20 @@ class FunctionSpec {
       }
       checkServerTables(at, uses, problems);
     }
+    if (packageNode != null && id.value == reservedFunctionId) {
+      problems.add(
+        Problem(
+          '$at: `$reservedFunctionId` is the id of the sign-in function '
+          'awgen deploys. Give the function another id.',
+          span: id.span,
+        ),
+      );
+    }
+    final deploy = packageNode == null
+        ? null
+        : problems.guard(
+            () => FunctionDeploySpec.read(at, yaml['deploy']),
+          );
     final fields = <String>{};
     for (final variable in env) {
       if (!fields.add(variable.name)) {
@@ -179,9 +202,17 @@ class FunctionSpec {
       logsRequests:
           problems.guard<bool?>(() => yaml['logRequests']?.boolean()) ?? false,
       uses: uses,
+      deploy: deploy,
       span: id.span,
     );
   }
+
+  /// The id of the sign-in function, which no function of the spec may take.
+  static const reservedFunctionId = 'appwrite-typed-auth';
+
+  /// How `awgen deploy` puts the function on the server, or null when it
+  /// does not: `deploy: false`, or a function without [package].
+  final FunctionDeploySpec? deploy;
 
   /// The id of the function on the server.
   final String id;
@@ -833,6 +864,7 @@ class EnvVarSpec {
     required this.type,
     this.isRequired = false,
     this.defaultValue,
+    this.isSecret = false,
     this.span,
   });
 
@@ -861,7 +893,7 @@ class EnvVarSpec {
       SpecScalar(value: String()) => null,
       SpecMap() => node.map(
         where,
-      )..keys(const {'type', 'required', 'default', 'name'}),
+      )..keys(const {'type', 'required', 'default', 'name', 'secret'}),
       _ => node.fail(
         '$where must be a type, as `string!`, or a mapping with `type`.',
       ),
@@ -929,9 +961,14 @@ class EnvVarSpec {
       type: type,
       isRequired: isRequired,
       defaultValue: defaultValue,
+      isSecret: settings?['secret']?.boolean() ?? false,
       span: key.span,
     );
   }
+
+  /// Whether the value is a secret: `awgen deploy` stores it so that the
+  /// API does not give it back, and never prints it.
+  final bool isSecret;
 
   /// The name of the variable.
   final String key;
@@ -956,4 +993,123 @@ class EnvVarSpec {
     final type = structScalars[this.type]!;
     return isRequired || defaultValue != null ? type : '$type?';
   }
+}
+
+/// How `awgen deploy` creates the function on the server: the `deploy` key
+/// of a function with `package`.
+class FunctionDeploySpec {
+  /// Creates a [FunctionDeploySpec].
+  const FunctionDeploySpec({
+    this.name,
+    this.runtime = defaultRuntime,
+    this.timeout = 15,
+    this.execute = const [],
+    this.schedule,
+    this.events = const [],
+    this.logging = true,
+    this.scopes = const [],
+    this.commands = defaultCommands,
+  });
+
+  /// Reads the `deploy` key of the function at [at]: [node] is null when
+  /// the key is not written, which deploys it with the defaults. Returns
+  /// null for `deploy: false`.
+  static FunctionDeploySpec? read(String at, SpecNode? node) {
+    if (node == null) return const FunctionDeploySpec();
+    if (node case SpecScalar(:final bool value)) {
+      return value ? const FunctionDeploySpec() : null;
+    }
+    final where = '$at, `deploy`';
+    final settings = node.map(where)
+      ..keys(const {
+        'name',
+        'runtime',
+        'timeout',
+        'execute',
+        'schedule',
+        'events',
+        'logging',
+        'scopes',
+        'commands',
+      });
+    final runtimeNode = settings['runtime'];
+    final runtime = runtimeNode?.text() ?? defaultRuntime;
+    final version = RegExp(r'^dart-(\d+)\.(\d+)$').firstMatch(runtime);
+    if (version == null ||
+        int.parse(version[1]!) * 100 + int.parse(version[2]!) < 308) {
+      runtimeNode!.fail(
+        '$where: `runtime` is a Dart runtime of Appwrite, `dart-3.8` or '
+        'newer, as `$defaultRuntime`.',
+      );
+    }
+    final timeoutNode = settings['timeout'];
+    final timeout = switch (timeoutNode) {
+      null => 15,
+      SpecScalar(value: final int timeout) when timeout > 0 => timeout,
+      _ => timeoutNode.fail(
+        '$where: `timeout` is a number of seconds, as `15`.',
+      ),
+    };
+    List<String> names(String key) => [
+      for (final item in settings[key]?.list().names() ?? const <SpecText>[])
+        item.value,
+    ];
+    final commandsNode = settings['commands'];
+    final commands = commandsNode?.text() ?? defaultCommands;
+    if (commands.trim().isEmpty) {
+      commandsNode!.fail(
+        '$where: `commands` builds the function, at least '
+        '`$defaultCommands`.',
+      );
+    }
+    return FunctionDeploySpec(
+      name: settings['name']?.text(),
+      runtime: runtime,
+      timeout: timeout,
+      execute: names('execute'),
+      schedule: settings['schedule']?.text(),
+      events: names('events'),
+      logging: settings['logging']?.boolean() ?? true,
+      scopes: names('scopes'),
+      commands: commands,
+    );
+  }
+
+  /// The runtime a function is deployed on when the spec names none.
+  static const defaultRuntime = 'dart-3.11';
+
+  /// What builds a function when the spec says nothing else: the models
+  /// are generated and committed, so getting the packages is enough.
+  static const defaultCommands = 'dart pub get';
+
+  /// The file the runtime starts every generated function from.
+  static const entrypoint = 'lib/main.dart';
+
+  /// The name shown on the server, or null for the id of the function.
+  final String? name;
+
+  /// The runtime, such as `dart-3.11`.
+  final String runtime;
+
+  /// How many seconds an execution may take.
+  final int timeout;
+
+  /// Who may execute the function, as roles: `any`, `users`. Empty: only
+  /// API keys.
+  final List<String> execute;
+
+  /// A CRON expression the function runs on, or null.
+  final String? schedule;
+
+  /// The events of the server that start the function.
+  final List<String> events;
+
+  /// Whether the server keeps the logs of executions.
+  final bool logging;
+
+  /// Scopes of the key of the execution besides those `uses` needs.
+  final List<String> scopes;
+
+  /// The commands that build the function on the server.
+  final String commands;
 }

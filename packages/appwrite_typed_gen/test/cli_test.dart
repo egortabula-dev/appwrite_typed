@@ -147,4 +147,60 @@ void main() {
     expect('$err', contains('cannot write'));
     expect('$err', contains('#0'));
   });
+
+  group('deploy', () {
+    String functions(String settings) => spec('''
+appwrite: "2.7"
+endpoint: https://example.com/v1
+project: demo
+package: {name: reports_client}
+functions:
+  reports:
+    package: {}
+$settings    routes:
+      getTags:
+        method: GET
+        path: /tags
+        output: {list: string}
+''');
+
+    test('names the functions it knows when asked for another', () async {
+      // Act
+      final code = await awgen([
+        'deploy',
+        '--spec',
+        functions(''),
+        '--function',
+        'report',
+      ]);
+
+      // Assert
+      expect(code, 2);
+      expect('$err', contains('There is no function `report` to deploy'));
+      expect('$err', contains('Did you mean `reports`?'));
+    });
+
+    test('says a function is left out by `deploy: false`', () async {
+      // Act
+      final code = await awgen([
+        'deploy',
+        '--spec',
+        functions('    deploy: false\n'),
+        '--function',
+        'reports',
+      ]);
+
+      // Assert
+      expect(code, 2);
+      expect('$err', contains('Function `reports` has `deploy: false`.'));
+    });
+
+    test('has nothing to do without a function to deploy', () async {
+      expect(
+        await awgen(['deploy', '--spec', functions('    deploy: false\n')]),
+        0,
+      );
+      expect('$out', startsWith('Nothing to deploy'));
+    });
+  });
 }
