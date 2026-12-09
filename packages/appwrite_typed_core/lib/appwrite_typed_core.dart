@@ -16,6 +16,8 @@ export 'src/column_conversions.dart';
 export 'src/column_operators.dart';
 export 'src/enum_value.dart';
 export 'src/failures.dart';
+export 'src/file_exceptions.dart';
+export 'src/files.dart';
 export 'src/json_text_hook.dart';
 export 'src/mapping_failure.dart';
 export 'src/observer.dart' hide observeStream, safely;

@@ -11,8 +11,13 @@ const _snapshot = r'''
   {"$id": "posts", "columns": [
     {"key": "title", "type": "varchar", "size": 255, "required": true},
     {"key": "likes", "type": "integer", "required": true},
-    {"key": "key", "type": "string", "format": "enum", "elements": ["a", "b"], "required": false}
+    {"key": "key", "type": "string", "format": "enum", "elements": ["a", "b"], "required": false},
+    {"key": "coverId", "type": "varchar", "size": 36, "required": false}
   ]}
+ ],
+ "buckets": [
+  {"$id": "covers", "maximumFileSize": 1000, "allowedFileExtensions": ["png"],
+   "fileSecurity": true, "transformations": true}
  ]}''';
 
 /// A spec of one package named `posts_server` with [target] and [rest]
@@ -149,12 +154,6 @@ void main() {
 
     for (final (what, rest, message) in [
       (
-        'buckets',
-        'buckets:\n  avatars: {}\n',
-        '`buckets`, bucket clients, belongs to a package with '
-            '`target: flutter`',
-      ),
-      (
         'auth',
         'auth: {}\n',
         '`auth`, the account of the user, belongs to a package with '
@@ -184,10 +183,46 @@ void main() {
       });
     }
 
-    test('refuses `files` of a table, which point at bucket clients', () {
+    test('gives a bucket a client Dart 3.8 compiles, with the files of a '
+        'table typed by it', () {
+      // Act
+      final files = _generate(
+        '    files: {coverId: covers}\n'
+        'buckets:\n'
+        '  covers:\n'
+        '    model: Cover\n'
+        '    operations: [upload, get, list, update, delete, download, view, '
+        'preview]\n',
+      );
+
+      // Assert
+      final client = _squashed(files['lib/src/covers_client.dart']!);
       expect(
-        () => Spec.fromYaml(_spec(rest: '    files: {title: avatars}\n')),
-        _fails('table `posts` cannot declare `files`'),
+        client,
+        contains("import'package:dart_appwrite/dart_appwrite.dart';"),
+      );
+      expect(
+        client,
+        contains(
+          "import'package:appwrite_typed_server/appwrite_typed_server.dart';",
+        ),
+      );
+      expect(client, contains('Option<Duration>timeout=constSome('));
+      expect(client, isNot(contains('this._')));
+      expect(client, contains('Option<String>folder=constOption.none(),'));
+      expect(client, isNot(contains('Realtime')));
+      expect(
+        _squashed(files['lib/src/models/post_document.dart']!),
+        contains('Option<CoverId>coverId'),
+      );
+    });
+
+    test('refuses a bucket that watches files', () {
+      expect(
+        () => Spec.fromYaml(
+          _spec(rest: 'buckets:\n  covers:\n    operations: [get, watch]\n'),
+        ),
+        _fails('bucket `covers` cannot `watch` files'),
       );
     });
 
@@ -205,11 +240,13 @@ void main() {
       // Assert
       expect(
         error,
-        contains('needs a `tables` mapping, a `users` mapping, or both'),
+        contains(
+          'needs a `tables` mapping, a `buckets` mapping, a `users` mapping, '
+          'or several of them',
+        ),
       );
       expect(error, contains('`teams`, the teams of the account, belongs'));
       expect(error, isNot(contains('needs `auth`')));
-      expect(error, isNot(contains('a `buckets` mapping')));
     });
 
     test('may take a name only the Flutter runtime declares', () {

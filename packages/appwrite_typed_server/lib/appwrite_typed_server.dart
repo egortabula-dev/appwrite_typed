@@ -4,8 +4,13 @@ library;
 
 export 'package:appwrite_typed_core/appwrite_typed_core.dart';
 
+export 'src/bucket_exceptions.dart';
+export 'src/bucket_files.dart';
+export 'src/buckets.dart';
 export 'src/bulk.dart';
 export 'src/connection.dart';
+export 'src/file_exceptions.dart';
+export 'src/file_urls.dart';
 export 'src/hashed_password.dart';
 export 'src/row_extension.dart';
 export 'src/server_connection.dart';

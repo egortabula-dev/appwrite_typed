@@ -1,0 +1,21 @@
+name: media_server
+description: Server client for the files of the images bucket.
+version: 2.7.0
+publish_to: none
+
+# Appwrite's Dart runtimes are older than the SDK of Flutter.
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  appwrite_typed_server:
+    path: ../../../packages/appwrite_typed_server
+  dart_appwrite: 31.3.0
+  dart_mappable: ^4.10.0
+  fpdart: ^1.2.0
+
+dev_dependencies:
+  build_runner: ^2.4.0
+  dart_mappable_builder: ^4.6.0
+  lints: ^6.0.0
+  test: ^1.25.0

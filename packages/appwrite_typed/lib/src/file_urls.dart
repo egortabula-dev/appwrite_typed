@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/enums.dart';
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// How the server renders the preview of an image file.
@@ -71,18 +72,6 @@ final class ImagePreview {
   };
 }
 
-/// What a link to a file gives.
-enum FileLink {
-  /// The file as it is, shown in place by a browser.
-  view,
-
-  /// The file as an attachment a browser saves.
-  download,
-
-  /// A rendered preview of an image file.
-  preview,
-}
-
 /// Builds the direct link to a file: an address that can be handed to
 /// `Image.network`, a video player, a browser or a share sheet.
 ///
@@ -99,21 +88,12 @@ Uri fileUrl({
   required FileLink link,
   ImagePreview preview = const ImagePreview(),
   Option<String> token = const Option.none(),
-}) => switch (Uri.parse(client.endPoint)) {
-  final endpoint => endpoint.replace(
-    pathSegments: [
-      ...endpoint.pathSegments.where((segment) => segment.isNotEmpty),
-      'storage',
-      'buckets',
-      bucketId,
-      'files',
-      fileId,
-      link.name,
-    ],
-    queryParameters: {
-      'project': client.config['project'] ?? '',
-      if (link == FileLink.preview) ...preview.toParameters(),
-      if (token case Some(:final value)) 'token': value,
-    },
-  ),
-};
+}) => fileUrlOf(
+  endpoint: client.endPoint,
+  project: client.config['project'] ?? '',
+  bucketId: bucketId,
+  fileId: fileId,
+  link: link,
+  preview: preview.toParameters(),
+  token: token,
+);

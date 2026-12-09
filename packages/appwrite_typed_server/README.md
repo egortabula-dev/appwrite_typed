@@ -16,6 +16,9 @@ and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
   wraps it in `ProjectUsersClient` for a package with a `users` section.
 - `HashedPassword`: a password hashed by another system, one class for
   each algorithm Appwrite checks, for `ProjectUsers.import`.
+- `BucketFiles`: the files of one bucket, given by its id; the generator
+  wraps it in the client of a bucket of the spec. `ProjectBuckets`: the
+  buckets themselves. File URLs and `ImagePreview` on `dart_appwrite`.
 
 ```dart
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';

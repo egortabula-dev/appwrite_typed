@@ -430,3 +430,15 @@ packages:
         theme: { type: enum, values: [light, dark], default: light }
         locale: string
         onboarded: { type: bool, default: false }
+
+  # Файлы бакета images на сервере, с API-ключом: тот же бакет, что у
+  # posts_client, без watch — Realtime у сервера нет. Сами бакеты
+  # (создать, настроить, удалить) — ProjectBuckets из appwrite_typed_server.
+  media_server:
+    target: server
+    description: Server client for the files of the images bucket.
+    buckets:
+      images:
+        model: PostImage
+        plural: PostImages
+        operations: [upload, get, list, update, delete, download, view, preview]

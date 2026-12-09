@@ -8,49 +8,6 @@ import 'package:appwrite_typed/src/row_events.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
-/// The description of a file kept in a bucket. [I] is the type of its id.
-final class StoredFile<I> {
-  /// Creates a [StoredFile].
-  const StoredFile({
-    required this.id,
-    required this.name,
-    required this.mimeType,
-    required this.size,
-    required this.signature,
-    required this.createdAt,
-    required this.updatedAt,
-    required this.permissions,
-  });
-
-  /// The file id.
-  final I id;
-
-  /// The file name.
-  final String name;
-
-  /// The MIME type the server detected.
-  final String mimeType;
-
-  /// The size of the file as it was uploaded, in bytes.
-  final int size;
-
-  /// The MD5 hash of the content.
-  final String signature;
-
-  /// When the file was uploaded.
-  final DateTime createdAt;
-
-  /// When the file was last changed.
-  final DateTime updatedAt;
-
-  /// The permissions of the file.
-  final List<String> permissions;
-
-  @override
-  String toString() =>
-      'StoredFile(id: $id, name: $name, mimeType: $mimeType, size: $size)';
-}
-
 /// What happened to a file of a bucket, as reported by Appwrite Realtime.
 ///
 /// [I] is the type of the file id.
@@ -142,6 +99,7 @@ final class BucketFiles<I extends Object> {
     required InputFile file,
     Option<I> fileId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
+    Option<String> folder = const Option.none(),
     Option<void Function(UploadProgress progress)> onProgress =
         const Option.none(),
   }) => TaskEither<UploadFileException, InputFile>.fromEither(_accept(file))
@@ -152,9 +110,10 @@ final class BucketFiles<I extends Object> {
             fileId: fileId.map((id) => id as String).getOrElse(ID.unique),
             file: accepted,
             permissions: permissions.toNullable(),
+            folder: folder.toNullable(),
             onProgress: onProgress.toNullable(),
           ),
-          UploadFileException.fromError,
+          uploadFileExceptionOf,
         ),
       )
       .chainEither(
@@ -165,7 +124,7 @@ final class BucketFiles<I extends Object> {
   TaskEither<GetFileException, StoredFile<I>> get({required I fileId}) =>
       TaskEither.tryCatch(
         () => _storage.getFile(bucketId: _bucketId, fileId: fileId as String),
-        GetFileException.fromError,
+        getFileExceptionOf,
       ).chainEither(
         (file) => _toStored(file).mapLeft(GetFileMalformedFile.new),
       );
@@ -199,7 +158,7 @@ final class BucketFiles<I extends Object> {
           search: search.toNullable(),
           total: countTotal,
         ),
-        GetFilesException.fromError,
+        getFilesExceptionOf,
       ).map(
         (list) => list.files
             .map(_toStored)
@@ -229,7 +188,7 @@ final class BucketFiles<I extends Object> {
                 name: name.toNullable(),
                 permissions: permissions.toNullable(),
               ),
-              UpdateFileException.fromError,
+              updateFileExceptionOf,
             ),
           )
           .chainEither(
@@ -244,7 +203,7 @@ final class BucketFiles<I extends Object> {
           fileId: fileId as String,
         );
         return unit;
-      }, DeleteFileException.fromError);
+      }, deleteFileExceptionOf);
 
   /// Reads the content of the file with [fileId], as a browser would save
   /// it.
@@ -257,7 +216,7 @@ final class BucketFiles<I extends Object> {
       fileId: fileId as String,
       token: token.toNullable(),
     ),
-    ReadFileException.fromError,
+    readFileExceptionOf,
   );
 
   /// Reads the content of the file with [fileId], as a browser would show
@@ -271,7 +230,7 @@ final class BucketFiles<I extends Object> {
       fileId: fileId as String,
       token: token.toNullable(),
     ),
-    ReadFileException.fromError,
+    readFileExceptionOf,
   );
 
   /// Reads a rendered preview of the image file with [fileId].
@@ -296,7 +255,7 @@ final class BucketFiles<I extends Object> {
       output: preview.output.toNullable(),
       token: token.toNullable(),
     ),
-    ReadFileException.fromError,
+    readFileExceptionOf,
   );
 
   /// Watches the files of the bucket, or only the file with [fileId]: emits
@@ -327,8 +286,15 @@ final class BucketFiles<I extends Object> {
     },
   );
 
+  /// Throws when a date of [payload] cannot be read.
   StoredFile<I> _decoded(Map<String, dynamic> payload) =>
-      _stored(models.File.fromMap(payload));
+      StoredFile.fromMap(
+        models.File.fromMap(payload).toMap(),
+        _toId,
+      ).getOrElse(
+        (failure) =>
+            Error.throwWithStackTrace(failure.error, failure.stackTrace),
+      );
 
   /// The direct link to the file with [fileId]. See [fileUrl].
   Uri url({
@@ -346,53 +312,16 @@ final class BucketFiles<I extends Object> {
   );
 
   Either<UploadFileException, InputFile> _accept(InputFile file) =>
-      Either<UploadFileException, InputFile>.right(file)
-          .filterOrElse(
-            (file) =>
-                _allowedExtensions.isEmpty ||
-                Option.fromNullable(file.filename).match(
-                  () => true,
-                  (name) => _allowedExtensions.contains(_extensionOf(name)),
-                ),
-            (file) => UploadFileExtensionNotAllowed(
-              _extensionOf(file.filename ?? ''),
-            ),
-          )
-          .filterOrElse(
-            (file) => _maximumFileSize.match(
-              () => true,
-              (limit) => (file.bytes?.length ?? 0) <= limit,
-            ),
-            (_) => UploadFileTooLarge(_maximumFileSize),
-          );
-
-  /// Throws when a date of [file] cannot be read.
-  StoredFile<I> _stored(models.File file) => StoredFile(
-    id: _toId(file.$id),
-    name: file.name,
-    mimeType: file.mimeType,
-    size: file.sizeOriginal,
-    signature: file.signature,
-    createdAt: DateTime.parse(file.$createdAt),
-    updatedAt: DateTime.parse(file.$updatedAt),
-    permissions: file.$permissions,
-  );
+      refusedUpload(
+        fileName: Option.fromNullable(file.filename),
+        size: Option.fromNullable(file.bytes?.length),
+        allowedExtensions: _allowedExtensions,
+        maximumFileSize: _maximumFileSize,
+      ).match(() => Either.right(file), Either.left);
 
   Either<MappingFailure, StoredFile<I>> _toStored(models.File file) =>
-      Either.tryCatch(
-        () => _stored(file),
-        (error, stackTrace) => MappingFailure(
-          itemId: file.$id,
-          error: error,
-          stackTrace: stackTrace,
-        ),
-      );
+      StoredFile.fromMap(file.toMap(), _toId);
 }
-
-String _extensionOf(String name) => switch (name.lastIndexOf('.')) {
-  -1 => '',
-  final dot => name.substring(dot + 1).toLowerCase(),
-};
 
 /// The cursors of a page of files, with the id type of the bucket.
 extension FilePageCursors<I extends Object> on PartialList<StoredFile<I>> {

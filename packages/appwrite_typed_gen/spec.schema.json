@@ -93,7 +93,7 @@
         },
         "target": {
           "enum": ["flutter", "server"],
-          "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients only, without `watch`, `streams`, `files` and transactions, and no `buckets`, `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows."
+          "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients without `watch` and `streams`, bucket clients without `watch`, and the client of the users of the project, but no `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows and on the permissions of a row."
         }
       }
     },
@@ -586,7 +586,7 @@
           },
           "target": {
             "enum": ["flutter", "server"],
-            "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients only, without `watch`, `streams`, `files` and transactions, and no `buckets`, `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows."
+            "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients without `watch` and `streams`, bucket clients without `watch`, and the client of the users of the project, but no `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows and on the permissions of a row."
           },
           "messaging": {
             "type": "object",

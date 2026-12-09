@@ -84,6 +84,7 @@ YAML-спеки рабочий пакет.
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы внутри функции, `uses` | есть, проверено на сервере |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
+| Файлы на сервере: клиенты бакетов в пакете с `target: server`, `BucketFiles` для бакета по id, бакеты `ProjectBuckets` | есть, проверено на сервере |
 | Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, MFA, цели, личности, членства, passkeys, импорт с хешами, удаление | есть, проверено на сервере |
 | Свои типы колонок: JSON в текстовой колонке, `Uri`, `Duration` | есть, проверено на сервере |
 | Данные для тестов приложения: `fakePost()` и сравнение страниц, `testing` | есть |
@@ -2814,6 +2815,10 @@ Image.network('$url');
 Те же ограничения доступны константами клиента — `maximumFileSize` и
 `allowedExtensions` — например, для выбора файла в интерфейсе.
 
+**Папки.** `folder` у `upload`, например `covers/`, кладёт файл в
+виртуальную папку; она видна в `PostImageFile.folder` (с косой чертой на
+конце, пустая для корня бакета).
+
 **Прогресс.** `onProgress` у `upload` вызывается только для файлов больше
 5 МБ: SDK шлёт их частями и сообщает после каждой части. Маленький файл
 уходит одним запросом, и прогресс не приходит ни разу.
@@ -2847,7 +2852,8 @@ Image.network('$url');
 объявлен в `buckets` того же пакета.
 
 **Ошибки** у файлов общие для всех бакетов и лежат в ядре, по типу на вид
-операции:
+операции; ошибку SDK в них переводят `uploadFileExceptionOf`,
+`getFileExceptionOf` и остальные функции `…ExceptionOf`:
 
 | Тип | Варианты |
 |---|---|
@@ -4833,7 +4839,7 @@ class CachedPost with CachedPostMappable { ... }
 | В `messaging` нет тем, тема указана дважды, её id не подходит или записан числом, две темы дают одно имя в Dart | Исправить список `topics`; id, похожий на число, взять в кавычки |
 | Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
-| В пакете с `target: server` есть `buckets`, `auth`, `teams`, `messaging` или `functions`, у таблицы `files`, `watch` или `streams`; в нём нет ни `tables`, ни `users`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
+| В пакете с `target: server` есть `auth`, `teams`, `messaging` или `functions`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`. У таблицы в `uses` функции есть `files`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
 | `createRows`, `upsertRows`, `updateRows` или `deleteRows` в пакете без `target: server`, или у таблицы с колонкой-связью | Перенести в пакет с `target: server`; у таблицы со связями — убрать: сервер их там не выполняет |
 | Таблица в `uses` функции без `operations` или с пустым списком, с `watch`, `streams` или `files`; `uses` без `package` или без `database` в спеке | Перечислить операции (у связанной таблицы — `client: false`), убрать то, чего в функции нет, добавить `package` и `database` |
 | Структура в `json` таблицы из `uses`, которую берёт и маршрут той же функции | Описать колонку своей структурой |
@@ -5262,8 +5268,8 @@ final product = await products.getProductBySku(sku: 'T-1').run();
   ни `staged`, ни `operations`. Каждая из них и так применяет всю пачку
   одним запросом.
 - Нет `watch` и `streams`: Realtime у сервера нет.
-- В пакете для сервера только таблицы: `buckets`, `auth`, `teams`,
-  `messaging`, `functions` и `files` у таблицы генератор отклоняет.
+- В пакете для сервера таблицы, бакеты и `users`: `auth`, `teams`,
+  `messaging` и `functions` генератор отклоняет, `watch` у бакета тоже.
 - Новый `pubspec.yaml` берёт `appwrite_typed_server` с pub.dev, где его ещё
   нет: возьмите его через `path:` или `git:`, как в
   [`examples/catalog/products_server`](../../examples/catalog/products_server).
@@ -5516,6 +5522,72 @@ await users
 (`listLogs`) в `dart_appwrite` 31.3.0 нет. Функция с `uses` пользователей пока
 не получает: клиент создаётся сам, из `Users` SDK.
 
+### Файлы и бакеты на сервере: `buckets` и `ProjectBuckets`
+
+Пакет с `target: server` описывает `buckets` так же, как клиентский, только
+без `watch`: Realtime у сервера нет. Получается тот же клиент бакета —
+`PostImagesClient` с теми же методами, ссылками, проверкой до запроса,
+`folder` и ошибками, — но на `Storage` из `dart_appwrite` и с API-ключом:
+права файлов его не ограничивают. `files` у таблицы такого пакета типизирует
+колонку id бакета, как на клиенте.
+
+```yaml
+media_server:
+  target: server
+  buckets:
+    images:
+      model: PostImage
+      operations: [upload, get, list, update, delete, download, view, preview]
+```
+
+```dart
+final images = PostImagesClient(storage: Storage(server.client));
+
+final file = await images
+    .uploadPostImage(
+      file: InputFile.fromBytes(bytes: bytes, filename: 'cover.png'),
+      folder: const Some('covers/'),
+    )
+    .run();
+```
+
+**Бакет по id.** Для бакета, которого нет в спеке — например, своего у
+каждого клиента — есть `BucketFiles<I>` из `appwrite_typed_server`: те же
+операции без генерации, id бакета передаётся в конструктор. Бакета нет —
+чтение, изменение и удаление файла дают `NotFound`, загрузка и список —
+`Rejected`.
+
+**Сами бакеты** — `ProjectBuckets(storage: …)`, генератор его не создаёт:
+
+| Метод | Что делает | Ошибки |
+|---|---|---|
+| `get` | бакет с настройками, `StorageBucket` | `GetBucketException` |
+| `list` | страница бакетов, поиск по имени и id | `ListBucketsException` |
+| `create` | новый бакет; без `id` id выбирает сервер. Настройка, которую не передали, берёт значение сервера по умолчанию | `CreateBucketException` |
+| `update` | меняет переданные настройки, остальные остаются | `UpdateBucketException` |
+| `delete` | удаляет бакет вместе с файлами | `DeleteBucketException` |
+
+Настройки: имя, описание, права, `fileSecurity`, `enabled`,
+`maximumFileSize`, `allowedExtensions`, `compression` (`Compression` из
+`package:dart_appwrite/enums.dart`), `encryption`, `antivirus`,
+`transformations`, `stripMetadata`. У `StorageBucket` ещё даты и
+`totalSize`.
+
+Сервер заменяет все настройки бакета разом и непереданным возвращает
+значения по умолчанию: изменение одного имени сбросило бы лимит размера,
+расширения, сжатие и шифрование. Поэтому `update` сначала читает бакет и
+отправляет его настройки вместе с изменёнными. Если кто-то изменит бакет
+между чтением и записью, его изменение потеряется.
+
+Варианты ошибок: `NotFound` — бакета нет; `AlreadyExists` — id занят;
+`Rejected` — сервер отказал в запросе как неверном; `Malformed` — ответ не
+разобран; общие `NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`,
+`ServerError`, `Unexpected`. Ключу нужны `buckets.read` и `buckets.write`, для
+файлов — `files.read` и `files.write`.
+
+Выключенный бакет (`enabled: false`) запросам с API-ключом не мешает:
+проверено на сервере.
+
 ## Версии и совместимость
 
 ### Правило
@@ -5589,7 +5661,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | TablesDB | см. таблицу ниже |
 | Realtime | события строк таблицы и файлов бакета: операция `watch`; именованные потоки строк с фильтрами из спеки — `streams`. Аккаунт: `watch` в `features`. Presence — `PresenceClient.watch`. Остальные каналы (команды, функции) — нет |
 | Account (авторизация) | вход по почте и паролю, по коду, по ссылке, анонимный, через OAuth в браузере, нативный по ID-токену Google и Apple, по своему токену; поток состояния, сессии, изменение аккаунта, подтверждение почты и восстановление пароля — 27 методов из 82. См. раздел «Авторизация» и [проект ядра](doc/auth-core.md) |
-| Storage | все 8 методов клиентского SDK и события Realtime по файлам, см. раздел «Storage: бакеты и файлы» |
+| Storage | все 8 методов клиентского SDK, включая виртуальные папки `folder`, и события Realtime по файлам, см. раздел «Storage: бакеты и файлы» |
 | Messaging | оба метода клиентского SDK: подписка цели на тему и отписка, см. раздел «Messaging: подписка на темы» |
 | Functions | все 3 метода клиентского SDK: `createExecution` — вызов по маршрутам из спеки, синхронно, асинхронно и в заданное время, со своими заголовками; `getExecution` и `listExecutions` — состояние выполнения и страница выполнений. См. раздел «Функции: вызов с клиента» |
 | Teams | все методы клиентского SDK, кроме установок приложений (на сервере 2.7 их нет): команды, настройки, участники, роли, приглашения и их принятие. См. раздел «Команды» |
@@ -5598,7 +5670,8 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Presences | список, запись, изменение, удаление и `Realtime.upsertPresence`: `PresenceClient`, см. раздел «Presence». Чтения по id записи нет: у пользователя одна запись, её читает `getOf(userId:)`; `ttl` списка и `purge` не взяты |
 | TablesDB на сервере (`dart_appwrite`) | `target: server`: get, list, create, update, upsert, delete, счётчики и операторы, именованные запросы, агрегации, и операции над многими строками `createRows`, `upsertRows`, `updateRows`, `deleteRows`, права строки `permissions`, транзакции (`staged`, `operations`, `TransactionsClient`). Realtime — нет. См. «Клиенты таблиц на сервере» |
 | Users на сервере (`dart_appwrite`) | секция `users`, `ProjectUsersClient`: чтение, страница с поиском, создание, имя, почта, телефон, пароль, блокировка, подтверждение почты и телефона, метки, настройки, удаление, сессии, токен входа, JWT, право действовать от имени других, MFA и коды восстановления, личности, членства, цели, passkeys, импорт с хешами паролей всех семи алгоритмов. Журнала в SDK нет. См. «Пользователи проекта на сервере» |
-| Остальное серверное API (`dart_appwrite`): Storage, Messaging и другие | нет |
+| Storage на сервере (`dart_appwrite`) | все 13 методов: файлы — клиент бакета из `buckets` пакета с `target: server` или `BucketFiles` по id; бакеты — `ProjectBuckets`. Realtime — нет. См. «Файлы и бакеты на сервере» |
+| Остальное серверное API (`dart_appwrite`): Messaging и другие | нет |
 
 ### Методы TablesDB клиентского SDK
 
@@ -6604,6 +6677,27 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
 | `importUser` с хешами пароля `appwrite` из тестов Appwrite: Argon2, bcrypt, MD5, PHPass, scrypt, модифицированный scrypt, SHA-512 и SHA без `version`; вход гостем по почте и паролю `appwrite`, затем с неверным паролем | пользователи созданы; сессия у каждого; `401` на неверный пароль. Без `version` сервер берёт SHA-256 |
 | `importUser` с занятым id | `CreateProjectUserAlreadyExists` |
 | `deleteUser`, затем `getUser` | `GetProjectUserNotFound` |
+
+### Файлы и бакеты на сервере
+
+Живой тест `examples/blog/media_server/test/live/storage_live_test.dart`,
+Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
+`PostImagesClient` бакета `images`, `BucketFiles` и `ProjectBuckets`. Тест
+загружает свой файл `frl389_<случайное>_a` и создаёт бакет
+`frl389_<случайное>`, в конце удаляет их.
+
+| Что | Результат |
+|---|---|
+| `uploadPostImage` PNG со своим id в папку `frl389/`; `getPostImage` | имя, `image/png`, размер, `folder` `frl389/` |
+| `getPostImages` с фильтром по id и поиском; `updatePostImage` с новым именем; `downloadPostImage`, `viewPostImage`, `previewPostImage` шириной 4 в PNG | один файл; новое имя; те же байты дважды; PNG |
+| `viewUrl` | адрес из конечной точки, проекта и id |
+| `deletePostImage`, затем `getPostImage` | `GetFileNotFound` |
+| `ProjectBuckets.create` с лимитом 1000 байт, `png`, gzip, без шифрования и антивируса, с `fileSecurity`; снова с тем же id | бакет с этими настройками; `CreateBucketAlreadyExists` |
+| `list` с поиском по id, `get` | этот бакет, описание на месте |
+| `update` только с именем | новое имя, остальные настройки прежние. Тот же запрос к API напрямую, без них, вернул лимит, расширения, сжатие, шифрование, антивирус и `fileSecurity` к значениям по умолчанию |
+| `BucketFiles` по id нового бакета: PNG, затем `note.txt` | файл загружен; сервер отвечает `storage_file_type_unsupported`, клиент отдаёт `UploadFileExtensionNotAllowed` |
+| `update` с `enabled: false`, затем список файлов с ключом | бакет выключен; список читается |
+| `delete`; затем `get`, чтение файла, загрузка, снова `delete` | `GetBucketNotFound`, `GetFileNotFound`, `UploadFileRejected`, `DeleteBucketNotFound` |
 
 ### Не подтверждено
 

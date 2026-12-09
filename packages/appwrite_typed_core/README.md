@@ -9,7 +9,9 @@ call timeouts. The account of a user, `AuthAccount` with its targets, its
 sessions, JWTs and sign-in tokens, identities, memberships, passkeys and
 second factors, read from maps by `AccountReader`, and the failures of the users of the project
 (`GetProjectUserException` and the rest), which the device and the server
-both use. It depends on no Appwrite SDK and runs on Dart `^3.8`, so
+both use. The description of a stored file, `StoredFile`, file links
+(`FileLink`, `fileUrlOf`), the check of an upload against its bucket, and
+the failures of files (`UploadFileException` and the rest). It depends on no Appwrite SDK and runs on Dart `^3.8`, so
 Appwrite's older function runtimes load it.
 
 Applications do not depend on it directly:
