@@ -341,6 +341,33 @@ class AuthClient {
         ),
       );
 
+  /// Signs in at [provider] in the browser, as [signInWithOAuth] does, but
+  /// gives a one-time secret for the account instead of a session: nobody
+  /// is signed in on this device yet, and [state] does not change.
+  ///
+  /// For an application whose own server starts the session, such as a
+  /// site rendered on the server or a function: the application hands the
+  /// token to it, and the server trades it with `createSession` of its SDK.
+  /// The server takes the secret for a minute.
+  ///
+  /// The browser comes back as for [signInWithOAuth]; on the web, to the
+  /// page `auth.html` of the application. A user who closes the browser
+  /// gets [SignInCancelled].
+  TaskEither<SignInException, OAuthToken<AuthUserId>> createOAuthToken({
+    required AuthOAuthProvider provider,
+    List<String> scopes = const [],
+  }) => _auth
+      .createOAuthToken(provider: provider.provider, scopes: scopes)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'createOAuthToken',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
   /// Signs in with an ID token the application got from Google natively,
   /// for example through Credential Manager on Android, and announces it on
   /// [state]. No browser is involved.

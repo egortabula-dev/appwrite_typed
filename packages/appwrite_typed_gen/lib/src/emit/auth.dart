@@ -58,7 +58,7 @@ class AuthIR {
     if (_has('magicUrl')) ...['sendMagicLink', 'signInWithMagicLink'],
     if (hasTeams) 'acceptTeamInvitation',
     if (_has('anonymous')) 'signInAnonymously',
-    if (_has('oauthBrowser')) 'signInWithOAuth',
+    if (_has('oauthBrowser')) ...['signInWithOAuth', 'createOAuthToken'],
     if (_native('google')) 'signInWithGoogle',
     if (_native('apple')) 'signInWithApple',
     for (final provider in spec.functionProviders.keys)
@@ -172,7 +172,7 @@ extension type const AuthUserId(String value) implements Object {}
           id: 'account',
           // The user is in the browser of the provider for as long as it
           // takes; a photo of 5 MiB on a slow network takes minutes.
-          untimed: {'signInWithOAuth', 'updatePhoto'},
+          untimed: {'signInWithOAuth', 'createOAuthToken', 'updatePhoto'},
           reads: {
             'GetAuthUser',
             'GetIdentities',
@@ -427,6 +427,23 @@ $_nativeHint
     required AuthOAuthProvider provider,
     List<String> scopes = const [],
   }) => _auth.signInWithOAuth(provider: provider.provider, scopes: scopes);
+
+  /// Signs in at [provider] in the browser, as [signInWithOAuth] does, but
+  /// gives a one-time secret for the account instead of a session: nobody
+  /// is signed in on this device yet, and [state] does not change.
+  ///
+  /// For an application whose own server starts the session, such as a
+  /// site rendered on the server or a function: the application hands the
+  /// token to it, and the server trades it with `createSession` of its SDK.
+  /// The server takes the secret for a minute.
+  ///
+  /// The browser comes back as for [signInWithOAuth]; on the web, to the
+  /// page `auth.html` of the application. A user who closes the browser
+  /// gets [SignInCancelled].
+  TaskEither<SignInException, OAuthToken<AuthUserId>> createOAuthToken({
+    required AuthOAuthProvider provider,
+    List<String> scopes = const [],
+  }) => _auth.createOAuthToken(provider: provider.provider, scopes: scopes);
 ''',
       if (_native('google'))
         '''

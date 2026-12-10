@@ -16,6 +16,7 @@ dependencies:
   dart_mappable: ^4.10.0
   flutter:
     sdk: flutter
+  flutter_web_auth_2: ^5.1.0
   fpdart: ^1.2.0
   meta: ^1.18.0
   rxdart: ^0.28.0

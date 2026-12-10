@@ -13,6 +13,7 @@ import 'package:appwrite_typed/src/auth_token_exceptions.dart';
 import 'package:appwrite_typed/src/identities.dart';
 import 'package:appwrite_typed/src/jwt.dart';
 import 'package:appwrite_typed/src/mfa.dart';
+import 'package:appwrite_typed/src/oauth_token.dart';
 import 'package:appwrite_typed/src/row_events.dart';
 import 'package:appwrite_typed/src/team_exceptions.dart';
 import 'package:appwrite_typed/src/teams.dart';
@@ -315,6 +316,9 @@ final class MagicLinkCallback extends AuthCallback {
 /// when it is no longer needed.
 final class AccountAuth<I extends Object, P, L> {
   /// Creates an [AccountAuth].
+  ///
+  /// `browser` and `oauthReturn` are the browser of [createOAuthToken] and
+  /// the address it comes back to; a test puts its own in their place.
   AccountAuth({
     required this._account,
     required this._toId,
@@ -324,6 +328,8 @@ final class AccountAuth<I extends Object, P, L> {
     this._store = const Option.none(),
     this._realtime = const Option.none(),
     this._teams = const Option.none(),
+    this._browser = signInInBrowser,
+    this._oauthReturn = oauthReturnOf,
   }) {
     _keeping = _store.map(
       (store) => _state.stream
@@ -342,6 +348,8 @@ final class AccountAuth<I extends Object, P, L> {
   final Option<AuthStore> _store;
   final Option<Realtime> _realtime;
   final Option<Teams> _teams;
+  final BrowserSignIn _browser;
+  final Future<OAuthReturn> Function(String project) _oauthReturn;
 
   /// The accounts as the server described them, to keep them as they came.
   final _described = Expando<models.User>();
@@ -776,6 +784,50 @@ final class AccountAuth<I extends Object, P, L> {
       scopes: scopes.isEmpty ? null : scopes,
     ),
   );
+
+  /// Signs in at [provider] in the browser, as [signInWithOAuth] does, but
+  /// gives a one-time secret for the account instead of a session: nobody
+  /// is signed in on this device yet, and [state] does not change.
+  ///
+  /// For an application whose own server starts the session, such as a
+  /// site rendered on the server or a function: the application hands the
+  /// token to it, and the server trades it with `createSession` of its SDK.
+  /// The client can trade it itself too, with [signInWithCustomToken]. The
+  /// server takes the secret for a minute.
+  ///
+  /// The browser comes back as for [signInWithOAuth]: to the address
+  /// `appwrite-callback-<project id>`, to a free port of `localhost` on
+  /// Windows and Linux, and to the page `auth.html` of the application on
+  /// the web, which must be a platform of the project. A user who closes the
+  /// browser gets [SignInCancelled]; what the provider or the server refused
+  /// arrives as for [signInWithOAuth].
+  TaskEither<SignInException, OAuthToken<I>> createOAuthToken({
+    required OAuthProvider provider,
+    List<String> scopes = const [],
+  }) => TaskEither.tryCatch(() async {
+    final client = _account.client;
+    final project = client.config['project'] ?? '';
+    final back = await _oauthReturn(project);
+    final endpoint = Uri.parse(client.endPoint);
+    final url = endpoint.replace(
+      path: '${endpoint.path}/account/tokens/oauth2/${provider.value}',
+      queryParameters: {
+        'project': project,
+        'success': back.address,
+        'failure': back.address,
+        if (scopes.isNotEmpty) 'scopes[]': scopes,
+      },
+    );
+    final token = oauthTokenIn(
+      Uri.parse(
+        await _browser(
+          url: url.toString(),
+          callbackUrlScheme: back.callbackUrlScheme,
+        ),
+      ),
+    );
+    return OAuthToken(userId: _toId(token.userId), secret: token.secret);
+  }, SignInException.fromError);
 
   /// Signs in with an ID token the application got from Google natively,
   /// for example through Credential Manager on Android, and announces it on
