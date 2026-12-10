@@ -292,9 +292,9 @@ void main() {
     });
   });
 
-  group('ExecutionFailure.fromError', () {
+  group('executionFailureOf', () {
     ExecutionFailure classify(Object error) =>
-        ExecutionFailure.fromError(error, StackTrace.empty);
+        executionFailureOf(error, StackTrace.empty);
 
     test('a function that is not there to run is unavailable', () {
       for (final type in [

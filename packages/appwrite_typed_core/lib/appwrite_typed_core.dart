@@ -16,6 +16,7 @@ export 'src/call_timeout.dart';
 export 'src/column_conversions.dart';
 export 'src/column_operators.dart';
 export 'src/enum_value.dart';
+export 'src/executions.dart';
 export 'src/failures.dart';
 export 'src/file_exceptions.dart';
 export 'src/files.dart';

@@ -85,6 +85,7 @@ YAML-спеки рабочий пакет.
 | Locale, Avatars и Presences на сервере: `LocaleClient`, `AvatarsClient` с фото любого пользователя, `ProjectPresences` | есть, проверено на сервере |
 | Presence: кто онлайн, статус, живой список | есть, проверено на сервере |
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
+| Функции на сервере: клиент функции в пакете с `target: server` — вызов с ключом, выполнения всех, удаление выполнения; `FunctionExecutions` | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы внутри функции, `uses` | есть, проверено на сервере |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
 | Файлы на сервере: клиенты бакетов в пакете с `target: server`, `BucketFiles` для бакета по id, бакеты `ProjectBuckets`, токены файлов `tokens` | есть, проверено на сервере |
@@ -4892,7 +4893,7 @@ class CachedPost with CachedPostMappable { ... }
 | Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
 | У бакета пакета без `target: server` есть `tokens` | Перенести бакет в пакет с `target: server` |
-| В пакете с `target: server` есть `auth` или `functions`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`, ни `messaging`, ни `teams`. У таблицы в `uses` функции есть `files`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
+| В пакете с `target: server` есть `auth`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`, ни `messaging`, ни `teams`, ни `functions`. У таблицы в `uses` функции есть `files`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
 | `createRows`, `upsertRows`, `updateRows` или `deleteRows` в пакете без `target: server`, или у таблицы с колонкой-связью | Перенести в пакет с `target: server`; у таблицы со связями — убрать: сервер их там не выполняет |
 | Таблица в `uses` функции без `operations` или с пустым списком, с `watch`, `streams` или `files`; `uses` без `package` или без `database` в спеке | Перечислить операции (у связанной таблицы — `client: false`), убрать то, чего в функции нет, добавить `package` и `database` |
 | Структура в `json` таблицы из `uses`, которую берёт и маршрут той же функции | Описать колонку своей структурой |
@@ -5885,6 +5886,60 @@ await presences
 `Forbidden`, `RateLimited`, `ServerError`, `Unexpected`. Ключу нужны
 `locale.read`, `avatars.read`, `presences.read` и `presences.write`.
 
+### Функции на сервере: клиент функции с ключом
+
+`functions` в пакете с `target: server` описывается так же, как во Flutter
+(см. «Функции: вызов с клиента»), и даёт тот же клиент с теми же методами
+маршрутов и семействами ошибок, но на `dart_appwrite`: функцию вызывает
+другая функция или бэкенд с API-ключом.
+
+```yaml
+packages:
+  products_server:
+    target: server
+    functions:
+      pricing:
+        routes:
+          getPrice:
+            method: GET
+            path: /prices/$sku
+            output: Price
+            errors:
+              404: NotFound
+```
+
+```dart
+final client = AppwriteServer.connect(endpoint: e, project: p, apiKey: key).client;
+final pricing = PricingFunctionClient(functions: Functions(client));
+
+final price = await pricing.getPrice(sku: 'A-1').run();
+
+// Выполнения всех пользователей, не только свои
+final failed = await pricing
+    .getExecutions(where: [ExecutionFields.state.equal(ExecutionState.failed)])
+    .run();
+await pricing.deleteExecution(executionId: id).run();
+```
+
+Отличия от клиента во Flutter:
+
+- **Ключ, а не пользователь.** Ключ запускает функцию, даже если её
+  `execute` пуст, и видит выполнения всех, кто её вызывал. Ключу нужны
+  `execution.read` и `execution.write`.
+- **`deleteExecution`** удаляет выполнение со всем, что сервер о нём хранит:
+  состояние, код ответа, логи. Ожидающее выполнение удаляется до запуска, и
+  функция тогда не выполняется. Нет функции или выполнения —
+  `DeleteExecutionNotFound`.
+- **`FunctionExecutions`** из `appwrite_typed_server` — то же для функции по
+  id, без спеки: `call`, `start`, `get`, `list`, `delete` и ответ функции
+  как есть, `FunctionResponse`.
+
+Модели и семейства ошибок выполнений — `ExecutionId`, `ExecutionState`,
+`FunctionResponse`, `ExecutionFailure`, `GetExecutionException`,
+`GetExecutionsException` — общие с клиентом и лежат в ядре.
+`FunctionExecution` у каждого пакета своя: в ней метод запроса — enum его
+SDK.
+
 ## Версии и совместимость
 
 ### Правило
@@ -5974,7 +6029,8 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Locale на сервере (`dart_appwrite`) | все 8 методов: `LocaleClient` из `appwrite_typed_server`. См. «Locale, Avatars и Presences на сервере» |
 | Avatars на сервере (`dart_appwrite`) | 10 из 11 методов: картинки и фото любого пользователя — `AvatarsClient`. `updatePhoto` меняет фото вошедшего пользователя, а ключ никого не представляет — нет |
 | Presences на сервере (`dart_appwrite`) | все 5 методов: `ProjectPresences` — запись для любого пользователя и с любыми правами, чтение по id и по пользователю, страница с фильтрами, изменение, удаление. `ttl` списка и `purge` не взяты |
-| Остальное серверное API (`dart_appwrite`): Databases, Functions, Sites и другие | нет |
+| Functions на сервере (`dart_appwrite`) | 4 метода выполнений: `createExecution`, `getExecution`, `listExecutions`, `deleteExecution` — клиент функции из `functions` пакета с `target: server`, или `FunctionExecutions` по id функции. Управление функциями, сборками и переменными (CRUD функций, деплойменты) — нет: это делает `awgen deploy`. См. «Функции на сервере» |
+| Остальное серверное API (`dart_appwrite`): Databases, управление Functions, Sites и другие | нет |
 
 ### Методы TablesDB клиентского SDK
 
@@ -7064,6 +7120,26 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`, с API-ключом. Тест соз
 | `get`, `getOf`, `list` с фильтром по пользователю; `getOf` несуществующего | запись; одна на странице, `total` 1; `None` |
 | `update` статуса и метаданных; `update` с чужим `userId` | остальное прежнее, права — пользователя (второй `set` их не передал); `UpdateProjectPresenceNotFound` (`user_not_found`) |
 | `delete`; `get`, снова `delete`, `getOf` | `GetProjectPresenceNotFound`, `DeleteProjectPresenceNotFound`, `None` |
+
+### Функции на сервере
+
+Живой тест `packages/appwrite_typed_server/test/live/executions_live_test.dart`,
+Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`, с API-ключом. Тест вызывает
+функцию `appwrite-typed-auth`, которую ставят живые тесты входа, по пути
+`/frl390-probe`: функция отвечает 400 и никого не впускает. Все выполнения,
+которые тест сделал, он удаляет.
+
+| Что | Результат |
+|---|---|
+| `call` синхронно | ответ функции: 400 и её тело, выполнение `completed` |
+| `get` того же выполнения; `list` с фильтром по пути | `completed`, код 400, путь; выполнение на странице. Тела ответа сервер не хранит |
+| `delete`; затем `get` и снова `delete` | 204; `GetExecutionNotFound`, `DeleteExecutionNotFound` (`execution_not_found`) |
+| `start` асинхронно и сразу `delete` | выполнение `waiting` удаляется, `get` — `GetExecutionNotFound`; функция не запускается |
+| `call` функции, которой нет | `ExecutionUnavailable` (`function_not_found`) |
+
+Генератор: `products_server` в `examples/catalog` получает клиент функции
+`pricing`; сама функция на сервере не создавалась — клиент тот же, что во
+Flutter, где он проверен целиком.
 
 ### Не подтверждено
 

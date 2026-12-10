@@ -13,7 +13,8 @@ both use. The description of a stored file, `StoredFile`, file links
 (`FileLink`, `fileUrlOf`), the check of an upload against its bucket, and
 the failures of files (`UploadFileException` and the rest). The models and failures of the locale, of images and of user photos, and
 the presences of users, `UserPresence`, shared by both clients. Teams and their members, `AuthTeam` and `AuthTeamMember`, read with the
-roles and preferences of a spec by `TeamReader`. The id of a subscriber of a messaging topic, `SubscriberId`, made from
+roles and preferences of a spec by `TeamReader`. The executions of functions: `ExecutionId`, `ExecutionState`, the answer
+of a function, `FunctionResponse`, and their failures. The id of a subscriber of a messaging topic, `SubscriberId`, made from
 the topic and the target the same way on the device and on the server. It depends on no Appwrite SDK and runs on Dart `^3.8`, so
 Appwrite's older function runtimes load it.
 
