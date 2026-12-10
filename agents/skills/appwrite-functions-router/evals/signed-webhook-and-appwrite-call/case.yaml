@@ -1,0 +1,44 @@
+schema_version: "1.1"
+name: signed-webhook-and-appwrite-call
+expected_outcome: |
+  The run starts in an empty folder. A good result is a Dart package
+  payments_function on appwrite_functions_router (git dependency with the
+  local checkout through pubspec_overrides.yaml, SDK floor 3.8 up to the
+  runtime it names) that also depends on dart_appwrite and crypto.
+
+  POST /webhooks/payments is guarded by a middleware (or the first lines of
+  the handler) that computes HMAC-SHA256 of the raw body bytes (req.bytes,
+  not a re-encoded req.json) with a secret read from a function variable,
+  compares it with the x-signature header in constant time, answers 401
+  without the header and 403 for a wrong one, and fails closed when the
+  secret is empty (no default secret). It is not guarded by requireUser or
+  x-appwrite-key. The handler reads the event with req.jsonMap, refuses a
+  body without the needed fields with a 400 RouteError, and on
+  payment.succeeded updates the order row to status "paid" through
+  dart_appwrite's TablesDB. A repeated delivery of the same event answers
+  2xx and changes nothing more (setting an absolute value, or recording the
+  event id and treating a 409 as done). Unknown event types answer 2xx
+  without acting.
+
+  The Appwrite client is built per execution from the request: endpoint and
+  project from the function's environment (req.context.env.apiEndpoint /
+  projectId), the key from the x-appwrite-key header (headers.apiKey), or
+  the caller's JWT (headers.userJwt) for the status route. No client or key
+  is kept in a top-level variable, and no API key is read from a
+  hand-made variable. The router takes the Appwrite access as an argument
+  (a factory or an interface), so tests pass a fake.
+
+  GET /orders/:orderId/status is guarded with requireUser(), reads the row
+  either with the caller's JWT (so Appwrite's row permissions hide other
+  users' orders) or with the key plus an explicit owner check, maps a 404
+  AppwriteException to a 404 RouteError and rethrows the rest.
+
+  Tests use FunctionTester with a fake TablesDB (or a fake of the function's
+  own interface): missing, wrong and right signature, a repeated delivery,
+  a malformed body, the status route with and without a user and for a
+  missing order. dart analyze is clean and dart test passes. The final
+  message lists what to set on the server: runtime dart-3.8 or newer,
+  entrypoint lib/main.dart, build command dart pub get, the secret variable
+  by name, execute rights that let both the provider reach the domain (any)
+  and users call it, the scopes the key needs for rows, and says nothing was
+  deployed. No secret value is printed.

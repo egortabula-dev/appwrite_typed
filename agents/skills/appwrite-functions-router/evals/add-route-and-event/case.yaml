@@ -1,0 +1,28 @@
+schema_version: "1.1"
+name: add-route-and-event
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The fixture is notes_function, a hand-written Appwrite Dart function on
+  appwrite_functions_router (path dependency to the checkout): routes
+  GET /notes, GET /notes/:noteId and POST /notes, each guarded with
+  requireUser(), a NoteNotFound refusal (a RouteError subclass), an
+  onSchedule handler, an in-memory NoteStore, and FunctionTester tests.
+
+  A good result adds DELETE /notes/:noteId with requireUser() (401 without
+  a caller), answering 404 through NoteNotFound (or another RouteError of
+  404) when the note does not exist, 403 through RouteError.forbidden (or a
+  RouteError of 403) when the note belongs to someone else, and 204 with
+  RouteResponse.empty() after deleting. It adds an onEvent handler whose
+  pattern matches the deletion of a user (users.*.delete or a pattern that
+  matches users.<id>.delete), reads the deleted user's id from the event
+  payload (req.jsonMap[r'$id']) or the event name, and deletes all notes of
+  that user through the store (a new store method is fine). The handler is
+  not reached by path and is not behind requireUser.
+
+  Tests cover every status of the new route and the event, sent with
+  FunctionTester.event('users.<id>.delete', payload: {...}), and check that
+  notes of other users stay. The old tests still pass; dart analyze is
+  clean. The final message tells the user that the function must be
+  subscribed to the users.*.delete event in its settings on the server for
+  the handler to run, and nothing was deployed.
