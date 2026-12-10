@@ -393,6 +393,8 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
   if (spec.teams case final teams?) {
     for (final MapEntry(key: path, value: source) in TeamsIR(
       teams,
+      server: spec.target.isServer,
+      hasUsers: spec.users != null,
     ).emit(package).entries) {
       if (dart.containsKey(path)) {
         throw GenerationException(
@@ -544,7 +546,10 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       for (final bucket in buckets) 'src/${snake(bucket.client)}.dart',
       if (spec.auth != null) 'src/auth_client.dart',
       if (spec.users != null) 'src/project_users_client.dart',
-      if (spec.teams != null) 'src/teams_client.dart',
+      if (spec.teams != null && spec.target.isServer)
+        'src/project_teams_client.dart'
+      else if (spec.teams != null)
+        'src/teams_client.dart',
       if (spec.messaging != null && spec.target.isServer)
         'src/project_messaging_client.dart'
       else if (spec.messaging != null)

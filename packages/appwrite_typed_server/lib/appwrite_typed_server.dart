@@ -19,6 +19,8 @@ export 'src/messaging_exceptions.dart';
 export 'src/row_extension.dart';
 export 'src/server_connection.dart';
 export 'src/session.dart';
+export 'src/team_exceptions.dart';
+export 'src/teams.dart';
 export 'src/topics.dart';
 export 'src/transactions.dart';
 export 'src/users.dart';

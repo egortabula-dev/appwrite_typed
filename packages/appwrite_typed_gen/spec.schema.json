@@ -96,7 +96,7 @@
             "flutter",
             "server"
           ],
-          "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients without `watch` and `streams`, bucket clients without `watch`, and the client of the users of the project, but no `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows and on the permissions of a row."
+          "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients without `watch` and `streams`, bucket clients without `watch`, the client of the users of the project, `ProjectMessagingClient` for `messaging` and `ProjectTeamsClient` for `teams`, but no `auth` or `functions`; only it offers the operations on many rows and on the permissions of a row."
         }
       }
     },
@@ -520,7 +520,7 @@
           "teams": {
             "type": "object",
             "additionalProperties": false,
-            "description": "The client of the teams of the signed-in account: creating them, the members, the roles and the invitations. Generates `TeamsClient`, the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`, and adds `acceptTeamInvitation` to the auth client. Needs `auth` in the same package. `teams: {}` is enough: the only role is then `owner`.",
+            "description": "Teams. In a package with `target: flutter`: the client of the teams of the signed-in account (creating them, the members, the roles and the invitations), `TeamsClient`, which needs `auth` in the same package and adds `acceptTeamInvitation` to the auth client. In a package with `target: server`: `ProjectTeamsClient`, which manages any team of the project with an API key and adds members without an invitation. Both generate the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`. `teams: {}` is enough: the only role is then `owner`.",
             "properties": {
               "roles": {
                 "type": "array",
@@ -593,7 +593,7 @@
               "flutter",
               "server"
             ],
-            "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients without `watch` and `streams`, bucket clients without `watch`, and the client of the users of the project, but no `auth`, `teams`, `messaging` or `functions`; only it offers the operations on many rows and on the permissions of a row."
+            "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients without `watch` and `streams`, bucket clients without `watch`, the client of the users of the project, `ProjectMessagingClient` for `messaging` and `ProjectTeamsClient` for `teams`, but no `auth` or `functions`; only it offers the operations on many rows and on the permissions of a row."
           },
           "messaging": {
             "type": "object",
@@ -1077,7 +1077,7 @@
     "teams": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The client of the teams of the signed-in account: creating them, the members, the roles and the invitations. Generates `TeamsClient`, the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`, and adds `acceptTeamInvitation` to the auth client. Needs `auth` in the same package. `teams: {}` is enough: the only role is then `owner`.",
+      "description": "Teams. In a package with `target: flutter`: the client of the teams of the signed-in account (creating them, the members, the roles and the invitations), `TeamsClient`, which needs `auth` in the same package and adds `acceptTeamInvitation` to the auth client. In a package with `target: server`: `ProjectTeamsClient`, which manages any team of the project with an API key and adds members without an invitation. Both generate the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`. `teams: {}` is enough: the only role is then `owner`.",
       "properties": {
         "roles": {
           "type": "array",

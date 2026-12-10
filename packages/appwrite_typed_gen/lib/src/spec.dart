@@ -1791,7 +1791,8 @@ class ProjectSpec {
       final teams = teamsNode == null
           ? null
           : problems.guard(() {
-              // A server package is told that it has no teams at all.
+              // A server package manages teams with its key, signed in as
+              // nobody.
               if (authNode == null && target != Target.server) {
                 throw GenerationException(
                   '$at: `teams` needs `auth` in the same package. Accepting '
@@ -1842,11 +1843,13 @@ class ProjectSpec {
           authNode == null &&
           messagingNode == null &&
           usersNode == null &&
+          (target != Target.server || teamsNode == null) &&
           (holder['functions']?.map().isEmpty ?? true)) {
         throw GenerationException(
           target == Target.server
               ? '$at needs a `tables` mapping, a `buckets` mapping, a `users` '
-                    'mapping, a `messaging` mapping, or several of them.'
+                    'mapping, a `messaging` mapping, a `teams` mapping, or '
+                    'several of them.'
               : '$at needs a `tables` mapping, a `buckets` mapping, an '
                     '`auth` mapping, a `messaging` mapping, a `functions` '
                     'mapping, or several of them.',
@@ -2207,7 +2210,6 @@ void _checkServer(
 ) {
   for (final (key, what) in const [
     ('auth', 'the account of the user'),
-    ('teams', 'the teams of the account'),
     ('functions', 'the clients that call functions'),
   ]) {
     if (holder[key] case final node?) {

@@ -11,7 +11,8 @@ second factors, read from maps by `AccountReader`, and the failures of the users
 (`GetProjectUserException` and the rest), which the device and the server
 both use. The description of a stored file, `StoredFile`, file links
 (`FileLink`, `fileUrlOf`), the check of an upload against its bucket, and
-the failures of files (`UploadFileException` and the rest). The id of a subscriber of a messaging topic, `SubscriberId`, made from
+the failures of files (`UploadFileException` and the rest). Teams and their members, `AuthTeam` and `AuthTeamMember`, read with the
+roles and preferences of a spec by `TeamReader`. The id of a subscriber of a messaging topic, `SubscriberId`, made from
 the topic and the target the same way on the device and on the server. It depends on no Appwrite SDK and runs on Dart `^3.8`, so
 Appwrite's older function runtimes load it.
 
