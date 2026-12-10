@@ -1864,7 +1864,7 @@ $auth
       final withFeatures = generateWith(
         '  methods: [emailPassword]\n'
         '  features: [emailVerification, phoneVerification, '
-        'passwordRecovery, mfa, identities, jwt, push, '
+        'passwordRecovery, mfa, identities, jwt, passkeys, push, '
         'watch]',
       )['lib/src/auth_client.dart']!;
 
@@ -1891,6 +1891,10 @@ $auth
         'getIdentities()',
         'removeIdentity({',
         'createJwt({',
+        'getPasskeys()',
+        'addPasskey({',
+        'renamePasskey({',
+        'removePasskey({',
         'registerPushTarget({',
         'updatePushTarget({',
         'removePushTarget({',
@@ -1921,9 +1925,12 @@ $auth
       final byLink = client('magicUrl');
       final byPhone = client('phoneOtp');
       final anonymous = client('anonymous');
+      final byPasskey = client('passkey');
       final all = client('emailPassword, emailOtp, magicUrl, anonymous');
 
       // Assert
+      expect(byPasskey, contains('signInWithPasskey({'));
+      expect(all, isNot(contains('signInWithPasskey')));
       expect(byPhone, contains('sendPhoneSignInCode({'));
       expect(byPhone, contains('signInWithPhoneCode('));
       expect(

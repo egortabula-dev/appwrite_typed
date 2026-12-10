@@ -33,6 +33,7 @@ const _families =
       'ConfirmMfaChallenge': ConfirmMfaChallengeException.fromError,
       'MfaAuthenticator': MfaAuthenticatorException.fromError,
       'MfaRecoveryCodes': MfaRecoveryCodesException.fromError,
+      'Passkey': PasskeyException.fromError,
       'UploadFile': uploadFileExceptionOf,
       'GetFile': getFileExceptionOf,
       'GetExecution': getExecutionExceptionOf,

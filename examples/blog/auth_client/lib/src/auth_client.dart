@@ -482,6 +482,29 @@ class AuthClient {
         ),
       );
 
+  /// Signs in with a passkey of the device and announces it on [state].
+  ///
+  /// No email or id is asked for: [ceremony] gets the options of the server
+  /// and performs `navigator.credentials.get` with them, or what the platform
+  /// has for it; the user picks a passkey, and the token the server gives is
+  /// traded for a session at once. The session passes the second factor too.
+  ///
+  /// A ceremony that gives `None` ends in [SignInCancelled]. Passkeys turned
+  /// off in the project give [SignInMethodDisabled].
+  TaskEither<SignInException, AuthUser> signInWithPasskey({
+    required PasskeyCeremony ceremony,
+  }) => _auth
+      .signInWithPasskey(ceremony: ceremony)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signInWithPasskey',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
   /// Ends the current session and announces it on [state]. A session that
   /// has ended already is a success too.
   TaskEither<SignOutException, Unit> signOut() => _auth
@@ -1202,6 +1225,79 @@ class AuthClient {
           targetKind: CallTargetKind.account,
           target: 'account',
           itemId: Some(identityId.value),
+        ),
+      );
+
+  /// Reads the passkeys of the account whose registration is finished.
+  TaskEither<PasskeyException, List<AuthPasskey>> getPasskeys() => _auth
+      .getPasskeys()
+      .timedOut(_timeout, PasskeyTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getPasskeys',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
+  /// Adds a passkey to the account: [ceremony] has the authenticator of the
+  /// device create a credential with the options of the server
+  /// (`navigator.credentials.create`), and the server verifies it.
+  ///
+  /// The session must have been made, or have passed a second factor, in
+  /// the last ten minutes: otherwise [PasskeyReauthenticationRequired]. A
+  /// ceremony that gives `None` ends in [PasskeyCancelled].
+  TaskEither<PasskeyException, AuthPasskey> addPasskey({
+    required PasskeyCeremony ceremony,
+    Option<String> name = const Option.none(),
+  }) => _auth
+      .addPasskey(ceremony: ceremony, name: name)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'addPasskey',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
+  /// Gives the passkey [passkeyId] the name [name], up to 128 characters.
+  TaskEither<PasskeyException, AuthPasskey> renamePasskey({
+    required PasskeyId passkeyId,
+    required String name,
+  }) => _auth
+      .renamePasskey(passkeyId: passkeyId, name: name)
+      .timedOut(_timeout, PasskeyTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'AuthClient',
+          method: 'renamePasskey',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+          itemId: Some(passkeyId.value),
+        ),
+      );
+
+  /// Removes the passkey [passkeyId] from the account: it no longer signs
+  /// in, though the device may keep it. It needs a session made in the last
+  /// ten minutes, as [addPasskey] does.
+  TaskEither<PasskeyException, Unit> removePasskey({
+    required PasskeyId passkeyId,
+  }) => _auth
+      .removePasskey(passkeyId: passkeyId)
+      .timedOut(_timeout, PasskeyTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'AuthClient',
+          method: 'removePasskey',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+          itemId: Some(passkeyId.value),
         ),
       );
 

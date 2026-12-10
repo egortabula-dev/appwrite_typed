@@ -244,7 +244,7 @@
                 "type": "array",
                 "minItems": 1,
                 "uniqueItems": true,
-                "description": "The ways to sign in the client offers: an email and a password, a code sent by email, a code sent by SMS, a link sent by email, an anonymous account, OAuth providers through the browser, ID tokens of Google and Apple obtained natively, and a token issued by a server of the application.",
+                "description": "The ways to sign in the client offers: an email and a password, a code sent by email, a code sent by SMS, a link sent by email, an anonymous account, OAuth providers through the browser, ID tokens of Google and Apple obtained natively, a token issued by a server of the application, and a passkey of the device (passkey).",
                 "items": {
                   "oneOf": [
                     {
@@ -254,7 +254,8 @@
                         "phoneOtp",
                         "magicUrl",
                         "anonymous",
-                        "customToken"
+                        "customToken",
+                        "passkey"
                       ]
                     },
                     {
@@ -447,11 +448,12 @@
                     "mfa",
                     "identities",
                     "jwt",
+                    "passkeys",
                     "push",
                     "watch"
                   ]
                 },
-                "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
+                "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), the passkeys of the account: listing, adding, renaming, removing (passkeys), registering the device for push notifications (push), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
               }
             }
           },
@@ -801,7 +803,7 @@
           "type": "array",
           "minItems": 1,
           "uniqueItems": true,
-          "description": "The ways to sign in the client offers: an email and a password, a code sent by email, a code sent by SMS, a link sent by email, an anonymous account, OAuth providers through the browser, ID tokens of Google and Apple obtained natively, and a token issued by a server of the application.",
+          "description": "The ways to sign in the client offers: an email and a password, a code sent by email, a code sent by SMS, a link sent by email, an anonymous account, OAuth providers through the browser, ID tokens of Google and Apple obtained natively, a token issued by a server of the application, and a passkey of the device (passkey).",
           "items": {
             "oneOf": [
               {
@@ -811,7 +813,8 @@
                   "phoneOtp",
                   "magicUrl",
                   "anonymous",
-                  "customToken"
+                  "customToken",
+                  "passkey"
                 ]
               },
               {
@@ -1004,11 +1007,12 @@
               "mfa",
               "identities",
               "jwt",
+              "passkeys",
               "push",
               "watch"
             ]
           },
-          "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), registering the device for push notifications (push), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
+          "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), the passkeys of the account: listing, adding, renaming, removing (passkeys), registering the device for push notifications (push), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
         }
       }
     },

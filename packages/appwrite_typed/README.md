@@ -916,6 +916,7 @@ await auth.signOut().run();
 | `oauthNative: [google, apple]` | `signInWithGoogle`, `signInWithApple` | нативный вход по ID-токену провайдера, без браузера |
 | `oauthNative: [{yandex: {clientId: ...}}]` | `signInWithYandex` | нативный вход по токену провайдера через функцию, которую ставит `deploy` |
 | `customToken` | `signInWithCustomToken` | вход по токену, который выпустил свой сервер |
+| `passkey` | `signInWithPasskey` | вход passkey устройства, без почты и пароля |
 
 ```dart
 // Код на почту
@@ -1139,6 +1140,66 @@ await auth.createJwt(lifetime: const Some(Duration(minutes: 5))).run();
 Проверено на сервере 2.7.3, тест `jwt_live_test.dart`: гость, токен по
 умолчанию и его приём сервером по заголовку `X-Appwrite-JWT`, сроки в минуту
 и в час, отказ токену после выхода.
+
+**Passkeys.** Возможность `passkeys` в `features` даёт список passkey
+аккаунта и управление ими, способ `passkey` в `methods` — вход passkey.
+Церемонию WebAuthn на устройстве выполняет приложение, клиент получает её
+функцией `PasskeyCeremony`: она берёт параметры `publicKey`, которые
+сделал сервер, и возвращает учётные данные аутентификатора в JSON-виде
+`PublicKeyCredential.toJSON()`, или `None`, если пользователь отказался.
+В вебе это `navigator.credentials`, на Android и iOS — плагин passkeys по
+выбору приложения; зависимости от плагина у пакета нет, как и у нативного
+входа Google и Apple.
+
+```dart
+Future<Option<Map<String, dynamic>>> ceremony(
+  Map<String, dynamic> publicKey,
+) async {
+  // create, если в publicKey есть user, иначе get
+}
+
+await auth.addPasskey(ceremony: ceremony, name: const Some('Телефон')).run();
+await auth.getPasskeys().run(); // List<AuthPasskey>: id, name, createdAt, lastUsedAt
+await auth.renamePasskey(passkeyId: id, name: 'Ноутбук').run();
+await auth.removePasskey(passkeyId: id).run();
+
+await auth.signInWithPasskey(ceremony: ceremony).run();
+```
+
+- **Добавление — три шага в одном методе:** сервер создаёт регистрацию и
+  параметры, церемония создаёт ключ, сервер проверяет его. Незавершённая
+  регистрация в списке не видна.
+- **Вход без почты и id:** пользователь выбирает passkey на устройстве,
+  сервер проверяет его и выдаёт токен на минуту, клиент сразу меняет его на
+  сессию. Passkey проверяет пользователя сам, поэтому сессия проходит и
+  второй фактор.
+- **Добавить и удалить можно только в свежей сессии:** созданной или
+  прошедшей второй фактор за последние 10 минут. Иначе
+  `PasskeyReauthenticationRequired`: войти заново и повторить.
+- **Не больше 10 passkey** на аккаунт: `PasskeyLimitReached`.
+- **Проект должен быть настроен:** в политике passkeys задан домен
+  приложения (relying party), и он добавлен как веб-платформа. Без этого
+  сервер отвечает 501 — `PasskeyDisabled` и `SignInMethodDisabled` — ещё до
+  церемонии.
+
+| Что случилось | Ошибка |
+|---|---|
+| Пользователь отменил церемонию | `PasskeyCancelled`, `SignInCancelled` |
+| Passkeys не настроены в проекте | `PasskeyDisabled`, `SignInMethodDisabled` |
+| Сессия старше 10 минут | `PasskeyReauthenticationRequired` |
+| Такого passkey у аккаунта нет | `PasskeyNotFound` |
+| Ключ уже зарегистрирован | `PasskeyAlreadyExists` |
+| У аккаунта уже 10 passkey | `PasskeyLimitReached` |
+| Сервер не принял учётные данные | `PasskeyInvalid`, `SignInInvalidToken` |
+| Аккаунт заблокирован | `SignInBlocked` |
+| Никто не вошёл | `PasskeyNotSignedIn` |
+
+Проверено на сервере 2.7.3, тест `passkeys_live_test.dart`: у нового
+аккаунта список пуст; переименование и удаление несуществующего passkey —
+`PasskeyNotFound`; в проекте без настроенных passkeys добавление и вход
+отклоняются до церемонии, а сессия остаётся. Саму церемонию на сервере
+проверить нельзя: нужен настоящий аутентификатор и настроенный домен. Её
+ход — запросы, отмена, обмен токена на сессию — проверен тестами.
 
 **Сохранённый аккаунт (`AuthStore`).** Клиент может помнить аккаунт между
 запусками приложения, чтобы при старте показать его сразу, не дожидаясь
@@ -1590,7 +1651,7 @@ await auth.signInWithCustomToken(userId: userId, secret: secret).run();
 
 Порядок остальных способов входа записан в
 [проекте ядра](doc/auth-core.md): код по SMS, OAuth через веб, нативные
-провайдеры, второй фактор; passkeys и LDAP записаны, но пока не делаются.
+провайдеры, второй фактор, passkeys; LDAP записан, но пока не делается.
 
 **Подтверждение почты и восстановление пароля** включаются в `features`.
 Каждое работает двумя способами: кодом из письма и ссылкой из письма.
@@ -6228,7 +6289,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 |---|---|
 | TablesDB | см. таблицу ниже |
 | Realtime | события строк таблицы и файлов бакета: операция `watch`; именованные потоки строк с фильтрами из спеки — `streams`. Аккаунт: `watch` в `features`. Presence — `PresenceClient.watch`. Команды и участники — `watchTeams`, `watchTeam`, `watchMembers` клиента команд; выполнения — `watchExecutions`, `watchExecution` клиента функции |
-| Account (авторизация) | вход по почте и паролю, по коду, по ссылке, анонимный, через OAuth в браузере и OAuth-токен для своего сервера, нативный по ID-токену Google и Apple, по своему токену; поток состояния, сессии, изменение аккаунта, подтверждение почты и восстановление пароля — 48 методов из 82 (`createOAuth2Token` — своим кодом, см. «Токен вместо сессии»). См. раздел «Авторизация» и [проект ядра](doc/auth-core.md) |
+| Account (авторизация) | вход по почте и паролю, по коду, по ссылке, анонимный, через OAuth в браузере и OAuth-токен для своего сервера, нативный по ID-токену Google и Apple, по своему токену, passkey; поток состояния, сессии, изменение аккаунта, подтверждение почты и восстановление пароля — 48 методов из 82 (`createOAuth2Token` — своим кодом, см. «Токен вместо сессии»). См. раздел «Авторизация» и [проект ядра](doc/auth-core.md) |
 | Storage | все 8 методов клиентского SDK, включая виртуальные папки `folder`, и события Realtime по файлам, см. раздел «Storage: бакеты и файлы» |
 | Messaging | оба метода клиентского SDK: подписка цели на тему и отписка, см. раздел «Messaging: подписка на темы» |
 | Functions | все 3 метода клиентского SDK: `createExecution` — вызов по маршрутам из спеки, синхронно, асинхронно и в заданное время, со своими заголовками; `getExecution` и `listExecutions` — состояние выполнения и страница выполнений. См. раздел «Функции: вызов с клиента» |

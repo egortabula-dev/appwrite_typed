@@ -14,6 +14,7 @@ import 'package:appwrite_typed/src/identities.dart';
 import 'package:appwrite_typed/src/jwt.dart';
 import 'package:appwrite_typed/src/mfa.dart';
 import 'package:appwrite_typed/src/oauth_token.dart';
+import 'package:appwrite_typed/src/passkeys.dart';
 import 'package:appwrite_typed/src/row_events.dart';
 import 'package:appwrite_typed/src/team_exceptions.dart';
 import 'package:appwrite_typed/src/teams.dart';
@@ -829,6 +830,31 @@ final class AccountAuth<I extends Object, P, L> {
     return OAuthToken(userId: _toId(token.userId), secret: token.secret);
   }, SignInException.fromError);
 
+  /// Signs in with a passkey of the device and announces it on [state].
+  ///
+  /// No email or id is asked for: [ceremony] gets the options of the server,
+  /// the user picks one of their passkeys, and the server checks the
+  /// credential and gives a token, which is traded for a session at once.
+  /// A passkey asks the user to verify themself, so the session passes the
+  /// second factor too.
+  ///
+  /// A ceremony that gives `None` ends in [SignInCancelled]. Passkeys turned
+  /// off in the project give [SignInMethodDisabled]; a credential the server
+  /// cannot verify gives [SignInInvalidToken].
+  TaskEither<SignInException, AuthAccount<I, P, L>> signInWithPasskey({
+    required PasskeyCeremony ceremony,
+  }) => _signIn(() async {
+    final challenge = await _account.createPasskeyToken();
+    final credential = await ceremony(challenge.publicKey);
+    final token = await _account.updatePasskeyToken(
+      challengeId: challenge.$id,
+      credential: credential.getOrElse(
+        () => throw const PasskeyCeremonyCancelled(),
+      ),
+    );
+    return _account.createSession(userId: token.userId, secret: token.secret);
+  });
+
   /// Signs in with an ID token the application got from Google natively,
   /// for example through Credential Manager on Android, and announces it on
   /// [state]. No browser is involved.
@@ -1387,6 +1413,66 @@ final class AccountAuth<I extends Object, P, L> {
     await _account.deleteIdentity(identityId: identityId.value);
     return unit;
   }, RemoveIdentityException.fromError);
+
+  /// Reads the passkeys of the account whose registration is finished.
+  TaskEither<PasskeyException, List<AuthPasskey>> getPasskeys() =>
+      _ask(_account.listPasskeys, PasskeyException.fromError).flatMap(
+        (list) => TaskEither.fromEither(
+          list.passkeys
+              .map((passkey) => _reader.passkey(passkey.toMap()))
+              .toList()
+              .sequenceEither()
+              .mapLeft<PasskeyException>(PasskeyMalformed.new),
+        ),
+      );
+
+  /// Adds a passkey to the account: the server makes the options, [ceremony]
+  /// has the authenticator of the device create a credential with them, and
+  /// the server verifies it.
+  ///
+  /// The session must have been made, or have passed a second factor, in the
+  /// last ten minutes: otherwise [PasskeyReauthenticationRequired]. [name]
+  /// is shown in the list of passkeys; without it the server leaves it
+  /// empty. A ceremony that gives `None` ends in [PasskeyCancelled], and the
+  /// unfinished registration is not listed.
+  TaskEither<PasskeyException, AuthPasskey> addPasskey({
+    required PasskeyCeremony ceremony,
+    Option<String> name = const Option.none(),
+  }) => _ask(() async {
+    final challenge = await _account.createPasskey(name: name.toNullable());
+    final credential = await ceremony(challenge.publicKey);
+    return _account.updatePasskeyVerification(
+      passkeyId: challenge.passkeyId,
+      credential: credential.getOrElse(
+        () => throw const PasskeyCeremonyCancelled(),
+      ),
+    );
+  }, PasskeyException.fromError).flatMap(_passkeyOf);
+
+  /// Gives the passkey [passkeyId] the name [name], up to 128 characters.
+  TaskEither<PasskeyException, AuthPasskey> renamePasskey({
+    required PasskeyId passkeyId,
+    required String name,
+  }) => _ask(
+    () => _account.updatePasskey(passkeyId: passkeyId.value, name: name),
+    PasskeyException.fromError,
+  ).flatMap(_passkeyOf);
+
+  /// Removes the passkey [passkeyId] from the account: it no longer signs
+  /// in, though the device may keep it. Like [addPasskey], it needs a
+  /// session made in the last ten minutes.
+  TaskEither<PasskeyException, Unit> removePasskey({
+    required PasskeyId passkeyId,
+  }) => _ask(() async {
+    await _account.deletePasskey(passkeyId: passkeyId.value);
+    return unit;
+  }, PasskeyException.fromError);
+
+  TaskEither<PasskeyException, AuthPasskey> _passkeyOf(
+    models.Passkey passkey,
+  ) => TaskEither.fromEither(
+    _reader.passkey(passkey.toMap()).mapLeft(PasskeyMalformed.new),
+  );
 
   /// Reads the photo of a user as the bytes of an image: of [userId], or of
   /// the signed-in user when [userId] is left out.

@@ -1,5 +1,6 @@
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/passkeys.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:flutter/services.dart';
 import 'package:fpdart/fpdart.dart';
@@ -324,7 +325,8 @@ sealed class SignInException implements Exception {
     _ when isNoConnection(error) => const SignInNoConnection(),
     AppwriteException(type: 'project_provider_disabled') =>
       const SignInProviderDisabled(),
-    PlatformException(code: 'CANCELED') => const SignInCancelled(),
+    PlatformException(code: 'CANCELED') ||
+    PasskeyCeremonyCancelled() => const SignInCancelled(),
     AppwriteException(
       type: 'user_oauth2_unauthorized' ||
           'user_oauth2_bad_request' ||
@@ -336,7 +338,8 @@ sealed class SignInException implements Exception {
     ) =>
       SignInProviderFailed(Option.fromNullable(message)),
     AppwriteException(code: 409) => const SignInAccountExists(),
-    AppwriteException(type: 'user_invalid_token') => const SignInInvalidToken(),
+    AppwriteException(type: 'user_invalid_token' || 'user_passkey_invalid') =>
+      const SignInInvalidToken(),
     AppwriteException(type: 'user_auth_method_unsupported') =>
       const SignInMethodDisabled(),
     AppwriteException(type: 'user_count_exceeded') =>
@@ -408,7 +411,8 @@ final class SignInProviderDisabled extends SignInException {
   String toString() => 'SignInProviderDisabled()';
 }
 
-/// The user closed the browser before the provider answered.
+/// The user closed the browser before the provider answered, or cancelled
+/// the ceremony of a passkey.
 ///
 /// A provider that is turned off in the project ends here too: the server
 /// shows the user a page saying so, and all the user can do is close it.
@@ -442,7 +446,9 @@ final class SignInAccountExists extends SignInException {
   String toString() => 'SignInAccountExists()';
 }
 
-/// The code or the link is wrong, was used already or has expired.
+/// The code or the link is wrong, was used already or has expired. For a
+/// passkey: the server could not verify the credential, or the project has
+/// no relying party to verify it against.
 final class SignInInvalidToken extends SignInException {
   /// Creates a [SignInInvalidToken].
   const SignInInvalidToken();
@@ -461,7 +467,8 @@ final class SignInUserLimitReached extends SignInException {
   String toString() => 'SignInUserLimitReached()';
 }
 
-/// Signing in with an email and a password is turned off in the project.
+/// This way of signing in is turned off in the project: an email and a
+/// password, or passkeys.
 final class SignInMethodDisabled extends SignInException {
   /// Creates a [SignInMethodDisabled].
   const SignInMethodDisabled();
