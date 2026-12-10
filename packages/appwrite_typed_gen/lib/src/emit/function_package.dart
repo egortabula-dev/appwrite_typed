@@ -776,7 +776,7 @@ enum ${field.enumName} {
 
 /// The versions of appwrite_functions_router the generated code is written
 /// for.
-const routerConstraint = '^0.3.0';
+const routerConstraint = '^0.4.0';
 
 String _pubspec(FunctionPackageSpec package, String dependencies) =>
     '''

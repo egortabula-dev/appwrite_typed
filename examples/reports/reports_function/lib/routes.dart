@@ -19,9 +19,7 @@ class ReportsRoutesImpl extends ReportsRoutes {
   @override
   void configure(FunctionRouter router) {
     router.onSchedule((request) {
-      request.context.log(
-        'Reports of ${envOf(request).reportsRegion} are up to date.',
-      );
+      request.log('Reports of ${envOf(request).reportsRegion} are up to date.');
       return const RouteResponse.empty();
     });
   }
@@ -81,7 +79,7 @@ class ReportsRoutesImpl extends ReportsRoutes {
     RouteRequest request, {
     required ViewEvent input,
   }) async {
-    request.context.log('Viewed ${input.reportId}');
+    request.log('Viewed ${input.reportId}');
     (await tables(request).reportViews
             .createReportView(
               payload: ReportViewCreatePayload(reportId: input.reportId),

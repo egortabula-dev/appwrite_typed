@@ -2538,6 +2538,9 @@ class ReportsRoutesImpl extends ReportsRoutes {
   попадает имя переменной (не значение). Переменные `APPWRITE_*` ставит сам
   Appwrite: их читают из `request.context.env` (`apiEndpoint`, `projectId`
   и другие), а свои без спеки — `request.context.env.variable('KEY')`.
+- **Лог.** В методе маршрута пишут `request.log('…')` и
+  `request.error('…')`: строки уходят в лог своего выполнения, даже когда
+  среда исполняет несколько выполнений одновременно.
 - **`configure`** вызывается один раз, после того как маршруты добавлены:
   здесь middleware и обработчики расписания и событий.
 - **Имена.** Маршрут нельзя назвать `configure`, `env` или `envOf` (а с

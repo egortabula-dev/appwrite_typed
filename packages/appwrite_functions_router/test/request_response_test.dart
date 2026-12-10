@@ -270,6 +270,46 @@ void main() {
       });
     }
   });
+
+  group('logging', () {
+    test('log and error write to their own execution', () async {
+      // Arrange
+      final tester = answering((req) {
+        req
+          ..log('Opened', {'id': 1})
+          ..error('Failed');
+        return const RouteResponse.empty();
+      });
+
+      // Act
+      final response = await tester.get('/');
+
+      // Assert
+      expect(response.logs, ['Opened', contains('"id": 1')]);
+      expect(response.errors, ['Failed']);
+    });
+
+    test('executions that run together keep their own lines', () async {
+      // Arrange
+      final tester = answering((req) async {
+        final name = req.query['name'];
+        req.log('start $name');
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        req.log('end $name');
+        return const RouteResponse.empty();
+      });
+
+      // Act
+      final [a, b] = await Future.wait([
+        tester.get('/', query: {'name': 'a'}),
+        tester.get('/', query: {'name': 'b'}),
+      ]);
+
+      // Assert
+      expect(a.logs, ['start a', 'end a']);
+      expect(b.logs, ['start b', 'end b']);
+    });
+  });
 }
 
 final class ReportNotFound extends RouteError {
