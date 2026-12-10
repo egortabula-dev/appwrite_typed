@@ -39,8 +39,10 @@ the reference file with the details.
 - **Version rule:** `<Appwrite major>.<Appwrite minor>.<our release>`.
   `appwrite_typed_core`, `appwrite_typed`, `appwrite_typed_server` and
   `appwrite_typed_gen` share one version. The third number is not semver:
-  breaking changes bump only it, so **pin the exact version** (`2.7.4`), never
-  `^2.7.0`.
+  breaking changes bump only it. Depend on the core with the range of its
+  line, `">=2.7.0 <2.8.0"`, as the generator writes it, never `^2.7.0`
+  (which would allow `2.8.x`, made for another server). After updating the
+  generator, regenerate the packages with `generate`.
 - **SDKs are pinned exactly** by the cores; do not add a different `appwrite`
   or `dart_appwrite` version to the app, pub will refuse to resolve.
 - **Match your own server**, not the latest SDK: self-hosted can lag behind
