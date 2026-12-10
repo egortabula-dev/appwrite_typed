@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
@@ -11,133 +10,6 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:appwrite_typed_core/internal.dart';
 import 'package:flutter/foundation.dart';
 import 'package:fpdart/fpdart.dart';
-
-/// The id of a presence. The server keeps one presence for each user and
-/// picks its id at the first write; it is of little use to the app.
-extension type const PresenceId(String value) implements Object {}
-
-/// How a presence was written.
-enum PresenceSource {
-  /// By a request: `PresenceClient.set` or `update`. It lasts until it
-  /// expires or is removed.
-  rest,
-
-  /// Over a realtime connection: `PresenceClient.goOnline`. It lasts while
-  /// that connection is open.
-  realtime,
-
-  /// A way this build does not know.
-  other,
-}
-
-/// What a user shows the others: that they are here, and what they do.
-@immutable
-final class UserPresence {
-  /// Creates a [UserPresence].
-  const UserPresence({
-    required this.id,
-    required this.userId,
-    required this.status,
-    required this.metadata,
-    required this.expiresAt,
-    required this.source,
-    required this.permissions,
-    required this.createdAt,
-    required this.updatedAt,
-  });
-
-  /// The id of the presence.
-  final PresenceId id;
-
-  /// The user it is the presence of.
-  final String userId;
-
-  /// What the user shows, such as `online`, `away` or `typing`: up to 255
-  /// characters, picked by the app.
-  final String status;
-
-  /// More of what the user shows, as the app wrote it: the document they
-  /// look at, the chat they type in. It cannot be filtered by on the
-  /// server.
-  final Map<String, Object?> metadata;
-
-  /// When the presence expires, by the clock of the server. A presence of
-  /// a connection gets 30 days, and is removed when the connection closes.
-  final DateTime expiresAt;
-
-  /// How the presence was written.
-  final PresenceSource source;
-
-  /// The permissions of the presence, as the server keeps them.
-  final List<String> permissions;
-
-  /// When the presence was written first.
-  final DateTime createdAt;
-
-  /// When the presence was written last.
-  final DateTime updatedAt;
-
-  /// Whether the presence has expired at [now], a time of the server.
-  bool isExpiredAt(DateTime now) => !expiresAt.isAfter(now);
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is UserPresence &&
-          id == other.id &&
-          userId == other.userId &&
-          status == other.status &&
-          jsonEncode(metadata) == jsonEncode(other.metadata) &&
-          expiresAt == other.expiresAt &&
-          source == other.source &&
-          listEquals(permissions, other.permissions) &&
-          createdAt == other.createdAt &&
-          updatedAt == other.updatedAt;
-
-  @override
-  int get hashCode => Object.hash(id, userId, status, expiresAt, updatedAt);
-
-  @override
-  String toString() =>
-      'UserPresence(userId: $userId, status: $status, source: ${source.name})';
-}
-
-/// The fields of a presence to filter and sort by. The metadata is not
-/// among them: the server cannot filter by it.
-abstract final class PresenceFields {
-  /// The id of the presence.
-  static const id = IdColumn<UserPresence, PresenceId>();
-
-  /// The user.
-  static const userId = StringColumn<UserPresence>('userId');
-
-  /// The status.
-  static const status = StringColumn<UserPresence>('status');
-
-  /// How the presence was written.
-  static const source = EnumColumn<UserPresence, PresenceSource>(
-    'source',
-    _sourceValue,
-  );
-
-  /// When the presence expires.
-  static const expiresAt = DateTimeColumn<UserPresence>('expiresAt');
-
-  /// When the presence was written first.
-  static const createdAt = DateTimeColumn<UserPresence>(r'$createdAt');
-
-  /// When the presence was written last.
-  static const updatedAt = DateTimeColumn<UserPresence>(r'$updatedAt');
-
-  static String _sourceValue(PresenceSource source) => source.name;
-}
-
-/// The cursors of a page of presences, with the type of their ids.
-extension PresencePageCursors on PartialList<UserPresence> {
-  /// What to pass as `after` for the page after this one, or `None` when
-  /// this page came shorter than the limit.
-  Option<PresenceId> get nextCursor => nextRowId.map(PresenceId.new);
-}
 
 /// Who sees the presence of the signed-in user.
 ///
@@ -303,10 +175,10 @@ class PresenceClient {
   final Realtime Function(Client client) _openConnection;
 
   /// The longest status the server takes.
-  static const maximumStatusLength = 255;
+  static const int maximumStatusLength = maximumPresenceStatusLength;
 
   /// The longest lifetime the server takes.
-  static const maximumLifetime = Duration(days: 30);
+  static const Duration maximumLifetime = maximumPresenceLifetime;
 
   final _serverClock = ServerClock();
   _Mine? _mine;
@@ -901,31 +773,5 @@ class PresenceClient {
     Option<String> status,
     Option<Map<String, Object?>> metadata,
     Option<Duration> lifetime,
-  ) {
-    if (status case Some(
-      :final value,
-    ) when value.isEmpty || value.length > maximumStatusLength) {
-      return const Some(
-        'The status must be 1 to $maximumStatusLength characters long.',
-      );
-    }
-    if (metadata case Some(:final value)) {
-      try {
-        jsonEncode(value);
-        // What cannot be sent is a mistake of the caller, told as a value.
-        // ignore: avoid_catching_errors
-      } on JsonUnsupportedObjectError catch (error) {
-        final kind = error.unsupportedObject.runtimeType;
-        return Some('The metadata must be JSON: a $kind is not.');
-      }
-    }
-    if (lifetime case Some(
-      :final value,
-    ) when value <= Duration.zero || value > maximumLifetime) {
-      return const Some(
-        'The lifetime must be above zero and at most 30 days.',
-      );
-    }
-    return const None();
-  }
+  ) => presenceMistake(status: status, metadata: metadata, lifetime: lifetime);
 }

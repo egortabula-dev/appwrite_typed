@@ -41,11 +41,11 @@ const _families =
       'UpdateFile': updateFileExceptionOf,
       'DeleteFile': deleteFileExceptionOf,
       'ReadFile': readFileExceptionOf,
-      'GetUserPhoto': GetUserPhotoException.fromError,
+      'GetUserPhoto': getUserPhotoExceptionOf,
       'UpdatePhoto': UpdatePhotoException.fromError,
       'DeletePhoto': DeletePhotoException.fromError,
-      'GetAvatar': GetAvatarException.fromError,
-      'GetLocale': GetLocaleException.fromError,
+      'GetAvatar': getAvatarExceptionOf,
+      'GetLocale': getLocaleExceptionOf,
       'GetPresences': GetPresencesException.fromError,
       'SetPresence': SetPresenceException.fromError,
       'UpdatePresence': UpdatePresenceException.fromError,
@@ -86,11 +86,15 @@ final _declaration = RegExp(
 );
 
 /// The files that declare the failures of the package: its own, and the
-/// transactions and files it shares with the server through the core.
+/// transactions, files, the locale and images it shares with the server
+/// through the core.
 List<File> _sources() => [
   ...Directory('lib/src').listSync().whereType<File>(),
   File('../appwrite_typed_core/lib/src/transactions.dart'),
   File('../appwrite_typed_core/lib/src/file_exceptions.dart'),
+  File('../appwrite_typed_core/lib/src/locale.dart'),
+  File('../appwrite_typed_core/lib/src/avatars.dart'),
+  File('../appwrite_typed_core/lib/src/user_photo.dart'),
 ];
 
 /// Every variant the package declares: its name, its family, and what it

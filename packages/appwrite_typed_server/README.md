@@ -25,6 +25,9 @@ and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
   and deletes them. `ProjectTopics`: the topics and their subscribers, with
   the subscriber ids the client package makes. The generated
   `ProjectMessagingClient` types them by the topics and pushes of the spec.
+- `LocaleClient`, `AvatarsClient` and `ProjectPresences`: the locale lists,
+  the images of the server with the photo of any user, and the presences of
+  the users, written for any of them.
 - `ProjectTeams`: the teams of the project, their preferences and members,
   added at once without an invitation. The generated `ProjectTeamsClient`
   types them by the roles and preferences of the spec.

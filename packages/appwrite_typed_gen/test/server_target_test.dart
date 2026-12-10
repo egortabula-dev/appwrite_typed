@@ -382,16 +382,22 @@ void main() {
     });
 
     test('may take a name only the Flutter runtime declares', () {
-      // Act: `PresenceId` is declared by `appwrite_typed` alone.
+      // Act: `ExecutionId` is declared by `appwrite_typed` alone.
       final files = generate(
         Spec.fromYaml(
-          _spec().replaceFirst('  posts:\n', '  posts:\n    model: Presence\n'),
+          _spec().replaceFirst(
+            '  posts:\n',
+            '  posts:\n    model: Execution\n',
+          ),
         ),
         Snapshot.fromJson(_snapshot),
       );
 
       // Assert
-      expect(files['lib/src/models/presence_id.dart'], contains('PresenceId'));
+      expect(
+        files['lib/src/models/execution_id.dart'],
+        contains('ExecutionId'),
+      );
     });
 
     test('may not take a name of the server runtime, and says which', () {

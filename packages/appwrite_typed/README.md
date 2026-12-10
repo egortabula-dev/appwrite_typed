@@ -82,6 +82,7 @@ YAML-спеки рабочий пакет.
 | Команды проекта на сервере, `teams` в пакете с `target: server`: команды, настройки, участники без приглашения, роли | есть, проверено на сервере |
 | Avatars: флаги, иконки, инициалы, QR, скриншоты; своё фото пользователя | есть, проверено на сервере |
 | Locale: страны, телефонные коды, языки, валюты, страна по IP | есть, проверено на сервере |
+| Locale, Avatars и Presences на сервере: `LocaleClient`, `AvatarsClient` с фото любого пользователя, `ProjectPresences` | есть, проверено на сервере |
 | Presence: кто онлайн, статус, живой список | есть, проверено на сервере |
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы внутри функции, `uses` | есть, проверено на сервере |
@@ -3002,6 +3003,7 @@ final bytes = await avatars.get(const QrImage('https://shop.example')).run();
 | Размер вне пределов, адрес не публичный (`localhost`, неизвестный домен) | `GetAvatarRejected` с текстом сервера |
 | На адресе нет картинки или иконки | `GetAvatarNotFound` |
 | Нет сети, лимит запросов, сбой сервера, тайм-аут | `GetAvatarNoConnection`, `…RateLimited`, `…ServerError`, `…TimedOut` |
+| Ключ сервера без `avatars.read` | `GetAvatarForbidden` |
 
 `AvatarsClient` принимает `observer`, `timeout` и `retry`, как сгенерированные
 клиенты. Наблюдатель видит вид картинки и код флага, браузера или карты, но не
@@ -3086,8 +3088,8 @@ final start = here.toOption().flatMap((found) => found.country);  // LocaleCount
   иконку к списку сессий даёт `BrowserImage`.
 - **`Locale` из SDK совпадает по имени с `Locale` из Flutter.** В файле, где
   нужны оба, один импортируют с префиксом, как в примере.
-- **Ошибки** — `GetLocaleNoConnection`, `…TimedOut`, `…RateLimited`,
-  `…ServerError`, `…Unexpected`. Клиент принимает `observer`, `timeout` и
+- **Ошибки** — `GetLocaleNoConnection`, `…TimedOut`, `…Forbidden` (ключ
+  сервера без `locale.read`), `…RateLimited`, `…ServerError`, `…Unexpected`. Клиент принимает `observer`, `timeout` и
   `retry`.
 
 Проверено на сервере 2.7.3, тот же тест: `detect()` и все списки; названия
@@ -5833,6 +5835,56 @@ await teams
 `NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`, `ServerError`,
 `Unexpected`. Ключу нужны `teams.read` и `teams.write`.
 
+### Locale, Avatars и Presences на сервере
+
+Эти три сервиса не описываются в спеке: классы лежат в
+`appwrite_typed_server` готовыми. Модели, проверки и семейства ошибок Locale
+и Avatars — общие с клиентом и лежат в ядре.
+
+```dart
+final client = AppwriteServer.connect(endpoint: e, project: p, apiKey: key).client;
+
+// Страны по-русски: язык — у клиента SDK
+final locale = LocaleClient(locale: Locale(client..setLocale('ru')));
+final countries = await locale.getCountries().run();
+
+// Флаг для письма, фото пользователя
+final avatars = AvatarsClient(avatars: Avatars(client));
+final flag = avatars.url(FlagImage.of(const CountryCode('DE')).getOrElse(...));
+final photo = await avatars.getUserPhoto(userId: userId).run();
+
+// Присутствие бота или пользователя
+final presences = ProjectPresences(presences: Presences(client));
+await presences
+    .set(
+      userId: userId,
+      status: 'on a call',
+      lifetime: const Some(Duration(minutes: 5)),
+      permissions: const Some(['read("users")']),
+    )
+    .run();
+```
+
+- **`LocaleClient`** — те же методы, что у клиента, и тот же кеш списков на
+  каждый язык. `detect()` на сервере говорит о машине, где работает функция,
+  а не о пользователе.
+- **`AvatarsClient`** — те же картинки и ссылки, что у клиента, и фото
+  любого пользователя проекта: `getUserPhoto` и `userPhotoUrl`. Нет такого
+  пользователя — `GetUserPhotoNotFound`.
+- **`ProjectPresences`** — у пользователя одна запись: `set` для того же
+  пользователя меняет её и сохраняет id. `set` записывает всё заново, `update`
+  меняет только переданное. Без `permissions` запись видит только сам
+  пользователь, ключ может дать любые. Статус, метаданные и срок проверяются
+  до запроса. Срок по умолчанию — 15 минут, не больше 30 дней.
+  `getOf(userId)` находит запись пользователя или `None`. Удаление
+  пользователя удаляет и его запись.
+
+Варианты ошибок `ProjectPresences`: `NotFound` — нет записи, она истекла
+или нет пользователя; `Rejected` — сервер или проверка до запроса отказали;
+`Malformed` — ответ не разобран; общие `NoConnection`, `TimedOut`,
+`Forbidden`, `RateLimited`, `ServerError`, `Unexpected`. Ключу нужны
+`locale.read`, `avatars.read`, `presences.read` и `presences.write`.
+
 ## Версии и совместимость
 
 ### Правило
@@ -5919,6 +5971,9 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Tokens на сервере (`dart_appwrite`) | все 5 методов: операция `tokens` бакета в пакете с `target: server` или `FileTokens` по id бакета. См. «Файлы и бакеты на сервере» |
 | Messaging на сервере (`dart_appwrite`) | 19 методов: сообщения (письмо, SMS, пуш — создание и изменение; чтение, страница, цели сообщения, удаление), темы (5) и подписчики (4). `ProjectMessagingClient` из `messaging` пакета с `target: server`, или `ProjectMessages` и `ProjectTopics`. Провайдеры (29 методов) — нет, см. FRL-665. См. «Messaging на сервере» |
 | Teams на сервере (`dart_appwrite`) | все 13 методов, что есть на 2.7.3 (5 методов установок приложений — с 2.8): `ProjectTeamsClient` из `teams` пакета с `target: server`, или `ProjectTeams`. См. «Команды на сервере» |
+| Locale на сервере (`dart_appwrite`) | все 8 методов: `LocaleClient` из `appwrite_typed_server`. См. «Locale, Avatars и Presences на сервере» |
+| Avatars на сервере (`dart_appwrite`) | 10 из 11 методов: картинки и фото любого пользователя — `AvatarsClient`. `updatePhoto` меняет фото вошедшего пользователя, а ключ никого не представляет — нет |
+| Presences на сервере (`dart_appwrite`) | все 5 методов: `ProjectPresences` — запись для любого пользователя и с любыми правами, чтение по id и по пользователю, страница с фильтрами, изменение, удаление. `ttl` списка и `purge` не взяты |
 | Остальное серверное API (`dart_appwrite`): Databases, Functions, Sites и другие | нет |
 
 ### Методы TablesDB клиентского SDK
@@ -6993,6 +7048,22 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`, сгенерированный
 | `updateMemberRoles` с `owner`; `getMember`; `confirmMembership` с неверным секретом | владелец, `auditor` снят; `ConfirmTeamMembershipInvalidSecret` |
 | `removeMember`; `getMember`; снова `removeMember` | `GetProjectTeamNotFound`; `DeleteProjectTeamNotFound` (сервер отвечает `team_invite_not_found`); пользователь остался |
 | `deleteTeam`; `getTeam`, `getMembers`, снова `deleteTeam` | `GetProjectTeamNotFound`, `ListProjectTeamsNotFound`, `DeleteProjectTeamNotFound` |
+
+### Locale, Avatars и Presences на сервере
+
+Живой тест `packages/appwrite_typed_server/test/live/presences_live_test.dart`,
+Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`, с API-ключом. Тест создаёт
+пользователя `frl660_<случайное>` с записью присутствия; в конце удаляет
+пользователя, а с ним и запись.
+
+| Что | Результат |
+|---|---|
+| `LocaleClient` с языком `ru`: страны, телефонные коды, валюты, `detect` | Германия — «Германия», есть `+7` и `EUR`; адрес машины |
+| `AvatarsClient`: флаг 40×0, иконка Chrome, фото пользователя 64×64; фото несуществующего; инициалы пустого имени | PNG; `GetUserPhotoNotFound`; `GetAvatarRejected` |
+| `set` с метаданными и `read("users")`; снова `set` со сроком 2 минуты; `set` несуществующему | `rest`, права как переданы; id тот же, метаданные пусты, срок 2 минуты; `SetProjectPresenceNotFound` |
+| `get`, `getOf`, `list` с фильтром по пользователю; `getOf` несуществующего | запись; одна на странице, `total` 1; `None` |
+| `update` статуса и метаданных; `update` с чужим `userId` | остальное прежнее, права — пользователя (второй `set` их не передал); `UpdateProjectPresenceNotFound` (`user_not_found`) |
+| `delete`; `get`, снова `delete`, `getOf` | `GetProjectPresenceNotFound`, `DeleteProjectPresenceNotFound`, `None` |
 
 ### Не подтверждено
 

@@ -86,7 +86,7 @@ void main() {
           'RefreshSession': RefreshSessionException.fromError,
           'PushTarget': PushTargetException.fromError,
           'GetMemberships': GetMembershipsException.fromError,
-          'GetUserPhoto': GetUserPhotoException.fromError,
+          'GetUserPhoto': getUserPhotoExceptionOf,
           'Transaction': transactionExceptionOf,
         };
 
