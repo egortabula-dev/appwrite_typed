@@ -31,3 +31,10 @@ final class DeleteReportError extends RouteError {
   const DeleteReportError.notFound([String? message])
     : super(404, type: 'not_found', message: message);
 }
+
+/// What `grantReader` refuses with: throw one of these from its method.
+final class GrantReaderError extends RouteError {
+  /// 404.
+  const GrantReaderError.unknownUser([String? message])
+    : super(404, type: 'unknown_user', message: message);
+}

@@ -1486,6 +1486,32 @@ class BucketSpec {
     return bucket;
   }
 
+  /// Reads the bucket [id] of `uses` of the function [function]: a list of
+  /// its operations, or a mapping as in a package, which must list them.
+  /// The operations give the key of the function its scopes, so none are
+  /// taken by default.
+  factory BucketSpec.readUsed(String function, SpecText id, SpecNode node) {
+    final at = 'Function `$function`, `uses.buckets.$id`';
+    if (node case final SpecList list) {
+      return BucketSpec(
+        id: id.value,
+        span: id.span,
+        model: null,
+        plural: null,
+        operations: _operationNames(list, at, all: allOperations),
+      );
+    }
+    final yaml = node.map(at);
+    if (!yaml.contains('operations')) {
+      yaml.fail(
+        '$at needs `operations`: what the function does with the files. '
+        'They give the key of the function its scopes, so none are taken '
+        'by default.',
+      );
+    }
+    return BucketSpec.read(id, yaml);
+  }
+
   /// The names of the operations a bucket client can offer.
   static const allOperations = [
     'upload',
@@ -2163,8 +2189,11 @@ class ProjectSpec {
   /// The ids of the buckets of every package, each once, in order of first
   /// mention.
   List<String> get bucketIds => {
-    for (final package in packages)
+    for (final package in packages) ...[
       for (final bucket in package.buckets) bucket.id,
+      for (final function in package.functions)
+        for (final bucket in function.usedBuckets) bucket.id,
+    ],
   }.toList();
 
   /// The functions whose own package the spec describes, with `package`.
@@ -2251,7 +2280,8 @@ void checkServerTables(
       problems.add(
         Problem(
           '$at: table `${table.id}` cannot declare `files`, which point at '
-          'the bucket clients of a package. A function has none.',
+          'the bucket clients of a package. A function has them only with '
+          '`uses.buckets`.',
           span: table.span,
         ),
       );
@@ -2377,6 +2407,10 @@ class Spec {
       packageDescription: '',
       directory: '',
       tables: function.uses,
+      buckets: function.usedBuckets,
+      users: function.usedUsers,
+      messaging: function.usedMessaging,
+      teams: function.usedTeams,
       structs: [
         for (final struct in owner.structs)
           if (ofTables.contains(struct.name)) struct,

@@ -6,12 +6,13 @@ library;
 
 export 'package:appwrite_functions_router/appwrite_functions_router.dart';
 export 'package:appwrite_typed_server/appwrite_typed_server.dart';
+export 'src/generated/clients.dart';
+export 'src/generated/clients/exceptions/exceptions.dart';
+export 'src/generated/clients/models/models.dart';
+export 'src/generated/clients/project_users_client.dart';
+export 'src/generated/clients/report_views_client.dart';
 export 'src/generated/env.dart';
 export 'src/generated/errors.dart';
 export 'src/generated/models/models.dart';
 export 'src/generated/router.dart';
 export 'src/generated/routes.dart';
-export 'src/generated/tables.dart';
-export 'src/generated/tables/exceptions/exceptions.dart';
-export 'src/generated/tables/models/models.dart';
-export 'src/generated/tables/report_views_client.dart';

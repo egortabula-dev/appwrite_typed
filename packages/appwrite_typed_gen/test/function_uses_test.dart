@@ -21,6 +21,10 @@ const _snapshot = r'''
     {"key": "title", "type": "varchar", "size": 255, "required": true},
     {"key": "user", "type": "relationship", "required": false, "relatedTable": "users", "relationType": "manyToOne", "twoWay": false, "side": "parent"}
   ]}
+ ],
+ "buckets": [
+  {"$id": "images", "maximumFileSize": 0, "allowedFileExtensions": [],
+   "fileSecurity": false, "transformations": true}
  ]}''';
 
 /// A spec of one client package with the function `reports`, whose
@@ -96,20 +100,20 @@ void main() {
       expect(
         files.keys,
         containsAll([
-          'lib/src/generated/tables/orders_client.dart',
-          'lib/src/generated/tables/models/order_document.dart',
-          'lib/src/generated/tables/exceptions/get_order_exception.dart',
-          'lib/src/generated/tables.dart',
+          'lib/src/generated/clients/orders_client.dart',
+          'lib/src/generated/clients/models/order_document.dart',
+          'lib/src/generated/clients/exceptions/get_order_exception.dart',
+          'lib/src/generated/clients.dart',
         ]),
       );
-      final client = files['lib/src/generated/tables/orders_client.dart']!;
+      final client = files['lib/src/generated/clients/orders_client.dart']!;
       expect(
         client,
         contains("import 'package:dart_appwrite/dart_appwrite.dart';"),
       );
       expect(
         client,
-        contains("/src/generated/tables/models/models.dart';"),
+        contains("/src/generated/clients/models/models.dart';"),
       );
       expect(client, isNot(contains('deleteOrder')));
       expect(
@@ -118,9 +122,9 @@ void main() {
           contains(
             "export 'package:appwrite_typed_server/appwrite_typed_server.dart';",
           ),
-          contains("export 'src/generated/tables.dart';"),
-          contains("export 'src/generated/tables/orders_client.dart';"),
-          contains("export 'src/generated/tables/models/models.dart';"),
+          contains("export 'src/generated/clients.dart';"),
+          contains("export 'src/generated/clients/orders_client.dart';"),
+          contains("export 'src/generated/clients/models/models.dart';"),
           isNot(contains('order_document.dart')),
         ),
       );
@@ -138,22 +142,25 @@ void main() {
       expect(
         routes,
         contains(
-          'ReportsRoutes({ReportsTablesFunction(RouteRequestrequest)?tables})'
-          ':_tables=tables??ReportsTables.forExecution;',
+          'ReportsRoutes({ReportsClientsFunction(RouteRequestrequest)?clients})'
+          ':_clients=clients??ReportsClients.forExecution;',
         ),
       );
       expect(
         routes,
         contains(
-          'ReportsTablestables(RouteRequestrequest)=>request.attributes'
-          ".putIfAbsent('ReportsTables',()=>_tables(request))asReportsTables;",
+          'ReportsClientsclients(RouteRequestrequest)=>request.attributes'
+          ".putIfAbsent('ReportsClients',()=>_clients(request))"
+          'asReportsClients;',
         ),
       );
       expect(
         package.scaffold['lib/routes.dart'],
-        contains('ReportsRoutesImpl({super.tables});'),
+        contains('ReportsRoutesImpl({super.clients});'),
       );
-      final tables = _squashed(package.files['lib/src/generated/tables.dart']!);
+      final tables = _squashed(
+        package.files['lib/src/generated/clients.dart']!,
+      );
       expect(tables, contains("constreportsDatabaseId='production';"));
       expect(
         tables,
@@ -189,7 +196,7 @@ void main() {
 
       // Assert
       expect(
-        files['lib/src/generated/tables.dart'],
+        files['lib/src/generated/clients.dart'],
         contains('const reportsScopes = [ProjectKeyScopes.rowsRead];'),
       );
     });
@@ -237,12 +244,12 @@ void main() {
       ).files;
 
       // Assert
-      final client = files['lib/src/generated/tables/orders_client.dart']!;
+      final client = files['lib/src/generated/clients/orders_client.dart']!;
       expect(client, contains('getBigPurchases('));
       expect(client, contains('createOrders('));
       expect(client, contains('setPurchasePermissions('));
       expect(
-        files['lib/src/generated/tables.dart'],
+        files['lib/src/generated/clients.dart'],
         contains(
           'const reportsScopes = '
           '[ProjectKeyScopes.rowsRead, ProjectKeyScopes.rowsWrite];',
@@ -274,7 +281,7 @@ void main() {
       (
         '`uses` without tables',
         '    uses: {}\n',
-        '`uses` needs `tables`',
+        '`uses` names nothing',
       ),
     ]) {
       test('refuses $what', () {
@@ -293,13 +300,13 @@ void main() {
       ).files;
 
       // Assert
-      expect(files, contains('lib/src/generated/tables/posts_client.dart'));
+      expect(files, contains('lib/src/generated/clients/posts_client.dart'));
       expect(
         files,
-        isNot(contains('lib/src/generated/tables/users_client.dart')),
+        isNot(contains('lib/src/generated/clients/users_client.dart')),
       );
       expect(
-        files['lib/src/generated/tables.dart'],
+        files['lib/src/generated/clients.dart'],
         allOf(contains('PostsClient posts'), isNot(contains('UsersClient'))),
       );
     });
@@ -351,7 +358,7 @@ void main() {
         ),
       );
       expect(
-        package.files['lib/src/generated/tables.dart'],
+        package.files['lib/src/generated/clients.dart'],
         contains('PaymentsClient payments'),
       );
     });
@@ -371,20 +378,20 @@ void main() {
             structs: '  OrderDocument:\n    name: string!\n',
           ).replaceFirst('{list: string}', 'OrderDocument'),
         ),
-        _fails('or give the table of `uses` another `model`'),
+        _fails('or give the table or bucket of `uses` another `model`'),
       );
     });
 
-    test('takes the name `tables` from the routes', () {
+    test('takes the name `clients` from the routes', () {
       expect(
         () => Spec.fromYaml(
-          _spec(orders).replaceFirst('      getTags:', '      tables:'),
+          _spec(orders).replaceFirst('      getTags:', '      clients:'),
         ),
-        _fails('every routes class of a function has `tables` already'),
+        _fails('every routes class of a function has `clients` already'),
       );
       expect(
         () => Spec.fromYaml(
-          _spec('').replaceFirst('      getTags:', '      tables:'),
+          _spec('').replaceFirst('      getTags:', '      clients:'),
         ),
         returnsNormally,
       );
@@ -403,12 +410,12 @@ void main() {
       ).files;
 
       // Assert
-      expect(files, contains('lib/src/generated/tables/models/meta.dart'));
+      expect(files, contains('lib/src/generated/clients/models/meta.dart'));
       expect(files, isNot(contains('lib/src/generated/models/meta.dart')));
       expect(
-        files['lib/src/generated/tables/models/order_document.dart'],
+        files['lib/src/generated/clients/models/order_document.dart'],
         contains(
-          '/src/generated/tables/models/meta.dart',
+          '/src/generated/clients/models/meta.dart',
         ),
       );
     });
@@ -504,7 +511,7 @@ void main() {
             structs: '  OrderId:\n    name: string!\n',
           ).replaceFirst('{list: string}', 'OrderId'),
         ),
-        _fails('or give the table of `uses` another `model`'),
+        _fails('or give the table or bucket of `uses` another `model`'),
       );
     });
 
@@ -528,7 +535,7 @@ void main() {
       for (final name in ['reports_function', 'audit_function']) {
         expect(
           packages[p.join(directory.path, name)]!.files,
-          contains('lib/src/generated/tables/orders_client.dart'),
+          contains('lib/src/generated/clients/orders_client.dart'),
         );
       }
     });
@@ -549,7 +556,7 @@ void main() {
 
       // Assert
       expect(
-        files['lib/src/generated/tables.dart'],
+        files['lib/src/generated/clients.dart'],
         contains("const reportsDatabaseId = 'main';"),
       );
     });
@@ -576,5 +583,175 @@ void main() {
       ]);
       expect(FunctionSpec.operationScopes['operators'], isEmpty);
     });
+  });
+
+  group('`uses` of the services of the server', () {
+    const services =
+        '    uses:\n'
+        '      buckets:\n'
+        '        images: [upload, get, tokens]\n'
+        '      users:\n'
+        '        labels: [admin]\n'
+        '      messaging:\n'
+        '        topics: [news]\n'
+        '      teams:\n'
+        '        roles: [editor]\n';
+
+    test('puts a client of each into the holder of the clients', () {
+      // Act
+      final files = functionPackage(_spec(services, database: null)).files;
+
+      // Assert
+      expect(
+        files.keys,
+        containsAll([
+          'lib/src/generated/clients/images_client.dart',
+          'lib/src/generated/clients/project_users_client.dart',
+          'lib/src/generated/clients/project_messaging_client.dart',
+          'lib/src/generated/clients/project_teams_client.dart',
+        ]),
+      );
+      final clients = _squashed(files['lib/src/generated/clients.dart']!);
+      expect(
+        clients,
+        allOf([
+          contains(
+            'ReportsClients({requiredStoragestorage,requiredTokenstokens,'
+            'requiredUsersusers,requiredMessagingmessaging,'
+            'requiredTeamsteams,',
+          ),
+          contains('storage:Storage(server.client),'),
+          contains('users:Users(server.client),'),
+          contains(
+            'latefinalImagesClientimages=ImagesClient(storage:_storage,'
+            'tokens:_tokens,',
+          ),
+          contains('transferTimeout:_transferTimeout,'),
+          contains(
+            'latefinalProjectUsersClientusers=ProjectUsersClient(users:_users,',
+          ),
+          contains('latefinalProjectMessagingClientmessaging='),
+          contains('latefinalProjectTeamsClientteams='),
+          // No table: no database and no transactions.
+          isNot(contains('databaseId')),
+          isNot(contains('TransactionsClient')),
+        ]),
+      );
+      expect(
+        files['lib/reports_function.dart'],
+        contains("export 'src/generated/clients/project_users_client.dart';"),
+      );
+    });
+
+    test('name the scopes of the key from what is used', () {
+      // Act
+      final files = functionPackage(_spec(services, database: null)).files;
+
+      // Assert
+      expect(
+        _squashed(files['lib/src/generated/clients.dart']!),
+        contains(
+          'constreportsScopes=[ProjectKeyScopes.usersRead,'
+          'ProjectKeyScopes.usersWrite,ProjectKeyScopes.teamsRead,'
+          'ProjectKeyScopes.teamsWrite,ProjectKeyScopes.filesRead,'
+          'ProjectKeyScopes.filesWrite,ProjectKeyScopes.tokensRead,'
+          'ProjectKeyScopes.tokensWrite,ProjectKeyScopes.topicsRead,'
+          'ProjectKeyScopes.topicsWrite,ProjectKeyScopes.subscribersRead,'
+          'ProjectKeyScopes.subscribersWrite,ProjectKeyScopes.messagesRead,'
+          'ProjectKeyScopes.messagesWrite,];',
+        ),
+      );
+    });
+
+    test('a bucket that only reads needs only to read files', () {
+      // Act
+      final files = functionPackage(
+        _spec('    uses:\n      buckets:\n        images: [get, download]\n'),
+      ).files;
+
+      // Assert
+      expect(
+        files['lib/src/generated/clients.dart'],
+        contains('const reportsScopes = [ProjectKeyScopes.filesRead];'),
+      );
+      expect(
+        files['lib/src/generated/clients.dart'],
+        isNot(contains('Tokens')),
+      );
+    });
+
+    test('types the files of a table by a bucket of `uses`', () {
+      // Act
+      final files = functionPackage(
+        _spec(
+          '    uses:\n'
+          '      tables:\n'
+          '        orders:\n'
+          '          operations: [get]\n'
+          '          files: {title: images}\n'
+          '      buckets:\n'
+          '        images: [get]\n',
+        ),
+      ).files;
+
+      // Assert
+      expect(
+        _squashed(
+          files['lib/src/generated/clients/models/order_document.dart']!,
+        ),
+        contains('ImageIdtitle'),
+      );
+    });
+
+    test('tables and services share one holder', () {
+      // Act
+      final files = functionPackage(
+        _spec(
+          '    uses:\n'
+          '      tables:\n'
+          '        orders: [get]\n'
+          '      users: {}\n',
+        ),
+      ).files;
+
+      // Assert
+      final clients = _squashed(files['lib/src/generated/clients.dart']!);
+      expect(clients, contains('requiredTablesDBtablesDB,requiredUsersusers,'));
+      expect(clients, contains('requiredthis.databaseId,'));
+      expect(clients, contains('latefinalTransactionsClienttransactions='));
+      expect(clients, contains('latefinalProjectUsersClientusers='));
+    });
+
+    for (final (name, section, fragment) in [
+      (
+        'a bucket the snapshot has not',
+        '    uses:\n      buckets:\n        covers: [get]\n',
+        'covers',
+      ),
+      (
+        'Realtime of a bucket',
+        '    uses:\n      buckets:\n        images: [get, watch]\n',
+        'bucket `images` cannot `watch` files',
+      ),
+      (
+        'an unknown section',
+        '    uses:\n      functions: {}\n',
+        'functions',
+      ),
+      (
+        'messaging without topics',
+        '    uses:\n      messaging: {}\n',
+        '`messaging` needs `topics`',
+      ),
+      (
+        'a table whose client would be `users`',
+        '    uses:\n      tables:\n        users: [get]\n      users: {}\n',
+        'would be the field `users`',
+      ),
+    ]) {
+      test('refuses $name', () {
+        expect(() => functionPackage(_spec(section)), _fails(fragment));
+      });
+    }
   });
 }

@@ -10,6 +10,8 @@
 // repository by `git:`, at the commit it runs on: that commit has to be
 // pushed.
 //
+// The function labels a user the test creates, and deletes at the end.
+//
 // The function writes its views to the table `report_views`. The test makes
 // a database of its own for it, `frl628_<random>`, names it in the spec of
 // the copy, from which deploy gives it to the function, and deletes it at
@@ -163,6 +165,29 @@ void main() {
         contains('variable REPORTS_REGION: $_region → other-region'),
       );
       expect(await _variable('REPORTS_REGION'), _region);
+    });
+
+    test('grantReader labels a user of the project with the key of the '
+        'execution', () async {
+      // Arrange: a user of its own, with a label the spec does not know.
+      final userId = 'frl673-${DateTime.now().microsecondsSinceEpoch}';
+      await _call('POST', '/users', {'userId': userId});
+      try {
+        await _call('PUT', '/users/$userId/labels', {
+          'labels': ['vip'],
+        });
+
+        // Act
+        final granted = await _client().grantReader(userId: userId).run();
+
+        // Assert
+        expect(granted, const Right<GrantReaderException, Unit>(unit));
+        final user =
+            (await _call('GET', '/users/$userId'))! as Map<String, dynamic>;
+        expect(user['labels'], unorderedEquals(['reader', 'vip']));
+      } finally {
+        await _call('DELETE', '/users/$userId');
+      }
     });
 
     test('the key of the function can do no more than its scopes', () async {

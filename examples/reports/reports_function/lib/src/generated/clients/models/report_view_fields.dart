@@ -2,8 +2,8 @@
 // Do not edit by hand: the next run overwrites this file.
 
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
-import 'package:reports_function/src/generated/tables/models/report_view_document.dart';
-import 'package:reports_function/src/generated/tables/models/report_view_id.dart';
+import 'package:reports_function/src/generated/clients/models/report_view_document.dart';
+import 'package:reports_function/src/generated/clients/models/report_view_id.dart';
 
 /// Typed references to the columns of the `report_views` table.
 ///

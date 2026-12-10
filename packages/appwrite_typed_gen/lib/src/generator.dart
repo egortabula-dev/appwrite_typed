@@ -935,13 +935,13 @@ GeneratedPackage _functionPackage(
   required String? database,
 }) {
   final served = function.package!;
-  final tables = function.uses.isEmpty
-      ? null
-      : _usedTables(spec, function, snapshot, database);
+  final clients = function.hasClients
+      ? _usedClients(spec, function, snapshot, database)
+      : null;
   final emitted = emitFunctionPackage(
     function,
     resolveStructs(spec.structs),
-    tables: tables,
+    clients: clients,
   );
   _checkPubspec(
     'Function `${function.id}`',
@@ -950,7 +950,7 @@ GeneratedPackage _functionPackage(
     dependencies: {
       'appwrite_functions_router': VersionConstraint.parse(routerConstraint),
       'dart_mappable': null,
-      if (tables != null) ...{
+      if (clients != null) ...{
         'appwrite_typed_server': VersionConstraint.parse(
           '>=$appwriteServerVersion.0-0 '
           '<${_nextLine(appwriteServerVersion)}.0',
@@ -987,7 +987,7 @@ GeneratedPackage _functionPackage(
       for (final MapEntry(key: path, value: source) in emitted.files.entries)
         path: _format(formatter, path, header + source),
       // Formatted, and with the header, as the files of a server package.
-      ...?tables?.files,
+      ...?clients?.files,
     },
     scaffold: {
       for (final MapEntry(key: path, value: source) in emitted.scaffold.entries)
@@ -1000,17 +1000,18 @@ GeneratedPackage _functionPackage(
   );
 }
 
-/// The clients of the tables [function] of [spec] uses, as a package with
-/// `target: server` has them, moved under `lib/src/generated/tables` of the
-/// package of the function. [database] is the id the clients default to.
-UsedTables _usedTables(
+/// The clients of what [function] of [spec] uses, as a package with
+/// `target: server` has them, moved under `lib/src/generated/clients` of the
+/// package of the function. [database] is the id the clients of the tables
+/// default to.
+UsedClients _usedClients(
   Spec spec,
   FunctionSpec function,
   Snapshot snapshot,
   String? database,
 ) {
   final at = 'Function `${function.id}`';
-  if (database == null) {
+  if (database == null && function.uses.isNotEmpty) {
     throw GenerationException(
       '$at uses tables, and the spec names no `database`: the clients need '
       'the id of the database of the tables.',
@@ -1018,7 +1019,7 @@ UsedTables _usedTables(
     );
   }
   final package = function.package!.name;
-  final tables = Spec.ofUses(spec, function, database);
+  final tables = Spec.ofUses(spec, function, database ?? '');
   final List<TableIR> resolved;
   final Map<String, String> generated;
   try {
@@ -1042,31 +1043,75 @@ UsedTables _usedTables(
         : GenerationErrors(problems);
   }
   const from = 'lib/src/';
-  const to = '$functionGeneratedDir/tables/';
+  const to = '$functionGeneratedDir/clients/';
   final files = {
     for (final MapEntry(key: path, value: source) in generated.entries)
       if (path.startsWith(from))
         '$to${path.substring(from.length)}': source.replaceAll(
           "'package:$package/src/",
-          "'package:$package/src/generated/tables/",
+          "'package:$package/src/generated/clients/",
         ),
   };
-  return UsedTables(
+  UsedClient client(
+    String what,
+    String field,
+    String name,
+    List<String> services,
+  ) {
+    final path = '$to${snake(name)}.dart';
+    final source = files[path]!;
+    return (
+      what: what,
+      field: field,
+      client: name,
+      path: path,
+      services: services,
+      retries: RegExp(r'Option<RetryPolicy>\s+retry').hasMatch(source),
+      transfers: RegExp(r'Option<Duration>\s+transferTimeout').hasMatch(source),
+    );
+  }
+
+  return UsedClients(
     files: files,
     clients: [
       for (final table in resolved)
         if (table.spec.hasClient)
-          (
-            id: table.id,
-            field: camel(table.plural),
-            client: table.client,
-            path: '$to${snake(table.client)}.dart',
-            retries: RegExp(
-              r'Option<RetryPolicy>\s+retry',
-            ).hasMatch(files['$to${snake(table.client)}.dart']!),
-          ),
+          client('the table `${table.id}`', camel(table.plural), table.client, [
+            'tablesDB',
+          ]),
+      for (final bucket in function.usedBuckets)
+        () {
+          final ir = BucketIR(
+            spec: bucket,
+            schema: snapshot.bucket(bucket.id, at: bucket.span),
+          );
+          return client(
+            'the bucket `${bucket.id}`',
+            camel(ir.plural),
+            ir.client,
+            [
+              'storage',
+              if (bucket.operations.contains('tokens')) 'tokens',
+            ],
+          );
+        }(),
+      if (function.usedUsers != null)
+        client('the users of the project', 'users', 'ProjectUsersClient', [
+          'users',
+        ]),
+      if (function.usedMessaging != null)
+        client(
+          'the messages, topics and subscribers of the project',
+          'messaging',
+          'ProjectMessagingClient',
+          ['messaging'],
+        ),
+      if (function.usedTeams != null)
+        client('the teams of the project', 'teams', 'ProjectTeamsClient', [
+          'teams',
+        ]),
     ],
-    database: database,
+    database: function.uses.isEmpty ? null : database,
     dependencies:
         '  appwrite_typed_server: "$_coreLine"\n'
         '  dart_appwrite: $dartAppwriteSdkVersion\n'

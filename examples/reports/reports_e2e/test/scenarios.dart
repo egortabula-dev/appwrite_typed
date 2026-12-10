@@ -130,6 +130,16 @@ void reportsScenarios(
     expect(result, unit);
   });
 
+  test('grantReader refuses a user the project does not have', () async {
+    // Act
+    final failure = failureOf(
+      await reports().grantReader(userId: 'no-such-user').run(),
+    );
+
+    // Assert
+    expect(failure, isA<GrantReaderUnknownUser>());
+  });
+
   test('getTags answers a list', () async {
     // Act
     final tags = success(await reports().getTags().run());

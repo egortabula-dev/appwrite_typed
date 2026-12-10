@@ -57,6 +57,10 @@ FunctionRouter buildReportsRouter(ReportsRoutes routes) {
         reportId: request.param('reportId'),
       );
       return RouteResponse.json(output.toMap());
+    })
+    ..put('/readers/:userId', (request) async {
+      await routes.grantReader(request, userId: request.param('userId'));
+      return const RouteResponse.empty();
     });
   routes.configure(router);
   return router;

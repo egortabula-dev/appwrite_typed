@@ -2,7 +2,7 @@
 // Do not edit by hand: the next run overwrites this file.
 
 import 'package:dart_mappable/dart_mappable.dart';
-import 'package:reports_function/src/generated/tables/models/report_view_id.dart';
+import 'package:reports_function/src/generated/clients/models/report_view_id.dart';
 
 part 'report_view_document.mapper.dart';
 

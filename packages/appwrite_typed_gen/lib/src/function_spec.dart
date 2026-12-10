@@ -20,6 +20,10 @@ class FunctionSpec {
     this.env = const [],
     this.logsRequests = false,
     this.uses = const [],
+    this.usedBuckets = const [],
+    this.usedUsers,
+    this.usedMessaging,
+    this.usedTeams,
     this.deploy,
     this.span,
   });
@@ -119,28 +123,84 @@ class FunctionSpec {
         ?problems.guard(() => EnvVarSpec.read(at, key, node)),
     ];
     final uses = <TableSpec>[];
+    final usedBuckets = <BucketSpec>[];
+    UsersSpec? usedUsers;
+    MessagingSpec? usedMessaging;
+    TeamsSpec? usedTeams;
     if (yaml['uses'] case final usesNode? when packageNode != null) {
-      final usesMap = usesNode.map('$at, `uses`')..keys(const {'tables'});
-      final tables = usesMap.need(
-        'tables',
-        '$at, `uses` needs `tables`: the tables the function reads and '
-            'writes, with their operations.',
-      );
-      final entries =
-          problems.guard(() => tables.map('$at, `uses.tables`').entries()) ??
-          const <(SpecText, SpecNode)>[];
-      if (entries.isEmpty) {
+      final usesMap = usesNode.map('$at, `uses`')..keys(usesSections);
+      if (usesSections.every((key) => usesMap[key] == null)) {
         problems.add(
-          Problem('$at, `uses.tables` names no table.', span: tables.span),
+          Problem(
+            '$at, `uses` names nothing: list the `tables` and `buckets` the '
+            'function reads and writes, or the `users`, `messaging` and '
+            '`teams` it manages.',
+            span: usesNode.span,
+          ),
         );
       }
-      for (final (table, node) in entries) {
-        if (problems.guard(() => Spec.readUsedTable(id.value, table, node))
-            case final used?) {
-          uses.add(used);
+      if (usesMap['tables'] case final tables?) {
+        final entries =
+            problems.guard(() => tables.map('$at, `uses.tables`').entries()) ??
+            const <(SpecText, SpecNode)>[];
+        if (entries.isEmpty) {
+          problems.add(
+            Problem('$at, `uses.tables` names no table.', span: tables.span),
+          );
+        }
+        for (final (table, node) in entries) {
+          if (problems.guard(() => Spec.readUsedTable(id.value, table, node))
+              case final used?) {
+            uses.add(used);
+          }
         }
       }
-      checkServerTables(at, uses, problems);
+      if (usesMap['buckets'] case final buckets?) {
+        final entries =
+            problems.guard(
+              () => buckets.map('$at, `uses.buckets`').entries(),
+            ) ??
+            const <(SpecText, SpecNode)>[];
+        if (entries.isEmpty) {
+          problems.add(
+            Problem('$at, `uses.buckets` names no bucket.', span: buckets.span),
+          );
+        }
+        for (final (bucket, node) in entries) {
+          if (problems.guard(
+                () => BucketSpec.readUsed(id.value, bucket, node),
+              )
+              case final used?) {
+            if (used.operations.contains('watch')) {
+              problems.add(
+                Problem(
+                  '$at runs on a server: bucket `${used.id}` cannot `watch` '
+                  'files. Realtime belongs to a package with '
+                  '`target: flutter`.',
+                  span: used.span,
+                ),
+              );
+            }
+            usedBuckets.add(used);
+          }
+        }
+      }
+      if (usesMap['users'] case final users?) {
+        usedUsers = problems.guard(
+          () => UsersSpec.read(users.mapOrEmpty('$at, `uses.users`')),
+        );
+      }
+      if (usesMap['messaging'] case final messaging?) {
+        usedMessaging = problems.guard(
+          () => MessagingSpec.read(messaging.map('$at, `uses.messaging`')),
+        );
+      }
+      if (usesMap['teams'] case final teams?) {
+        usedTeams = problems.guard(
+          () => TeamsSpec.read(teams.mapOrEmpty('$at, `uses.teams`')),
+        );
+      }
+      checkServerTables(at, uses, problems, files: usedBuckets.isNotEmpty);
     }
     if (packageNode != null && id.value == reservedFunctionId) {
       problems.add(
@@ -172,7 +232,15 @@ class FunctionSpec {
     if (packageNode != null) {
       for (final route in routes) {
         problems.guard(
-          () => route.checkServed(at, usesTables: uses.isNotEmpty),
+          () => route.checkServed(
+            at,
+            usesClients:
+                uses.isNotEmpty ||
+                usedBuckets.isNotEmpty ||
+                usedUsers != null ||
+                usedMessaging != null ||
+                usedTeams != null,
+          ),
         );
       }
       final served = <String, RouteSpec>{};
@@ -203,10 +271,24 @@ class FunctionSpec {
       logsRequests:
           problems.guard<bool?>(() => yaml['logRequests']?.boolean()) ?? false,
       uses: uses,
+      usedBuckets: usedBuckets,
+      usedUsers: usedUsers,
+      usedMessaging: usedMessaging,
+      usedTeams: usedTeams,
       deploy: deploy,
       span: id.span,
     );
   }
+
+  /// The sections `uses` of a function can hold: what the function reaches
+  /// with the key of each execution.
+  static const usesSections = {
+    'tables',
+    'buckets',
+    'users',
+    'messaging',
+    'teams',
+  };
 
   /// The id of the sign-in function, which no function of the spec may take.
   static const reservedFunctionId = 'appwrite-typed-auth';
@@ -239,8 +321,32 @@ class FunctionSpec {
   /// `uses.tables`, each with the operations it lists.
   final List<TableSpec> uses;
 
-  /// The scopes of the key of the function, from [uses]: what every
-  /// operation it lists needs, and nothing more. Empty without [uses].
+  /// The buckets the function reads and writes files of: `uses.buckets`,
+  /// each with the operations it lists.
+  final List<BucketSpec> usedBuckets;
+
+  /// The users of the project the function manages: `uses.users`, or null.
+  final UsersSpec? usedUsers;
+
+  /// The messages, topics and subscribers the function manages:
+  /// `uses.messaging`, or null.
+  final MessagingSpec? usedMessaging;
+
+  /// The teams the function manages: `uses.teams`, or null.
+  final TeamsSpec? usedTeams;
+
+  /// Whether `uses` gives the function any client: the holder of its
+  /// clients is generated only then.
+  bool get hasClients =>
+      uses.isNotEmpty ||
+      usedBuckets.isNotEmpty ||
+      usedUsers != null ||
+      usedMessaging != null ||
+      usedTeams != null;
+
+  /// The scopes of the key of the function, from `uses`: what every
+  /// operation of its tables and buckets needs, and what the clients of the
+  /// users, of messaging and of the teams call. Empty without `uses`.
   List<KeyScope> get scopes {
     final needed = {
       for (final table in uses) ...[
@@ -249,12 +355,40 @@ class FunctionSpec {
         if (table.queries.isNotEmpty || table.aggregates.isNotEmpty)
           KeyScope.rowsRead,
       ],
+      for (final bucket in usedBuckets)
+        for (final operation in bucket.operations)
+          ...bucketOperationScopes[operation]!,
+      if (usedUsers != null) ...[KeyScope.usersRead, KeyScope.usersWrite],
+      if (usedMessaging != null) ...[
+        KeyScope.messagesRead,
+        KeyScope.messagesWrite,
+        KeyScope.topicsRead,
+        KeyScope.topicsWrite,
+        KeyScope.subscribersRead,
+        KeyScope.subscribersWrite,
+      ],
+      if (usedTeams != null) ...[KeyScope.teamsRead, KeyScope.teamsWrite],
     };
     return [
-      for (final scope in const [KeyScope.rowsRead, KeyScope.rowsWrite])
+      for (final scope in KeyScope.values)
         if (needed.contains(scope)) scope,
     ];
   }
+
+  /// The scopes of the key each operation of a bucket needs. The clients
+  /// read and write files and their tokens, never the bucket.
+  static const bucketOperationScopes = <String, List<KeyScope>>{
+    'upload': [KeyScope.filesWrite],
+    'get': [KeyScope.filesRead],
+    'list': [KeyScope.filesRead],
+    'update': [KeyScope.filesWrite],
+    'delete': [KeyScope.filesWrite],
+    'download': [KeyScope.filesRead],
+    'view': [KeyScope.filesRead],
+    'preview': [KeyScope.filesRead],
+    'watch': [],
+    'tokens': [KeyScope.tokensRead, KeyScope.tokensWrite],
+  };
 
   /// The scopes of the key each operation of a table needs. The clients
   /// read and write rows only, never the schema.
@@ -278,8 +412,8 @@ class FunctionSpec {
     'permissions': [KeyScope.rowsRead, KeyScope.rowsWrite],
   };
 
-  /// The name of the class of the clients of the tables of [uses].
-  String get tablesClass => '${name}Tables';
+  /// The name of the class of the clients of `uses`.
+  String get clientsClass => '${name}Clients';
 
   /// Where the function is declared in the spec file.
   final SourceSpan? span;
@@ -556,9 +690,9 @@ class RouteSpec {
   ///
   /// The client takes more than the router of the function: a status of
   /// 1xx or 3xx, or a path the router reads otherwise.
-  void checkServed(String at, {bool usesTables = false}) {
+  void checkServed(String at, {bool usesClients = false}) {
     final where = '$at, route `$name`';
-    if (routesMembers.contains(name) || (usesTables && name == 'tables')) {
+    if (routesMembers.contains(name) || (usesClients && name == 'clients')) {
       throw GenerationException(
         '$where: every routes class of a function has `$name` already. '
         'Name the route otherwise.',

@@ -32,15 +32,16 @@
    приложения. Внутрь разработчик дописывает только своё: например, работу
    со Stripe. Сделано: клиент и пакет функции из одного описания, см.
    [«Функции: пакет самой функции»](#функции-пакет-самой-функции), с
-   клиентами таблиц сервера внутри функции, `uses`. Дальше — версии API
+   клиентами таблиц, бакетов и служб сервера внутри функции, `uses`. Дальше — версии API
    функции.
 3. **Серверный SDK Appwrite** в том же стиле, что и клиентский: он нужен
    внутри функций. Начато: общее ядро `appwrite_typed_core` без SDK, пакет
    `appwrite_typed_server` поверх `dart_appwrite` и клиенты таблиц для
    сервера из спеки, `target: server`, см.
    [«Серверное ядро»](#серверное-ядро), с операциями над многими строками
-   одним запросом и правами строки. Те же клиенты генератор кладёт в пакет
-   функции по её `uses`.
+   одним запросом и правами строки, и клиенты пользователей, файлов,
+   Messaging и команд. Те же клиенты генератор кладёт в пакет функции по её
+   `uses`.
 4. **Другие языки** — если подход себя оправдает.
 
 Что из этого следует уже сейчас: имена пакетов и спеки не привязаны к
@@ -87,7 +88,7 @@ YAML-спеки рабочий пакет.
 | Presence: кто онлайн, статус, живой список | есть, проверено на сервере |
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции на сервере: клиент функции в пакете с `target: server` — вызов с ключом, выполнения всех, удаление выполнения; `FunctionExecutions` | есть, проверено на сервере |
-| Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы внутри функции, `uses` | есть, проверено на сервере |
+| Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы, бакеты, пользователи, Messaging и команды внутри функции, `uses` | есть, проверено на сервере |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
 | Файлы на сервере: клиенты бакетов в пакете с `target: server`, `BucketFiles` для бакета по id, бакеты `ProjectBuckets`, токены файлов `tokens` | есть, проверено на сервере |
 | Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, MFA, цели, личности, членства, passkeys, импорт с хешами, удаление | есть, проверено на сервере |
@@ -2621,7 +2622,7 @@ functions:
 | `package.description` | описание в `pubspec.yaml`, пишется один раз | «The `reports` function.» |
 | `logRequests` | роутер пишет в лог строку на каждое выполнение: `GET /tags → 200 in 3 ms` | `false` |
 | `env` | переменные окружения, которые функция читает | нет |
-| `uses` | таблицы, которые функция читает и пишет, см. [«Таблицы внутри функции: `uses`»](#таблицы-внутри-функции-uses) | нет |
+| `uses` | таблицы и бакеты, которые функция читает и пишет, пользователи, Messaging и команды проекта, см. [«Таблицы и службы внутри функции: `uses`»](#таблицы-и-службы-внутри-функции-uses) | нет |
 
 `env`, `logRequests` и `uses` без `package` спека не примет: клиенту они не
 нужны. Пакет функции не зависит от `appwrite_typed`: только роутер (а через
@@ -2714,7 +2715,7 @@ class ReportsRoutesImpl extends ReportsRoutes {
 - **`configure`** вызывается один раз, после того как маршруты добавлены:
   здесь middleware и обработчики расписания и событий.
 - **Имена.** Маршрут нельзя назвать `configure`, `env` или `envOf` (а с
-  `uses` — и `tables`), параметр —
+  `uses` — и `clients`), параметр —
   `request`. Статус отказа должен быть 400 и выше, а имя отказа не может
   быть `RouteNotFound`: это ответ самого роутера. Пути, которые роутер
   читает иначе, чем клиент (пустой сегмент, `%`, `*`, `:` в начале
@@ -2758,13 +2759,49 @@ final reports = ReportsFunctionClient(functions: functions);
 
 Так сделан [`examples/reports/reports_e2e`](../../examples/reports/reports_e2e).
 
-#### Таблицы внутри функции: `uses`
+#### Таблицы и службы внутри функции: `uses`
 
-`uses.tables` перечисляет таблицы, которые функция читает и пишет, и что она
-с ними делает. Генератор кладёт в пакет функции серверные клиенты этих
-таблиц — те же, что у пакета с `target: server` (см. [«Клиенты таблиц на
-сервере»](#клиенты-таблиц-на-сервере-target-server)), — и только с
-перечисленными операциями.
+`uses` перечисляет, до чего функция дотягивается ключом своего выполнения:
+таблицы и бакеты — с операциями, которые она с ними делает, — и
+пользователей, Messaging и команды проекта. Генератор кладёт в пакет
+функции серверные клиенты — те же, что у пакета с `target: server` (см.
+[«Клиенты таблиц на сервере»](#клиенты-таблиц-на-сервере-target-server),
+«Пользователи проекта на сервере», «Файлы и бакеты на сервере», «Messaging
+на сервере», «Команды на сервере»), — и только перечисленное.
+
+| Секция `uses` | Клиент в `clients(request)` | Права ключа |
+|---|---|---|
+| `tables` | клиент каждой таблицы и `transactions` | `rows.read`, `rows.write` — по операциям |
+| `buckets` | клиент каждого бакета (`images` → `images`) | `files.read`, `files.write`, `tokens.*` — по операциям |
+| `users` | `users`: `ProjectUsersClient` | `users.read`, `users.write` |
+| `messaging` | `messaging`: `ProjectMessagingClient` | `messages.*`, `topics.*`, `subscribers.*` |
+| `teams` | `teams`: `ProjectTeamsClient` | `teams.read`, `teams.write` |
+
+Секции `users`, `messaging` и `teams` — те же, что у пакета с
+`target: server`: метки и настройки пользователей, темы и виды пушей, роли
+и настройки команд. Бакет — список операций или настройки бакета, где
+`operations` обязательны; `watch` в функции нет.
+
+```yaml
+functions:
+  reports:
+    package: {}
+    uses:
+      buckets:
+        images: [get, download]  # только чтение: files.read
+      users:
+        labels: [reader]
+      teams:
+        roles: [editor]
+```
+
+```dart
+await clients(request).users
+    .updateLabels(AuthUserId(userId), (labels) => {...labels, AuthLabel.reader})
+    .run();
+```
+
+Таблицы:
 
 ```yaml
 database: production             # база таблиц
@@ -2786,7 +2823,7 @@ functions:
 ```dart
 @override
 Future<ViewCount> getViews(RouteRequest request, {required String reportId}) async {
-  final page = (await tables(request).reportViews
+  final page = (await clients(request).reportViews
           .getReportViews(where: [ReportViewFields.reportId.equal(reportId)], limit: 1)
           .run())
       .getOrElse((failure) => throw failure);
@@ -2804,7 +2841,7 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
   таблица с `client: false`: у неё только модели. `watch`, `streams` и
   `files` спека не примет: в функции нет Realtime и клиентов бакетов.
 - **Структура в `json`** таблицы из `uses` генерируется рядом с её
-  моделями, в `lib/src/generated/tables/models/`, в серверном виде
+  моделями, в `lib/src/generated/clients/models/`, в серверном виде
   (`Option` у необязательных полей). Маршрут берёт структуру в виде функции
   (nullable), поэтому одну структуру сразу в `json` таблицы и в маршруте
   спека не примет: опишите колонку своей структурой.
@@ -2812,48 +2849,62 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
   так же, как у пакетов: `generate` сообщает о недостающих индексах,
   `--strict` на них останавливается, `awgen indexes` их создаёт.
 - **Ключи таблиц — id из снимка схемы,** в базе `database` спеки (или
-  окружения `pullFrom`). С `uses` спеке нужны снимок и `database`.
-- **`tables(request)`** — клиенты выполнения: `ReportsTables` с полем на
-  каждую таблицу (`reportViews` для `report_views`). Клиенты создаются один
+  окружения `pullFrom`). С таблицами в `uses` спеке нужны снимок и
+  `database`, с бакетами — снимок.
+- **`clients(request)`** — клиенты выполнения: `ReportsClients` с полем на
+  каждую таблицу (`reportViews` для `report_views`), на каждый бакет и на
+  каждую службу. Конструктор `ReportsClients` берёт только службы SDK, что
+  нужны этим клиентам, и `databaseId` — только с таблицами. Клиенты создаются один
   раз на выполнение с ключом, который Appwrite выдаёт ему в
   `x-appwrite-key`: этот ключ живёт только одно выполнение, поэтому между
   выполнениями клиенты не хранятся. Сервер и проект — из окружения
   выполнения, `request.context.env`. Если ключа, сервера или проекта нет
-  (код запущен не в функции Appwrite), `tables` бросает
+  (код запущен не в функции Appwrite), `clients` бросает
   `ServerSetupFailure`, и роутер отвечает 500.
-- **Лог вызовов.** Каждый вызов клиентов таблиц пишется в лог выполнения
+- **Лог вызовов.** Каждый вызов клиентов пишется в лог выполнения
   строкой `LineObserver`, а неудачный — в его ошибки (`context.error`):
   `✓ ReportViewsClient.getReportViews(table report_views) 41 ms`. Своего
   наблюдателя или выключить лог — через `forExecution`:
-  `ReportsRoutesImpl(tables: (request) => ReportsTables.forExecution(request,
+  `ReportsRoutesImpl(clients: (request) => ReportsClients.forExecution(request,
   observer: Some(myObserver)))` или `logCalls: false`.
 - **База** — из переменной `APPWRITE_TYPED_DATABASE_ID` окружения
   выполнения, а без неё —
   `database` спеки, константа `reportsDatabaseId`. Так одна сборка работает
   с базой другого окружения.
 - **Права ключа функции** выводятся из `uses`: константа `reportsScopes`,
-  список `ProjectKeyScopes` из `dart_appwrite`.
-  Чтение (`get`, `list`, именованные запросы, агрегации) — `rows.read`,
+  список `ProjectKeyScopes` из `dart_appwrite`, по таблице выше. У таблиц:
+  чтение (`get`, `list`, именованные запросы, агрегации) — `rows.read`,
   запись (`create`, `update`, `upsert`, счётчики, `delete` и операции над
   многими строками) — `rows.write`, `permissions` — оба, `operators` —
-  ничего сверх своей операции. Схему таблиц клиенты не читают. Права ключа
+  ничего сверх своей операции. У бакетов: чтение (`get`, `list`,
+  `download`, `view`, `preview`) — `files.read`, запись (`upload`,
+  `update`, `delete`) — `files.write`, `tokens` — `tokens.read` и
+  `tokens.write`. Клиенты пользователей, Messaging и команд дают все
+  свои методы, поэтому права у них на чтение и запись целиком. Схему
+  таблиц и настройки бакетов клиенты не читают. Права ключа
   в Appwrite — на весь проект, а не на таблицу: «не шире нужного» значит
   «без лишних видов прав». `awgen deploy` даёт функции эти scopes сам.
 - **От имени пользователя** клиентов нет: только с ключом функции. Клиенты с
   правами вызвавшего пользователя можно собрать вручную:
-  `ReportsTables(tablesDB: TablesDB(server.asUser...), databaseId: ...)`.
+  `ReportsClients(tablesDB: TablesDB(server.asUser...), databaseId: ...)`.
 - **Тесты** подставляют свои клиенты, как `env`:
 
 ```dart
 ReportsRoutesImpl(
   env: const ReportsEnv(reportsRegion: 'eu'),
-  tables: (_) => ReportsTables(tablesDB: fakeTablesDB, databaseId: 'test'),
+  clients: (_) => ReportsClients(
+    tablesDB: fakeTablesDB,
+    users: fakeUsers,
+    databaseId: 'test',
+  ),
 )
 ```
 
-- **Имена.** Модели таблиц и структуры функции экспортируются из одного
-  пакета: совпадут — генератор остановится и попросит переименовать
-  структуру или задать таблице `model`.
+- **Имена.** Модели таблиц и бакетов и структуры функции экспортируются из
+  одного пакета: совпадут — генератор остановится и попросит переименовать
+  структуру или задать таблице или бакету `model`. Поле клиента таблицы или
+  бакета не может совпасть с `users`, `messaging`, `teams`, `transactions`
+  или `databaseId`.
 
 **Выкатка** — `awgen deploy`, см. [«Выкатка функции: `awgen
 deploy`»](#выкатка-функции-awgen-deploy).
@@ -5170,9 +5221,10 @@ class CachedPost with CachedPostMappable { ... }
 | Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
 | У бакета пакета без `target: server` есть `tokens` | Перенести бакет в пакет с `target: server` |
-| В пакете с `target: server` есть `auth`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`, ни `messaging`, ни `teams`, ни `functions`. У таблицы в `uses` функции есть `files`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
+| В пакете с `target: server` есть `auth`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`, ни `messaging`, ни `teams`, ни `functions`. У таблицы в `uses` функции есть `files`, а `uses.buckets` нет. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
 | `createRows`, `upsertRows`, `updateRows` или `deleteRows` в пакете без `target: server`, или у таблицы с колонкой-связью | Перенести в пакет с `target: server`; у таблицы со связями — убрать: сервер их там не выполняет |
-| Таблица в `uses` функции без `operations` или с пустым списком, с `watch`, `streams` или `files`; `uses` без `package` или без `database` в спеке | Перечислить операции (у связанной таблицы — `client: false`), убрать то, чего в функции нет, добавить `package` и `database` |
+| Таблица или бакет в `uses` функции без `operations` или с пустым списком, с `watch` или `streams`; таблица с `files` без `uses.buckets`; пустой `uses`; `uses` без `package`; таблицы в `uses` без `database` в спеке | Перечислить операции (у связанной таблицы — `client: false`), убрать то, чего в функции нет, добавить `package` и `database` |
+| Поле клиента таблицы или бакета в `uses` совпадает с `users`, `messaging`, `teams`, `transactions` или `databaseId` | Задать таблице или бакету `model` или `plural` |
 | Структура в `json` таблицы из `uses`, которую берёт и маршрут той же функции | Описать колонку своей структурой |
 | `deploy` функции без `package`; `runtime` не Dart или Dart старше 3.8; `timeout` не число секунд больше нуля; id функции `appwrite-typed-auth` | Добавить `package`, указать `dart-3.8` или новее, задать секунды, взять другой id |
 | `permissions` в `operations` пакета без `target: server` | Перенести в пакет с `target: server`: клиент Flutter задаёт права через `create`, `update` и `upsert` |
@@ -5852,8 +5904,8 @@ await users
 ```
 
 В `toString` хеша нет. Журнала действий пользователя
-(`listLogs`) в `dart_appwrite` 31.3.0 нет. Функция с `uses` пользователей пока
-не получает: клиент создаётся сам, из `Users` SDK.
+(`listLogs`) в `dart_appwrite` 31.3.0 нет. Функция получает этот клиент
+через `uses.users`, см. «Таблицы и службы внутри функции: `uses`».
 
 ### Файлы и бакеты на сервере: `buckets` и `ProjectBuckets`
 
