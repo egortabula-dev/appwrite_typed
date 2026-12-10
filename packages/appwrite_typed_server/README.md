@@ -28,6 +28,9 @@ and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
 - `LocaleClient`, `AvatarsClient` and `ProjectPresences`: the locale lists,
   the images of the server with the photo of any user, and the presences of
   the users, written for any of them.
+- `FunctionExecutions`: runs a function with the key and reads every
+  execution of it, whoever started it, and deletes them. The generator
+  wraps it in the client of a function of the spec, with typed routes.
 - `ProjectTeams`: the teams of the project, their preferences and members,
   added at once without an invitation. The generated `ProjectTeamsClient`
   types them by the roles and preferences of the spec.

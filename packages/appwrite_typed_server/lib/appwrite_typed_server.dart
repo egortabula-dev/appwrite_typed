@@ -14,6 +14,7 @@ export 'src/file_exceptions.dart';
 export 'src/file_token_exceptions.dart';
 export 'src/file_tokens.dart';
 export 'src/file_urls.dart';
+export 'src/function_executions.dart';
 export 'src/hashed_password.dart';
 export 'src/locale.dart';
 export 'src/messages.dart';

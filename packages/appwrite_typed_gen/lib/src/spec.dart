@@ -1848,8 +1848,8 @@ class ProjectSpec {
         throw GenerationException(
           target == Target.server
               ? '$at needs a `tables` mapping, a `buckets` mapping, a `users` '
-                    'mapping, a `messaging` mapping, a `teams` mapping, or '
-                    'several of them.'
+                    'mapping, a `messaging` mapping, a `teams` mapping, a '
+                    '`functions` mapping, or several of them.'
               : '$at needs a `tables` mapping, a `buckets` mapping, an '
                     '`auth` mapping, a `messaging` mapping, a `functions` '
                     'mapping, or several of them.',
@@ -2210,7 +2210,6 @@ void _checkServer(
 ) {
   for (final (key, what) in const [
     ('auth', 'the account of the user'),
-    ('functions', 'the clients that call functions'),
   ]) {
     if (holder[key] case final node?) {
       problems.add(

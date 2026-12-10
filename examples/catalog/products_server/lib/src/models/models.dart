@@ -2,6 +2,7 @@
 // Do not edit by hand: the next run overwrites this file.
 
 export 'catalog_stats.dart';
+export 'price.dart';
 export 'product_create_payload.dart';
 export 'product_document.dart';
 export 'product_draft.dart';

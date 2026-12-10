@@ -5,6 +5,12 @@
 
 appwrite: "2.7"
 
+# Тело ответа функции pricing.
+structs:
+  Price:
+    amount: double!
+    currency: string!
+
 packages:
   products_client:
     description: Client for the products table.
@@ -58,7 +64,21 @@ packages:
   # читает и заменяет права строки: permissions.
   products_server:
     target: server
-    description: Server client for the products table.
+    description: Server client for the products table and the pricing function.
+    # Функция, которую сервер вызывает с ключом: клиент тот же, что во
+    # Flutter, и ещё читает выполнения всех и удаляет их.
+    functions:
+      pricing:
+        routes:
+          getPrice:
+            method: GET
+            path: /prices/$sku
+            output: Price
+            errors:
+              404: NotFound
+          recalculate:
+            path: /recalculate
+            async: true
     tables:
       products:
         operations: [get, list, create, update, upsert, increment, decrement, delete, operators, createRows, upsertRows, updateRows, deleteRows, permissions]

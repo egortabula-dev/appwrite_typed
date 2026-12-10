@@ -159,11 +159,6 @@ void main() {
         '`auth`, the account of the user, belongs to a package with '
             '`target: flutter`',
       ),
-      (
-        'functions',
-        'functions:\n  reports: {}\n',
-        '`functions`, the clients that call functions, belongs',
-      ),
     ]) {
       test('refuses $what', () {
         expect(
@@ -172,6 +167,30 @@ void main() {
         );
       });
     }
+
+    test('gives a function a client that also reads and deletes the '
+        'executions of everybody', () {
+      // Act
+      final files = _generate(
+        'functions:\n'
+        '  reports:\n'
+        '    routes:\n'
+        '      ping: {method: GET, path: /ping}\n',
+      );
+
+      // Assert
+      final client = _squashed(files['lib/src/reports_function_client.dart']!);
+      expect(client, contains('classReportsFunctionClient{'));
+      expect(
+        client,
+        contains('TaskEither<DeleteExecutionException,Unit>deleteExecution({'),
+      );
+      expect(client, contains('Option<ClientObserver>observer='));
+      expect(
+        files['lib/src/reports_function_client.dart'],
+        contains("import 'package:dart_appwrite/enums.dart';"),
+      );
+    });
 
     test('gives teams a client that manages any team with the key, typed '
         'by the roles and preferences of the spec', () {
@@ -355,8 +374,8 @@ void main() {
       );
     });
 
-    test('without tables is told it needs them, and nothing a server '
-        'package cannot have', () {
+    test('without tables is told it needs them, and not that it needs '
+        '`auth`', () {
       // Act
       final error = _error(
         () => Spec.fromYaml(
@@ -371,23 +390,20 @@ void main() {
         error,
         contains(
           'needs a `tables` mapping, a `buckets` mapping, a `users` mapping, '
-          'a `messaging` mapping, a `teams` mapping, or several of them',
+          'a `messaging` mapping, a `teams` mapping, a `functions` mapping, or '
+          'several of them',
         ),
-      );
-      expect(
-        error,
-        contains('`functions`, the clients that call functions, belongs'),
       );
       expect(error, isNot(contains('needs `auth`')));
     });
 
     test('may take a name only the Flutter runtime declares', () {
-      // Act: `ExecutionId` is declared by `appwrite_typed` alone.
+      // Act: `PresenceClient` is declared by `appwrite_typed` alone.
       final files = generate(
         Spec.fromYaml(
           _spec().replaceFirst(
             '  posts:\n',
-            '  posts:\n    model: Execution\n',
+            '  posts:\n    plural: Presence\n',
           ),
         ),
         Snapshot.fromJson(_snapshot),
@@ -395,8 +411,8 @@ void main() {
 
       // Assert
       expect(
-        files['lib/src/models/execution_id.dart'],
-        contains('ExecutionId'),
+        files['lib/src/presence_client.dart'],
+        contains('class PresenceClient'),
       );
     });
 

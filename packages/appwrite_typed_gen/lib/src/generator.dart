@@ -483,7 +483,9 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
         );
       }
     }
-    dart.addAll(emitFunction(function, package));
+    dart.addAll(
+      emitFunction(function, package, server: spec.target.isServer),
+    );
   }
   final structIndex = resolveStructs(spec.structs);
   final structs = structsOf(

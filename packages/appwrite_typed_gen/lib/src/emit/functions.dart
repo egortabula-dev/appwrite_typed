@@ -8,7 +8,14 @@ import 'package:appwrite_typed_gen/src/spec.dart';
 /// failures: the refusals the spec names, and what any execution can meet.
 /// The running of the function and the reading of an execution are the
 /// runtime package's.
-Map<String, String> emitFunction(FunctionSpec function, String package) => {
+///
+/// For a package with `target: server` when [server]: the client then
+/// reads every execution, whoever started it, and deletes them.
+Map<String, String> emitFunction(
+  FunctionSpec function,
+  String package, {
+  bool server = false,
+}) => {
   for (final route in function.routes)
     'lib/src/exceptions/${snake(route.name)}_exception.dart': _emitFamily(
       function,
@@ -16,7 +23,7 @@ Map<String, String> emitFunction(FunctionSpec function, String package) => {
       package,
     ),
   'lib/src/${snake(function.client)}.dart': observe(
-    _emitClient(function, package),
+    _emitClient(function, package, server: server),
     clients: {
       function.client: ObservedTarget(
         kind: 'function',
@@ -24,6 +31,7 @@ Map<String, String> emitFunction(FunctionSpec function, String package) => {
         defaultTimeout: 'defaultExecutionTimeout',
       ),
     },
+    publicNamed: server,
   ),
 };
 
@@ -383,9 +391,22 @@ sealed class ${family}Exception implements Exception {
 ${[for (final variant in variants) variant.emit(family)].join('\n')}''';
 }
 
-String _emitClient(FunctionSpec function, String package) {
+String _emitClient(
+  FunctionSpec function,
+  String package, {
+  required bool server,
+}) {
   final hasInput = function.routes.any((route) => route.input != null);
   final usesStructs = function.values.any((value) => value.struct != null);
+  final pageDoc = server
+      ? '''
+  /// Reads a page of the executions of the function, whoever started them,
+  /// matching every filter in [where]: `ExecutionFields` names what they
+  /// can be filtered and sorted by.'''
+      : '''
+  /// Reads a page of the executions of the function the user started,
+  /// matching every filter in [where]: `ExecutionFields` names what they
+  /// can be filtered and sorted by.''';
   final methods = [
     for (final route in function.routes) _emitMethod(function, route),
     '''
@@ -393,14 +414,12 @@ String _emitClient(FunctionSpec function, String package) {
   /// and the status the function answered with. The answer itself is not
   /// kept by the server.
   ///
-  /// An execution is seen by the user who started it.
+  /// ${server ? 'The key sees every execution, whoever started it.' : 'An execution is seen by the user who started it.'}
   TaskEither<GetExecutionException, FunctionExecution> getExecution({
     required ExecutionId executionId,
   }) => _executions.get(executionId);''',
     '''
-  /// Reads a page of the executions of the function the user started,
-  /// matching every filter in [where]: `ExecutionFields` names what they
-  /// can be filtered and sorted by.
+$pageDoc
   TaskEither<GetExecutionsException, PartialList<FunctionExecution>>
   getExecutions({
     List<Filter<FunctionExecution>> where = const [],
@@ -419,11 +438,21 @@ String _emitClient(FunctionSpec function, String package) {
     cursorBefore: cursorBefore,
     countTotal: countTotal,
   );''',
+    if (server)
+      '''
+  /// Deletes the execution [executionId] of the function, with what the
+  /// server keeps of it: its state, status code and logs.
+  TaskEither<DeleteExecutionException, Unit> deleteExecution({
+    required ExecutionId executionId,
+  }) => _executions.delete(executionId);''',
   ];
   return '''
 ${imports([
     if (hasInput) 'dart:convert',
     'package:appwrite/appwrite.dart',
+    // `dart_appwrite.dart` does not export the enums, as `appwrite.dart`
+    // does.
+    if (server) 'package:appwrite/enums.dart',
     'package:appwrite_typed/appwrite_typed.dart',
     'package:fpdart/fpdart.dart',
     'package:$package/src/exceptions/exceptions.dart',

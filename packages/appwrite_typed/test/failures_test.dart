@@ -35,8 +35,8 @@ const _families =
       'MfaRecoveryCodes': MfaRecoveryCodesException.fromError,
       'UploadFile': uploadFileExceptionOf,
       'GetFile': getFileExceptionOf,
-      'GetExecution': GetExecutionException.fromError,
-      'GetExecutions': GetExecutionsException.fromError,
+      'GetExecution': getExecutionExceptionOf,
+      'GetExecutions': getExecutionsExceptionOf,
       'GetFiles': getFilesExceptionOf,
       'UpdateFile': updateFileExceptionOf,
       'DeleteFile': deleteFileExceptionOf,
@@ -86,8 +86,8 @@ final _declaration = RegExp(
 );
 
 /// The files that declare the failures of the package: its own, and the
-/// transactions, files, the locale and images it shares with the server
-/// through the core.
+/// transactions, files, the locale, images and executions it shares with
+/// the server through the core.
 List<File> _sources() => [
   ...Directory('lib/src').listSync().whereType<File>(),
   File('../appwrite_typed_core/lib/src/transactions.dart'),
@@ -95,6 +95,7 @@ List<File> _sources() => [
   File('../appwrite_typed_core/lib/src/locale.dart'),
   File('../appwrite_typed_core/lib/src/avatars.dart'),
   File('../appwrite_typed_core/lib/src/user_photo.dart'),
+  File('../appwrite_typed_core/lib/src/executions.dart'),
 ];
 
 /// Every variant the package declares: its name, its family, and what it
