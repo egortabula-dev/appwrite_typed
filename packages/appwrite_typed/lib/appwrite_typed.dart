@@ -20,6 +20,7 @@ export 'src/identities.dart';
 export 'src/jwt.dart';
 export 'src/locale.dart';
 export 'src/mfa.dart';
+export 'src/oauth_token.dart' show OAuthToken;
 export 'src/presence.dart';
 export 'src/presence_exceptions.dart';
 export 'src/row_events.dart' hide EventKind, watchEvents;

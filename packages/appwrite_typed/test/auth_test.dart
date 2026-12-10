@@ -15,6 +15,8 @@ class _MockAccount extends Mock implements Account {}
 
 class _MockTeams extends Mock implements Teams {}
 
+class _MockClient extends Mock implements Client {}
+
 extension type const _UserId(String value) implements Object {}
 
 enum _Label { admin, premium }
@@ -1536,6 +1538,122 @@ void main() {
         expect(auth.state.value, isA<AuthUnknown<_User>>());
       });
     }
+  });
+
+  group('createOAuthToken', () {
+    late List<({String url, String callbackUrlScheme})> opened;
+    late String Function(String url) browser;
+    late AccountAuth<_UserId, _Prefs, _Label> tokens;
+
+    setUp(() {
+      final client = _MockClient();
+      when(() => client.config).thenReturn({'project': 'p1'});
+      when(() => client.endPoint).thenReturn('https://aw.example.com/v1');
+      when(() => account.client).thenReturn(client);
+      opened = [];
+      browser = (_) => 'appwrite-callback-p1://oauth?userId=u1&secret=s1';
+      tokens = AccountAuth(
+        account: account,
+        toId: _UserId.new,
+        toPrefs: (prefs) => (theme: prefs['theme'] as String),
+        fromPrefs: (prefs) => {'theme': prefs.theme},
+        toLabel: (_) => const Option.none(),
+        browser: ({required url, required callbackUrlScheme}) async {
+          opened.add((url: url, callbackUrlScheme: callbackUrlScheme));
+          return browser(url);
+        },
+        oauthReturn: (project) async => (
+          address: 'appwrite-callback-$project://oauth',
+          callbackUrlScheme: 'appwrite-callback-$project',
+        ),
+      );
+    });
+
+    tearDown(() => tokens.close());
+
+    test(
+      'opens the token page and gives the secret, signing nobody in',
+      () async {
+        // Act
+        final token = _right(
+          await tokens
+              .createOAuthToken(
+                provider: OAuthProvider.github,
+                scopes: ['user:email', 'read:org'],
+              )
+              .run(),
+        );
+
+        // Assert
+        expect(token.userId, const _UserId('u1'));
+        expect(token.secret, 's1');
+        final url = Uri.parse(opened.single.url);
+        expect(url.host, 'aw.example.com');
+        expect(url.path, '/v1/account/tokens/oauth2/github');
+        expect(url.queryParametersAll, {
+          'project': ['p1'],
+          'success': ['appwrite-callback-p1://oauth'],
+          'failure': ['appwrite-callback-p1://oauth'],
+          'scopes[]': ['user:email', 'read:org'],
+        });
+        expect(opened.single.callbackUrlScheme, 'appwrite-callback-p1');
+        expect(tokens.state.value, isA<AuthUnknown<_User>>());
+        verifyNever(() => account.get());
+      },
+    );
+
+    for (final (name, back, matcher) in [
+      (
+        'an error the server sent back',
+        'appwrite-callback-p1://oauth?error=${Uri.encodeComponent(jsonEncode({'message': 'Blocked', 'type': 'user_blocked', 'code': 401}))}',
+        isA<SignInBlocked>(),
+      ),
+      (
+        'a failure of the provider',
+        'appwrite-callback-p1://oauth?error=${Uri.encodeComponent(jsonEncode({'message': 'Denied', 'type': 'user_oauth2_provider_error', 'code': '412'}))}',
+        isA<SignInProviderFailed>().having(
+          (f) => f.message,
+          'message',
+          const Some('Denied'),
+        ),
+      ),
+      (
+        'an error that is not JSON',
+        'appwrite-callback-p1://oauth?error=broken',
+        isA<SignInUnexpected>(),
+      ),
+      (
+        'an address without a token',
+        'appwrite-callback-p1://oauth',
+        isA<SignInUnexpected>(),
+      ),
+    ]) {
+      test('reads $name', () async {
+        // Arrange
+        browser = (_) => back;
+
+        // Act
+        final failure = _left(
+          await tokens.createOAuthToken(provider: OAuthProvider.github).run(),
+        );
+
+        // Assert
+        expect(failure, matcher);
+      });
+    }
+
+    test('a closed browser is cancelled', () async {
+      // Arrange
+      browser = (_) => throw PlatformException(code: 'CANCELED');
+
+      // Act
+      final failure = _left(
+        await tokens.createOAuthToken(provider: OAuthProvider.github).run(),
+      );
+
+      // Assert
+      expect(failure, isA<SignInCancelled>());
+    });
   });
 
   group('signing in with a token of a provider', () {
