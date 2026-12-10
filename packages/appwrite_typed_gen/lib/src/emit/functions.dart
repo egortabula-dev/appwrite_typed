@@ -438,6 +438,36 @@ $pageDoc
     cursorBefore: cursorBefore,
     countTotal: countTotal,
   );''',
+    if (!server) ...[
+      '''
+  /// Watches the executions of the function the user started: emits an
+  /// event every time one is created, moves on or is deleted.
+  ///
+  /// The subscription opens when the stream is listened to and closes when
+  /// the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error. When the connection is lost the stream gives
+  /// [WatchNoConnection] and goes on; once it is back it gives
+  /// [ExecutionEventsMissed]: read the executions again.
+  Stream<ExecutionEventResult> watchExecutions({
+    required Realtime realtime,
+  }) => _executions.watch(realtime: realtime);''',
+      '''
+  /// Watches the execution [executionId]: emits an event every time it moves
+  /// on, up to its end, so a call made with `async` can be followed without
+  /// asking again and again.
+  ///
+  /// When the connection is lost the stream gives [WatchNoConnection] and
+  /// goes on; once it is back it gives [ExecutionEventsMissed]: read the
+  /// execution again with [getExecution], as it may have ended meanwhile.
+  /// See [watchExecutions].
+  Stream<ExecutionEventResult> watchExecution({
+    required Realtime realtime,
+    required ExecutionId executionId,
+  }) => _executions.watch(
+    realtime: realtime,
+    executionId: Option.of(executionId),
+  );''',
+    ],
     if (server)
       '''
   /// Deletes the execution [executionId] of the function, with what the

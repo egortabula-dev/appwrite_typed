@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/appwrite_typed.dart';
@@ -6,6 +8,8 @@ import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
 
 class _MockFunctions extends Mock implements Functions {}
+
+class _MockRealtime extends Mock implements Realtime {}
 
 models.Execution _execution({
   String status = 'completed',
@@ -34,6 +38,12 @@ models.Execution _execution({
   'duration': 0.25,
   'scheduledAt': ?scheduledAt,
 });
+
+L _left<L, R>(Either<L, R> result) =>
+    result.swap().getOrElse((r) => fail('expected a failure, got $r'));
+
+R _right<L, R>(Either<L, R> result) =>
+    result.getOrElse((l) => fail('expected a success, got $l'));
 
 void main() {
   late _MockFunctions functions;
@@ -453,6 +463,125 @@ void main() {
       ).decode((json) => json).getLeft().toNullable();
 
       expect(failure?.itemId, 'e1');
+    });
+  });
+
+  group('watch', () {
+    late _MockRealtime realtime;
+    late StreamController<RealtimeMessage> source;
+    late List<List<Object>> channels;
+
+    RealtimeMessage message(String kind, Map<String, dynamic> payload) =>
+        RealtimeMessage(
+          events: ['functions.reports.executions.e1.$kind'],
+          payload: payload,
+          channels: const [],
+          timestamp: '',
+        );
+
+    setUp(() {
+      realtime = _MockRealtime();
+      source = StreamController<RealtimeMessage>.broadcast();
+      channels = [];
+      when(
+        () => realtime.subscribe(any(), queries: any(named: 'queries')),
+      ).thenAnswer((invocation) {
+        channels.add(invocation.positionalArguments.first as List<Object>);
+        return RealtimeSubscription(
+          close: () async {},
+          unsubscribe: () async {},
+          update: ({channels, queries}) async {},
+          channels: const [],
+          queries: const [],
+          controller: source,
+        );
+      });
+    });
+
+    Future<List<ExecutionEventResult>> collect(
+      Stream<ExecutionEventResult> stream,
+      List<RealtimeMessage> sent,
+    ) async {
+      final got = <ExecutionEventResult>[];
+      final listening = stream.listen(got.add);
+      await pumpEventQueue();
+      sent.forEach(source.add);
+      await pumpEventQueue();
+      await listening.cancel();
+      return got;
+    }
+
+    test('follows one execution to its end', () async {
+      // Arrange: the update comes without the body, the logs and the time
+      // it was scheduled for, as the server sends it.
+      final waiting = _execution(status: 'waiting', code: 0).toMap();
+      final done = {
+        r'$id': 'e1',
+        r'$createdAt': '2026-01-02T03:04:05.000+00:00',
+        r'$updatedAt': '2026-01-02T03:04:06.000+00:00',
+        'resourceId': 'reports',
+        'resourceType': 'functions',
+        'deploymentId': 'd1',
+        'trigger': 'http',
+        'status': 'completed',
+        'responseStatusCode': 400,
+        'responseHeaders': <Object>[],
+        'requestPath': '/',
+        'requestMethod': 'POST',
+        'requestHeaders': <Object>[],
+        'duration': 1.5,
+      };
+
+      // Act
+      final got = await collect(
+        executions.watch(
+          realtime: realtime,
+          executionId: const Some(ExecutionId('e1')),
+        ),
+        [message('create', waiting), message('update', done)],
+      );
+
+      // Assert
+      expect(channels.single, ['executions.e1']);
+      expect(
+        _right(got[0]),
+        isA<ExecutionCreated>().having(
+          (e) => e.execution.state,
+          'state',
+          ExecutionState.waiting,
+        ),
+      );
+      expect(
+        _right(got[1]),
+        isA<ExecutionUpdated>()
+            .having((e) => e.execution.state, 'state', ExecutionState.completed)
+            .having((e) => e.execution.statusCode, 'code', const Some(400))
+            .having(
+              (e) => e.execution.took,
+              'took',
+              const Duration(milliseconds: 1500),
+            ),
+      );
+    });
+
+    test('watches every execution of the function, and deletions', () async {
+      // Act
+      final got = await collect(executions.watch(realtime: realtime), [
+        message('delete', _execution().toMap()),
+        message('update', {..._execution().toMap(), 'status': 'paused'}),
+      ]);
+
+      // Assert
+      expect(channels.single, ['functions.reports']);
+      expect(
+        _right(got[0]),
+        isA<ExecutionDeleted>().having(
+          (e) => e.id,
+          'id',
+          const ExecutionId('e1'),
+        ),
+      );
+      expect(_left(got[1]), isA<WatchMalformed>());
     });
   });
 }

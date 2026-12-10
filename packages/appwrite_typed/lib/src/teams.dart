@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
+import 'package:appwrite_typed/src/row_events.dart';
+import 'package:appwrite_typed/src/team_events.dart';
 import 'package:appwrite_typed/src/team_exceptions.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
@@ -616,6 +618,103 @@ final class AccountTeams<I extends Object, R extends TeamRoleValue, P> {
                 toFailure,
               ),
       );
+
+  /// Watches the teams of the signed-in account, or only the team
+  /// [teamId]: emits an event every time one is created, renamed, has its
+  /// preferences changed or is deleted.
+  ///
+  /// The server sends the events of a team to its members, the ones still
+  /// invited too, and the creation of a team to the account that created
+  /// it. The subscription opens when the stream is listened to and closes
+  /// when the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error. When the connection is lost the stream gives
+  /// `WatchNoConnection`, and when it is back [TeamEventsMissed]; it goes on
+  /// in between.
+  Stream<TeamEventResult<P>> watchTeams({
+    required Realtime realtime,
+    Option<TeamId> teamId = const Option.none(),
+  }) => watchEvents(
+    realtime: realtime,
+    channels: [
+      teamId.match(Channel.teams, (id) => Channel.team(id.value).toString()),
+    ],
+    missed: TeamEventsMissed.new,
+    byName: (events, payload) =>
+        Option.fromNullable(
+          events.map(_prefsChangeOf).nonNulls.firstOrNull,
+        ).map(
+          (id) =>
+              TeamPrefsUpdated(TeamId(id), _thrown(_reader.prefs(id, payload))),
+        ),
+    toEvent: (kind, payload) => switch (kind) {
+      EventKind.delete => TeamDeleted(TeamId(payload[r'$id'] as String)),
+      EventKind.create => TeamCreated(_teamOf(payload)),
+      EventKind.update || EventKind.upsert => TeamUpdated(_teamOf(payload)),
+    },
+  );
+
+  /// Watches the members of the team [teamId], the invited ones too: emits
+  /// an event every time one is invited or added, changed or removed.
+  ///
+  /// The server sends them to the members of the team: a member who is
+  /// removed gets the removal, then nothing more. The server keeps no
+  /// channel for one team, so the stream hears the memberships of every
+  /// team of the account and gives the ones of [teamId].
+  ///
+  /// The server shows the account behind a membership to nobody here:
+  /// [AuthTeamMember.userId], `name` and `email` are `None`, for one's own
+  /// membership too. Tell members apart by their membership id, and read
+  /// them again for the rest.
+  ///
+  /// The subscription opens when the stream is listened to and closes when
+  /// the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error. When the connection is lost the stream gives
+  /// `WatchNoConnection`, and when it is back [TeamMemberEventsMissed]; it
+  /// goes on in between.
+  Stream<TeamMemberEventResult<I, R>> watchMembers({
+    required Realtime realtime,
+    required TeamId teamId,
+  }) => watchEvents(
+    realtime: realtime,
+    channels: [Channel.memberships()],
+    missed: TeamMemberEventsMissed.new,
+    isSkipped: (_, payload) => payload['teamId'] != teamId.value,
+    toEvent: (kind, payload) => switch (kind) {
+      EventKind.delete => TeamMemberRemoved(
+        MembershipId(payload[r'$id'] as String),
+      ),
+      EventKind.create => TeamMemberAdded(_memberOf(payload)),
+      EventKind.update || EventKind.upsert => TeamMemberUpdated(
+        _memberOf(payload),
+      ),
+    },
+  );
+
+  /// The id of the team whose preferences [event] says were changed, as
+  /// `teams.<id>.update.prefs`; null for any other event. An id may hold
+  /// dots, so it is what lies between the two ends.
+  static String? _prefsChangeOf(String event) =>
+      event.startsWith('teams.') &&
+          event.endsWith('.update.prefs') &&
+          !event.contains('*') &&
+          event.length > 'teams.'.length + '.update.prefs'.length
+      ? event.substring(
+          'teams.'.length,
+          event.length - '.update.prefs'.length,
+        )
+      : null;
+
+  /// Throws when [payload] cannot be read.
+  AuthTeam<P> _teamOf(Map<String, dynamic> payload) =>
+      _thrown(_toTeam(models.Team.fromMap(payload)));
+
+  /// Throws when [payload] cannot be read.
+  AuthTeamMember<I, R> _memberOf(Map<String, dynamic> payload) =>
+      _thrown(_toMember(models.Membership.fromMap(payload)));
+
+  static T _thrown<T>(Either<MappingFailure, T> read) => read.getOrElse(
+    (failure) => Error.throwWithStackTrace(failure.error, failure.stackTrace),
+  );
 
   static bool _isConfirmedOwner(models.Membership membership) =>
       membership.confirm && membership.roles.contains(_ownerRole);

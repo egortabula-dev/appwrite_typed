@@ -2,6 +2,7 @@ import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/enums.dart';
 import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/src/connection.dart';
+import 'package:appwrite_typed/src/row_events.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -120,6 +121,65 @@ extension ExecutionPageCursors on PartialList<FunctionExecution> {
   /// paging backwards.
   Option<ExecutionId> get previousCursor => previousRowId.map(ExecutionId.new);
 }
+
+/// What happened to an execution of a function, as reported by Appwrite
+/// Realtime.
+sealed class ExecutionEvent {
+  const ExecutionEvent();
+}
+
+/// An execution was created: the function was called.
+final class ExecutionCreated extends ExecutionEvent {
+  /// Creates an [ExecutionCreated].
+  const ExecutionCreated(this.execution);
+
+  /// The new execution.
+  final FunctionExecution execution;
+
+  @override
+  String toString() => 'ExecutionCreated($execution)';
+}
+
+/// An execution moved on: it started, or it ended with the status code of
+/// the answer.
+final class ExecutionUpdated extends ExecutionEvent {
+  /// Creates an [ExecutionUpdated].
+  const ExecutionUpdated(this.execution);
+
+  /// The execution after the change.
+  final FunctionExecution execution;
+
+  @override
+  String toString() => 'ExecutionUpdated($execution)';
+}
+
+/// An execution was deleted.
+final class ExecutionDeleted extends ExecutionEvent {
+  /// Creates an [ExecutionDeleted].
+  const ExecutionDeleted(this.id);
+
+  /// The id of the deleted execution.
+  final ExecutionId id;
+
+  @override
+  String toString() => 'ExecutionDeleted(${id.value})';
+}
+
+/// The connection was lost for a while and is back. What happened to the
+/// executions meanwhile was not sent and will not be: read them again.
+///
+/// Comes after `WatchNoConnection`, once the subscription is in place again.
+final class ExecutionEventsMissed extends ExecutionEvent {
+  /// Creates an [ExecutionEventsMissed].
+  const ExecutionEventsMissed();
+
+  @override
+  String toString() => 'ExecutionEventsMissed()';
+}
+
+/// One value of a stream of execution events: an event or the reason there
+/// is none.
+typedef ExecutionEventResult = Either<WatchException, ExecutionEvent>;
 
 /// Runs one function of the project and reads its executions: what every
 /// generated client of a function stands on.
@@ -259,6 +319,42 @@ final class FunctionExecutions {
         .getExecution(functionId: functionId, executionId: executionId.value)
         .then(FunctionExecution.of),
     getExecutionExceptionOf,
+  );
+
+  /// Watches the executions of the function the user started, or only the
+  /// execution [executionId]: emits an event every time one is created,
+  /// moves on or is deleted. Watching an execution started with `start`
+  /// tells when it ends, without asking again and again.
+  ///
+  /// The server sends an execution to the user who started it. The
+  /// subscription opens when the stream is listened to and closes when the
+  /// listener cancels. Failures arrive as values: the stream itself never
+  /// emits an error. When the connection is lost the stream gives
+  /// `WatchNoConnection`, and when it is back [ExecutionEventsMissed]: read
+  /// the execution again with [get], as it may have ended meanwhile.
+  Stream<ExecutionEventResult> watch({
+    required Realtime realtime,
+    Option<ExecutionId> executionId = const Option.none(),
+  }) => watchEvents(
+    realtime: realtime,
+    channels: [
+      executionId.match(
+        () => Channel.function(functionId).toString(),
+        (id) => Channel.execution(id.value).toString(),
+      ),
+    ],
+    missed: ExecutionEventsMissed.new,
+    toEvent: (kind, payload) => switch (kind) {
+      EventKind.delete => ExecutionDeleted(
+        ExecutionId(payload[r'$id'] as String),
+      ),
+      EventKind.create => ExecutionCreated(
+        FunctionExecution.of(models.Execution.fromMap(payload)),
+      ),
+      EventKind.update || EventKind.upsert => ExecutionUpdated(
+        FunctionExecution.of(models.Execution.fromMap(payload)),
+      ),
+    },
   );
 
   TaskEither<ExecutionFailure, models.Execution> _create({
