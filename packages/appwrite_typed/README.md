@@ -79,7 +79,7 @@ YAML-спеки рабочий пакет.
 | Realtime: события команд, их участников и выполнений функций | есть, проверено на сервере |
 | Storage: клиент бакета, прямые ссылки, типизированные id файлов в таблицах | есть, проверено на сервере |
 | VectorsDB: клиент коллекции с типизированными метаданными, поиск ближайших с расстоянием, фильтры метаданных, транзакции, `vectors` | есть, проверено на сервере |
-| Embeddings на сервере: текст в вектор, `TextEmbeddingsClient` | есть; на сервере проверки модель векторов не сделала, проверен ответ с причиной |
+| Embeddings на сервере: текст в вектор, `TextEmbeddingsClient` | есть, проверено на сервере |
 | Авторизация: почта и пароль, поток состояния входа | есть, проверено на сервере |
 | Messaging: подписка на темы | есть; на сервере проверена только ошибка «темы нет» |
 | Messaging на сервере: письма, SMS и пуши, темы и подписчики, `ProjectMessagingClient`; виды пушей из спеки, `push` | есть, проверено на сервере (без провайдера: доставка не проверена) |
@@ -6351,6 +6351,13 @@ final all = await embeddings
 ```
 
 Модели: `nomicEmbedText` (по умолчанию, 768 чисел) и `allMiniLm` (384).
+Векторы считает отдельный контейнер `appwrite-embedding`. В
+`docker-compose.yml` Appwrite он в профиле `embedding` и сам не
+запускается: без него сервер на каждый текст отвечает «Error while
+generating embedding», то есть `NotEmbedded` и `EmbedTextFailed`. Запуск —
+`docker compose --profile embedding up -d appwrite-embedding`; модели,
+которые он загружает, перечислены в `_APP_EMBEDDING_MODELS` (по умолчанию
+только `nomic-embed-text`).
 Коллекцию создают с размерностью той модели, чьи векторы она хранит:
 `TextEmbeddingModel.dimension`. Ключу нужен `embeddings.write`. Ошибки
 `EmbedTextException`: `Failed` (у `embed`: сервер не сделал вектор),
@@ -7678,7 +7685,9 @@ Flutter, где он проверен целиком.
 | `VectorTransactionsClient.commit` с созданием, изменением и удалением; commit, где второе создание занимает существующий id; `run` со `staged` созданием | всё применено; ни одно не применено; документ создан |
 | Гостем: `get`, `nearest` с фильтром, `list` по коллекции с `read("any")`; `create`, `delete` | читает; `WriteVectorForbidden`, `DeleteVectorForbidden` |
 | Запросами к API до тестов: `greaterThan`, `between`, `equal` с числом по пути `metadata.n`, сортировка по ключу метаданных; два векторных запроса сразу | `400`: сервер их не принимает, поэтому у клиента их нет |
-| `TextEmbeddingsClient.embedAll` и `embed`, модель `nomicEmbedText` | сервер отвечает `200`, но вместо вектора у каждого текста ошибка «Error while generating embedding»: модель на сервере проверки не работает. Получены `NotEmbedded` и `EmbedTextFailed` с этой причиной; сам вектор не проверен |
+| `TextEmbeddingsClient.embedAll` трёх текстов и `embed`, модель `nomicEmbedText`; пустой список | векторы по 768 чисел в порядке текстов, близкие по смыслу тексты ближе друг к другу; пустой список без запроса |
+| `embed` с `allMiniLm`, которой нет в `_APP_EMBEDDING_MODELS` сервера | `EmbedTextFailed` с «Error while generating embedding» |
+| Без контейнера `appwrite-embedding` (так было до 10.12.2026) | у каждого текста «Error while generating embedding»: `NotEmbedded` и `EmbedTextFailed` |
 
 ### Не подтверждено
 

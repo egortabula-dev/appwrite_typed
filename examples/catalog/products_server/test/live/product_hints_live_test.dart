@@ -423,26 +423,41 @@ void main() {
   });
 
   group('embeddings of text', skip: skip, () {
-    test('come as vectors of the dimension of the model, or as the reason '
-        'the server gives', () async {
-      final all = await _value(embeddings.embedAll(['a cup of tea', 'a mug']));
-      expect(all, hasLength(2));
-      for (final embedding in all) {
-        switch (embedding) {
-          case Embedded(:final vector):
-            expect(
-              vector,
-              hasLength(TextEmbeddingModel.nomicEmbedText.dimension),
-            );
-          case NotEmbedded(:final message):
-            expect(message, isNotEmpty);
-        }
-      }
-      final one = await embeddings.embed('a cup of tea').run();
-      one.match(
-        (failure) => expect(failure, isA<EmbedTextFailed>()),
-        (vector) => expect(vector, hasLength(768)),
+    test('come as vectors of the dimension of the model, in the order of '
+        'the texts, and close texts get close vectors', () async {
+      final all = await _value(
+        embeddings.embedAll(['a cup of tea', 'a mug of tea', 'tax law']),
       );
+      final vectors = [
+        for (final embedding in all)
+          switch (embedding) {
+            Embedded(:final vector) => vector,
+            NotEmbedded(:final message) => fail(message),
+          },
+      ];
+      expect(vectors, hasLength(3));
+      for (final vector in vectors) {
+        expect(vector, hasLength(TextEmbeddingModel.nomicEmbedText.dimension));
+      }
+      double dot(List<double> a, List<double> b) => [
+        for (var i = 0; i < a.length; i++) a[i] * b[i],
+      ].reduce((x, y) => x + y);
+      expect(
+        dot(vectors[0], vectors[1]),
+        greaterThan(dot(vectors[0], vectors[2])),
+      );
+
+      final one = await _value(embeddings.embed('a cup of tea'));
+      expect(one, hasLength(768));
+      expect(await _value(embeddings.embedAll(const [])), isEmpty);
+    });
+
+    test('a model the server does not run gives its reason', () async {
+      // `all-minilm` is not in _APP_EMBEDDING_MODELS of the test server.
+      final failure = await _failure(
+        embeddings.embed('x', model: TextEmbeddingModel.allMiniLm),
+      );
+      expect(failure, isA<EmbedTextFailed>());
     });
   });
 }
