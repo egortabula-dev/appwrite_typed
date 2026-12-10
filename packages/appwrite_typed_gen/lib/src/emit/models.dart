@@ -179,7 +179,7 @@ String modelAnnotation({
 /// The mappers the columns among [columns] that are read as another type
 /// need.
 Iterable<String> convertedMappers(Iterable<ColumnIR> columns) =>
-    columns.map((column) => column.conversion?.mapper).nonNulls;
+    columns.map((column) => column.mapper).nonNulls;
 
 /// The `@MappableField` of [column]: its key, when it is not the name of
 /// the field, and the hook of its type, when it has one. Empty when the
@@ -195,6 +195,7 @@ String fieldAnnotation(ColumnIR column, {String? hook}) {
 /// The imports the type of a converted [column] needs.
 Iterable<String> _convertedUris(ColumnIR column, String package) =>
     switch (column.conversion) {
+      null when column.kind == Kind.geometry => const [_core],
       null => const [],
       JsonConversion(:final struct?) => [_core, _model(package, struct.file)],
       _ => const [_core],
@@ -414,6 +415,7 @@ String _columnRef(ColumnIR column) {
     Kind.datetime => 'DateTimeColumn<$row>($key)',
     Kind.enumeration =>
       'EnumColumn<$row, ${column.enumName}>($key, _${column.name}ToValue)',
+    Kind.geometry => 'GeometryColumn<$row, ${column.writeType}>($key)',
     Kind.relation => throw StateError('unreachable'),
   };
 }

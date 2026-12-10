@@ -12,6 +12,10 @@ const _supported = {
   'notContains', 'containsAny', 'containsAll', 'search', 'notSearch',
   'regex', 'or', 'and', 'select', 'orderAsc', 'orderDesc', 'orderRandom',
   'limit', 'offset', 'cursorAfter', 'cursorBefore', //
+  'distanceEqual', 'distanceNotEqual', 'distanceGreaterThan',
+  'distanceLessThan', 'intersects', 'notIntersects', 'crosses', 'notCrosses',
+  'overlaps', 'notOverlaps', 'touches', 'notTouches', 'covers', 'notCovers',
+  'spatialEquals', 'notSpatialEquals', //
 };
 
 /// Shorthands of the SDK for comparisons the typed columns already express.
@@ -35,10 +39,6 @@ const _unsupported = {
   'stddevPop', 'stddevSamp', 'varPop', 'varSamp', 'bitAnd', 'bitOr',
   'bitXor', 'distinct', //
   'join', 'leftJoin', 'rightJoin', 'fullOuterJoin', 'crossJoin', 'on', //
-  'distanceEqual', 'distanceNotEqual', 'distanceGreaterThan',
-  'distanceLessThan', 'intersects', 'notIntersects', 'crosses', 'notCrosses',
-  'overlaps', 'notOverlaps', 'touches', 'notTouches', 'covers', 'notCovers',
-  'spatialEquals', 'notSpatialEquals', //
   'vectorDot', 'vectorCosine', 'vectorEuclidean',
 };
 

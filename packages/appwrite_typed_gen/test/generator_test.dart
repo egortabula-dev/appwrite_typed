@@ -26,7 +26,7 @@ const _snapshot = r'''
           "relationType": "manyToOne"},
         {"key": "comments", "type": "relationship",
           "relatedTable": "authors", "relationType": "oneToMany"},
-        {"key": "place", "type": "point", "required": false}
+        {"key": "place", "type": "vector", "required": false}
       ]
     }
   ]
@@ -3175,7 +3175,7 @@ $auth
     });
 
     test('an unsupported column type', () {
-      // posts has a point column.
+      // posts has a column of a type the generator does not know.
       expect(
         () => _generate('  posts: {}\n  authors: {client: false}'),
         _fails('not supported'),

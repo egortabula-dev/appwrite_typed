@@ -3,9 +3,9 @@
 //
 // Skipped unless APPWRITE_API_KEY is set. The client takes the database as a
 // parameter, so the test makes a database of its own, `frl388_<random>`, with
-// the `products` table of the snapshot, and deletes it at the end, with
-// every transaction that was not there before it: the server keeps them
-// after they end.
+// the `products` and `stores` tables of the snapshot, and deletes it at the
+// end, with every transaction that was not there before it: the server
+// keeps them after they end.
 @Timeout(Duration(minutes: 3))
 library;
 
@@ -28,6 +28,22 @@ final String? _key = Platform.environment['APPWRITE_API_KEY'];
 final String _database =
     'frl388_${Random().nextInt(1 << 32).toRadixString(36)}';
 const _table = 'products';
+const _stores = 'stores';
+
+const _moscow = GeoPoint(longitude: 37.62, latitude: 55.75);
+const _petersburg = GeoPoint(longitude: 30.32, latitude: 59.94);
+const _kazan = GeoPoint(longitude: 49.12, latitude: 55.79);
+
+/// A square of 2 by 2 degrees around [center], closed.
+GeoPolygon _around(GeoPoint center) {
+  GeoPoint at(double dx, double dy) => GeoPoint(
+    longitude: center.longitude + dx,
+    latitude: center.latitude + dy,
+  );
+  return GeoPolygon([
+    [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1), at(-1, -1)],
+  ]);
+}
 
 /// The value of [task], or a failed test with its failure.
 Future<T> _value<E, T>(TaskEither<E, T> task) async =>
@@ -60,6 +76,12 @@ void main() {
       name: 'products',
     );
     await _columns(tables);
+    await tables.createTable(
+      databaseId: _database,
+      tableId: _stores,
+      name: 'stores',
+    );
+    await _storeColumns(tables);
   });
 
   tearDownAll(() async {
@@ -567,7 +589,193 @@ void main() {
       );
       await _value(products.deleteProduct(productId: id));
     });
+
+    test('writes, reads and finds rows by geometry', () async {
+      // Arrange
+      final stores = StoresClient(tablesDB: tables, databaseId: _database);
+      final route = GeoLine(const [
+        _moscow,
+        GeoPoint(longitude: 35.9, latitude: 56.86),
+      ]);
+      Future<List<String>> names(
+        TaskEither<GetStoresException, PartialList<StoreDocument>> read,
+      ) async =>
+          [for (final store in (await _value(read)).items) store.name]..sort();
+
+      // Act: create, with the default of the server for `pickup`
+      final moscow = await _value(
+        stores.createStore(
+          payload: StoreCreatePayload(
+            name: 'Moscow',
+            location: _moscow,
+            route: Some(route),
+            deliveryArea: Some(_around(_moscow)),
+          ),
+          storeId: const Some(StoreId('moscow')),
+        ),
+      );
+      await _value(
+        stores.createStore(
+          payload: const StoreCreatePayload(
+            name: 'Petersburg',
+            location: _petersburg,
+            pickup: _petersburg,
+          ),
+        ),
+      );
+      final kazan = await _value(
+        stores.createStore(
+          payload: StoreCreatePayload(
+            name: 'Kazan',
+            location: _kazan,
+            deliveryArea: Some(_around(_kazan)),
+          ),
+        ),
+      );
+
+      // Assert: the row comes back as it was written
+      expect(moscow.location, _moscow);
+      expect(moscow.pickup, const GeoPoint(longitude: 37.62, latitude: 55.75));
+      expect(moscow.route, Some(route));
+      final read = await _value(
+        stores.getStore(storeId: const StoreId('moscow')),
+      );
+      expect(read.deliveryArea, Some(_around(_moscow)));
+      expect(read.route, Some(route));
+
+      // Assert: by distance in meters. Petersburg is 635 km from Moscow,
+      // Kazan 720 km.
+      expect(
+        await names(stores.getStoresNear(point: _moscow, meters: 650000)),
+        ['Moscow', 'Petersburg'],
+      );
+      expect(
+        await names(
+          stores.getStoresWithin5Km(
+            point: const GeoPoint(longitude: 37.63, latitude: 55.76),
+          ),
+        ),
+        ['Moscow'],
+      );
+
+      // Assert: by an area that covers a point, and by a line that crosses
+      // an area
+      expect(
+        await names(
+          stores.getStoresDeliveringTo(
+            address: const GeoPoint(longitude: 49.5, latitude: 55.5),
+          ),
+        ),
+        ['Kazan'],
+      );
+      expect(
+        await names(
+          stores.getStoresOnRoute(
+            area: Some(
+              _around(const GeoPoint(longitude: 36.5, latitude: 56.3)),
+            ),
+          ),
+        ),
+        ['Moscow'],
+      );
+      expect(await names(stores.getStoresOnRoute()), ['Kazan', 'Moscow']);
+
+      // Assert: by the fields, with a filter in a group
+      expect(
+        await names(
+          stores.getStores(
+            where: [
+              Filter.or([
+                StoreFields.route.isNotNull(),
+                StoreFields.location.spatialEquals(_kazan),
+              ]),
+            ],
+          ),
+        ),
+        ['Kazan', 'Moscow'],
+      );
+
+      // Act & Assert: move a store, then read it where it is
+      await _value(
+        stores.updateStore(
+          storeId: kazan.id,
+          payload: const StoreUpdatePayload(
+            location: Some(GeoPoint(longitude: 37.7, latitude: 55.8)),
+          ),
+        ),
+      );
+      expect(await names(stores.getStoresNear(point: _moscow, meters: 10000)), [
+        'Kazan',
+        'Moscow',
+      ]);
+
+      // Act & Assert: the server refuses a latitude out of range
+      final refused = await stores
+          .createStore(
+            payload: const StoreCreatePayload(
+              name: 'Nowhere',
+              location: GeoPoint(longitude: 0, latitude: 95),
+            ),
+          )
+          .run();
+      expect(
+        refused.getLeft().toNullable(),
+        isA<CreateStoreRejected>().having(
+          (failure) => failure.message.toNullable(),
+          'message',
+          contains('Latitude'),
+        ),
+      );
+    });
   });
+}
+
+/// Makes the `stores` table of the snapshot, and waits until its columns
+/// can be used.
+Future<void> _storeColumns(TablesDB tables) async {
+  final at = (databaseId: _database, tableId: _stores);
+  await tables.createVarcharColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'name',
+    size: 100,
+    xrequired: true,
+  );
+  await tables.createPointColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'location',
+    xrequired: true,
+  );
+  await tables.createPointColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'pickup',
+    xrequired: false,
+    xdefault: [37.62, 55.75],
+  );
+  await tables.createLineColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'route',
+    xrequired: false,
+  );
+  await tables.createPolygonColumn(
+    databaseId: at.databaseId,
+    tableId: at.tableId,
+    key: 'delivery_area',
+    xrequired: false,
+  );
+  await _available(
+    () async => [
+      for (final column in (await tables.listColumns(
+        databaseId: at.databaseId,
+        tableId: at.tableId,
+      )).columns)
+        (column as Map<String, dynamic>)['status'],
+    ],
+    5,
+  );
 }
 
 /// Makes the columns and the unique indexes of the snapshot, and waits

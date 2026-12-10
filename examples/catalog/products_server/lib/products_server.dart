@@ -9,3 +9,4 @@ export 'src/exceptions/exceptions.dart';
 export 'src/models/models.dart';
 export 'src/pricing_function_client.dart';
 export 'src/products_client.dart';
+export 'src/stores_client.dart';

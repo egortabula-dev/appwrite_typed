@@ -48,8 +48,27 @@ const _elements = {'contains', 'notContains', 'containsAny', 'containsAll'};
 /// The operators Realtime takes.
 const Set<String> _realtime = {..._equality, '>', '>=', '<', '<=', ..._unary};
 
+/// Operators that compare a geometry with another one.
+const _spatial = {
+  'intersects', 'notIntersects', 'crosses', 'notCrosses', 'overlaps', //
+  'notOverlaps', 'touches', 'notTouches', 'covers', 'notCovers',
+  'spatialEquals', 'notSpatialEquals',
+};
+
+/// Operators that take a geometry and a distance in meters.
+const _distances = {
+  'distanceLessThan', 'distanceGreaterThan', 'distanceEqual', //
+  'distanceNotEqual',
+};
+
 /// Every operator of a filter.
-final Set<String> _known = {..._binary.keys, ..._ranges, ..._unary};
+final Set<String> _known = {
+  ..._binary.keys,
+  ..._ranges,
+  ..._unary,
+  ..._spatial,
+  ..._distances,
+};
 
 const _listValued = {'in', 'notIn', 'containsAny', 'containsAll'};
 
@@ -98,6 +117,7 @@ class _Target {
       Kind.boolean => ('a boolean', _equality),
       Kind.enumeration => ('an enum', _equality),
       Kind.relation => ('a relationship', const {}),
+      Kind.geometry => ('a geometry', {..._spatial, ..._distances}),
     },
   };
 }
@@ -608,6 +628,9 @@ class QueryIR {
         found.column?.conversion is UriConversion && _textual.contains(operator)
         ? _Target(reference: found.reference, type: 'String', kind: Kind.string)
         : found;
+    if (_spatial.contains(operator) || _distances.contains(operator)) {
+      return _geometryFilter(tokens, found, at);
+    }
     final method = _binary[operator];
     final isRange = _ranges.contains(operator);
     if ((method == null && !isRange) || tokens.length < 3) {
@@ -758,9 +781,70 @@ class QueryIR {
           );
         }
         return date;
+      case Kind.geometry:
+        throw GenerationException(
+          '$at: a geometry cannot be written in the spec, use a parameter: '
+          '`${target.column!.key} isNull`, or a filter such as '
+          '`${target.column!.key} covers \$point`.',
+          span: at.span,
+        );
       case Kind.relation:
         throw StateError('unreachable');
     }
+  }
+
+  /// A spatial filter, `<column> covers $area`, or a distance filter,
+  /// `<column> distanceLessThan $point $meters`. The geometry is a
+  /// parameter of any shape, the distance a parameter or a number of
+  /// meters.
+  String _geometryFilter(List<String> tokens, _Target target, At at) {
+    final [path, operator, ...values] = tokens;
+    final (what, operators) = target.operators;
+    if (!operators.contains(operator)) {
+      throw GenerationException(
+        '$at: `$operator` compares geometries, and `$path` is $what.',
+        span: at.span,
+      );
+    }
+    final isDistance = _distances.contains(operator);
+    final shape = isDistance
+        ? '`$path $operator \$point \$meters`'
+        : '`$path $operator \$shape`';
+    if (values.length != (isDistance ? 2 : 1)) {
+      throw GenerationException(
+        '$at: `$operator` is written $shape.',
+        span: at.span,
+      );
+    }
+    final geometry = _Target(
+      reference: target.reference,
+      type: 'Geometry',
+      kind: Kind.geometry,
+      column: target.column,
+    );
+    final arguments = [_value(values.first, geometry, at, isList: false)];
+    if (isDistance) {
+      final meters = values.last;
+      if (meters.startsWith(r'$')) {
+        arguments.add(
+          _value(
+            meters,
+            const _Target(reference: '', type: 'double', kind: Kind.float),
+            at,
+            isList: false,
+          ),
+        );
+      } else if (num.tryParse(meters) case final number? when number >= 0) {
+        arguments.add('$number');
+      } else {
+        throw GenerationException(
+          '$at: `$meters` is not a distance in meters: write a number or a '
+          'parameter, as in $shape.',
+          span: at.span,
+        );
+      }
+    }
+    return '${target.reference}.$operator(${arguments.join(', ')})';
   }
 
   String _sort(String expression, TableIR table, At at) {
@@ -782,7 +866,9 @@ class QueryIR {
         span: at.span,
       );
     }
-    if (target.kind == Kind.relation || (target.column?.isArray ?? false)) {
+    if (target.kind == Kind.relation ||
+        target.kind == Kind.geometry ||
+        (target.column?.isArray ?? false)) {
       throw GenerationException(
         '$at: rows cannot be sorted by `${tokens.first}`, which is '
         '${target.operators.$1}.',

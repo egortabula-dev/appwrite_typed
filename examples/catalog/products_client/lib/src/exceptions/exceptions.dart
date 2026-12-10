@@ -4,3 +4,5 @@
 export 'aggregate_products_exception.dart';
 export 'get_product_exception.dart';
 export 'get_products_exception.dart';
+export 'get_store_exception.dart';
+export 'get_stores_exception.dart';

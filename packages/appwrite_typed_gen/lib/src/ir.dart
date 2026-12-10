@@ -26,6 +26,9 @@ enum Kind {
 
   /// A relationship holding at most one related row.
   relation,
+
+  /// `point`, `linestring` and `polygon`.
+  geometry,
 }
 
 /// A struct of the spec resolved to Dart names: the class of a JSON object.
@@ -324,7 +327,21 @@ class ColumnIR {
         Kind.datetime => 'DateTime',
         Kind.enumeration => enumName,
         Kind.relation => related!.idType,
+        Kind.geometry => geometryType,
       };
+
+  /// The class of a value of a geometry column.
+  String get geometryType => switch (schema.type) {
+    'point' => 'GeoPoint',
+    'linestring' => 'GeoLine',
+    _ => 'GeoPolygon',
+  };
+
+  /// The mapper the model of the row needs for the value of the column,
+  /// when `dart_mappable` does not know its type by itself.
+  String? get mapper =>
+      conversion?.mapper ??
+      (kind == Kind.geometry ? '${geometryType}Mapper()' : null);
 
   /// The Dart type of one value in a write payload.
   ///
@@ -357,9 +374,30 @@ class ColumnIR {
     final int value when conversion is DurationConversion =>
       'const Duration(${(conversion! as DurationConversion).unit}: $value)',
     final num value when kind == Kind.float => '${value.toDouble()}',
+    final List<Object?> value when kind == Kind.geometry =>
+      'const ${_geometryLiteral(value)}',
     final Object value => '$value',
     null => throw StateError('`$key` has no default'),
   };
+
+  /// [value], as the server sends a geometry, as a Dart expression of its
+  /// class, without `const`.
+  static String _geometryLiteral(List<Object?> value) {
+    String point(Object? pair) => switch (pair) {
+      [final num longitude, final num latitude] =>
+        'GeoPoint(longitude: ${longitude.toDouble()}, '
+            'latitude: ${latitude.toDouble()})',
+      _ => throw StateError('not a point: $pair'),
+    };
+    String points(Object? list) =>
+        '[${(list! as List<Object?>).map(point).join(', ')}]';
+    return switch (value) {
+      [num(), num()] => point(value),
+      [List(first: List()), ...] =>
+        'GeoPolygon([${value.map(points).join(', ')}])',
+      _ => 'GeoLine(${points(value)})',
+    };
+  }
 
   /// A short description of the server type for doc comments.
   String get typeLabel {
@@ -425,7 +463,7 @@ class ColumnIR {
       Kind.boolean => 'BoolOperators<$row>($key)',
       Kind.datetime => 'DateTimeOperators<$row>($key)',
       Kind.string => 'StringOperators<$row>($key)',
-      Kind.enumeration || Kind.relation => null,
+      Kind.enumeration || Kind.relation || Kind.geometry => null,
     };
   }
 
@@ -438,7 +476,7 @@ class ColumnIR {
     return switch (kind) {
       Kind.integer || Kind.float || Kind.boolean || Kind.datetime => true,
       Kind.string => schema.format == null && bucket == null,
-      Kind.enumeration || Kind.relation => false,
+      Kind.enumeration || Kind.relation || Kind.geometry => false,
     };
   }
 
@@ -1390,8 +1428,20 @@ String _wholeNote(String whole, ColumnIR relation) =>
     'a field for `${relation.key}`. List the columns of `$whole` instead.';
 
 const _supportedTypes = {
-  'varchar', 'text', 'mediumtext', 'longtext', 'string', 'integer', 'bigint',
-  'double', 'boolean', 'datetime', 'relationship', //
+  'varchar',
+  'text',
+  'mediumtext',
+  'longtext',
+  'string',
+  'integer',
+  'bigint',
+  'double',
+  'boolean',
+  'datetime',
+  'relationship',
+  'point',
+  'linestring',
+  'polygon',
 };
 
 /// Whether the generator has a Dart type for [column].
@@ -1420,6 +1470,7 @@ ColumnIR _column(
     'boolean' => Kind.boolean,
     'datetime' => Kind.datetime,
     'relationship' => Kind.relation,
+    'point' || 'linestring' || 'polygon' => Kind.geometry,
     final type => throw GenerationException(
       '$where: type `$type` is not supported.',
       span: owner.spec.span,

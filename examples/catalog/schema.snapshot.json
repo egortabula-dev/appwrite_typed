@@ -20,6 +20,19 @@
         {"columns": ["sku"], "type": "unique"},
         {"columns": ["title", "currency"], "type": "unique"}
       ]
+    },
+    {
+      "$id": "stores",
+      "columns": [
+        {"key": "name", "type": "varchar", "size": 100, "required": true, "array": false, "default": null},
+        {"key": "location", "type": "point", "required": true, "array": false, "default": null, "description": "Where the store stands."},
+        {"key": "pickup", "type": "point", "required": false, "array": false, "default": [37.62, 55.75]},
+        {"key": "route", "type": "linestring", "required": false, "array": false, "default": null},
+        {"key": "delivery_area", "type": "polygon", "required": false, "array": false, "default": null}
+      ],
+      "indexes": [
+        {"columns": ["name"], "type": "key"}
+      ]
     }
   ]
 }

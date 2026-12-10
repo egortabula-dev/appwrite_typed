@@ -137,9 +137,12 @@ class AggregateIR {
         span: at.span,
       );
     }
-    if (column.kind == Kind.relation || column.isArray) {
+    if (column.kind == Kind.relation ||
+        column.kind == Kind.geometry ||
+        column.isArray) {
       throw GenerationException(
-        '$at: cannot group by `$key`: it is a relationship or an array.',
+        '$at: cannot group by `$key`: it is a relationship, a geometry or an '
+        'array.',
         span: at.span,
       );
     }
@@ -208,6 +211,13 @@ class AggregateIR {
       throw GenerationException(
         '$at: `${function.name}` cannot be applied to `$key`: it is a '
         'relationship or an array.',
+        span: at.span,
+      );
+    }
+    if (column?.kind == Kind.geometry && function != _Function.count) {
+      throw GenerationException(
+        '$at: `${function.name}` cannot be applied to the geometry `$key`: '
+        'only `count` counts its values.',
         span: at.span,
       );
     }

@@ -455,7 +455,7 @@ void main() {
       server.tables = {
         'places': [
           _column('name'),
-          _column('at', type: 'point', required: true),
+          _column('at', type: 'vector', required: true),
         ],
         'routes': [_column('name'), _column('way', type: 'line')],
       };
@@ -466,7 +466,7 @@ void main() {
       final [places, routes] = spec().packages.single.tables;
       expect(places.operations, {'get', 'list', 'update', 'delete'});
       expect(routes.operations, contains('create'));
-      expect(written(), contains('#   at (point), required\n'));
+      expect(written(), contains('#   at (vector), required\n'));
       await expectGenerates();
     });
 

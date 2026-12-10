@@ -6,8 +6,9 @@ The core the typed clients share, [`appwrite_typed_core`](../appwrite_typed_core
 put on the Dart server SDK, `dart_appwrite 31.3.0`, for Appwrite functions
 and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
 
-- Everything of the core: typed filters and column operators,
-  `PartialList`, the shared failures, observers and retries.
+- Everything of the core: typed filters and column operators, geometries
+  and geo filters, `PartialList`, the shared failures, observers and
+  retries.
 - `isNoConnection` and `serverErrorCode` for the errors of `dart_appwrite`.
 - `RowX.toModelMap` and `rowOrNone` for its rows.
 - `AppwriteServer`: the connections of one execution of a function.

@@ -9,7 +9,7 @@ const _snapshot = r'''
  "tables": [
   {"$id": "places", "columns": [
     {"key": "title", "type": "text", "required": true},
-    {"key": "location", "type": "point", "required": REQUIRED}
+    {"key": "location", "type": "vector", "required": REQUIRED}
   ]}
  ]}''';
 
@@ -39,7 +39,7 @@ void main() {
     test('stops a table that uses it', () {
       expect(
         () => _generate('    operations: [get]'),
-        _fails('type `point` is not supported'),
+        _fails('type `vector` is not supported'),
       );
     });
 

@@ -156,6 +156,7 @@ Each row names the README section to read before writing that key.
 | A filter applied only when an argument is given (`if (category != null) Query.equal(...)`) | a named query with `$?parameter` | «Необязательные параметры». The method takes `Option`; a filter left out leaves its `or`/`and` group too. A filter cannot mix `$x` and `$?x` |
 | `Query.notEqual` for each id of a list (exclude seen, exclude the current row) | `col notIn $values` | «Исключить список: `notIn`». About 60 ids of 20 characters at most |
 | `Query.greaterThan` / `between` on a text column | the same operators, `name between $from $to` | «Сравнение текста» |
+| `Query.distanceLessThan(col, [lng, lat], meters)` and the other geo queries on a `point`/`linestring`/`polygon` column | `col distanceLessThan $point $meters` (or a number of meters), `area covers $point`, and so on | «Геометрия». The geometry is always a parameter of type `Geometry`; the app passes `GeoPoint(longitude:, latitude:)`. A query in degrees (`meters: false`) has no spec form: keep it hand-written. No sort by a geometry, no geo filter in `streams` |
 | Filters whose shape itself changes at run time (the user builds the filter) | keep `list` in `operations`; no named query | The repository builds typed filters from the generated `<Model>Fields` |
 | `Query.select([...])`, the same columns everywhere for this table | `columns` on the table | «Выбор колонок». Also narrows the write payloads; every required column must stay if `create` is on |
 | `Query.select([...])` in one read only (list vs detail screen) | a slice: the query gets `model`, `columns`, optionally `relations` | «Срезы: своя модель у именованного запроса». `model` and `columns`/`relations` come together |
@@ -304,12 +305,11 @@ line closing each feature section. The frequent cases:
 | Subscribes to Realtime channels other than the rows of a table or the files of a bucket (account, teams, functions, presence) | Keep hand-written |
 | Uses realtime filters that README lists as not working, or relies on related rows inside events | Tell the user: the generated stream cannot do it; filter in the repository or keep the hand-written subscription |
 | Chooses columns per call (`select` from an argument) | One slice per distinct column set; if the sets are unbounded, ask |
-| Uses joins, geometry or vector queries, `exists`/`elemMatch`, `Query.relationship`, the rare aggregates | Keep that one read hand-written next to the generated package's users, and tell the user |
+| Uses joins or vector queries, `exists`/`elemMatch`, `Query.relationship`, the rare aggregates | Keep that one read hand-written next to the generated package's users, and tell the user |
 | Loads relationships two levels deep | One level only. Second read in the repository |
 | Reads inside a transaction, `createOperations`, `getTransaction`, `listTransactions`, `deleteTransaction`, bulk operations | Not covered. Restructure in the repository or keep hand-written; ask |
 | Reads a row's `$permissions` | The generated row model has no such field. Ask what it is used for |
 | Changes row permissions after creation while a policy would otherwise fit | Either no policy (permissions passed per call) or a server-side function; ask |
-| Has a table with a `point`/`linestring`/`polygon` column | The generator has no Dart type for such a column. List the other columns under `columns` and the table generates without it. If the column is required and has no default, `create` cannot be offered for that table: leave it out of `operations` and keep the creation hand-written. Tell the user which column is left out |
 | Has a relationship of an unsupported kind, or tables in more than one database | Stop and ask |
 | Wants extra hand-written methods inside a generated package | Impossible: `lib/` is regenerated. Extras live in the repository or in a separate package |
 

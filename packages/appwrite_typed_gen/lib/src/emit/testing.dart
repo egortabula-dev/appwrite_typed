@@ -236,6 +236,17 @@ _Field _column(ColumnIR column, ViewIR view) {
         'const KnownValue(${column.enumName}.'
         '${column.enumConstantOf(column.schema.elements.first)})',
       ),
+      Kind.geometry => _Field(name, type, switch (column.geometryType) {
+        'GeoPoint' => 'const GeoPoint(longitude: 0, latitude: 0)',
+        'GeoLine' =>
+          'const GeoLine([GeoPoint(longitude: 0, latitude: 0), '
+              'GeoPoint(longitude: 1, latitude: 1)])',
+        _ =>
+          'const GeoPolygon([[GeoPoint(longitude: 0, latitude: 0), '
+              'GeoPoint(longitude: 1, latitude: 0), '
+              'GeoPoint(longitude: 1, latitude: 1), '
+              'GeoPoint(longitude: 0, latitude: 0)]])',
+      }),
       Kind.relation => throw StateError('a relationship is never required'),
     },
   };

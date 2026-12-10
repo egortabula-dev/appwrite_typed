@@ -57,6 +57,13 @@ packages:
             where:
               - kind == gift-card
               - stock > 0
+      # Магазины рядом: точка и расстояние в метрах.
+      stores:
+        operations: [get, list, watch]
+        queries:
+          getStoresNear:
+            where:
+              - location distanceLessThan $point $meters
 
   # Та же таблица внутри функции или на бэкенде: SDK dart_appwrite, Dart 3.8,
   # без Realtime. Читает все строки: условия витрины ему не нужны. Пишет и
@@ -94,3 +101,24 @@ packages:
               - kind == $kind
             orderBy:
               - price
+      # Колонки геометрии: точка, линия и полигон, гео-фильтры в запросах.
+      stores:
+        operations: [get, list, create, update, delete]
+        queries:
+          getStoresNear:
+            doc: Reads the stores within [meters] of [point], by name.
+            where:
+              - location distanceLessThan $point $meters
+            orderBy:
+              - name
+          getStoresWithin5Km:
+            where:
+              - location distanceLessThan $point 5000
+          getStoresDeliveringTo:
+            doc: Reads the stores whose delivery area covers [address].
+            where:
+              - delivery_area covers $address
+          getStoresOnRoute:
+            where:
+              - route intersects $?area
+              - delivery_area isNotNull

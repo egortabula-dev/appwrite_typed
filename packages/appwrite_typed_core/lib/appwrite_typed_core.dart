@@ -20,6 +20,7 @@ export 'src/executions.dart';
 export 'src/failures.dart';
 export 'src/file_exceptions.dart';
 export 'src/files.dart';
+export 'src/geometry.dart';
 export 'src/json_text_hook.dart';
 export 'src/locale.dart';
 export 'src/mapping_failure.dart';
