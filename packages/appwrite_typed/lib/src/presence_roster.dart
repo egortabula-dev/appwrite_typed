@@ -73,31 +73,7 @@ final _raw = Expando<Map<String, dynamic>>();
 ///
 /// Part of the machinery of presence; not exported from the package.
 UserPresence decodePresence(Map<String, dynamic> map) {
-  final presence = UserPresence(
-    id: PresenceId(map[r'$id'] as String),
-    userId: map['userId'] as String,
-    status: map['status'] as String,
-    metadata: switch (map['metadata']) {
-      null => const {},
-      // An empty object comes as an empty list over the socket.
-      List(isEmpty: true) => const {},
-      final Map<dynamic, dynamic> metadata => Map.unmodifiable(
-        metadata.cast<String, Object?>(),
-      ),
-      final other => throw FormatException('metadata is not an object', other),
-    },
-    expiresAt: DateTime.parse(map['expiresAt'] as String),
-    source: switch (map['source']) {
-      'rest' => PresenceSource.rest,
-      'realtime' => PresenceSource.realtime,
-      _ => PresenceSource.other,
-    },
-    permissions: List.unmodifiable(
-      (map[r'$permissions'] as List? ?? const []).cast<String>(),
-    ),
-    createdAt: DateTime.parse(map[r'$createdAt'] as String),
-    updatedAt: DateTime.parse(map[r'$updatedAt'] as String),
-  );
+  final presence = UserPresence.fromMap(map);
   _raw[presence] = map;
   return presence;
 }

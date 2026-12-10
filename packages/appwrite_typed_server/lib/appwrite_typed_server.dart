@@ -4,6 +4,7 @@ library;
 
 export 'package:appwrite_typed_core/appwrite_typed_core.dart';
 
+export 'src/avatars.dart';
 export 'src/bucket_exceptions.dart';
 export 'src/bucket_files.dart';
 export 'src/buckets.dart';
@@ -14,8 +15,11 @@ export 'src/file_token_exceptions.dart';
 export 'src/file_tokens.dart';
 export 'src/file_urls.dart';
 export 'src/hashed_password.dart';
+export 'src/locale.dart';
 export 'src/messages.dart';
 export 'src/messaging_exceptions.dart';
+export 'src/presence_exceptions.dart';
+export 'src/presences.dart';
 export 'src/row_extension.dart';
 export 'src/server_connection.dart';
 export 'src/session.dart';

@@ -1356,7 +1356,7 @@ final class AccountAuth<I extends Object, P, L> {
       output: photo.output.map((format) => format.name).toNullable(),
       rating: photo.rating.map((rating) => rating.name).toNullable(),
     ),
-    GetUserPhotoException.fromError,
+    getUserPhotoExceptionOf,
   );
 
   /// The direct link to the photo of [userId], see [userPhotoUrl].
