@@ -232,6 +232,9 @@
               }
             }
           },
+          "vectors": {
+            "$ref": "#/$defs/vectors"
+          },
           "auth": {
             "type": "object",
             "additionalProperties": false,
@@ -791,6 +794,9 @@
         }
       }
     },
+    "vectors": {
+      "$ref": "#/$defs/vectors"
+    },
     "auth": {
       "type": "object",
       "additionalProperties": false,
@@ -1333,6 +1339,11 @@
         {
           "required": [
             "buckets"
+          ]
+        },
+        {
+          "required": [
+            "vectors"
           ]
         },
         {
@@ -2574,6 +2585,35 @@
           }
         }
       ]
+    },
+    "vectors": {
+      "type": "object",
+      "description": "The collections of VectorsDB to generate clients for, by collection id. A document is a vector and an object of metadata; the dimension of the vector comes from the server into the schema snapshot.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "database",
+          "metadata"
+        ],
+        "properties": {
+          "database": {
+            "type": "string",
+            "description": "The id of the VectorsDB database of the collection."
+          },
+          "metadata": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "description": "The struct of `structs` the metadata of a document holds."
+          },
+          "model": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "description": "The singular name of a document: Note gives NoteId, NoteDocument and NoteFields. Defaults to the singular of the collection id."
+          }
+        }
+      }
     }
   },
   "allOf": [

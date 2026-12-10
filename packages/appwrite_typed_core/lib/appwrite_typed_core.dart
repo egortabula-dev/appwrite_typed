@@ -42,3 +42,5 @@ export 'src/unique_row.dart';
 export 'src/unknown_values.dart';
 export 'src/user_photo.dart';
 export 'src/users.dart';
+export 'src/vector_exceptions.dart';
+export 'src/vectors.dart' hide vectorOperationMaps;

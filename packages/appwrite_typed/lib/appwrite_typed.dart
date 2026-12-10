@@ -32,3 +32,4 @@ export 'src/teams.dart';
 export 'src/topic_subscriptions.dart';
 export 'src/transactions.dart';
 export 'src/user_photo.dart';
+export 'src/vectors_db.dart';

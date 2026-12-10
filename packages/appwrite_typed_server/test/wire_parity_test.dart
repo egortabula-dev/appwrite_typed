@@ -19,6 +19,16 @@ const _polygon = [
 ];
 
 final _queries = <(String, String Function(), String Function())>[
+  for (final (name, core, sdk) in [
+    ('vectorDot', WireQuery.vectorDot, Query.vectorDot),
+    ('vectorCosine', WireQuery.vectorCosine, Query.vectorCosine),
+    ('vectorEuclidean', WireQuery.vectorEuclidean, Query.vectorEuclidean),
+  ])
+    (
+      name,
+      () => core('embeddings', [0.5, -1, 2]),
+      () => sdk('embeddings', [0.5, -1, 2]),
+    ),
   (
     'distanceEqual',
     () => WireQuery.distanceEqual('a', [1.5, 2], 300),

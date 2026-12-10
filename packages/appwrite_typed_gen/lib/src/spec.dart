@@ -1445,6 +1445,72 @@ class TeamsSpec {
   final SourceSpan? span;
 }
 
+/// A collection of VectorsDB a package has a client of: the `vectors`
+/// section.
+///
+/// A document of VectorsDB is a vector and an object of metadata. The
+/// dimension of the vector comes from the server, through the snapshot; the
+/// metadata is described by a struct of the spec.
+class VectorCollectionSpec {
+  /// Creates a [VectorCollectionSpec].
+  const VectorCollectionSpec({
+    required this.id,
+    required this.database,
+    required this.metadata,
+    this.model,
+    this.span,
+  });
+
+  /// Reads the description of the collection [id].
+  factory VectorCollectionSpec.read(SpecText id, SpecMap yaml) {
+    final at = 'Vector collection `$id`';
+    yaml.keys(const {'database', 'metadata', 'model'});
+    final database = yaml
+        .need(
+          'database',
+          '$at needs `database`: the id of its VectorsDB database.',
+        )
+        .name();
+    final metadata = yaml
+        .need(
+          'metadata',
+          '$at needs `metadata`: the struct of the spec its metadata holds.',
+        )
+        .located();
+    if (!isStructName(metadata.value)) {
+      throw GenerationException(
+        '$at: `metadata` names a struct of `structs`, in UpperCamelCase.',
+        span: metadata.span,
+      );
+    }
+    return VectorCollectionSpec(
+      id: id.value,
+      span: id.span,
+      database: database,
+      metadata: metadata.value,
+      model: yaml['model']?.text(),
+    );
+  }
+
+  /// The collection id.
+  final String id;
+
+  /// The id of the VectorsDB database of the collection.
+  final String database;
+
+  /// The name of the struct of the metadata.
+  final String metadata;
+
+  /// The singular name of a document, when the spec gives one.
+  final String? model;
+
+  /// Where the collection is in the spec.
+  final SourceSpan? span;
+
+  /// The singular name of a document, such as `Note`.
+  String get modelName => model ?? pascal(singular(id));
+}
+
 /// A storage bucket declared in the spec.
 class BucketSpec {
   /// Creates a [BucketSpec].
@@ -1677,11 +1743,12 @@ class ProjectSpec {
           'messaging',
           'users',
           'functions',
+          'vectors',
         },
       },
       note: many
-          ? ' With `packages`, `tables`, `buckets`, `auth`, `teams`, '
-                '`messaging` and `functions` go under a package.'
+          ? ' With `packages`, `tables`, `buckets`, `vectors`, `auth`, '
+                '`teams`, `messaging` and `functions` go under a package.'
           : '',
       hints: const {
         'shapes': 'It is called `structs`.',
@@ -1811,6 +1878,17 @@ class ProjectSpec {
             () => BucketSpec.read(id, node.mapOrEmpty('Bucket `$id`')),
           ),
       ];
+      final vectors = [
+        for (final (id, node)
+            in holder['vectors']?.map('`vectors`').entries() ??
+                const <(SpecText, SpecNode)>[])
+          ?problems.guard(
+            () => VectorCollectionSpec.read(
+              id,
+              node.map('Vector collection `$id`'),
+            ),
+          ),
+      ];
       final authNode = holder['auth']?.map('`auth`');
       final auth = authNode == null
           ? null
@@ -1868,6 +1946,7 @@ class ProjectSpec {
       }
       if ((holder['tables']?.map().isEmpty ?? true) &&
           (holder['buckets']?.map().isEmpty ?? true) &&
+          (holder['vectors']?.map().isEmpty ?? true) &&
           authNode == null &&
           messagingNode == null &&
           usersNode == null &&
@@ -1877,10 +1956,11 @@ class ProjectSpec {
           target == Target.server
               ? '$at needs a `tables` mapping, a `buckets` mapping, a `users` '
                     'mapping, a `messaging` mapping, a `teams` mapping, a '
-                    '`functions` mapping, or several of them.'
+                    '`functions` mapping, a `vectors` mapping, or several of '
+                    'them.'
               : '$at needs a `tables` mapping, a `buckets` mapping, an '
                     '`auth` mapping, a `messaging` mapping, a `functions` '
-                    'mapping, or several of them.',
+                    'mapping, a `vectors` mapping, or several of them.',
           span: name.span,
         );
       }
@@ -1904,6 +1984,7 @@ class ProjectSpec {
         target: target ?? Target.flutter,
         tables: tables,
         buckets: buckets,
+        vectors: vectors,
         structs: structs,
         span: name.span,
       );
@@ -1951,7 +2032,7 @@ class ProjectSpec {
               const {
                 'description', 'directory', 'workspace', 'testing', 'target', //
                 'tables', 'buckets', 'auth', 'teams', 'messaging', 'users', //
-                'functions',
+                'functions', 'vectors',
               },
               hints: const {
                 'output': 'It is called `directory`.',
@@ -2042,17 +2123,31 @@ class ProjectSpec {
         ),
       );
     }
-    final used = reachableStructs(
-      jsonColumns.map((column) => column.struct).nonNulls,
-      structs,
-    );
+    final vectorCollections = [
+      for (final package in packages) ...package.vectors,
+    ];
+    for (final collection in vectorCollections) {
+      if (declaredStructs.contains(collection.metadata)) continue;
+      problems.add(
+        Problem(
+          'Vector collection `${collection.id}`: there is no struct '
+          '`${collection.metadata}`. Describe it under `structs`.',
+          span: collection.span,
+          hint: didYouMean(collection.metadata, declaredStructs),
+        ),
+      );
+    }
+    final used = reachableStructs([
+      ...jsonColumns.map((column) => column.struct).nonNulls,
+      for (final collection in vectorCollections) collection.metadata,
+    ], structs);
     for (final struct in structs) {
       if (used.contains(struct.name)) continue;
       problems.add(
         Problem(
-          'Struct `${struct.name}` is used by nothing: no `json` of a table '
-          'and no route of a function names it, and no struct that one '
-          'names. Remove it, or name it.',
+          'Struct `${struct.name}` is used by nothing: no `json` of a table, '
+          'no route of a function and no metadata of a vector collection '
+          'names it, and no struct that one names. Remove it, or name it.',
           span: struct.span,
         ),
       );
@@ -2194,6 +2289,14 @@ class ProjectSpec {
       for (final function in package.functions)
         for (final bucket in function.usedBuckets) bucket.id,
     ],
+  }.toList();
+
+  /// The collections of VectorsDB of every package, each once, in order of
+  /// first mention.
+  List<({String database, String id})> get vectorCollections => {
+    for (final package in packages)
+      for (final collection in package.vectors)
+        (database: collection.database, id: collection.id),
   }.toList();
 
   /// The functions whose own package the spec describes, with `package`.
@@ -2365,6 +2468,7 @@ class Spec {
     this.hasTesting = false,
     this.target = Target.flutter,
     this.buckets = const [],
+    this.vectors = const [],
     this.structs = const [],
     this.auth,
     this.users,
@@ -2479,6 +2583,9 @@ class Spec {
 
   /// The storage buckets to generate clients for.
   final List<BucketSpec> buckets;
+
+  /// The collections of VectorsDB to generate clients for.
+  final List<VectorCollectionSpec> vectors;
 
   /// The structs of the spec: every one of them, whichever package uses it.
   final List<StructSpec> structs;

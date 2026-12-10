@@ -212,6 +212,36 @@ class BucketSchema {
   bool get hasTransformations => raw['transformations'] as bool? ?? true;
 }
 
+/// The settings of one collection of VectorsDB of the snapshot.
+class VectorCollectionSchema {
+  /// Wraps the JSON of the collection.
+  const VectorCollectionSchema(this.raw);
+
+  /// The settings of a collection that the generated code depends on.
+  static const keys = [
+    r'$id',
+    'databaseId',
+    'dimension',
+    'documentSecurity',
+    'enabled',
+  ];
+
+  /// The collection JSON, limited to [keys].
+  final Map<String, dynamic> raw;
+
+  /// The collection id.
+  String get id => raw[r'$id'] as String;
+
+  /// The id of its database.
+  String get database => raw['databaseId'] as String;
+
+  /// The number of values in a vector of the collection.
+  int get dimension => (raw['dimension'] as num).toInt();
+
+  /// `database/id`, what names the collection in messages.
+  String get path => '$database/$id';
+}
+
 /// The schema of the tables a spec refers to, as last pulled from the server.
 ///
 /// It holds the schema and nothing about the server it came from: the same
@@ -223,6 +253,7 @@ class Snapshot {
     required this.appwrite,
     required this.tables,
     this.buckets = const [],
+    this.vectors = const [],
   });
 
   /// Parses the snapshot file.
@@ -312,6 +343,23 @@ class Snapshot {
           ],
           _ => throw invalid,
         },
+        vectors: switch (snapshot['vectors']) {
+          null => const [],
+          final List<dynamic> collections => [
+            for (final collection in collections)
+              switch (collection) {
+                final Map<String, dynamic> collection &&
+                    {
+                      r'$id': String _,
+                      'databaseId': String _,
+                      'dimension': num _,
+                    } =>
+                  VectorCollectionSchema(collection),
+                _ => throw invalid,
+              },
+          ],
+          _ => throw invalid,
+        },
       );
     }
     throw invalid;
@@ -325,6 +373,9 @@ class Snapshot {
 
   /// The storage buckets.
   final List<BucketSchema> buckets;
+
+  /// The collections of VectorsDB.
+  final List<VectorCollectionSchema> vectors;
 
   /// The snapshot file content: stable key order, so that diffs are readable.
   String toJson() {
@@ -356,6 +407,14 @@ class Snapshot {
                 key: bucket.raw[key],
             },
         ],
+      if (vectors.isNotEmpty)
+        'vectors': [
+          for (final collection in vectors)
+            {
+              for (final key in collection.raw.keys.toList()..sort())
+                key: collection.raw[key],
+            },
+        ],
     });
     return '$json\n';
   }
@@ -366,6 +425,20 @@ class Snapshot {
     orElse: () => throw GenerationException(
       'Bucket `$id` is in the spec but not in the schema snapshot. '
       'Pull the schema again.',
+      span: at,
+    ),
+  );
+
+  /// The collection of VectorsDB [id] of the database [database].
+  VectorCollectionSchema vectorCollection(
+    String database,
+    String id, {
+    SourceSpan? at,
+  }) => vectors.firstWhere(
+    (collection) => collection.database == database && collection.id == id,
+    orElse: () => throw GenerationException(
+      'Vector collection `$database/$id` is in the spec but not in the '
+      'schema snapshot. Pull the schema again.',
       span: at,
     ),
   );

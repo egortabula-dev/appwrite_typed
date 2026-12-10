@@ -34,5 +34,14 @@
         {"columns": ["name"], "type": "key"}
       ]
     }
+  ],
+  "vectors": [
+    {
+      "$id": "product_hints",
+      "databaseId": "catalog_vectors",
+      "dimension": 4,
+      "documentSecurity": false,
+      "enabled": true
+    }
   ]
 }

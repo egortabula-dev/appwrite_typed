@@ -45,6 +45,13 @@ enum CallTargetKind {
   /// The users of the project, managed with a key on the server. The target
   /// is `users`; the item is the id of the user.
   users,
+
+  /// A collection of VectorsDB. The target is its id; the item is the id of
+  /// the document.
+  vectors,
+
+  /// The embeddings the server makes of text. The target is the model.
+  embeddings,
 }
 
 /// One call of a method of a generated client, as a [ClientObserver] sees

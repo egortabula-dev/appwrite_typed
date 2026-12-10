@@ -16,6 +16,7 @@ const _supported = {
   'distanceLessThan', 'intersects', 'notIntersects', 'crosses', 'notCrosses',
   'overlaps', 'notOverlaps', 'touches', 'notTouches', 'covers', 'notCovers',
   'spatialEquals', 'notSpatialEquals', //
+  'vectorDot', 'vectorCosine', 'vectorEuclidean',
 };
 
 /// Shorthands of the SDK for comparisons the typed columns already express.
@@ -39,7 +40,6 @@ const _unsupported = {
   'stddevPop', 'stddevSamp', 'varPop', 'varSamp', 'bitAnd', 'bitOr',
   'bitXor', 'distinct', //
   'join', 'leftJoin', 'rightJoin', 'fullOuterJoin', 'crossJoin', 'on', //
-  'vectorDot', 'vectorCosine', 'vectorEuclidean',
 };
 
 /// Reads a library file of the resolved `appwrite` package.

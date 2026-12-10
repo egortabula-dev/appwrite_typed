@@ -103,6 +103,18 @@ abstract final class WireQuery {
   static String containsAll(String attribute, List<Object?> values) =>
       _wire('containsAll', attribute, values);
 
+  /// `vectorDot`: the rows nearest to [vector] by dot product.
+  static String vectorDot(String attribute, List<num> vector) =>
+      _wire('vectorDot', attribute, [vector]);
+
+  /// `vectorCosine`: the rows nearest to [vector] by cosine similarity.
+  static String vectorCosine(String attribute, List<num> vector) =>
+      _wire('vectorCosine', attribute, [vector]);
+
+  /// `vectorEuclidean`: the rows nearest to [vector] by Euclidean distance.
+  static String vectorEuclidean(String attribute, List<num> vector) =>
+      _wire('vectorEuclidean', attribute, [vector]);
+
   /// `or` of [queries], each a query string.
   static String or(List<String> queries) =>
       _wire('or', null, queries.map(jsonDecode).toList());

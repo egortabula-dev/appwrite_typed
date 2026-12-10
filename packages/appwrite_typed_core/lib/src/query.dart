@@ -651,3 +651,100 @@ List<String> rowQueries<R, I extends Object>({
   if (cursorBefore case Some(:final value))
     WireQuery.cursorBefore(value as String),
 ];
+
+/// A key of the `metadata` object of the documents of a VectorsDB
+/// collection, modelled by [R].
+///
+/// VectorsDB keeps metadata as one JSON object, and its keys filter less
+/// than the columns of a table: equality, text and presence. They cannot be
+/// compared by order or sorted by.
+base class MetadataField<R> {
+  /// Creates a reference to the key [key] of `metadata`.
+  const MetadataField(this.key);
+
+  /// The key inside `metadata`.
+  final String key;
+
+  /// The path the server reads for this key.
+  String get _path => 'metadata.$key';
+
+  /// Documents whose metadata has no value under this key.
+  ColumnFilter<R> isNull() =>
+      ColumnFilter._((p) => WireQuery.isNull('$p$_path'));
+
+  /// Documents whose metadata has a value under this key.
+  ColumnFilter<R> isNotNull() =>
+      ColumnFilter._((p) => WireQuery.isNotNull('$p$_path'));
+}
+
+/// A key of `metadata` that holds a plain value of [V]: text, a number, a
+/// flag or a value of an enum.
+///
+/// Equality is asked of the whole object, `{key: value}`, the one form the
+/// server takes for values other than text. A value of a [ServerEnum] is
+/// sent as its [ServerEnum.value].
+base class MetadataValue<R, V extends Object> extends MetadataField<R> {
+  /// Creates a reference to the key [key] of `metadata`; [encode] gives the
+  /// value as JSON keeps it.
+  const MetadataValue(super.key, [this._encode]);
+
+  final Object Function(V value)? _encode;
+
+  Object _json(V value) =>
+      _encode?.call(value) ??
+      switch (value) {
+        final ServerEnum value => value.value,
+        _ => value,
+      };
+
+  /// Documents whose metadata has [value] under this key.
+  ColumnFilter<R> equal(V value) => ColumnFilter._(
+    (p) => WireQuery.equal('${p}metadata', [
+      {key: _json(value)},
+    ]),
+  );
+
+  /// Documents whose metadata does not have [value] under this key, also
+  /// when it has nothing there.
+  ColumnFilter<R> notEqual(V value) => ColumnFilter._(
+    (p) => WireQuery.notEqual('${p}metadata', {key: _json(value)}),
+  );
+
+  /// Documents whose metadata has any of [values] under this key. An empty
+  /// list matches no document.
+  ColumnFilter<R> isIn(List<V> values) => ColumnFilter._(
+    (p) => WireQuery.equal('${p}metadata', [
+      for (final value in values) {key: _json(value)},
+    ]),
+  );
+}
+
+/// A key of `metadata` that holds text.
+final class MetadataText<R> extends MetadataValue<R, String> {
+  /// Creates a reference to the key [key] of `metadata`.
+  const MetadataText(super.key);
+
+  /// Documents whose text under this key starts with [prefix].
+  ColumnFilter<R> startsWith(String prefix) =>
+      ColumnFilter._((p) => WireQuery.startsWith('$p$_path', prefix));
+
+  /// Documents whose text under this key does not start with [prefix].
+  ColumnFilter<R> notStartsWith(String prefix) =>
+      ColumnFilter._((p) => WireQuery.notStartsWith('$p$_path', prefix));
+
+  /// Documents whose text under this key ends with [suffix].
+  ColumnFilter<R> endsWith(String suffix) =>
+      ColumnFilter._((p) => WireQuery.endsWith('$p$_path', suffix));
+
+  /// Documents whose text under this key does not end with [suffix].
+  ColumnFilter<R> notEndsWith(String suffix) =>
+      ColumnFilter._((p) => WireQuery.notEndsWith('$p$_path', suffix));
+
+  /// Documents whose text under this key contains [part].
+  ColumnFilter<R> contains(String part) =>
+      ColumnFilter._((p) => WireQuery.contains('$p$_path', part));
+
+  /// Documents whose text under this key does not contain [part].
+  ColumnFilter<R> notContains(String part) =>
+      ColumnFilter._((p) => WireQuery.notContains('$p$_path', part));
+}

@@ -38,6 +38,15 @@ class _FakeSource implements SchemaSource {
   Future<Map<String, dynamic>?> bucket(String bucketId) async =>
       storage[bucketId];
 
+  /// The collections of VectorsDB of the server, by `database/id`.
+  Map<String, Map<String, dynamic>> vectors = {};
+
+  @override
+  Future<Map<String, dynamic>?> vectorCollection(
+    String databaseId,
+    String collectionId,
+  ) async => vectors['$databaseId/$collectionId'];
+
   /// Column key to the answer about missing values.
   final Map<String, bool?> emptyIn;
 
@@ -299,6 +308,94 @@ void main() {
         'index on title, views desc',
       ]);
       expect(Snapshot.fromJson(written).toJson(), written);
+    });
+  });
+
+  group('vector collections', () {
+    final spec = ProjectSpec.fromYaml('''
+appwrite: "2.7"
+endpoint: https://example.com/v1
+project: demo
+database: main
+structs:
+  Hint:
+    title: string!
+package:
+  name: notes_client
+  directory: notes_client
+tables:
+  notes: {}
+vectors:
+  hints: {database: memory, metadata: Hint}
+''');
+
+    Map<String, dynamic> collection({int dimension = 4}) => {
+      r'$id': 'hints',
+      r'$createdAt': '2026-01-01T00:00:00.000+00:00',
+      r'$permissions': <String>[],
+      'databaseId': 'memory',
+      'name': 'Hints',
+      'enabled': true,
+      'documentSecurity': false,
+      'attributes': <Object>[],
+      'indexes': <Object>[],
+      'bytesUsed': 1103,
+      'dimension': dimension,
+    };
+
+    _FakeSource source([Map<String, dynamic>? hints]) => _FakeSource({
+      'notes': [_column('title')],
+    })..vectors = {'memory/hints': ?hints};
+
+    test('are pulled with the dimension and nothing that changes on its '
+        'own', () async {
+      // Act
+      final result = await pull(spec, source(collection()));
+
+      // Assert
+      final pulled = result.snapshot.vectors.single;
+      expect(pulled.path, 'memory/hints');
+      expect(pulled.dimension, 4);
+      expect(pulled.raw.keys, isNot(contains('bytesUsed')));
+      expect(pulled.raw.keys, isNot(contains('attributes')));
+      expect(
+        Snapshot.fromJson(result.snapshot.toJson()).vectors.single.raw,
+        pulled.raw,
+      );
+    });
+
+    test('another dimension breaks the client', () async {
+      // Arrange
+      final local = (await pull(spec, source(collection()))).snapshot;
+
+      // Act
+      final changes = diffSnapshots(
+        local,
+        await pull(spec, source(collection(dimension: 768))),
+      );
+
+      // Assert
+      expect(
+        changes.single.description,
+        'vectors memory/hints: dimension 4 → 768',
+      );
+      expect(changes.single.breaksClient, isTrue);
+    });
+
+    test('a collection the server does not have is left out and '
+        'named', () async {
+      // Arrange
+      final local = (await pull(spec, source(collection()))).snapshot;
+
+      // Act
+      final pulled = await pull(spec, source());
+
+      // Assert
+      expect(pulled.snapshot.vectors, isEmpty);
+      expect(pulled.missingVectors, ['memory/hints']);
+      final change = diffSnapshots(local, pulled).single;
+      expect(change.description, 'vectors memory/hints: not on the server');
+      expect(change.breaksClient, isTrue);
     });
   });
 

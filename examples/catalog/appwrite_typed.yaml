@@ -10,6 +10,14 @@ structs:
   Price:
     amount: double!
     currency: string!
+  # Метаданные документа коллекции VectorsDB product_hints: что хранится
+  # рядом с вектором и по чему фильтрует поиск ближайших.
+  ProductHint:
+    title: string!
+    kind: {type: enum, values: [physical, digital, gift-card]}
+    price: double
+    in_stock: {type: bool, default: true, name: inStock}
+    tags: {list: string}
 
 packages:
   products_client:
@@ -64,6 +72,13 @@ packages:
           getStoresNear:
             where:
               - location distanceLessThan $point $meters
+
+    # Похожие товары: коллекция VectorsDB. Размерность вектора приходит из
+    # снимка, метаданные описывает структура ProductHint.
+    vectors:
+      product_hints:
+        database: catalog_vectors
+        metadata: ProductHint
 
   # Та же таблица внутри функции или на бэкенде: SDK dart_appwrite, Dart 3.8,
   # без Realtime. Читает все строки: условия витрины ему не нужны. Пишет и
@@ -122,3 +137,9 @@ packages:
             where:
               - route intersects $?area
               - delivery_area isNotNull
+    # Та же коллекция на сервере: туда пишут векторы, сделанные
+    # TextEmbeddingsClient, или свои.
+    vectors:
+      product_hints:
+        database: catalog_vectors
+        metadata: ProductHint
