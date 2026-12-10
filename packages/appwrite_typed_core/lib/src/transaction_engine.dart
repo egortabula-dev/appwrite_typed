@@ -2,8 +2,13 @@ import 'dart:math';
 
 import 'package:appwrite_typed_core/src/call_retry.dart';
 import 'package:appwrite_typed_core/src/call_timeout.dart';
+import 'package:appwrite_typed_core/src/mapping_failure.dart';
 import 'package:appwrite_typed_core/src/observer.dart';
+import 'package:appwrite_typed_core/src/partial_list.dart';
+import 'package:appwrite_typed_core/src/query.dart';
+import 'package:appwrite_typed_core/src/stored_transactions.dart';
 import 'package:appwrite_typed_core/src/transactions.dart';
+import 'package:appwrite_typed_core/src/wire.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// What a transaction asks of the server, through the `TablesDB` of one
@@ -34,8 +39,24 @@ abstract interface class TransactionServer {
   /// Reads the row [rowId]; throws when it cannot.
   Future<void> readRow(String databaseId, String tableId, String rowId);
 
+  /// A page of the transactions that match [queries], as the `Transaction`
+  /// models of the SDK give them with `toMap`, and how many match.
+  Future<({int total, List<Map<String, dynamic>> transactions})> list(
+    List<String> queries, {
+    required bool total,
+  });
+
+  /// Deletes the transaction [transactionId].
+  Future<void> delete(String transactionId);
+
   /// What [error], thrown by a method here, means.
   TransactionException failure(Object error, StackTrace stackTrace);
+
+  /// What [error], thrown by [list], means.
+  ListTransactionsException listFailure(Object error, StackTrace stackTrace);
+
+  /// What [error], thrown by [delete], means.
+  DeleteTransactionException deleteFailure(Object error, StackTrace stackTrace);
 
   /// Whether [error] is the answer to a commit of a transaction that has
   /// ended already, either way.
@@ -67,6 +88,54 @@ final class TransactionEngine {
     targetKind: CallTargetKind.transaction,
     target: target,
   );
+
+  /// As `TransactionsClient.list`.
+  TaskEither<ListTransactionsException, PartialList<StoredTransaction>> list({
+    List<Filter<StoredTransaction>> where = const [],
+    List<Sort<StoredTransaction>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    bool countTotal = true,
+  }) =>
+      TaskEither.tryCatch(
+            () => _server.list([
+              ...filterQueries(where),
+              for (final sort in orderBy) sort.toQuery(),
+              WireQuery.limit(limit),
+              if (offset case Some(:final value)) WireQuery.offset(value),
+            ], total: countTotal),
+            _server.listFailure,
+          )
+          .timedOut(_timeout, ListTransactionsTimedOut.new)
+          .retried(_retry, _observer, _call('list', 'all'))
+          .observed(_observer, _call('list', 'all'))
+          .map(
+            (page) =>
+                [
+                  for (final map in page.transactions)
+                    Either.tryCatch(
+                      () => StoredTransaction.fromMap(map),
+                      (error, stackTrace) => MappingFailure(
+                        itemId: '${map[r'$id']}',
+                        error: error,
+                        stackTrace: stackTrace,
+                      ),
+                    ),
+                ].toPartialList(
+                  total: countTotal ? Option.of(page.total) : const None(),
+                ),
+          );
+
+  /// As `TransactionsClient.delete`.
+  TaskEither<DeleteTransactionException, Unit> delete(
+    TransactionId transactionId,
+  ) =>
+      TaskEither.tryCatch(() async {
+            await _server.delete(transactionId.value);
+            return unit;
+          }, _server.deleteFailure)
+          .timedOut(_timeout, DeleteTransactionTimedOut.new)
+          .observed(_observer, _call('delete', transactionId.value));
 
   /// As `TransactionsClient.commit`.
   TaskEither<TransactionException, Unit> commit(

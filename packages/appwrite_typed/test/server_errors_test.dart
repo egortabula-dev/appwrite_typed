@@ -55,7 +55,7 @@ const _unexpected = {
   'collection_not_found', 'database_not_found', 'database_timeout',
   'general_resource_locked', 'general_route_not_found', 'project_not_found',
   'router_host_not_found', 'storage_bucket_not_found', 'table_not_found',
-  'transaction_not_found', 'user_authenticator_already_verified',
+  'user_authenticator_already_verified',
   'user_impersonation_read_only', 'user_jwt_creation_denied',
   'user_recovery_codes_not_found', //
 };

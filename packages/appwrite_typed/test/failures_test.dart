@@ -37,6 +37,8 @@ const _families =
       'GetFile': getFileExceptionOf,
       'GetExecution': getExecutionExceptionOf,
       'GetExecutions': getExecutionsExceptionOf,
+      'ListTransactions': listTransactionsExceptionOf,
+      'DeleteTransaction': deleteTransactionExceptionOf,
       'GetFiles': getFilesExceptionOf,
       'UpdateFile': updateFileExceptionOf,
       'DeleteFile': deleteFileExceptionOf,
@@ -96,6 +98,7 @@ List<File> _sources() => [
   File('../appwrite_typed_core/lib/src/avatars.dart'),
   File('../appwrite_typed_core/lib/src/user_photo.dart'),
   File('../appwrite_typed_core/lib/src/executions.dart'),
+  File('../appwrite_typed_core/lib/src/stored_transactions.dart'),
 ];
 
 /// Every variant the package declares: its name, its family, and what it
