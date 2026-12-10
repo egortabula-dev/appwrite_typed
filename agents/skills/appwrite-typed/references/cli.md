@@ -1,0 +1,491 @@
+# The `awgen` command line
+
+How an app developer runs the generator: which command to use for which
+change, what `generate` writes and owns, its preview and CI flags, the
+commands that read or write the server, environments, exit codes, the API
+key, and where a generated package takes `appwrite_typed` from. Read it
+before running any `awgen` command or when one fails. What to put in the spec
+is in [spec.md](spec.md).
+
+Every flag here was checked against the parser in
+`packages/appwrite_typed_gen/lib/src/cli.dart`. For the full detail of the
+commands that contact the server (who may run them, what each request reads,
+CI job setup, failure messages), see
+[server-commands.md](../../adopt-appwrite-typed/references/server-commands.md)
+of the adoption skill; this file does not repeat it.
+
+## Contents
+
+- [Invoking it](#invoking-it)
+- [Which command for which change](#which-command-for-which-change)
+- [generate](#generate)
+- [Where a generated package takes appwrite_typed from](#where-a-generated-package-takes-appwrite_typed-from)
+- [init](#init)
+- [pull and sync](#pull-and-sync)
+- [check](#check)
+- [indexes](#indexes)
+- [deploy](#deploy)
+- [Environments and `pullFrom`](#environments-and-pullfrom)
+- [The API key](#the-api-key)
+- [Exit codes](#exit-codes)
+- [In CI](#in-ci)
+- [Common failures](#common-failures)
+- [Not supported / limits](#not-supported--limits)
+- [See also](#see-also)
+
+## Invoking it
+
+```bash
+dart run <AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart <command> [options]
+```
+
+This works from any directory. The README also describes a global command
+after `dart pub global activate --source path packages/appwrite_typed_gen`;
+its own text says that install is unverified. Use whatever the app already
+uses (a `tool/awgen` package, a script, a global `awgen`), and do not install
+anything globally on your own. Below, `awgen` stands for either form.
+
+| Option | Commands | Meaning |
+|---|---|---|
+| `--spec <path>`, `-s` | all | the spec; default `appwrite_typed.yaml` in the working directory |
+| `--help` | all | `awgen --help` lists commands and exit codes; `awgen <command> --help` its options |
+| `--version` | top level | prints generator version, Appwrite line and SDK version |
+
+Options go after the command and each command takes only its own:
+`awgen deploy --no-build` is a usage error (exit 64). Paths inside the spec
+(`snapshot`, `directory`) are relative to the spec file, not the working
+directory.
+
+Commands and what they touch:
+
+| Command | Server | Key | Writes locally |
+|---|---|---|---|
+| `generate` | no | no | every package's owned files (below) |
+| `init` | reads | yes | a new spec and snapshot; never replaces either |
+| `pull` | reads | yes | the snapshot |
+| `sync` | reads | yes | snapshot, then what `generate` writes |
+| `check` | reads | yes | nothing |
+| `indexes` | **writes** (creates indexes) | yes | nothing |
+| `deploy` | **writes** (functions) | yes | nothing |
+
+Ask the user once per session before the first command that reads the
+server, and every time before `indexes` or `deploy`, naming the endpoint and
+project and what will change.
+
+## Which command for which change
+
+| You changed | Run |
+|---|---|
+| only the spec (new query, operation, slice, relation, struct) | `generate` |
+| the spec now names a table, bucket or vector collection not in the snapshot | `sync` (or `pull` then `generate`) |
+| a column, table, index or enum on the server | `sync` |
+| a query that needs an index | `indexes` (asks), then `sync` |
+| a function's code or `deploy` settings | `deploy` (asks) |
+| want to know what a spec edit moves | `generate --dry-run --diff` |
+| want CI to catch drift | `check` (server vs snapshot) and `generate --check` (packages vs spec) |
+
+## generate
+
+Writes every package of the spec from the spec and the snapshot. No server,
+no key. A spec with no tables, buckets or vector collections (only `auth`,
+`messaging`, `functions`) needs no snapshot.
+
+```bash
+awgen generate                         # write and build
+awgen generate --no-build              # write only
+awgen generate --dry-run --diff        # show what would change, write nothing
+awgen generate --check                 # exit 1 if packages differ from the spec (CI)
+```
+
+| Flag | Meaning |
+|---|---|
+| `--build` / `--no-build` | default on: after writing, run `flutter pub get` and `dart run build_runner build` in a Flutter package, `dart pub get` and `build_runner` in a `target: server` or function package. A failing step's exit code is passed on |
+| `--strict` | a query without a suitable index in the snapshot is an error (nothing written), not a warning |
+| `--dry-run` | list `added` / `changed` / `removed` files per package; exit 0 |
+| `--check` | the same list; exit 1 when it is not empty |
+| `--diff` | with `--dry-run` or `--check` only: also print the lines, in a form `git apply` accepts |
+
+What a run owns and does:
+
+- **All packages are generated first, then written.** A spec error in one
+  package leaves every package untouched.
+- **Every package is built, changed or not.** `generate` runs `pub get` and
+  `build_runner` in each package of the spec, one after another, even when
+  only one package changed: about 30-45 s per package (the two packages of
+  `examples/reports` took 87 s) is normal, not a hang. Use `--no-build`
+  (or `--dry-run --diff`) for a quick check of a spec edit, then one full
+  `generate` before analyzing and committing.
+- **`lib/` of a client package is deleted and rewritten** whole, so anything
+  hand-written there is lost, and so are the `*.mapper.dart` files until
+  `build_runner` runs again. `--no-build` therefore leaves a package that
+  does not compile; run the build later. `analysis_options.yaml` is written
+  each time.
+- **Of a function package** the generator owns only `lib/main.dart`, the
+  package's export file and `lib/src/generated/`; `lib/routes.dart` and
+  `test/` are yours. See [functions.md](functions.md).
+- **Written once, then yours:** `pubspec.yaml` (next section). `test/` is
+  never touched.
+- **A package removed from the spec** is not deleted, and `--check` does not
+  see it. Remove its directory yourself.
+- **Warnings** on stderr do not change the exit code: queries without an
+  index (`Run awgen indexes to create them, then awgen sync`), and the like.
+- `testing: true` in the spec adds `lib/testing.dart` with `fakeX()`
+  builders ([testing.md](testing.md)).
+
+`--dry-run` / `--check` output:
+
+```text
+$ awgen generate --check
+posts_client
+  changed  lib/src/posts_client.dart
+  added    lib/testing.dart
+```
+
+- `removed`: a file in `lib/` (in a function package, in
+  `lib/src/generated/`) that the spec no longer gives; a real run deletes it,
+  hand-written or not.
+- Compared: only what awgen writes itself, `lib/` and `analysis_options.yaml`.
+  Not `pubspec.yaml` (listed as `added` only when missing), not
+  `*.mapper.dart`. Hidden files and CRLF line endings do not matter.
+- Exit 1 from `--check` means the spec or snapshot changed without
+  regenerating, a generated file was edited by hand, or another awgen
+  version wrote the package. Fix: `generate` and commit; move any hand edit
+  into the spec.
+- Colours only on a terminal; `NO_COLOR` turns them off.
+- A spec error still exits 2.
+
+**Workspace.** With `workspace: true` (top level or per package) a new
+`pubspec.yaml` gets `resolution: workspace`, and an existing one must have
+it; without the key it must not. The package must also be listed under
+`workspace:` of the root `pubspec.yaml`. Then the root resolves dependencies,
+and the version checks below are skipped for members.
+
+## Where a generated package takes appwrite_typed from
+
+`pubspec.yaml` is the package's, not the spec's. `generate` writes it only
+when it is missing, with pub.dev versions:
+
+| Package kind | Dependencies written |
+|---|---|
+| Flutter (`target: flutter`) | `appwrite: 28.4.0` (exact), `appwrite_typed: ">=2.7.0 <2.8.0"`, `dart_mappable`, `fpdart`, `flutter`; dev `build_runner`, `dart_mappable_builder` |
+| `target: server` | `dart_appwrite: 31.3.0` (exact), `appwrite_typed_server: ">=2.7.0 <2.8.0"`, `dart_mappable`, `fpdart` |
+| function package | `appwrite_functions_router` (constraint `^0.4.0` in the generator source), `dart_mappable` |
+
+Nothing is on pub.dev yet, so after the first `generate` replace the version
+by `path:` or `git:`; `generate` then fails at `pub get` and says so until
+you do. In the repository's own examples it is `path:`:
+
+```yaml
+dependencies:
+  appwrite_typed:
+    path: ../../../packages/appwrite_typed
+```
+
+In an app outside the repository, `git:` pinned to a commit:
+
+```yaml
+dependencies:
+  appwrite_typed:
+    git:
+      url: https://github.com/egortabula-dev/appwrite_typed.git
+      ref: <commit>
+      path: packages/appwrite_typed
+```
+
+A function package that `awgen deploy` uploads must use `git:`: the server
+builds only what is uploaded, so `deploy` refuses `path:` dependencies
+outside the function folder. Keep a local `path:` in `pubspec_overrides.yaml`,
+which `deploy` does not upload.
+
+Every run checks the existing `pubspec.yaml` and stops (exit 2) when:
+
+- `name` differs from the package name in the spec;
+- a dependency the code imports is missing (Flutter: `appwrite`,
+  `appwrite_typed`, `dart_mappable`, `flutter`, `fpdart`; server:
+  `appwrite_typed_server`, `dart_appwrite`, `dart_mappable`, `fpdart`;
+  function: `appwrite_functions_router`, `dart_mappable`), or the model
+  builders `build_runner`, `dart_mappable_builder`;
+- a pub.dev version cannot fit: `appwrite` must allow the pinned SDK,
+  `dart_appwrite` its pin, `appwrite_typed`/`appwrite_typed_server` the 2.7
+  line, the router its constraint. A `path:`/`git:` dependency, one overridden
+  in `dependency_overrides` or `pubspec_overrides.yaml`, and any dependency of
+  a workspace member are not version-checked;
+- `workspace: true` and `resolution: workspace` disagree.
+
+Where a dependency comes from is not checked. `description` and `version` go
+only into a new file; to get the file written again, delete it.
+
+## init
+
+Writes the first `appwrite_typed.yaml` and `schema.snapshot.json` from what
+the server has. Refuses to run if either file exists.
+
+```bash
+awgen init --endpoint https://example.com/v1 --project my-project --database main
+```
+
+| Option | Meaning |
+|---|---|
+| `--endpoint <url>`, `--project <id>`, `--database <id>` | else from `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT`, `APPWRITE_DATABASE`; else asked; the database is taken without asking when the project has one |
+| `--tables a,b`, `--buckets a,b` | only these; tables they point at come along with `client: false` |
+| `--split single` / `--split per-table` | one package (default) or one per table and bucket |
+| `--package <name>` | name for `--split single`; default `appwrite_client` |
+| `--directory <path>` | where packages go; default `packages` if it exists, else next to the spec |
+
+- The key is read from `APPWRITE_API_KEY` or asked with hidden input, and
+  written nowhere. With no terminal it asks nothing: it names what is missing
+  and exits 2. Let the user run plain `awgen init` in their own terminal if
+  values are unknown.
+- Server-assigned ids get `model`/`plural` from the console name; a singular
+  id gets a plural (`category` → `Categories`); clashing class names get a
+  number (a bucket gets a `Stored` prefix); unsupported column types are left
+  out of `columns`, and if such a column is required, `create` is dropped.
+- It warns when a package directory already exists (`generate` would replace
+  its `lib/`) and when the key lacks `buckets.read`.
+- It checks no required column for empty values; run `pull --data` after it.
+- Scopes: `tables.read`, `columns.read`; `databases.read` to list databases;
+  `buckets.read` for buckets.
+
+## pull and sync
+
+`pull` reads the schema of every table, bucket and vector collection the spec
+names, across all packages, and writes the snapshot. `sync` is `pull` then
+`generate`.
+
+| Flag | `pull` | `sync` | Meaning |
+|---|---|---|---|
+| `--data` | yes | yes | check every required column for empty values, one query per column (needs `rows.read`); default checks only columns that became required since the last snapshot |
+| `--build`/`--no-build`, `--strict` | no | yes | as for `generate` |
+
+- Before anything, it asks `/health/version` and refuses a server of another
+  release line.
+- Prints `Updated <path>` or `The snapshot is up to date`.
+- A table, bucket or collection of the spec missing on the server: nothing is
+  written, and the message names them.
+- Columns and indexes the server is still building (status not `available`)
+  are left out with a warning; pull again later.
+- Warnings (never fatal): empty required columns (see
+  [spec.md](spec.md#a-required-column-added-to-a-table-with-rows)), a
+  permission policy on a table without row security, a disabled bucket.
+- Never write or edit the snapshot by hand; commit it (no data, no secrets).
+- With `environments`, the source is `pullFrom`; there is no `--env`.
+
+## check
+
+Pulls the schema in memory and compares it with the snapshot. Writes
+nothing. Also compares the functions of the spec with what is deployed
+(settings, scopes, code, variables whose values are in the process
+environment).
+
+| Flag | Meaning |
+|---|---|
+| `--env <name>`, `-e` | with `environments`: only this one, or `all` (the default) |
+| `--breaking` | exit 1 only for differences marked `!` |
+| `--data` | as for `pull` |
+
+```text
+Environment `dev`: the server schema matches the snapshot
+Environment `prod`: the server schema differs from the snapshot:
+  ! invoices: the table is not on the server
+    orders.legacy_code: on the server, not in the snapshot
+  ! orders.due_at: in the snapshot, not on the server
+```
+
+`!` marks what a client generated from the snapshot may not survive on that
+server (a read that fails to decode, a write refused): a missing table,
+bucket or column; a new required column; changed `required`, `array`,
+relation or incompatible type; removed default; removed enum values; smaller
+`size`/`max` or larger `min`; a missing unique or fulltext index; bucket
+changes other than loosening; a sign-in function that differs. Not marked:
+type changes within a family (`varchar`/`text`/...; `integer`/`bigint`),
+added enum values (they read as `UnknownValue`), new defaults, a missing
+plain index, an extra index. It judges the schema only, so a column the spec
+leaves out of `columns` is marked too.
+
+Tables and buckets of the server that the spec does not name are listed on
+stdout and never fail the command. An environment that cannot be asked (no
+key, no connection) does not stop the others, but the command then exits 2.
+
+After a reported difference: show it to the user; if intended, `sync`, fix
+what no longer compiles, run tests, commit snapshot and packages together.
+
+## indexes
+
+Creates on the server the indexes the named queries and aggregates need and
+the server lacks. Compares with the server itself, not the snapshot, and
+copies a matching snapshot index so environments stay alike.
+
+| Flag | Meaning |
+|---|---|
+| `--env <name>`, `-e` | required with `environments` |
+| `--yes`, `-y` | create without asking; without a terminal and without `--yes` it lists, creates nothing and exits 2 |
+
+```text
+$ awgen indexes
+Missing on the server:
+  posts: fulltext index on title
+    for posts.findPosts
+  posts: index on type, views desc
+    for posts.getPostsByType
+Create these 2? [y/N]
+```
+
+Run it first without `--yes` to get the list, show it to the user with the
+endpoint and project, and run with `--yes` only after their yes. A unique
+index changes what the app may write: a row repeating the value is refused
+from then on. It waits up to ten minutes for the build. It never changes or
+deletes an existing index; it deletes only an index it created that the
+server failed to build (typically a unique one over repeated values), prints
+the reason and exits 2. Without `indexes.write` or `tables.write` it prints
+console links instead. Then run `sync`.
+
+## deploy
+
+Creates or updates on the server every function of the spec that has
+`package` (except `deploy: false`), and the sign-in function
+`appwrite-typed-auth` when a provider of the spec signs in through it: sets
+settings, scopes, variables, uploads the code and waits for the build.
+
+| Flag | Meaning |
+|---|---|
+| `--env <name>`, `-e` | required with `environments` |
+| `--function <id>`, `-f` | only this function (repeatable); `appwrite-typed-auth` is the sign-in function |
+| `--env-file <path>` | `KEY=value` lines with values of the function's `env`; the process environment wins (repeatable) |
+| `--dry-run` | show what would change, write nothing (needs `functions.read` only) |
+| `--force` | upload the code even if unchanged |
+
+Variable values never live in the spec; a required variable without a value
+fails before any write. Secrets (`secret: true`) are never printed. A failed
+build prints the server's build log and exits 2. With nothing to deploy it
+prints so and exits 0. Ask before every run, naming the project, the
+functions and what changes; `--dry-run` shows that. Full rules (code upload,
+versions, scopes, `execute`): [functions.md](functions.md).
+
+## Environments and `pullFrom`
+
+For a spec with `environments` (see
+[spec.md](spec.md#several-servers-environments)):
+
+| Command | Server used |
+|---|---|
+| `pull`, `sync` | the `pullFrom` environment; no `--env` accepted |
+| `check` | every environment, or `--env <name>` / `--env all` |
+| `indexes`, `deploy` | `--env <name>` is required; a writing command never picks a server itself |
+| `generate` | none |
+
+`--env` on a spec without `environments` is an error. An unknown name lists
+the known ones. When `check` finds that a non-`pullFrom` environment differs,
+that environment has to catch up (via the console, `indexes --env`,
+`deploy --env`); `sync` regenerates only from `pullFrom`.
+
+## The API key
+
+| Spec | Key variable | Endpoint, project, database |
+|---|---|---|
+| without `environments` | `APPWRITE_API_KEY` | spec, else `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT`, `APPWRITE_DATABASE` |
+| with `environments` | `APPWRITE_API_KEY_<NAME>` (e.g. `APPWRITE_API_KEY_PROD`) only | the spec only |
+
+A key of one environment is never sent to another, which is why the plain
+variable is not a fallback. An empty variable counts as unset.
+
+Scopes:
+
+| Purpose | Scopes |
+|---|---|
+| `pull`, `check`, `sync` | `tables.read`, `columns.read` |
+| empty-required-column check | also `rows.read` (else a warning, nothing fails) |
+| buckets in the spec | also `buckets.read` |
+| vector collections in the spec | also `vectorsdb.collections.read` |
+| `check` with functions or a sign-in provider via the function | also `functions.read` |
+| `init` | `tables.read`, `columns.read`; `databases.read` unless `--database`; `buckets.read` |
+| `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
+| `deploy` | `functions.read`, `functions.write` (`--dry-run`: `functions.read`) |
+
+Handling it:
+
+- Never print it, write it to a file (spec, `.env`, workflow, script), or put
+  its value on a command line you run. Check presence only:
+  `[ -n "${APPWRITE_API_KEY:-}" ] && echo set || echo "not set"`.
+- Do not ask the user to paste it into the chat. When it is missing the
+  command stops with `Set the APPWRITE_API_KEY environment variable to an API
+  key with the ... scopes.`; tell the user which command, which server, which
+  scopes, and let them export it or run the command themselves.
+- A key found in a repository file is not yours to use without the user's
+  explicit permission naming that file; the procedure is in
+  [server-commands.md](../../adopt-appwrite-typed/references/server-commands.md#the-api-key).
+- In CI the key comes from the secret store, read scopes only.
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | done; for `check` and `generate --check`, no difference |
+| 1 | `check`: server differs from the snapshot (with `--breaking`: a `!` difference). `generate --check`: packages differ from the spec |
+| 2 | could not do the work: spec error, no key, no snapshot, no connection, wrong server line, an environment that could not be checked, an index that failed to build, a failed function build |
+| 64 | command line not understood: unknown command or option, option of another command, no command, `--diff` without `--dry-run`/`--check` |
+| 70 | a bug in awgen (printed with a stack trace); not a spec mistake: report it as is |
+| other | `generate`/`sync` pass on the exit code of a failed `pub get` or `build_runner` |
+
+## In CI
+
+Two independent steps:
+
+```bash
+awgen generate --check --spec appwrite_typed.yaml   # no server, no key; packages match spec+snapshot
+awgen check --spec appwrite_typed.yaml              # key from the secret store; server matches snapshot
+```
+
+- `generate --check` needs the generator and the committed packages, nothing
+  else; it runs for pull requests from forks.
+- `check` needs network access to the server and the read-only key
+  (one variable per environment with `environments`). Exit 1 is schema
+  drift, 2 a broken job. Where environments differ harmlessly all the time,
+  use `check --breaking`.
+- Jobs that build the app must resolve the generated packages' `git:`
+  dependencies; a machine-local `path:` breaks them.
+
+Which CI, when it runs and who creates secrets are the user's decisions;
+details in
+[server-commands.md](../../adopt-appwrite-typed/references/server-commands.md#check-in-ci).
+
+## Common failures
+
+| Message | Cause | Action |
+|---|---|---|
+| `Cannot open file: appwrite_typed.yaml` | no spec in the working directory | `cd` to it or pass `--spec` |
+| `appwrite_typed.yaml:L:C: ...` with a caret and `Did you mean ...` | spec error | fix all listed; a second pass may list more; [spec.md](spec.md#what-the-generator-rejects) |
+| `Table ... is in the spec but not in the schema snapshot. Pull the schema again.` | spec names a table not pulled | `sync` |
+| `No schema snapshot at <path>` | never pulled | `pull` (asks the user first) |
+| `Set the APPWRITE_API_KEY... environment variable ...` | no key | [the API key](#the-api-key) |
+| `To read the schema from the server the spec needs: endpoint, project, database.` | spec incomplete | fill from the app code or the variables |
+| server of another release line | tool and server lines differ | stop; the user decides |
+| `pubspec.yaml does not fit the generated code: ...` | manifest check | fix the named dependency or delete the file to regenerate it |
+| `pub get` fails to find `appwrite_typed` | still a pub.dev version | switch to `git:` or `path:` |
+| `Warning: the snapshot has no index for some queries ...` | missing indexes | `indexes`, then `sync`; or leave it for tiny tables |
+| `The spec has several environments: say which one with --env <name>` | `indexes`/`deploy` without `--env` | pass `--env` |
+| `awgen 2.7.0: internal error. This is a bug in awgen` | generator bug | report the command and spec |
+
+## Not supported / limits
+
+- No command creates tables, columns or buckets, or changes their settings:
+  do it in the console, then `sync`. Only `indexes` and `deploy` write to the
+  server.
+- `pull`/`sync` against an environment other than `pullFrom`: change
+  `pullFrom` in the spec instead (and know the packages follow it).
+- `generate` does not delete the directory of a package removed from the
+  spec, and does not rewrite an existing `pubspec.yaml`.
+- `--check` does not compare `*.mapper.dart`; a full byte check of the build
+  output needs `generate` plus `git diff --exit-code` with Flutter on the
+  runner.
+- The global `awgen` install is described but unverified; prefer `dart run`.
+
+## See also
+
+- [spec.md](spec.md): writing the spec, index rules, environments.
+- [functions.md](functions.md): function packages and `deploy`.
+- [testing.md](testing.md): `testing: true` and live tests.
+- [server-commands.md](../../adopt-appwrite-typed/references/server-commands.md):
+  full detail on the server commands, key handling and CI.
+- README sections «Как пользоваться», «Что изменит generate», «Первая
+  спека», «Несколько серверов: окружения», «Индексы под запросы», «Выкатка
+  функции: `awgen deploy`», «Версии и совместимость».

@@ -37,7 +37,7 @@ nothing else.
 dependencies:
   appwrite_functions_router:
     git:
-      url: https://github.com/egortabula/appwrite_typed.git
+      url: https://github.com/egortabula-dev/appwrite_typed.git
       path: packages/appwrite_functions_router
 ```
 
@@ -151,7 +151,8 @@ throw const RouteError(429, body: {'limit': 10}, headers: {'retry-after': '60'})
   or `message` is left out, it picks one by the status.
 - `RouteError.badRequest`, `unauthorized`, `forbidden` and `notFound` are the
   common ones.
-- The status must be from 400 to 599.
+- The status must be from 400 to 599. Debug builds assert it; elsewhere a
+  status out of that range is logged and answered with a 500.
 
 Any other exception is logged with `ctx.error`, its stack trace included,
 and answered 500 with `{"type": "internal_error", "message": "Internal

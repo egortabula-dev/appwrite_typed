@@ -1,0 +1,16 @@
+schema_version: "1.1"
+name: auth-repository-kept-session
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The fixture is the blog example; auth_client is generated from the `auth`
+  section of the spec. A good result is a hand-written auth_repository
+  package that builds on the generated AuthClient: signInWithEmailPassword,
+  signUp, signOut, and the client's own auth state stream (not a parallel
+  hand-made user cache); it keeps the account between launches through
+  the AuthStore hook of appwrite_typed (an implementation over the app's
+  storage, InMemoryAuthStore in tests), so that start-up restores the user
+  offline. Sign-in failures are mapped exhaustively: wrong credentials,
+  NoConnection and TimedOut as network, Blocked as its own, the rest as
+  other. No generated file is edited. Tests cover the mapping and the
+  state stream; analyze is clean.

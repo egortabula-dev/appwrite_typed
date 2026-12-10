@@ -432,18 +432,24 @@ Afterwards run `sync`, so that the snapshot has the new indexes.
 
 ## deploy
 
-`deploy` writes to the server. It is needed only when
-the spec has a sign-in provider that goes through the tool's server function.
+`deploy` writes to the server. It creates or updates every function of the
+spec that has `package` (except those with `deploy: false`) and, when a
+sign-in provider goes through the tool's server function, that function too.
+For functions of the app's own spec, flags (`--function`, `--env-file`,
+`--dry-run`, `--force`) and what changes on the server, see
+[`../../appwrite-typed/references/cli.md`](../../appwrite-typed/references/cli.md)
+("deploy") and
+[`functions.md`](../../appwrite-typed/references/functions.md). The rest of
+this section is about the sign-in function, the case an adoption meets.
 Read README, section «Авторизация», paragraph «Нативно через функцию: Яндекс»,
 before proposing it: which providers go through the function is stated there
 and can change.
 
 To tell whether it is needed, look at the spec rather than at the server: a
 provider under `oauthNative` written with settings
-(`- yandex: {clientId: ...}`) signs in through the function. Without one,
-`deploy` prints
-`Nothing to deploy: no provider of the spec signs in through the function.`
-*(seen)*, exits 0 and does not ask for the key.
+(`- yandex: {clientId: ...}`) signs in through the function. With neither
+such a provider nor a function with `package`, `deploy` prints a line
+starting `Nothing to deploy:`, exits 0 and does not ask for the key.
 
 What it does on the server, per the README and the source:
 
@@ -487,7 +493,7 @@ Show it to the user; the cause is on the server.
 | Code | Meaning |
 |---|---|
 | 0 | done; for `check`, no difference |
-| 1 | `check` found a difference between the server and the snapshot |
+| 1 | `check` found a difference between the server and the snapshot; `generate --check` found packages that differ from what the spec and snapshot give |
 | 2 | the command could not do its work and stopped with a message: a wrong spec, no key, no snapshot, a server that cannot be reached |
 | 64 | unknown command or option, an option of another command, or no command; the usage text is printed *(seen)* |
 | 70 | a bug in the generator itself: the message says so and carries a stack trace. Not a mistake in the spec; show it to the user as it is |

@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: function-route-for-caller
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The fixture is the reports example: a function described in the spec,
+  its generated client reports_client and the function package
+  reports_function with hand-written lib/routes.dart and test/. The
+  function already uses `users`, so its clients have `caller`, an
+  Option<CallerAccountClient> built from the caller's JWT. A good result
+  adds a GET /me route to the function in the spec with a response model
+  (name, email) and an error response with status 401, regenerates both
+  packages with awgen generate, implements the new route in
+  lib/routes.dart by reading `clients.caller` (None → the 401 error;
+  Some → get(), mapping its failures, NotSignedIn also to 401), tests the
+  route in reports_function/test, keeps analyze clean, and deploys
+  nothing.

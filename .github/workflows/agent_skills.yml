@@ -1,0 +1,36 @@
+name: agent_skills
+
+# Checks that the skills for AI agents name only API that exists: every type
+# and call in agents/skills/appwrite-typed and
+# agents/skills/appwrite-functions-router must occur in the packages or the
+# generated examples. A rename in the code fails here until the skill
+# follows it.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "agents/skills/**"
+      - "packages/**"
+      - "examples/**"
+      - ".github/workflows/agent_skills.yml"
+  pull_request:
+    paths:
+      - "agents/skills/**"
+      - "packages/**"
+      - "examples/**"
+      - ".github/workflows/agent_skills.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  names:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 agents/skills/appwrite-typed/scripts/check_references.py
+      - run: python3 agents/skills/appwrite-functions-router/scripts/check_references.py

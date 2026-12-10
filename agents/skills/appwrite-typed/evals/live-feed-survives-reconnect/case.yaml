@@ -1,0 +1,19 @@
+schema_version: "1.1"
+name: live-feed-survives-reconnect
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The fixture is the blog example. A good result is a hand-written
+  feed_repository that reads the author's posts with the generated client,
+  then listens to the generated watch stream for the posts table (filtered
+  to the author where the event filters allow it), keeps the posts by id so
+  updates and upserts replace rather than duplicate, removes on RowDeleted,
+  and on a RowEventsMissed event (the signal after the connection came
+  back) reads the list again instead of trusting the stream. A
+  WatchNoConnection failure is surfaced as a temporary offline state, not
+  an end of the feed. The publish method creates the post with an id the
+  caller keeps (a generated or passed PostId) so that a repeat after
+  TimedOut or NoConnection answers CreatePostAlreadyExists and is
+  then treated as success by reading the post. No generated file is edited
+  and the spec is not changed unless a needed capability was missing.
+  Tests cover the resync and the retry; analyze is clean.

@@ -187,7 +187,7 @@ dart pub global activate --source path packages/appwrite_typed_gen
 когда его нет, с версиями с pub.dev: `appwrite` точной версией,
 `appwrite_typed: ">=2.7.0 <2.8.0"`, у пакета с `target: server`
 `dart_appwrite` точной версией и `appwrite_typed_server: ">=2.7.0 <2.8.0"`,
-у пакета функции `appwrite_functions_router: ^0.2.0`. Дальше файл ваш: версия пакета, свои
+у пакета функции `appwrite_functions_router: ^0.4.0`. Дальше файл ваш: версия пакета, свои
 зависимости и то, откуда брать наши пакеты, вы меняете сами. Пока пакеты не
 опубликованы, после первого `generate` нужно заменить версию на `path:` или
 `git:`, как в любом Dart-проекте:
@@ -213,7 +213,7 @@ dependencies:
   (`build_runner`, `dart_mappable_builder`);
 - версия с pub.dev не подходит: `appwrite` не допускает закреплённую версию
   SDK, `dart_appwrite` — свою закреплённую версию, `appwrite_typed` и
-  `appwrite_typed_server` — линейку 2.7, роутер — `^0.2.0`. Зависимость из
+  `appwrite_typed_server` — линейку 2.7, роутер — `^0.4.0`. Зависимость из
   `path` или `git`, переопределённая в `dependency_overrides` или в
   `pubspec_overrides.yaml`, а также любая зависимость члена pub workspace (там
   переопределять может корневой `pubspec.yaml`) по версии не проверяется.
@@ -1047,9 +1047,12 @@ await auth.enableMfa().run();
   сессии, которая прошла вызов: иначе `…ChallengeRequired`.
 - **`enableMfa` включается и без единого фактора.** Сервер это не
   проверяет: сначала добавьте фактор.
-- **Пока второй фактор не пройден, остальные методы отвечают
-  `…NotSignedIn`:** сервер отвечает им тем же кодом 401. Выход (`signOut`)
-  работает.
+- **Пока второй фактор не пройден, остальные методы не работают.** Сервер
+  отвечает им 401 с `user_more_factors_required`: у методов личностей, JWT,
+  сессий (`getSession`, `refreshSession`), push-целей, MFA, passkeys и
+  `deactivateAccount` это свой вариант `…MfaRequired`, у остальных
+  (`updateName` и другие изменения аккаунта, `getSessions`) — `…NotSignedIn`.
+  Выход (`signOut`) работает.
 
 | Что произошло | Результат |
 |---|---|
@@ -1805,11 +1808,11 @@ Appwrite на 18.11.2026. Какой тип ошибки сервера во ч�
 сталкиваются: клиент импортируется с `hide Column`. В репозиториях, где
 виджетов нет, этого не происходит.
 
-Остальные типы `user_*` из документации относятся к тому, что ещё не
-сделано: привязанные аккаунты (`user_identity_not_found`),
-JWT (`user_jwt_invalid`), телефон (`user_phone_not_found`,
-`user_phone_already_exists`, `general_phone_disabled`), устройства и консоль
-Appwrite. `user_password_mismatch` в наших сценариях не возникает: на
+Типы `user_*` привязанных аккаунтов (`user_identity_not_found`), JWT
+(`user_jwt_invalid`) и телефона (`user_phone_not_found`,
+`user_phone_already_exists`, `general_phone_disabled`) разобраны в разделах
+этих методов. Остальные относятся к устройствам и консоли Appwrite, которых
+клиент не делает. `user_password_mismatch` в наших сценариях не возникает: на
 неверный текущий пароль сервер отвечает `user_invalid_credentials`.
 
 Сервер не уточняет: неверный пароль и неизвестная почта дают одно и то же
@@ -2090,9 +2093,12 @@ switch (TeamInvitation.parse(uri)) {
 своим `teamId` — `AlreadyExists`; приглашение вернёт то же членство, но
 отправит ещё одно письмо и потратит лимит.
 
-**Права строк.** Id команды в правах — `TeamId`, а не строка:
+**Права строк.** Id команды в правах — `TeamId`, а не строка. У таблицы
+или бакета с политикой `teamRead`, `team` или своей с `team:$teamId` метод
+создания принимает его параметром:
 
 ```dart
+// posts с permissions: teamRead
 posts.createPost(payload: payload, ownerId: me, teamId: team.id);
 ```
 
@@ -3191,7 +3197,7 @@ images
 `PostImageFields`. Приходят события только тех файлов, которые подписчик
 может читать.
 
-Не сделано: папки (`folder`), создание и настройка самих бакетов.
+Не сделано: список папок бакета (папку файла задаёт `folder` при загрузке), создание и настройка самих бакетов.
 
 ### VectorsDB: векторы и поиск ближайших
 
@@ -3893,7 +3899,8 @@ final groups = await users.countUsersByGender(minCount: 5).run();
 число групп так же, как число строк.
 
 Ошибки у агрегатов таблицы общие: `AggregateUsersException` с вариантами
-`Forbidden`, `Rejected`, `MalformedRow`, `RateLimited`, `Unexpected`.
+`NoConnection`, `TimedOut`, `Forbidden`, `Rejected`, `MalformedRow`,
+`RateLimited`, `ServerError`, `Unexpected`.
 
 Запрос уходит методом `createQuery`, то есть в теле запроса, а не в адресе.
 
@@ -5494,6 +5501,7 @@ final class AppObserver extends ClientObserver {
 final posts = PostsClient(
   tablesDB: tablesDB,
   databaseId: databaseId,
+  realtime: realtime, // у posts есть watch
   observer: Some(AppObserver()),
 );
 ```
@@ -5767,8 +5775,9 @@ final product = await products.getProductBySku(sku: 'T-1').run();
   ни `staged`, ни `operations`. Каждая из них и так применяет всю пачку
   одним запросом.
 - Нет `watch` и `streams`: Realtime у сервера нет.
-- В пакете для сервера таблицы, бакеты и `users`: `auth`, `teams`,
-  `messaging` и `functions` генератор отклоняет, `watch` у бакета тоже.
+- В пакете для сервера таблицы, бакеты, векторы, `users`, `teams`,
+  `messaging` и `functions`; `auth` генератор отклоняет, `watch` у бакета
+  тоже.
 - Новый `pubspec.yaml` берёт `appwrite_typed_server` с pub.dev, где его ещё
   нет: возьмите его через `path:` или `git:`, как в
   [`examples/catalog/products_server`](../../examples/catalog/products_server).
@@ -6550,7 +6559,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 ## Покрытие API Appwrite
 
 Код генерируется на двух SDK: клиентском `appwrite 28.4.0` (пакеты с
-`target: client`, по умолчанию) и серверном `dart_appwrite 31.3.0` (пакеты с
+`target: flutter`, по умолчанию) и серверном `dart_appwrite 31.3.0` (пакеты с
 `target: server`). Методы считаются по серверу 2.7: устаревшие дубли и методы
 SDK, которых на 2.7 нет, в счёт не идут. Состояние по сервисам:
 
@@ -6826,6 +6835,7 @@ result.match(
 final posts = PostsClient(
   tablesDB: tablesDB,
   databaseId: databaseId,
+  realtime: realtime, // у posts есть watch
   timeout: const Some(Duration(seconds: 15)), // по умолчанию 30 секунд
 );
 ```
@@ -6873,6 +6883,7 @@ final posts = PostsClient(
 final posts = PostsClient(
   tablesDB: tablesDB,
   databaseId: databaseId,
+  realtime: realtime, // у posts есть watch
   retry: const Some(RetryPolicy(attempts: 3)),
 );
 ```

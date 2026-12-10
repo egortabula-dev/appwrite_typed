@@ -161,8 +161,12 @@ The top-level keys:
 | `directory` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
 
 The legal top-level keys are `appwrite`, `endpoint`, `project`, `database`,
-`snapshot`, `workspace`, `testing`, then either `package` + `tables` (+
-`buckets`, `auth`) or `packages`. An unknown key at any level, a misspelt one
+`environments`, `pullFrom`, `snapshot`, `workspace`, `testing`, `structs`,
+then either `package` + `tables` (+ `buckets`, `auth`, `messaging`, `teams`,
+`users`, `vectors`, `functions`) or `packages`; `<AWT>/packages/appwrite_typed_gen/spec.schema.json`
+is the full list. Once the app is adopted, the sibling skill
+`appwrite-typed` (`<AWT>/agents/skills/appwrite-typed`) covers day-to-day
+work with the generated packages, one reference file per area. An unknown key at any level, a misspelt one
 included, stops the generator with a message that lists the known keys.
 `endpoint` and `project` may be left out of the spec and given through
 `APPWRITE_ENDPOINT` and `APPWRITE_PROJECT` instead. The examples start with a `# yaml-language-server:

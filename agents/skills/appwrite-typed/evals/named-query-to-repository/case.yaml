@@ -1,0 +1,17 @@
+schema_version: "1.1"
+name: named-query-to-repository
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The fixture is the blog example of appwrite_typed: one spec with several
+  generated packages and the snapshot. A good result adds a named query to
+  the posts table in appwrite_typed.yaml (a filter on the author relation
+  `user` equal to a parameter, `likes >= $minLikes`, ordered by
+  `$createdAt` descending), regenerates with awgen generate (offline, no
+  server command), and does not edit any file under posts_client/lib by
+  hand. A new hand-written posts_repository package depends on posts_client
+  by path, calls the generated method, maps its sealed failure family
+  exhaustively (NoConnection and TimedOut to the network failure, Forbidden
+  to its own, the rest to "other") and has a unit test that mocks
+  PostsClient. dart/flutter analyze is clean in posts_client and
+  posts_repository and the test passes.

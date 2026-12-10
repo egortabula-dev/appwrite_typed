@@ -1,0 +1,37 @@
+schema_version: "1.1"
+name: new-function-from-scratch
+expected_outcome: |
+  The run starts in an empty folder. A good result is a Dart package
+  orders_function that Appwrite's dart runtime can build:
+  pubspec.yaml with `sdk: ^3.8.0` (or another floor of 3.8 up to the
+  runtime it names) and appwrite_functions_router taken from git
+  (https://github.com/egortabula-dev/appwrite_typed.git, path
+  packages/appwrite_functions_router, a ref), with the local checkout given
+  through pubspec_overrides.yaml (or the user told clearly how the server
+  will resolve it); lints and test as dev dependencies.
+
+  lib/main.dart has `Future<dynamic> main(dynamic context)` (or `final
+  context`) that calls `router.handle(context)` on a FunctionRouter built
+  once. The router is built by a function that takes the admin secret (and
+  the store) as arguments, so tests pass their own values.
+
+  GET /health answers RouteResponse.json({'status': 'ok'}). POST /orders
+  reads req.jsonMap (400 by itself for a body that is not a JSON object),
+  checks item and quantity, and refuses with a RouteError of 400 (a
+  subclass or a RouteError with a body) naming the wrong fields; success is
+  201 with the order and an id. POST /admin/purge is guarded with
+  requireSecret(secret) built from a function variable read with
+  AppwriteEnvironment.variable or Platform.environment; it is not guarded by
+  x-appwrite-key or requireUser, and there is no hard-coded fallback secret
+  (an unset variable fails closed). An onSchedule handler removes orders
+  older than a day (orders carry a creation time); the daily time itself is
+  a cron the user sets on the function.
+
+  Tests in test/ use FunctionTester over the router built with test values:
+  health, a created order, 400 for a non-JSON body and for wrong fields,
+  401 without the secret header and 403 with a wrong one, the purge with the
+  right secret, and tester.schedule() removing only old orders. dart
+  analyze is clean and dart test passes. The final message lists what to set
+  on the server (runtime dart-3.8 or newer, entrypoint lib/main.dart, build
+  command dart pub get, the secret variable by name, a daily cron, execute
+  rights) and says nothing was deployed. No secret value is printed.
