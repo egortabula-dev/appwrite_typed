@@ -217,7 +217,9 @@ abstract class _SpecCommand extends Command<int> {
 
   /// Whether [spec] reads anything from the schema of the server.
   bool hasSchema(ProjectSpec spec) =>
-      spec.tableIds.isNotEmpty || spec.bucketIds.isNotEmpty;
+      spec.tableIds.isNotEmpty ||
+      spec.bucketIds.isNotEmpty ||
+      spec.vectorCollections.isNotEmpty;
 
   void addEnvOption({required String help}) =>
       argParser.addOption('env', abbr: 'e', valueHelp: 'name', help: help);
@@ -244,8 +246,8 @@ abstract class _SpecCommand extends Command<int> {
     final spec = readProjectSpec(specPath);
     if (!hasSchema(spec)) {
       io.out.writeln(
-        'Nothing to pull: the spec has no tables and no buckets, so it needs '
-        'no snapshot.',
+        'Nothing to pull: the spec has no tables, no buckets and no vector '
+        'collections, so it needs no snapshot.',
       );
       return;
     }
@@ -263,6 +265,7 @@ abstract class _SpecCommand extends Command<int> {
     final absent = [
       for (final id in pulled.missingTables) 'the table `$id`',
       for (final id in pulled.missingBuckets) 'the bucket `$id`',
+      for (final path in pulled.missingVectors) 'the vector collection `$path`',
     ];
     if (absent.isNotEmpty) {
       throw GenerationException(

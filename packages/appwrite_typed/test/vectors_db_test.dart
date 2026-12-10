@@ -1,0 +1,254 @@
+import 'package:appwrite/appwrite.dart';
+import 'package:appwrite/models.dart' as models;
+import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:test/test.dart';
+
+extension type const NoteId(String value) implements Object {}
+
+models.Document _document(String id, {num? distance}) =>
+    models.Document.fromMap({
+      r'$id': id,
+      r'$createdAt': '2026-12-10T00:00:00.000+00:00',
+      r'$updatedAt': '2026-12-10T00:00:00.000+00:00',
+      r'$permissions': <String>[],
+      'embeddings': [1, 0],
+      'metadata': {'text': id},
+      r'$distance': ?distance,
+    });
+
+models.Transaction _transaction(String status) => models.Transaction.fromMap({
+  r'$id': 't1',
+  r'$createdAt': '2026-12-10T00:00:00.000+00:00',
+  r'$updatedAt': '2026-12-10T00:00:00.000+00:00',
+  'status': status,
+  'operations': 0,
+  'expiresAt': '2026-12-10T00:05:00.000+00:00',
+});
+
+/// The VectorsDB of dart_appwrite with its calls written down.
+class _FakeVectorsDB implements VectorsDB {
+  _FakeVectorsDB({this.error});
+
+  final Exception? error;
+  final calls = <String>[];
+  final operations = <List<Map<dynamic, dynamic>>>[];
+
+  @override
+  Future<models.Document> getDocument({
+    required String databaseId,
+    required String collectionId,
+    required String documentId,
+    List<String>? queries,
+    String? transactionId,
+  }) async {
+    calls.add('get $databaseId/$collectionId/$documentId');
+    if (error case final error?) throw error;
+    return _document(documentId);
+  }
+
+  @override
+  Future<models.DocumentList> listDocuments({
+    required String databaseId,
+    required String collectionId,
+    List<String>? queries,
+    String? transactionId,
+    bool? total,
+    int? ttl,
+  }) async {
+    calls.add('list total=$total');
+    if (error case final error?) throw error;
+    return models.DocumentList(
+      total: 2,
+      documents: [_document('a', distance: 0), _document('b', distance: 0.5)],
+    );
+  }
+
+  @override
+  Future<models.Document> createDocument({
+    required String databaseId,
+    required String collectionId,
+    required String documentId,
+    required Map<dynamic, dynamic> data,
+    List<String>? permissions,
+    String? transactionId,
+  }) async {
+    calls.add('create $documentId in $transactionId');
+    if (error case final error?) throw error;
+    return _document(documentId);
+  }
+
+  @override
+  Future<dynamic> deleteDocument({
+    required String databaseId,
+    required String collectionId,
+    required String documentId,
+    String? transactionId,
+  }) async {
+    calls.add('delete $documentId');
+    if (error case final error?) throw error;
+  }
+
+  @override
+  Future<models.Transaction> createTransaction({int? ttl}) async {
+    calls.add('open');
+    return _transaction('pending');
+  }
+
+  @override
+  Future<models.Transaction> createOperations({
+    required String transactionId,
+    List<Map<dynamic, dynamic>>? operations,
+  }) async {
+    calls.add('stage $transactionId');
+    this.operations.add(operations!);
+    return _transaction('pending');
+  }
+
+  @override
+  Future<models.Transaction> updateTransaction({
+    required String transactionId,
+    bool? commit,
+    bool? rollback,
+  }) async {
+    calls.add(commit ?? false ? 'commit' : 'roll back');
+    return _transaction(commit ?? false ? 'committed' : 'rolled_back');
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+VectorCollection<NoteId, String> _notes(VectorsDB vectorsDB) =>
+    VectorCollection(
+      store: VectorsDBStore(vectorsDB),
+      databaseId: 'db',
+      collectionId: 'notes',
+      dimension: 2,
+      toId: NoteId.new,
+      fromMetadata: (metadata) => metadata['text'] as String,
+      toMetadata: (text) => {'text': text},
+    );
+
+void main() {
+  group('VectorsDBStore', () {
+    test('reads the documents as the server sends them', () async {
+      final vectorsDB = _FakeVectorsDB();
+      final document =
+          (await _notes(vectorsDB).get(id: const NoteId('a')).run()).getOrElse(
+            (failure) => fail('$failure'),
+          );
+      expect(document.metadata, 'a');
+      expect(document.embedding, [1.0, 0.0]);
+      expect(vectorsDB.calls, ['get db/notes/a']);
+    });
+
+    test('reads the distance of a search', () async {
+      final page = (await _notes(
+        _FakeVectorsDB(),
+      ).nearest([0, 1]).run()).getOrElse((failure) => fail('$failure'));
+      expect(page.items.map((near) => near.distance), [0.0, 0.5]);
+    });
+
+    test('classifies the errors of the server', () async {
+      AppwriteException error(int code, String type) =>
+          AppwriteException('', code, type, '{}');
+      final missing = _notes(
+        _FakeVectorsDB(error: error(404, 'document_not_found')),
+      );
+      expect(
+        (await missing.get(id: const NoteId('a')).run()).getLeft().toNullable(),
+        isA<GetVectorNotFound>(),
+      );
+      expect(
+        (await missing.delete(id: const NoteId('a')).run())
+            .getLeft()
+            .toNullable(),
+        isA<DeleteVectorNotFound>(),
+      );
+      final taken = _notes(
+        _FakeVectorsDB(error: error(409, 'document_already_exists')),
+      );
+      expect(
+        (await taken.create(embedding: [1, 0], metadata: 'a').run())
+            .getLeft()
+            .toNullable(),
+        isA<WriteVectorAlreadyExists>(),
+      );
+      final invalid = _notes(
+        _FakeVectorsDB(error: error(400, 'document_invalid_structure')),
+      );
+      expect(
+        (await invalid.create(embedding: [1, 0], metadata: 'a').run())
+            .getLeft()
+            .toNullable(),
+        isA<WriteVectorRejected>(),
+      );
+      final refused = _notes(
+        _FakeVectorsDB(error: error(400, 'general_query_invalid')),
+      );
+      expect(
+        (await refused.list().run()).getLeft().toNullable(),
+        isA<ListVectorsRejected>(),
+      );
+      final down = _notes(_FakeVectorsDB(error: error(503, 'general_unknown')));
+      expect(
+        (await down.list().run()).getLeft().toNullable(),
+        isA<ListVectorsServerError>(),
+      );
+      final unauthorized = _notes(
+        _FakeVectorsDB(error: error(401, 'user_unauthorized')),
+      );
+      expect(
+        (await unauthorized.get(id: const NoteId('a')).run())
+            .getLeft()
+            .toNullable(),
+        isA<GetVectorForbidden>(),
+      );
+    });
+  });
+
+  group('VectorTransactionsClient', () {
+    test('sends the operations under the names of documents', () async {
+      final vectorsDB = _FakeVectorsDB();
+      final notes = _notes(vectorsDB);
+      final result = await VectorTransactionsClient(vectorsDB: vectorsDB)
+          .commit([
+            notes.operations.create(
+              id: const NoteId('a'),
+              embedding: [1, 0],
+              metadata: 'a',
+              permissions: const [],
+            ),
+            notes.operations.delete(id: const NoteId('b')),
+          ])
+          .run();
+      expect(result, right<TransactionException, Unit>(unit));
+      expect(vectorsDB.calls, ['open', 'stage t1', 'commit']);
+      expect(vectorsDB.operations.single.map((operation) => operation.keys), [
+        ['action', 'databaseId', 'collectionId', 'documentId', 'data'],
+        ['action', 'databaseId', 'collectionId', 'documentId'],
+      ]);
+    });
+
+    test('runs staged writes in the transaction', () async {
+      final vectorsDB = _FakeVectorsDB();
+      final notes = _notes(vectorsDB);
+      final result = await VectorTransactionsClient(vectorsDB: vectorsDB)
+          .run<WriteVectorException, NoteId>(
+            body: (transactionId) => notes
+                .staged(transactionId)
+                .create(
+                  id: const Some(NoteId('a')),
+                  embedding: [1, 0],
+                  metadata: 'a',
+                ),
+            onException: (exception) =>
+                WriteVectorUnexpected(exception, StackTrace.empty),
+          )
+          .run();
+      expect(result, right<WriteVectorException, NoteId>(const NoteId('a')));
+      expect(vectorsDB.calls, ['open', 'create a in t1', 'commit']);
+    });
+  });
+}

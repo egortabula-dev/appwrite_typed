@@ -78,6 +78,8 @@ YAML-спеки рабочий пакет.
 | Realtime: события строк таблицы, сигнал об обрыве и о пропущенных событиях | есть, проверено на сервере |
 | Realtime: события команд, их участников и выполнений функций | есть, проверено на сервере |
 | Storage: клиент бакета, прямые ссылки, типизированные id файлов в таблицах | есть, проверено на сервере |
+| VectorsDB: клиент коллекции с типизированными метаданными, поиск ближайших с расстоянием, фильтры метаданных, транзакции, `vectors` | есть, проверено на сервере |
+| Embeddings на сервере: текст в вектор, `TextEmbeddingsClient` | есть; на сервере проверки модель векторов не сделала, проверен ответ с причиной |
 | Авторизация: почта и пароль, поток состояния входа | есть, проверено на сервере |
 | Messaging: подписка на темы | есть; на сервере проверена только ошибка «темы нет» |
 | Messaging на сервере: письма, SMS и пуши, темы и подписчики, `ProjectMessagingClient`; виды пушей из спеки, `push` | есть, проверено на сервере (без провайдера: доставка не проверена) |
@@ -3185,6 +3187,112 @@ images
 
 Не сделано: папки (`folder`), создание и настройка самих бакетов.
 
+### VectorsDB: векторы и поиск ближайших
+
+Документ VectorsDB — это вектор (`embeddings`, список чисел одной длины для
+всей коллекции) и объект метаданных (`metadata`): что лежит рядом с вектором
+и по чему фильтруется поиск. Своих колонок у коллекции нет. Метаданные
+описывает структура из `structs`, размерность вектора `pull` забирает с
+сервера в снимок, `check` ловит, если она поменялась.
+
+```yaml
+structs:
+  ProductHint:
+    title: string!
+    kind: {type: enum, values: [physical, digital, gift-card]}
+    price: double
+    in_stock: {type: bool, default: true, name: inStock}
+    tags: {list: string}
+
+package:
+  name: products_client
+
+vectors:
+  product_hints:               # id коллекции на сервере
+    database: catalog_vectors  # id базы VectorsDB
+    metadata: ProductHint      # структура метаданных
+    model: ProductHint         # необязательно: по умолчанию из id коллекции
+```
+
+Получается `ProductHintsClient`, тип id `ProductHintId`, документ
+`ProductHintDocument` (`VectorDocument<ProductHintId, ProductHint>`: `id`,
+`embedding`, `metadata`, `createdAt`, `updatedAt`, `permissions`) и поля для
+фильтров `ProductHintFields`. Клиент создаётся от `VectorsDB` SDK:
+
+```dart
+final hints = ProductHintsClient(vectorsDB: VectorsDB(client));
+
+// Ближайшие к вектору, с расстоянием; только те, что в наличии.
+final near = await hints
+    .nearest(
+      queryVector,                       // List<double> размерности коллекции
+      measure: VectorMeasure.cosine,     // cosine (по умолчанию), dot, euclidean
+      where: [ProductHintFields.inStock.equal(true)],
+      limit: 5,
+    )
+    .run();
+// near: Either<ListVectorsException, PartialList<NearDocument<…>>>
+// item.document — документ, item.distance — расстояние: чем меньше, тем ближе.
+
+await hints.create(embedding: vector, metadata: const ProductHint(title: 'Mug')).run();
+await hints.update(id: id, metadata: Some(hint)).run();   // метаданные заменяются целиком
+await hints.upsert(id: id, embedding: vector, metadata: hint).run();
+await hints.get(id: id).run();
+await hints.list(where: [ProductHintFields.title.startsWith('M')]).run();
+await hints.delete(id: id).run();
+```
+
+Расстояние — то, что отдаёт сервер (`$distance`): у `cosine` это единица
+минус косинус (0 — то же направление, 1 — прямой угол), у `euclidean` —
+расстояние между концами векторов, у `dot` — скалярное произведение со
+знаком минус. У всех трёх чем меньше, тем ближе. Поиск быстрый, когда у
+коллекции есть индекс той же меры (`hnsw_cosine`, `hnsw_dot`,
+`hnsw_euclidean`); без него сервер сравнивает со всеми документами. Индекс
+создают в консоли или CLI Appwrite. Следующая страница поиска — `offset`;
+курсора у поиска нет, сортировки тоже: порядок задаёт расстояние.
+
+Вектор другой длины или с `NaN` и бесконечностью клиент не отправляет:
+`…InvalidEmbedding` с описанием. Сервер тоже отказал бы.
+
+**Фильтры по метаданным.** VectorsDB фильтрует ключи `metadata` уже, чем
+колонки таблицы: равенство, текст и наличие значения. Сравнений по порядку
+(`greaterThan`, `between`) и сортировки по ним сервер не принимает, поэтому
+в `ProductHintFields` их нет:
+
+| Ключ структуры | Поле | Фильтры |
+|---|---|---|
+| `string` | `MetadataText` | `equal`, `notEqual`, `isIn`, `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `contains`, `notContains`, `isNull`, `isNotNull` |
+| `int`, `double`, `bool`, `enum` | `MetadataValue` | `equal`, `notEqual`, `isIn`, `isNull`, `isNotNull` |
+| список, вложенная структура | `MetadataField` | `isNull`, `isNotNull` |
+
+Равенство отправляется как равенство объекта, `{"price": 9.5}`: по пути
+`metadata.price` сервер числа и флаги не сравнивает. `notEqual` подходит и
+документам, у которых ключа нет. Рядом есть `id`, `createdAt` и `updatedAt` —
+их можно и сравнивать, и сортировать по ним в `list`. Фильтры собираются в
+`Filter.or` и `Filter.and`, как у таблиц.
+
+**Транзакции.** У VectorsDB свои транзакции, отдельно от TablesDB: в одной
+транзакции нельзя записать и строку таблицы, и документ коллекции.
+`VectorTransactionsClient` устроен как `TransactionsClient`: `commit` с
+операциями `hints.operations.create(...)`, `update`, `upsert`, `delete`;
+`run` со `staged` записями `hints.staged(transactionId).create(...)`; `list`
+и `delete` самих транзакций. `idempotentBy` и повторы работают так же, см.
+«Транзакции».
+
+Ошибки: `GetVectorException` (`NotFound`, `Malformed`), `ListVectorsException`
+у `list` и `nearest` (`InvalidEmbedding`, `Rejected` — фильтр, которого сервер
+не принимает), `WriteVectorException` у `create`, `update`, `upsert`
+(`NotFound`, `AlreadyExists`, `InvalidEmbedding`, `Rejected` — метаданные, которые
+сервер не принял, `Malformed`), `DeleteVectorException` (`NotFound`), и общие
+`NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`, `ServerError`,
+`Unexpected`. Метаданные документа, которые не разобрались в структуру,
+попадают в `failures` страницы, а не роняют всё чтение.
+
+Не сделано: события Realtime по документам VectorsDB (сервер принимает
+каналы `vectorsdb.*`, приходят ли по ним события, не проверено), запрос
+`createQuery` (тот же список POST-запросом, для очень длинных фильтров),
+создание и настройка баз, коллекций и индексов.
+
 ### Avatars: флаги, иконки, инициалы, QR
 
 Картинки, которые делает сервер: флаг страны, иконка браузера и платёжной
@@ -6217,6 +6325,42 @@ await presences
 `Forbidden`, `RateLimited`, `ServerError`, `Unexpected`. Ключу нужны
 `locale.read`, `avatars.read`, `presences.read` и `presences.write`.
 
+### VectorsDB и Embeddings на сервере
+
+`vectors` в пакете с `target: server` описывается так же, как во Flutter, и
+даёт тот же `ProductHintsClient` на `VectorsDB` из `dart_appwrite`; с ключом
+он пишет в любую коллекцию, какие бы права у неё ни были.
+`VectorTransactionsClient` и `VectorCollection` по id коллекции тоже есть в
+`appwrite_typed_server`. Ключу нужны `vectorsdb.documents.read` и
+`vectorsdb.documents.write`, а `awgen pull` — `vectorsdb.collections.read`.
+
+Векторы текста делает сервер, `TextEmbeddingsClient`:
+
+```dart
+final embeddings = TextEmbeddingsClient(embeddings: Embeddings(server.client));
+
+// Один текст: вектор или EmbedTextFailed с причиной от сервера.
+final vector = await embeddings.embed('a cup of tea').run();
+
+// Много текстов: по ответу на каждый, в том же порядке.
+final all = await embeddings
+    .embedAll(texts, model: TextEmbeddingModel.allMiniLm)
+    .run();
+// Embedded(:vector) или NotEmbedded(:message) — сервер отвечает за каждый
+// текст отдельно.
+```
+
+Модели: `nomicEmbedText` (по умолчанию, 768 чисел) и `allMiniLm` (384).
+Коллекцию создают с размерностью той модели, чьи векторы она хранит:
+`TextEmbeddingModel.dimension`. Ключу нужен `embeddings.write`. Ошибки
+`EmbedTextException`: `Failed` (у `embed`: сервер не сделал вектор),
+`Rejected`, `NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`,
+`ServerError`, `Unexpected`.
+
+Не сделано на сервере: базы, коллекции и индексы VectorsDB (их создают в
+консоли или CLI, `pull` снимает в снимок), операции над многими документами
+(`createDocuments`, `upsertDocuments`, `updateDocuments`, `deleteDocuments`).
+
 ### Функции на сервере: клиент функции с ключом
 
 `functions` в пакете с `target: server` описывается так же, как во Flutter
@@ -6365,7 +6509,9 @@ SDK, которых на 2.7 нет, в счёт не идут. Состояни
 | Presences на сервере (`dart_appwrite`) | все 5 методов: `ProjectPresences` — запись для любого пользователя и с любыми правами, чтение по id и по пользователю, страница с фильтрами, изменение, удаление. `ttl` списка и `purge` не взяты |
 | Functions на сервере (`dart_appwrite`) | 4 метода выполнений: `createExecution`, `getExecution`, `listExecutions`, `deleteExecution` — клиент функции из `functions` пакета с `target: server`, или `FunctionExecutions` по id функции. Управление функциями, сборками и переменными (CRUD функций, деплойменты) — нет: это делает `awgen deploy`. См. «Функции на сервере» |
 | TablesDB, схема (`dart_appwrite`) | базы, таблицы, колонки, индексы — нет: их создают в консоли или CLI Appwrite, а `awgen pull` снимает схему в `schema.snapshot.json`, и `awgen check` сверяет с ней сервер |
-| VectorsDB | нет; будет в 2.7.x (FRL-658): 13 методов клиента, 32 метода сервера и Embeddings |
+| VectorsDB | 12 из 13 методов клиентского SDK: документы коллекции из `vectors` — `get`, `list`, `nearest`, `create`, `update`, `upsert`, `delete` — и все 6 методов транзакций (`staged`, `operations`, `VectorTransactionsClient`). `createQuery` — тот же список запросом POST — не взят. См. «VectorsDB: векторы и поиск ближайших» |
+| VectorsDB на сервере (`dart_appwrite`) | 12 из 32 методов, что есть на 2.7.3: те же документы и транзакции. Операции над многими документами (4) и `createQuery` — нет; базы (6), коллекции (5) и индексы (4) — нет, коллекцию читает `awgen pull`. `createFailover`, `listOperations`, `getReplicas`, `getStatus` — с 2.8. См. «VectorsDB и Embeddings на сервере» |
+| Embeddings на сервере (`dart_appwrite`) | единственный метод, `createTextEmbeddings`: `TextEmbeddingsClient` |
 | DocumentsDB | нет; будет в 2.7.x (FRL-659): 16 методов клиента, 34 метода сервера. На сервере проверки DocumentsDB выключен для всего экземпляра |
 | Databases, старый API документов | нет; будет позже (FRL-662): почти все 72 метода в `dart_appwrite` устарели в пользу TablesDB |
 | Account на сервере (`dart_appwrite`) | нет; будет позже (FRL-661). Аккаунт пользователя на сервере — клиент `asUser` с его JWT |
@@ -6446,6 +6592,7 @@ SDK, которых на 2.7 нет, в счёт не идут. Состояни
 | Страницы | `limit`, `offset`, `cursorAfter`, `cursorBefore` |
 | Связи | фильтр по колонке связанной строки через `relation.where(...)`; `relationship` — `where`, `orderBy`, `limit` у связи ко многим строкам в именованном запросе, через `relation.rows(...)` |
 | Агрегации | `count`, `countDistinct`, `sum`, `avg`, `min`, `max`, `stddev`, `variance`, `groupBy`, `having` — через `aggregates` в спеке |
+| Векторы | `vectorCosine`, `vectorDot`, `vectorEuclidean` — `nearest` клиента коллекции VectorsDB, `VectorMeasure` |
 
 `select` используется внутри клиента: набор колонок строки и связанных строк
 задаётся в спеке (`columns`, `relations`, срезы), а не при вызове.
@@ -6461,7 +6608,6 @@ SDK, которых на 2.7 нет, в счёт не идут. Состояни
 | Произвольная выборка колонок при вызове | `select` параметром метода | Тип результата зависел бы от аргумента. Набор колонок задаётся в спеке: `columns` для самой строки, `relations` для связанной |
 | Редкие агрегации | `stddevPop`, `stddevSamp`, `varPop`, `varSamp`, `bitAnd`, `bitOr`, `bitXor`, `distinct` | `stddev` и `variance` покрывают основной случай; побитовые и `distinct` не понадобились |
 | Соединения | `join`, `leftJoin`, `rightJoin`, `fullOuterJoin`, `crossJoin`, `on` | То же |
-| Векторы | `vectorDot`, `vectorCosine`, `vectorEuclidean` | Векторные колонки не поддержаны |
 | Прочее | `exists`, `notExists`, `elemMatch` | Для таблиц без схемы и массивов объектов |
 
 ## Ошибки
@@ -7512,6 +7658,27 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`, с API-ключом. Тест выз
 Генератор: `products_server` в `examples/catalog` получает клиент функции
 `pricing`; сама функция на сервере не создавалась — клиент тот же, что во
 Flutter, где он проверен целиком.
+
+### VectorsDB и Embeddings
+
+Живые тесты `examples/catalog/products_server/test/live/product_hints_live_test.dart`
+(SDK `dart_appwrite 31.3.0`) и
+`examples/catalog/products_client/test/live/product_hints_live_test.dart`
+(SDK `appwrite 28.4.0`, гостем), Appwrite 2.7.3: сгенерированный
+`ProductHintsClient` коллекции `product_hints` размерности 4. Тесты создают
+базу VectorsDB `catalog_vectors` с этой коллекцией и в конце удаляют её
+вместе с транзакциями, которых до теста не было.
+
+| Что | Результат |
+|---|---|
+| `create` со своим id, `get`; `update` с новыми метаданными; `upsert` существующего и нового; `delete`, затем `get` | метаданные разобраны в `ProductHint`; `update` заменяет метаданные целиком и не трогает вектор; `GetVectorNotFound` |
+| `create` с занятым id; `update` и `delete` несуществующего; вектор длины 3 | `WriteVectorAlreadyExists`, `WriteVectorNotFound`, `DeleteVectorNotFound`; `WriteVectorInvalidEmbedding` без запроса |
+| Фильтры метаданных: `equal`, `startsWith`, `contains`, `notEndsWith` у текста; `equal`, `isIn`, `notEqual` у enum; `equal` у `bool` и `double`; `isNull`, `isNotNull`; `Filter.or`; `id.isIn`; сортировка по `createdAt` с `total` | нужные документы |
+| `nearest` по `cosine`, `euclidean`, `dot`; с фильтром метаданных; с `offset`; вектор длины 2 | порядок по расстоянию, расстояния 0…1, 1.27, −1; `ListVectorsInvalidEmbedding` без запроса |
+| `VectorTransactionsClient.commit` с созданием, изменением и удалением; commit, где второе создание занимает существующий id; `run` со `staged` созданием | всё применено; ни одно не применено; документ создан |
+| Гостем: `get`, `nearest` с фильтром, `list` по коллекции с `read("any")`; `create`, `delete` | читает; `WriteVectorForbidden`, `DeleteVectorForbidden` |
+| Запросами к API до тестов: `greaterThan`, `between`, `equal` с числом по пути `metadata.n`, сортировка по ключу метаданных; два векторных запроса сразу | `400`: сервер их не принимает, поэтому у клиента их нет |
+| `TextEmbeddingsClient.embedAll` и `embed`, модель `nomicEmbedText` | сервер отвечает `200`, но вместо вектора у каждого текста ошибка «Error while generating embedding»: модель на сервере проверки не работает. Получены `NotEmbedded` и `EmbedTextFailed` с этой причиной; сам вектор не проверен |
 
 ### Не подтверждено
 

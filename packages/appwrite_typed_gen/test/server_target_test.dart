@@ -390,8 +390,8 @@ void main() {
         error,
         contains(
           'needs a `tables` mapping, a `buckets` mapping, a `users` mapping, '
-          'a `messaging` mapping, a `teams` mapping, a `functions` mapping, or '
-          'several of them',
+          'a `messaging` mapping, a `teams` mapping, a `functions` mapping, a '
+          '`vectors` mapping, or several of them',
         ),
       );
       expect(error, isNot(contains('needs `auth`')));

@@ -67,6 +67,10 @@ const _families =
       'RemoveTeamMember': RemoveTeamMemberException.fromError,
       'LeaveTeam': LeaveTeamException.fromError,
       'AcceptTeamInvitation': AcceptTeamInvitationException.fromError,
+      'GetVector': getVectorExceptionOf,
+      'ListVectors': listVectorsExceptionOf,
+      'WriteVector': writeVectorExceptionOf,
+      'DeleteVector': deleteVectorExceptionOf,
     };
 
 /// The variants that mean the same in every operation, by the end of their
@@ -89,8 +93,8 @@ final _declaration = RegExp(
 );
 
 /// The files that declare the failures of the package: its own, and the
-/// transactions, files, the locale, images and executions it shares with
-/// the server through the core.
+/// transactions, files, the locale, images, executions and the documents
+/// of VectorsDB it shares with the server through the core.
 List<File> _sources() => [
   ...Directory('lib/src').listSync().whereType<File>(),
   File('../appwrite_typed_core/lib/src/transactions.dart'),
@@ -100,6 +104,7 @@ List<File> _sources() => [
   File('../appwrite_typed_core/lib/src/user_photo.dart'),
   File('../appwrite_typed_core/lib/src/executions.dart'),
   File('../appwrite_typed_core/lib/src/stored_transactions.dart'),
+  File('../appwrite_typed_core/lib/src/vector_exceptions.dart'),
 ];
 
 /// Every variant the package declares: its name, its family, and what it

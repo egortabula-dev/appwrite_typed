@@ -37,7 +37,7 @@ const _byStatus = {
   // 404 is `NotFound` where there is one thing not to find.
   'avatar_not_found', 'user_identity_not_found', 'user_session_not_found',
   // 409 is `AlreadyExists`.
-  'document_already_exists', 'row_already_exists', 'user_already_exists',
+  'row_already_exists', 'user_already_exists',
   'user_email_already_exists', 'user_phone_already_exists',
   'user_target_already_exists',
   // 429 is `RateLimited`.

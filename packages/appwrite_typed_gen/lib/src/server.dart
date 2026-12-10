@@ -32,6 +32,14 @@ abstract interface class SchemaSource {
   /// them, or null when the server has no such bucket.
   Future<Map<String, dynamic>?> bucket(String bucketId);
 
+  /// The collection [collectionId] of the VectorsDB database [databaseId],
+  /// as the server describes it, or null when the server has no such
+  /// database or collection.
+  Future<Map<String, dynamic>?> vectorCollection(
+    String databaseId,
+    String collectionId,
+  );
+
   /// Whether some row of the table has no value in [column].
   ///
   /// Null when the server could not tell: the table is too large to answer
@@ -266,6 +274,24 @@ class HttpSchemaSource implements SchemaSource {
   );
 
   @override
+  Future<Map<String, dynamic>?> vectorCollection(
+    String databaseId,
+    String collectionId,
+  ) async {
+    try {
+      return await _api.get('/vectorsdb/$databaseId/collections/$collectionId');
+    } on ServerRefusal catch (refusal) {
+      if (const {
+        'database_not_found',
+        'collection_not_found',
+      }.contains(refusal.type)) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  @override
   Future<Map<String, dynamic>?> table(String tableId) => _unlessAbsent(
     () => _api.get('/tablesdb/$database/tables/$tableId'),
     'table_not_found',
@@ -353,6 +379,7 @@ typedef PullResult = ({
   List<String> warnings,
   List<String> missingTables,
   List<String> missingBuckets,
+  List<String> missingVectors,
 });
 
 /// Reads the schema of the tables of every package of [spec] from [source].
@@ -491,11 +518,40 @@ Future<PullResult> pull(
       );
     }
   }
+  final vectors = <VectorCollectionSchema>[];
+  final missingVectors = <String>[];
+  for (final (:database, :id) in spec.vectorCollections) {
+    final raw = await source.vectorCollection(database, id);
+    if (raw == null) {
+      missingVectors.add('$database/$id');
+      continue;
+    }
+    vectors.add(
+      VectorCollectionSchema({
+        for (final key in VectorCollectionSchema.keys)
+          if (raw.containsKey(key)) key: raw[key],
+        // An old answer may not say which database it is from.
+        'databaseId': database,
+      }),
+    );
+    if (raw['enabled'] == false) {
+      warnings.add(
+        'Vector collection `$database/$id` is disabled on the server: only '
+        'a key reaches its documents until it is enabled.',
+      );
+    }
+  }
   return (
-    snapshot: Snapshot(appwrite: line, tables: tables, buckets: buckets),
+    snapshot: Snapshot(
+      appwrite: line,
+      tables: tables,
+      buckets: buckets,
+      vectors: vectors,
+    ),
     warnings: warnings,
     missingTables: missingTables,
     missingBuckets: missingBuckets,
+    missingVectors: missingVectors,
   );
 }
 
@@ -748,6 +804,44 @@ List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
   }
   for (final id in localBuckets.keys) {
     add('bucket $id: no longer in the spec', breaksClient: false);
+  }
+  final localVectors = {
+    for (final collection in local.vectors) collection.path: collection,
+  };
+  for (final path in pulled.missingVectors) {
+    add(
+      'vectors $path: not on the server',
+      breaksClient: localVectors.remove(path) != null,
+    );
+  }
+  for (final collection in server.vectors) {
+    final known = localVectors.remove(collection.path);
+    if (known == null) {
+      add(
+        'vectors ${collection.path}: not in the snapshot',
+        breaksClient: false,
+      );
+      continue;
+    }
+    final properties = {
+      ...known.raw.keys,
+      ...collection.raw.keys,
+    }.toList()..sort();
+    for (final property in properties) {
+      final old = jsonEncode(known.raw[property]);
+      final current = jsonEncode(collection.raw[property]);
+      if (old == current) continue;
+      add(
+        'vectors ${collection.path}: $property $old → $current',
+        // A vector of another length is refused, both ways. Whether the
+        // documents have permissions of their own, or the collection is
+        // enabled, is the business of the server.
+        breaksClient: property == 'dimension' || property == r'$id',
+      );
+    }
+  }
+  for (final path in localVectors.keys) {
+    add('vectors $path: no longer in the spec', breaksClient: false);
   }
   return changes;
 }

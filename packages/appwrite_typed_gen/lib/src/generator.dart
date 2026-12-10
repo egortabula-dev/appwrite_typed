@@ -13,6 +13,7 @@ import 'package:appwrite_typed_gen/src/emit/queries.dart';
 import 'package:appwrite_typed_gen/src/emit/teams.dart';
 import 'package:appwrite_typed_gen/src/emit/testing.dart';
 import 'package:appwrite_typed_gen/src/emit/users.dart';
+import 'package:appwrite_typed_gen/src/emit/vectors.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
@@ -425,6 +426,38 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       dart[path] = source;
     }
   }
+  final structIndex = resolveStructs(spec.structs);
+  final vectors = [
+    for (final collection in spec.vectors)
+      VectorIR(
+        spec: collection,
+        schema: snapshot.vectorCollection(
+          collection.database,
+          collection.id,
+          at: collection.span,
+        ),
+        metadata:
+            structIndex[collection.metadata] ??
+            (throw GenerationException(
+              'Vector collection `${collection.id}`: `metadata` names '
+              '`${collection.metadata}`, which is not in `structs`.',
+              span: collection.span,
+              hint: didYouMean(collection.metadata, structIndex.keys),
+            )),
+      ),
+  ];
+  for (final collection in vectors) {
+    final path = 'lib/src/${collection.file}.dart';
+    if (dart.containsKey(path)) {
+      throw GenerationException(
+        'Vector collection `${collection.id}`: its client would be written '
+        'to `${collection.file}.dart`, which another client has. Rename '
+        'one of them.',
+        span: collection.spec.span,
+      );
+    }
+    dart[path] = collection.emit(package);
+  }
   // Every class of the package is declared at the start of a line of one of
   // its files: a struct and its enums cannot take the name of one, of the
   // mapper generated for one, or of what the package sees from outside.
@@ -487,10 +520,10 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       emitFunction(function, package, server: spec.target.isServer),
     );
   }
-  final structIndex = resolveStructs(spec.structs);
   final structs = structsOf(
     tables,
     roots: [
+      for (final collection in vectors) collection.metadata,
       for (final function in spec.functions)
         for (final value in function.values)
           if (value.struct case final name?) structIndex[name]!,
@@ -546,6 +579,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
         'src/models/models.dart',
       for (final table in clients) 'src/${snake(table.client)}.dart',
       for (final bucket in buckets) 'src/${snake(bucket.client)}.dart',
+      for (final collection in vectors) 'src/${collection.file}.dart',
       if (spec.auth != null) 'src/auth_client.dart',
       if (spec.users != null) 'src/project_users_client.dart',
       if (spec.teams != null && spec.target.isServer)
@@ -841,7 +875,9 @@ Map<String, GeneratedPackage> generateProject(
   // A spec with no tables and no buckets, such as one with `auth` alone,
   // reads nothing from the schema, so it needs no snapshot.
   final needsSnapshot =
-      project.tableIds.isNotEmpty || project.bucketIds.isNotEmpty;
+      project.tableIds.isNotEmpty ||
+      project.bucketIds.isNotEmpty ||
+      project.vectorCollections.isNotEmpty;
   if (needsSnapshot && !snapshotFile.existsSync()) {
     throw GenerationException(
       'No schema snapshot at ${snapshotFile.path}. Pull the schema first.',
