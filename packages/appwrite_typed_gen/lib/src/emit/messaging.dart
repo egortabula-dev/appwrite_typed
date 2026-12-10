@@ -142,9 +142,10 @@ ${[
             ...fields.where((field) => !field.optional),
             ...fields.where((field) => field.optional),
           ])
-            field.optional
-                ? 'this.${field.name} = const Option.none(),'
-                : 'required this.${field.name},',
+            if (field.optional)
+              'this.${field.name} = const Option.none(),'
+            else
+              'required this.${field.name},',
         ];
         final declarations = [
           for (final field in fields)
@@ -165,11 +166,11 @@ ${[
         ];
         final writes = [
           for (final field in fields)
-            field.optional
-                ? 'if (${field.name} case Some(:final value)) '
-                      '${literal(field.name)}: ${text(kind, field, 'value')},'
-                : '${literal(field.name)}: '
-                      '${text(kind, field, field.name)},',
+            if (field.optional)
+              'if (${field.name} case Some(:final value)) '
+                  '${literal(field.name)}: ${text(kind, field, 'value')},'
+            else
+              '${literal(field.name)}: ${text(kind, field, field.name)},',
         ];
         final from = fields.isEmpty
             ? 'Option.of(const $name())'
