@@ -251,6 +251,9 @@ bool _everyRow(Map<String, dynamic> row) => true;
 
 bool _nothing(EventKind kind, Map<String, dynamic> payload) => false;
 
+Option<Never> _byKind(List<String> events, Map<String, dynamic> payload) =>
+    const Option.none();
+
 /// What a realtime message says happened to what it carries.
 ///
 /// Part of the machinery of the streams; not exported from the package.
@@ -272,6 +275,12 @@ enum EventKind {
 /// [toEvent], which may throw: what it throws becomes a [WatchMalformed].
 /// The messages [isSkipped] picks give nothing.
 ///
+/// [byName] reads a message by the names of its events before [toEvent]
+/// does, for a message that does not carry what the others do, as a change
+/// of the preferences of a team carries only them. What it gives is the
+/// event; none leaves the message to [toEvent]. What it throws becomes a
+/// [WatchMalformed] too.
+///
 /// A lost connection gives [WatchNoConnection], and the connection back
 /// gives the event [missed] makes.
 ///
@@ -288,6 +297,8 @@ Stream<Either<WatchException, E>> watchEvents<E>({
   List<String> queries = const [],
   bool Function(EventKind kind, Map<String, dynamic> payload) isSkipped =
       _nothing,
+  Option<E> Function(List<String> events, Map<String, dynamic> payload) byName =
+      _byKind,
   void Function()? onSubscribed,
 }) => Stream.multi(
   (controller) =>
@@ -302,7 +313,7 @@ Stream<Either<WatchException, E>> watchEvents<E>({
           subscription,
           controller,
           RealtimeLink.of(realtime),
-          (message) => _decode(message, toEvent),
+          (message) => _decode(message, toEvent, byName),
           missed: missed,
           onSubscribed: onSubscribed,
           isSkipped: (message) => _kindOf(message.events).match(
@@ -377,23 +388,36 @@ Option<EventKind> _kindOf(List<String> events) => Option.fromNullable(
 Either<WatchException, E> _decode<E>(
   RealtimeMessage message,
   E Function(EventKind kind, Map<String, dynamic> payload) toEvent,
-) => _kindOf(message.events)
-    .toEither<WatchException>(() => WatchUnknownEvent(message.events))
-    .flatMap(
-      (kind) => Either<WatchException, E>.tryCatch(
-        () => toEvent(kind, message.payload),
-        (error, stackTrace) => WatchMalformed(
-          MappingFailure(
-            itemId: switch (message.payload[r'$id']) {
-              final String id => id,
-              _ => '',
-            },
-            error: error,
-            stackTrace: stackTrace,
-          ),
+  Option<E> Function(List<String> events, Map<String, dynamic> payload) byName,
+) {
+  WatchException malformed(Object error, StackTrace stackTrace) =>
+      WatchMalformed(
+        MappingFailure(
+          itemId: switch (message.payload[r'$id']) {
+            final String id => id,
+            _ => '',
+          },
+          error: error,
+          stackTrace: stackTrace,
         ),
-      ),
-    );
+      );
+  return Either<WatchException, Option<E>>.tryCatch(
+    () => byName(message.events, message.payload),
+    malformed,
+  ).flatMap(
+    (named) => named.match(
+      () => _kindOf(message.events)
+          .toEither<WatchException>(() => WatchUnknownEvent(message.events))
+          .flatMap(
+            (kind) => Either<WatchException, E>.tryCatch(
+              () => toEvent(kind, message.payload),
+              malformed,
+            ),
+          ),
+      Either.right,
+    ),
+  );
+}
 
 /// Lets a [ClientObserver] watch a stream that gives only what went wrong.
 ///

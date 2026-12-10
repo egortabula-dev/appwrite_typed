@@ -287,6 +287,46 @@ $prefsMethods
     Option<MembershipId> after = const Option.none(),
   }) => _teams.getMemberships(limit: limit, after: after);
 
+  /// Watches the teams of the signed-in account: emits an event every time
+  /// one is created, renamed, has its preferences changed or is deleted.
+  ///
+  /// The server sends the events of a team to its members, the invited ones
+  /// too, and the creation of a team to the account that created it. The
+  /// subscription opens when the stream is listened to and closes when the
+  /// listener cancels. Failures arrive as values: the stream itself never
+  /// emits an error. When the connection is lost the stream gives
+  /// [WatchNoConnection] and goes on; once it is back it gives
+  /// [TeamEventsMissed]: read again what the screen shows.
+  Stream<TeamEventResult<${prefs.type}>> watchTeams({
+    required Realtime realtime,
+  }) => _teams.watchTeams(realtime: realtime);
+
+  /// Watches the team [teamId]: emits an event every time it is renamed,
+  /// has its preferences changed or is deleted. See [watchTeams].
+  Stream<TeamEventResult<${prefs.type}>> watchTeam({
+    required Realtime realtime,
+    required TeamId teamId,
+  }) => _teams.watchTeams(realtime: realtime, teamId: Option.of(teamId));
+
+  /// Watches the members of the team [teamId], the invited ones too: emits
+  /// an event every time one is invited or added, changed or removed.
+  ///
+  /// The server sends them to the members of the team; a member who is
+  /// removed gets the removal, then nothing more. It shows the account
+  /// behind a membership to nobody here: [TeamMember.userId], `name` and
+  /// `email` are `None`. Tell members apart by their membership id, and read
+  /// them again with [getMember] for the rest.
+  ///
+  /// The subscription opens when the stream is listened to and closes when
+  /// the listener cancels. Failures arrive as values: the stream itself
+  /// never emits an error. When the connection is lost the stream gives
+  /// [WatchNoConnection] and goes on; once it is back it gives
+  /// [TeamMemberEventsMissed]: read the members again.
+  Stream<TeamMemberEventResult<AuthUserId, TeamRole>> watchMembers({
+    required Realtime realtime,
+    required TeamId teamId,
+  }) => _teams.watchMembers(realtime: realtime, teamId: teamId);
+
   /// Invites [email] to the team [teamId] with [roles]. Only an owner can.
   ///
   /// The server sends an email with a link to [returnTo], which must be a

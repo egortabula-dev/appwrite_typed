@@ -11,6 +11,8 @@ class _MockTeams extends Mock implements Teams {}
 
 class _MockAccount extends Mock implements Account {}
 
+class _MockRealtime extends Mock implements Realtime {}
+
 extension type const _UserId(String value) implements Object {}
 
 enum _Role implements TeamRoleValue {
@@ -1100,6 +1102,204 @@ void main() {
       // Assert
       expect(failure, isA<UpdateTeamForbidden>());
       expect(failure, isA<ForbiddenFailure>());
+    });
+  });
+
+  group('watching', () {
+    late _MockRealtime realtime;
+    late StreamController<RealtimeMessage> source;
+    late List<List<Object>> channels;
+
+    // As the server sends them: a team with its preferences as they are,
+    // the preferences alone when they change, a membership without the
+    // account behind it.
+    const team = {
+      r'$id': 't1',
+      r'$createdAt': _date,
+      r'$updatedAt': _date,
+      'name': 'Support',
+      'total': 1,
+      'prefs': {'plan': 'pro'},
+    };
+    Map<String, dynamic> membership({String teamId = 't1'}) => {
+      r'$id': 'm1',
+      r'$createdAt': _date,
+      r'$updatedAt': _date,
+      'teamId': teamId,
+      'teamName': 'Support',
+      'invited': _date,
+      'joined': _date,
+      'confirm': true,
+      'roles': ['agent', 'auditor'],
+    };
+
+    RealtimeMessage message(
+      List<String> events,
+      Map<String, dynamic> payload,
+    ) => RealtimeMessage(
+      events: events,
+      payload: payload,
+      channels: const [],
+      timestamp: '',
+    );
+
+    setUp(() {
+      realtime = _MockRealtime();
+      source = StreamController<RealtimeMessage>.broadcast();
+      channels = [];
+      when(
+        () => realtime.subscribe(any(), queries: any(named: 'queries')),
+      ).thenAnswer((invocation) {
+        channels.add(invocation.positionalArguments.first as List<Object>);
+        return RealtimeSubscription(
+          close: () async {},
+          unsubscribe: () async {},
+          update: ({channels, queries}) async {},
+          channels: const [],
+          queries: const [],
+          controller: source,
+        );
+      });
+    });
+
+    Future<List<T>> collect<T>(
+      Stream<T> stream,
+      List<RealtimeMessage> sent,
+    ) async {
+      final got = <T>[];
+      final listening = stream.listen(got.add);
+      await pumpEventQueue();
+      sent.forEach(source.add);
+      await pumpEventQueue();
+      await listening.cancel();
+      return got;
+    }
+
+    test('turns the messages of teams into typed events', () async {
+      // Act
+      final got = await collect(client.watchTeams(realtime: realtime), [
+        message(['teams.t1.create', 'teams.t1', 'teams.*.create'], team),
+        message(['teams.t1.update', 'teams.t1'], {...team, 'name': 'Help'}),
+        message(
+          ['teams.t1.update.prefs', 'teams.t1.update', 'teams.t1'],
+          {'plan': 'free', 'color': 'red'},
+        ),
+        message(['teams.t1.delete', 'teams.t1'], team),
+      ]);
+
+      // Assert
+      expect(channels.single, ['teams']);
+      final events = got.map(_right).toList();
+      expect(
+        events[0],
+        isA<TeamCreated<_Prefs>>()
+            .having((e) => e.team.id, 'id', const TeamId('t1'))
+            .having((e) => e.team.prefs.plan, 'plan', 'pro'),
+      );
+      expect(
+        events[1],
+        isA<TeamUpdated<_Prefs>>().having((e) => e.team.name, 'name', 'Help'),
+      );
+      expect(
+        events[2],
+        isA<TeamPrefsUpdated<_Prefs>>()
+            .having((e) => e.teamId, 'teamId', const TeamId('t1'))
+            .having((e) => e.prefs, 'prefs', (plan: 'free', color: 'red')),
+      );
+      expect(
+        events[3],
+        isA<TeamDeleted<_Prefs>>().having(
+          (e) => e.id,
+          'id',
+          const TeamId('t1'),
+        ),
+      );
+    });
+
+    test(
+      'reads the id of a team with dots out of its preferences event',
+      () async {
+        // Act
+        final got = await collect(
+          client.watchTeams(
+            realtime: realtime,
+            teamId: const Some(TeamId('a.b')),
+          ),
+          [
+            message(
+              [
+                'teams.a.b.update.prefs',
+                'teams.a.b.update',
+                'teams.*.update.prefs',
+              ],
+              {'plan': 'pro'},
+            ),
+          ],
+        );
+
+        // Assert
+        expect(channels.single, ['teams.a.b']);
+        expect(
+          _right(got.single),
+          isA<TeamPrefsUpdated<_Prefs>>().having(
+            (e) => e.teamId,
+            'teamId',
+            const TeamId('a.b'),
+          ),
+        );
+      },
+    );
+
+    test('reports a team that cannot be read and keeps going', () async {
+      // Act
+      final got = await collect(client.watchTeams(realtime: realtime), [
+        message(['teams.t1.update'], {...team, r'$createdAt': 'yesterday'}),
+        message(['teams.t1.update'], team),
+      ]);
+
+      // Assert
+      expect(_left(got[0]), isA<WatchMalformed>());
+      expect(_right(got[1]), isA<TeamUpdated<_Prefs>>());
+    });
+
+    test('gives the members of one team, with the roles of the spec', () async {
+      // Act
+      final got = await collect(
+        client.watchMembers(realtime: realtime, teamId: const TeamId('t1')),
+        [
+          message(['teams.t2.memberships.m1.create'], membership(teamId: 't2')),
+          message(['teams.t1.memberships.m1.create'], membership()),
+          message(['teams.t1.memberships.m1.update'], membership()),
+          message([
+            'teams.t1.memberships.m1.update.status',
+            'teams.t1.memberships.m1.update',
+          ], membership()),
+          message(['teams.t1.memberships.m1.delete'], membership()),
+        ],
+      );
+
+      // Assert
+      expect(channels.single, ['memberships']);
+      final events = got.map(_right).toList();
+      expect(events, hasLength(4));
+      expect(
+        events[0],
+        isA<TeamMemberAdded<_UserId, _Role>>()
+            .having((e) => e.member.id, 'id', const MembershipId('m1'))
+            .having((e) => e.member.userId, 'userId', const None())
+            .having((e) => e.member.roles, 'roles', {_Role.agent})
+            .having((e) => e.member.unknownRoles, 'unknown', {'auditor'}),
+      );
+      expect(events[1], isA<TeamMemberUpdated<_UserId, _Role>>());
+      expect(events[2], isA<TeamMemberUpdated<_UserId, _Role>>());
+      expect(
+        events[3],
+        isA<TeamMemberRemoved<_UserId, _Role>>().having(
+          (e) => e.id,
+          'id',
+          const MembershipId('m1'),
+        ),
+      );
     });
   });
 }
