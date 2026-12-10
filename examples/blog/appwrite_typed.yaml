@@ -436,9 +436,18 @@ packages:
   # messaging на сервере даёт ProjectMessagingClient: письма, SMS и пуши
   # пользователям, целям и темам; темы и их подписчики. Темы и виды пушей
   # те же, что у auth_client, и классы те же: MessagingTopic, PushData.
+  #
+  # teams на сервере даёт ProjectTeamsClient: команды проекта и участники
+  # без приглашений. Роли и настройки те же, что у auth_client: TeamRole,
+  # TeamPrefs.
   accounts_server:
     target: server
-    description: Server client for the users and the messaging of the project.
+    description: Server client for the users, the messaging and the teams of the project.
+    teams:
+      roles: [agent, viewer]
+      prefs:
+        plan: { type: enum, values: [free, pro], default: free }
+        color: string
     users:
       labels: [admin, premium]
       prefs:

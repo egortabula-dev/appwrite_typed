@@ -6,125 +6,9 @@ import 'package:appwrite_typed/src/team_exceptions.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
-/// A role in the teams of the project. The generated `TeamRole` implements
-/// it; its first value is `owner`.
-abstract interface class TeamRoleValue implements Enum {
-  /// The role as the server keeps it.
-  String get value;
-}
-
 /// The role that lets a member manage the team: rename and delete it,
 /// invite, change roles, remove members. The creator of a team has it.
 const _ownerRole = 'owner';
-
-/// A team the signed-in account is a member of.
-final class AuthTeam<P> implements ReportsUnknownValues {
-  /// Creates an [AuthTeam].
-  const AuthTeam({
-    required this.id,
-    required this.name,
-    required this.memberCount,
-    required this.prefs,
-    required this.createdAt,
-    required this.updatedAt,
-  });
-
-  /// The id of the team.
-  final TeamId id;
-
-  /// The name of the team.
-  final String name;
-
-  /// How many members the team has, as the server counts them.
-  final int memberCount;
-
-  /// The preferences of the team, shared by its members.
-  final P prefs;
-
-  /// When the team was created.
-  final DateTime createdAt;
-
-  /// When the team was changed last.
-  final DateTime updatedAt;
-
-  /// The values in [prefs] that this build does not know.
-  @override
-  Iterable<UnknownEnumValue> get unknownValues => switch (prefs) {
-    final ReportsUnknownValues prefs => prefs.unknownValues,
-    _ => const [],
-  };
-
-  @override
-  String toString() => 'AuthTeam(id: $id, name: $name)';
-}
-
-/// A member of a team, or somebody invited to it, as another member sees
-/// them.
-///
-/// The server does not show the account behind a membership to anybody but
-/// its holder, owners of the team included: [userId], [name] and [email] of
-/// another member are `None`. Tell members apart by [id].
-final class AuthTeamMember<I, R> {
-  /// Creates an [AuthTeamMember].
-  const AuthTeamMember({
-    required this.id,
-    required this.teamId,
-    required this.userId,
-    required this.name,
-    required this.email,
-    required this.phone,
-    required this.roles,
-    required this.unknownRoles,
-    required this.isOwner,
-    required this.isConfirmed,
-    required this.invitedAt,
-    required this.joinedAt,
-  });
-
-  /// The id of the membership.
-  final MembershipId id;
-
-  /// The team.
-  final TeamId teamId;
-
-  /// The account, when the server shows it: only for the account's own
-  /// membership.
-  final Option<I> userId;
-
-  /// The name of the account, when the server shows it.
-  final Option<String> name;
-
-  /// The email of the account, when the server shows it.
-  final Option<String> email;
-
-  /// The phone number of the account, when the server shows it.
-  final Option<String> phone;
-
-  /// The roles of the member that the spec lists.
-  final Set<R> roles;
-
-  /// The roles of the member that the spec does not list, as the server
-  /// keeps them: set by a newer build or by a server.
-  final Set<String> unknownRoles;
-
-  /// Whether the member has the role `owner`.
-  final bool isOwner;
-
-  /// Whether the invitation was accepted. Until then the membership gives
-  /// no rights.
-  final bool isConfirmed;
-
-  /// When the member was invited.
-  final DateTime invitedAt;
-
-  /// When the invitation was accepted, when it was.
-  final Option<DateTime> joinedAt;
-
-  @override
-  String toString() =>
-      'AuthTeamMember(id: $id, teamId: $teamId, roles: $roles, '
-      'isConfirmed: $isConfirmed)';
-}
 
 /// An invitation to a team, as the link of the invitation email brings it
 /// back to the application.
@@ -192,18 +76,22 @@ final class AccountTeams<I extends Object, R extends TeamRoleValue, P> {
   AccountTeams({
     required this._teams,
     required this._account,
-    required this._toId,
-    required this._roles,
-    required this._toPrefs,
-    required this._fromPrefs,
-  });
+    required I Function(String id) toId,
+    required List<R> roles,
+    required P Function(Map<String, dynamic> prefs) toPrefs,
+    required Map<String, dynamic> Function(P prefs) fromPrefs,
+  }) : _toId = toId,
+       _reader = TeamReader(
+         toId: toId,
+         roles: roles,
+         toPrefs: toPrefs,
+         fromPrefs: fromPrefs,
+       );
 
   final Teams _teams;
   final Account _account;
   final I Function(String id) _toId;
-  final List<R> _roles;
-  final P Function(Map<String, dynamic> prefs) _toPrefs;
-  final Map<String, dynamic> Function(P prefs) _fromPrefs;
+  final TeamReader<I, R, P> _reader;
 
   /// The last change of the preferences of each team that is not done yet:
   /// each waits for the one before.
@@ -343,31 +231,32 @@ final class AccountTeams<I extends Object, R extends TeamRoleValue, P> {
           )
           .flatMap((read) {
             final (raw, current) = read;
-            final before = _fromPrefs(current);
-            final after = _fromPrefs(change(current));
-            final changes = {
-              for (final key in {...before.keys, ...after.keys})
-                if (after[key] != before[key]) key: after[key],
-            };
-            if (changes.isEmpty) return TaskEither.of(current);
-            final prefs = {...raw.data, ...changes}
-              ..removeWhere(
-                (key, value) => value == null && changes.containsKey(key),
-              );
-            return TaskEither<UpdateTeamException, models.Preferences>.tryCatch(
-              () => _teams.updatePrefs(
-                teamId: teamId.value,
-                // The server refuses an object without a single key, so the
-                // last one cannot be taken out: it is left without a value.
-                prefs: prefs.isEmpty ? changes : prefs,
-              ),
-              UpdateTeamException.fromError,
-            ).chainEither(
-              (written) => _toPrefsOf(
-                teamId.value,
-                written,
-              ).mapLeft(UpdateTeamMalformed.new),
-            );
+            return _reader
+                .changedPrefs(
+                  Map<String, dynamic>.from(raw.data),
+                  current,
+                  change,
+                )
+                .match(
+                  () => TaskEither.of(current),
+                  (prefs) =>
+                      TaskEither<
+                            UpdateTeamException,
+                            models.Preferences
+                          >.tryCatch(
+                            () => _teams.updatePrefs(
+                              teamId: teamId.value,
+                              prefs: prefs,
+                            ),
+                            UpdateTeamException.fromError,
+                          )
+                          .chainEither(
+                            (written) => _toPrefsOf(
+                              teamId.value,
+                              written,
+                            ).mapLeft(UpdateTeamMalformed.new),
+                          ),
+                );
           });
 
   /// Reads the members of the team [teamId], [limit] at a time, after the
@@ -735,72 +624,21 @@ final class AccountTeams<I extends Object, R extends TeamRoleValue, P> {
       name.trim().isNotEmpty && name.runes.length <= maximumNameLength;
 
   Either<MappingFailure, AuthTeam<P>> _toTeam(models.Team team) =>
-      Either.tryCatch(
-        () => AuthTeam(
-          id: TeamId(team.$id),
-          name: team.name,
-          memberCount: team.total,
-          prefs: _toPrefs(Map<String, dynamic>.from(team.prefs.data)),
-          createdAt: DateTime.parse(team.$createdAt),
-          updatedAt: DateTime.parse(team.$updatedAt),
-        ),
-        (error, stackTrace) => MappingFailure(
-          itemId: team.$id,
-          error: error,
-          stackTrace: stackTrace,
-        ),
-      );
+      _reader.team(team.toMap());
 
   Either<MappingFailure, P> _toPrefsOf(
     String teamId,
     models.Preferences prefs,
-  ) => Either.tryCatch(
-    () => _toPrefs(Map<String, dynamic>.from(prefs.data)),
-    (error, stackTrace) => MappingFailure(
-      itemId: teamId,
-      error: error,
-      stackTrace: stackTrace,
-    ),
-  );
-
-  /// The roles the spec lists among [raw], and the ones it does not.
-  (Set<R>, Set<String>) _rolesOf(List<String> raw) {
-    final known = {for (final role in _roles) role.value: role};
-    return (
-      {
-        for (final role in raw) ?known[role],
-      },
-      {
-        for (final role in raw)
-          if (!known.containsKey(role)) role,
-      },
-    );
-  }
+  ) => _reader.prefs(teamId, Map<String, dynamic>.from(prefs.data));
 
   Either<MappingFailure, AuthTeamMember<I, R>> _toMember(
     models.Membership membership,
-  ) => Either.tryCatch(() {
-    final (roles, unknownRoles) = _rolesOf(membership.roles);
-    return AuthTeamMember(
-      id: MembershipId(membership.$id),
-      teamId: TeamId(membership.teamId),
-      userId: _present(membership.userId).map(_toId),
-      name: _present(membership.userName),
-      email: _present(membership.userEmail),
-      phone: _present(membership.userPhone),
-      roles: roles,
-      unknownRoles: unknownRoles,
-      isOwner: membership.roles.contains(_ownerRole),
-      isConfirmed: membership.confirm,
-      invitedAt: DateTime.parse(membership.invited),
-      joinedAt: Option.fromNullable(DateTime.tryParse(membership.joined)),
-    );
-  }, (error, stackTrace) => _failure(membership, error, stackTrace));
+  ) => _reader.member(membership.toMap());
 
   Either<MappingFailure, AuthMembership<I, R>> _toMembership(
     models.Membership membership,
   ) => Either.tryCatch(() {
-    final (roles, unknownRoles) = _rolesOf(membership.roles);
+    final (roles, unknownRoles) = _reader.rolesOf(membership.roles);
     return AuthMembership(
       id: MembershipId(membership.$id),
       userId: _toId(membership.userId),
@@ -824,31 +662,4 @@ final class AccountTeams<I extends Object, R extends TeamRoleValue, P> {
     error: error,
     stackTrace: stackTrace,
   );
-}
-
-/// The server sends an empty string for what is not set, or not shown.
-Option<String> _present(String value) =>
-    value.isEmpty ? const Option.none() : Option.of(value);
-
-/// The cursor of a page of teams.
-extension TeamPageCursors<P> on PartialList<AuthTeam<P>> {
-  /// What to pass as `after` for the page after this one, or `None` when
-  /// this page came shorter than the limit.
-  Option<TeamId> get nextCursor => nextRowId.map(TeamId.new);
-}
-
-/// The cursor of a page of the members of a team.
-extension TeamMemberPageCursors<I extends Object, R extends TeamRoleValue>
-    on PartialList<AuthTeamMember<I, R>> {
-  /// What to pass as `after` for the page after this one, or `None` when
-  /// this page came shorter than the limit.
-  Option<MembershipId> get nextCursor => nextRowId.map(MembershipId.new);
-}
-
-/// The cursor of a page of the memberships of the signed-in account.
-extension MembershipPageCursors<I extends Object, R extends TeamRoleValue>
-    on PartialList<AuthMembership<I, R>> {
-  /// What to pass as `after` for the page after this one, or `None` when
-  /// this page came shorter than the limit.
-  Option<MembershipId> get nextCursor => nextRowId.map(MembershipId.new);
 }

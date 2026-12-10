@@ -160,11 +160,6 @@ void main() {
             '`target: flutter`',
       ),
       (
-        'teams',
-        'teams: {}\n',
-        '`teams`, the teams of the account, belongs',
-      ),
-      (
         'functions',
         'functions:\n  reports: {}\n',
         '`functions`, the clients that call functions, belongs',
@@ -177,6 +172,54 @@ void main() {
         );
       });
     }
+
+    test('gives teams a client that manages any team with the key, typed '
+        'by the roles and preferences of the spec', () {
+      // Act
+      final files = _generate(
+        'teams:\n'
+        '  roles: [agent]\n'
+        '  prefs:\n'
+        '    plan: {type: enum, values: [free, pro], default: free}\n',
+      );
+
+      // Assert
+      final client = _squashed(files['lib/src/project_teams_client.dart']!);
+      expect(files, isNot(contains('lib/src/teams_client.dart')));
+      expect(client, contains('classProjectTeamsClient{'));
+      expect(
+        client,
+        contains('finalProjectTeams<AuthUserId,TeamRole,TeamPrefs>_teams;'),
+      );
+      expect(client, contains('requiredNewTeamMember<AuthUserId>who,'));
+      expect(client, contains('Set<TeamRole>roles=const{},'));
+      expect(
+        client,
+        contains('TaskEither<UpdateProjectTeamException,TeamPrefs>'),
+      );
+      expect(client, contains('Option<ClientObserver>observer='));
+      expect(
+        files['lib/src/models/auth_user_id.dart'],
+        contains('extension type const AuthUserId'),
+      );
+      expect(
+        files['lib/posts_server.dart'],
+        contains("export 'src/project_teams_client.dart';"),
+      );
+    });
+
+    test('takes the id of a user from `users` when the package has both', () {
+      // Act
+      final files = _generate('users: {}\nteams: {}\n');
+
+      // Assert
+      expect(files['lib/src/models/auth_user_id.dart'], isNotNull);
+      final client = _squashed(files['lib/src/project_teams_client.dart']!);
+      expect(
+        client,
+        contains('finalProjectTeams<AuthUserId,TeamRole,Unit>_teams;'),
+      );
+    });
 
     test('gives messaging a client that sends and manages the topics of '
         'the spec, with the pushes of the spec as data', () {
@@ -319,7 +362,7 @@ void main() {
         () => Spec.fromYaml(
           'appwrite: "2.7"\n'
           'package: {name: posts_server, target: server}\n'
-          'teams: {}\n',
+          'functions: {}\n',
         ),
       );
 
@@ -328,10 +371,13 @@ void main() {
         error,
         contains(
           'needs a `tables` mapping, a `buckets` mapping, a `users` mapping, '
-          'a `messaging` mapping, or several of them',
+          'a `messaging` mapping, a `teams` mapping, or several of them',
         ),
       );
-      expect(error, contains('`teams`, the teams of the account, belongs'));
+      expect(
+        error,
+        contains('`functions`, the clients that call functions, belongs'),
+      );
       expect(error, isNot(contains('needs `auth`')));
     });
 

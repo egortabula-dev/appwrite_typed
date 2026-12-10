@@ -79,6 +79,7 @@ YAML-спеки рабочий пакет.
 | Авторизация: почта и пароль, поток состояния входа | есть, проверено на сервере |
 | Messaging: подписка на темы | есть; на сервере проверена только ошибка «темы нет» |
 | Messaging на сервере: письма, SMS и пуши, темы и подписчики, `ProjectMessagingClient`; виды пушей из спеки, `push` | есть, проверено на сервере (без провайдера: доставка не проверена) |
+| Команды проекта на сервере, `teams` в пакете с `target: server`: команды, настройки, участники без приглашения, роли | есть, проверено на сервере |
 | Avatars: флаги, иконки, инициалы, QR, скриншоты; своё фото пользователя | есть, проверено на сервере |
 | Locale: страны, телефонные коды, языки, валюты, страна по IP | есть, проверено на сервере |
 | Presence: кто онлайн, статус, живой список | есть, проверено на сервере |
@@ -1821,6 +1822,8 @@ GitHub. Своё фото: гостю нельзя; поставленное з�
 поэтому логика лежит в ядре, а из спеки генерируются роли и настройки
 команды. Секция `teams:` стоит рядом с `auth:` в том же пакете: принять
 приглашение — значит войти в аккаунт, а участники — это учётные записи.
+На сервере та же секция даёт `ProjectTeamsClient`, см. «Команды на
+сервере».
 
 ```yaml
 packages:
@@ -4887,7 +4890,7 @@ class CachedPost with CachedPostMappable { ... }
 | Два пакета пишутся в один каталог | Развести `directory` |
 | В пакете нет ни `tables`, ни `buckets`, ни `auth`, ни `messaging` | Описать хотя бы одно |
 | У бакета пакета без `target: server` есть `tokens` | Перенести бакет в пакет с `target: server` |
-| В пакете с `target: server` есть `auth`, `teams` или `functions`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`, ни `messaging`. У таблицы в `uses` функции есть `files`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
+| В пакете с `target: server` есть `auth` или `functions`, у таблицы `watch` или `streams`, у бакета `watch`; в нём нет ни `tables`, ни `buckets`, ни `users`, ни `messaging`, ни `teams`. У таблицы в `uses` функции есть `files`. `users` в пакете без `target: server` | Вынести их в пакет с `target: flutter`; см. «Клиенты таблиц на сервере» |
 | `createRows`, `upsertRows`, `updateRows` или `deleteRows` в пакете без `target: server`, или у таблицы с колонкой-связью | Перенести в пакет с `target: server`; у таблицы со связями — убрать: сервер их там не выполняет |
 | Таблица в `uses` функции без `operations` или с пустым списком, с `watch`, `streams` или `files`; `uses` без `package` или без `database` в спеке | Перечислить операции (у связанной таблицы — `client: false`), убрать то, чего в функции нет, добавить `package` и `database` |
 | Структура в `json` таблицы из `uses`, которую берёт и маршрут той же функции | Описать колонку своей структурой |
@@ -5762,6 +5765,74 @@ await messaging
 Провайдеров (SMTP, FCM, APNs, Twilio и других) клиент не настраивает: это
 настройка проекта, FRL-665.
 
+### Команды на сервере: `ProjectTeamsClient`
+
+Пакет с `target: server` и секцией `teams` получает `ProjectTeamsClient`:
+команды проекта и их участников, с API-ключом. Роли и настройки — та же
+запись, что в пакете приложения, и те же классы `TeamRole`, `TeamPrefs`,
+`Team` и `TeamMember`. `auth` для этого не нужен.
+
+```yaml
+accounts_server:
+  target: server
+  teams:
+    roles: [agent, viewer]
+    prefs:
+      plan: { type: enum, values: [free, pro], default: free }
+```
+
+```dart
+final teams = ProjectTeamsClient(teams: Teams(server.client));
+
+final team = await teams.createTeam(name: 'Поддержка').run();
+await teams
+    .addMember(
+      teamId: teamId,
+      who: NewTeamMember.user(userId),        // или .email(...), .phone(...)
+      roles: {TeamRole.owner},
+    )
+    .run();                                   // Right(TeamMember), подтверждён
+```
+
+| Метод | Что делает | Ошибки |
+|---|---|---|
+| `createTeam`, `getTeam`, `getTeams`, `renameTeam`, `deleteTeam` | команда; страница с поиском | `CreateProjectTeamException`, `GetProjectTeamException`, `ListProjectTeamsException`, `UpdateProjectTeamException`, `DeleteProjectTeamException` |
+| `getTeamPrefs`, `updateTeamPrefs` | настройки команды; меняется только то, что изменила функция | `GetProjectTeamException`, `UpdateProjectTeamException` |
+| `addMember` | участник сразу, без приглашения | `AddTeamMemberException` |
+| `getMember`, `getMembers` | участник; страница с поиском | `GetProjectTeamException`, `ListProjectTeamsException` |
+| `updateMemberRoles` | роли участника вместо прежних | `UpdateProjectTeamException` |
+| `removeMember` | убирает участника или отменяет приглашение | `DeleteProjectTeamException` |
+| `confirmMembership` | принимает приглашение за пользователя по секрету из ссылки | `ConfirmTeamMembershipException` |
+
+- **Ключ действует ни за кого.** Созданная им команда пуста (`memberCount`
+  0), владельца у неё нет, пока его не добавят. Участник, добавленный
+  ключом, подтверждён сразу, письмо не уходит.
+- **Добавление по почте или телефону создаёт пользователя,** если в проекте
+  его нет (проверено на сервере). Удаление участника и команды
+  пользователей не удаляет.
+- **Сервер видит участника целиком:** `userId`, имя, почта и телефон — `Some`,
+  в отличие от клиента приложения.
+- **Последнего владельца ничто не держит.** Клиент приложения не даёт снять
+  его, ключ — может.
+- **Роли не из спеки** передаются в `unknownRoles` и читаются там же.
+- **Настройки** сервер заменяет целиком, поэтому `updateTeamPrefs` сначала
+  читает их и записывает только изменённые ключи: ключи, которых спека не
+  знает, остаются.
+- `confirmMembership` нужен, когда ссылка из письма-приглашения ведёт на
+  бэкенд, а не в приложение. Неверный секрет —
+  `ConfirmTeamMembershipInvalidSecret`.
+
+Без генератора — `ProjectTeams<I, R, P>` из `appwrite_typed_server`; модели
+и чтение команд (`AuthTeam`, `AuthTeamMember`, `TeamReader`) общие с
+клиентом и лежат в ядре.
+
+Варианты ошибок: `NotFound` — нет команды или участника (а при добавлении —
+пользователя); `AlreadyExists` — id команды занят; `AlreadyMember` —
+пользователь уже в команде; `Rejected` — сервер отказал в запросе как
+неверном, например пустое имя; `Malformed` — ответ не разобран; общие
+`NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`, `ServerError`,
+`Unexpected`. Ключу нужны `teams.read` и `teams.write`.
+
 ## Версии и совместимость
 
 ### Правило
@@ -5847,7 +5918,8 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Storage на сервере (`dart_appwrite`) | все 13 методов: файлы — клиент бакета из `buckets` пакета с `target: server` или `BucketFiles` по id; бакеты — `ProjectBuckets`. Realtime — нет. См. «Файлы и бакеты на сервере» |
 | Tokens на сервере (`dart_appwrite`) | все 5 методов: операция `tokens` бакета в пакете с `target: server` или `FileTokens` по id бакета. См. «Файлы и бакеты на сервере» |
 | Messaging на сервере (`dart_appwrite`) | 19 методов: сообщения (письмо, SMS, пуш — создание и изменение; чтение, страница, цели сообщения, удаление), темы (5) и подписчики (4). `ProjectMessagingClient` из `messaging` пакета с `target: server`, или `ProjectMessages` и `ProjectTopics`. Провайдеры (29 методов) — нет, см. FRL-665. См. «Messaging на сервере» |
-| Остальное серверное API (`dart_appwrite`): Teams и другие | нет |
+| Teams на сервере (`dart_appwrite`) | все 13 методов, что есть на 2.7.3 (5 методов установок приложений — с 2.8): `ProjectTeamsClient` из `teams` пакета с `target: server`, или `ProjectTeams`. См. «Команды на сервере» |
+| Остальное серверное API (`dart_appwrite`): Databases, Functions, Sites и другие | нет |
 
 ### Методы TablesDB клиентского SDK
 
@@ -6902,6 +6974,25 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`, сгенерированный
 | `unsubscribe`; `getSubscriber`; снова `unsubscribe` | `GetProjectTopicNotFound`; `DeleteProjectTopicNotFound` |
 | SMS цели почты (запрос к API) | `400`: цель — не SMS |
 | `updatePush` и `updateTopic` только с одним полем (запросы к API) | остальное остаётся; `null` у `qos` и `expiry` темы их стирает, но SDK `null` не шлёт |
+
+### Команды на сервере
+
+Живой тест `examples/blog/accounts_server/test/live/teams_live_test.dart`,
+Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`, сгенерированный
+`ProjectTeamsClient`. Тест создаёт команду и пользователя
+`frl392_<случайное>` и пользователя, которого сервер делает для новой
+почты; в конце удаляет всё.
+
+| Что | Результат |
+|---|---|
+| `createTeam` со своим id; `getTeam`, `getTeams` с поиском; снова тот же id | пустая команда, настройки по умолчанию; она одна в списке; `CreateProjectTeamAlreadyExists` |
+| `renameTeam`; пустое имя | новое имя; `UpdateProjectTeamRejected` |
+| ключ `theirs` записан напрямую, затем `updateTeamPrefs` с `plan: pro`; `getTeamPrefs` | `pro`; `theirs` на месте |
+| `addMember` пользователя с `agent` и ролью не из спеки; снова; несуществующий пользователь | подтверждён, `userId`, имя и почта видны, `auditor` в `unknownRoles`; `AddTeamMemberAlreadyMember`; `AddTeamMemberNotFound` |
+| `addMember` по новой почте | сервер создал пользователя, участник подтверждён; в команде двое |
+| `updateMemberRoles` с `owner`; `getMember`; `confirmMembership` с неверным секретом | владелец, `auditor` снят; `ConfirmTeamMembershipInvalidSecret` |
+| `removeMember`; `getMember`; снова `removeMember` | `GetProjectTeamNotFound`; `DeleteProjectTeamNotFound` (сервер отвечает `team_invite_not_found`); пользователь остался |
+| `deleteTeam`; `getTeam`, `getMembers`, снова `deleteTeam` | `GetProjectTeamNotFound`, `ListProjectTeamsNotFound`, `DeleteProjectTeamNotFound` |
 
 ### Не подтверждено
 

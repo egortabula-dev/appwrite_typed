@@ -13,11 +13,20 @@ const _fpdart = 'package:fpdart/fpdart.dart';
 /// generated is the enum of the roles, the class of the preferences and a
 /// client that fixes the types.
 class TeamsIR {
-  /// Translates [spec].
-  const TeamsIR(this.spec);
+  /// Translates [spec]: for a package with `target: server` when
+  /// [server], whose `users` section, when [hasUsers], declares the id of a
+  /// user already.
+  const TeamsIR(this.spec, {this.server = false, this.hasUsers = false});
 
   /// The `teams` section of the spec.
   final TeamsSpec spec;
+
+  /// Whether the package runs on a server: its client manages any team with
+  /// an API key.
+  final bool server;
+
+  /// Whether the `users` section of the package generates `AuthUserId`.
+  final bool hasUsers;
 
   /// The preferences of a team.
   PrefsIR get prefs => PrefsIR(
@@ -51,16 +60,34 @@ class TeamsIR {
     'lib/src/models/team_role.dart': _emitRoles(),
     ...prefs.emit(package),
     'lib/src/models/team.dart': _emitModels(package),
-    'lib/src/teams_client.dart': observe(
-      _emitClient(package),
-      clients: const {
-        'TeamsClient': ObservedTarget(
-          kind: 'team',
-          id: 'teams',
-          reads: {'GetTeams', 'GetTeam', 'GetTeamMembers', 'GetMemberships'},
-        ),
-      },
-    ),
+    if (server && !hasUsers)
+      'lib/src/models/auth_user_id.dart': '''
+/// The id of a user of the project.
+extension type const AuthUserId(String value) implements Object {}
+''',
+    if (server)
+      'lib/src/project_teams_client.dart': observe(
+        _emitServerClient(package),
+        clients: const {
+          'ProjectTeamsClient': ObservedTarget(
+            kind: 'team',
+            id: 'teams',
+            reads: {'GetProjectTeam', 'ListProjectTeams'},
+          ),
+        },
+        publicNamed: true,
+      )
+    else
+      'lib/src/teams_client.dart': observe(
+        _emitClient(package),
+        clients: const {
+          'TeamsClient': ObservedTarget(
+            kind: 'team',
+            id: 'teams',
+            reads: {'GetTeams', 'GetTeam', 'GetTeamMembers', 'GetMemberships'},
+          ),
+        },
+      ),
   };
 
   String _emitRoles() {
@@ -104,7 +131,7 @@ $values;
       '''
 ${imports({_core, if (prefs.isNotEmpty) 'package:$package/src/models/team_prefs.dart' else _fpdart, 'package:$package/src/models/auth_user_id.dart', 'package:$package/src/models/team_role.dart'})}
 
-/// A team the signed-in account is a member of.
+/// ${server ? 'A team of the project' : 'A team the signed-in account is a member of'}.
 typedef Team = AuthTeam<${prefs.type}>;
 
 /// A member of a team, or somebody invited to it.
@@ -311,6 +338,164 @@ $prefsMethods
     roles: roles,
     returnTo: returnTo,
     name: name,
+  );
+}
+''';
+  }
+
+  String _emitServerClient(String package) {
+    final prefsMethods = prefs.isNotEmpty
+        ? '''
+  /// Reads the preferences of the team [teamId].
+  TaskEither<GetProjectTeamException, TeamPrefs> getTeamPrefs(TeamId teamId) =>
+      _teams.getPrefs(teamId);
+
+  /// Changes the preferences of the team [teamId].
+  ///
+  /// [change] gets the preferences as they are on the server and returns
+  /// them as they should be, for example with `copyWith`. Only what it
+  /// changes is written: the preferences this build does not know stay.
+  TaskEither<UpdateProjectTeamException, TeamPrefs> updateTeamPrefs(
+    TeamId teamId,
+    TeamPrefs Function(TeamPrefs current) change,
+  ) => _teams.updatePrefs(teamId, change);
+'''
+        : '';
+    return '''
+${imports({'package:appwrite/appwrite.dart', _core, _fpdart, 'package:$package/src/models/models.dart'})}
+
+/// Client for the teams of the project, managed with an API key: what a
+/// function or a backend does with the teams of the application.
+///
+/// The key acts for nobody. A team it creates has no member, a member it
+/// adds is confirmed at once without an invitation, and it changes any
+/// team, the last owner of one included. It sees every member whole: user,
+/// name, email and phone.
+///
+/// The key needs the `teams.read` scope to read teams and `teams.write` to
+/// change them.
+class ProjectTeamsClient {
+  /// Creates a [ProjectTeamsClient].
+  ProjectTeamsClient({required Teams teams})
+    : _teams = ProjectTeams(
+        teams: teams,
+        toId: AuthUserId.new,
+        idOf: (id) => id.value,
+        roles: TeamRole.values,
+        toPrefs: ${prefs.isNotEmpty ? 'TeamPrefs.fromMap' : '(_) => unit'},
+        fromPrefs: ${prefs.isNotEmpty ? '(prefs) => prefs.toMap()' : '(_) => const {}'},
+      );
+
+  final ProjectTeams<AuthUserId, TeamRole, ${prefs.type}> _teams;
+
+  /// Creates a team named [name], with no member. Without [teamId] the
+  /// server makes the id.
+  TaskEither<CreateProjectTeamException, Team> createTeam({
+    required String name,
+    Option<TeamId> teamId = const Option.none(),
+  }) => _teams.create(name: name, id: teamId);
+
+  /// Reads a page of the teams of the project, [limit] at a time, after the
+  /// team [after] when given. With [search] only those whose name or id
+  /// matches it.
+  TaskEither<ListProjectTeamsException, PartialList<Team>> getTeams({
+    Option<String> search = const Option.none(),
+    int limit = 25,
+    Option<TeamId> after = const Option.none(),
+    bool total = true,
+  }) => _teams.list(search: search, limit: limit, after: after, total: total);
+
+  /// Reads the team [teamId].
+  TaskEither<GetProjectTeamException, Team> getTeam(TeamId teamId) =>
+      _teams.get(teamId);
+
+  /// Renames the team [teamId].
+  TaskEither<UpdateProjectTeamException, Team> renameTeam({
+    required TeamId teamId,
+    required String name,
+  }) => _teams.rename(teamId, name: name);
+
+  /// Deletes the team [teamId] with all its memberships. The users stay.
+  TaskEither<DeleteProjectTeamException, Unit> deleteTeam(TeamId teamId) =>
+      _teams.delete(teamId);
+
+$prefsMethods
+  /// Adds [who] to the team [teamId] with [roles], at once: confirmed, with
+  /// no invitation sent.
+  ///
+  /// An email or a phone number no user of the project has makes a new
+  /// user. [unknownRoles] are roles the spec does not list.
+  TaskEither<AddTeamMemberException, TeamMember> addMember({
+    required TeamId teamId,
+    required NewTeamMember<AuthUserId> who,
+    Set<TeamRole> roles = const {},
+    Set<String> unknownRoles = const {},
+    Option<MembershipId> membershipId = const Option.none(),
+  }) => _teams.addMember(
+    teamId,
+    who: who,
+    roles: roles,
+    unknownRoles: unknownRoles,
+    id: membershipId,
+  );
+
+  /// Reads a page of the members of the team [teamId], invitations not
+  /// accepted yet included.
+  TaskEither<ListProjectTeamsException, PartialList<TeamMember>> getMembers({
+    required TeamId teamId,
+    Option<String> search = const Option.none(),
+    int limit = 25,
+    Option<MembershipId> after = const Option.none(),
+    bool total = true,
+  }) => _teams.members(
+    teamId,
+    search: search,
+    limit: limit,
+    after: after,
+    total: total,
+  );
+
+  /// Reads the membership [membershipId] of the team [teamId].
+  TaskEither<GetProjectTeamException, TeamMember> getMember({
+    required TeamId teamId,
+    required MembershipId membershipId,
+  }) => _teams.member(teamId, membershipId: membershipId);
+
+  /// Gives the member [membershipId] of the team [teamId] the [roles] and
+  /// [unknownRoles], in place of the ones they have. Nothing keeps the
+  /// team from losing its last owner.
+  TaskEither<UpdateProjectTeamException, TeamMember> updateMemberRoles({
+    required TeamId teamId,
+    required MembershipId membershipId,
+    required Set<TeamRole> roles,
+    Set<String> unknownRoles = const {},
+  }) => _teams.updateRoles(
+    teamId,
+    membershipId: membershipId,
+    roles: roles,
+    unknownRoles: unknownRoles,
+  );
+
+  /// Removes the member [membershipId] from the team [teamId], or cancels
+  /// the invitation. The user stays.
+  TaskEither<DeleteProjectTeamException, Unit> removeMember({
+    required TeamId teamId,
+    required MembershipId membershipId,
+  }) => _teams.removeMember(teamId, membershipId: membershipId);
+
+  /// Accepts the invitation [membershipId] to the team [teamId] for the
+  /// user [userId], with the [secret] of the link of the invitation email:
+  /// for a link that leads to a backend rather than to the application.
+  TaskEither<ConfirmTeamMembershipException, TeamMember> confirmMembership({
+    required TeamId teamId,
+    required MembershipId membershipId,
+    required AuthUserId userId,
+    required String secret,
+  }) => _teams.confirmMembership(
+    teamId,
+    membershipId: membershipId,
+    userId: userId,
+    secret: secret,
   );
 }
 ''';
