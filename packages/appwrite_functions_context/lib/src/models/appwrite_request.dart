@@ -36,7 +36,7 @@ class AppwriteRequest with PrettyToStringMixin {
   final String bodyText;
 
   /// Parsed JSON body as a Map.
-  /// Returns empty map if body is not valid JSON or not availableƒ.
+  /// Returns empty map if body is not valid JSON or not available.
   final Map<String, dynamic> bodyJson;
 
   /// Raw binary body data.
@@ -179,6 +179,11 @@ class AppwriteRequest with PrettyToStringMixin {
   /// Returns true if the request has query parameters.
   bool get hasQuery => query.isNotEmpty;
 
+  /// The request for logs: method, URL, host, port, path and headers.
+  ///
+  /// Header values that may be secrets are masked (see
+  /// [AppwriteHeaders.toMap]), and the body is left out: read the fields
+  /// themselves for the raw values.
   @override
   Map<String, dynamic> toMap() {
     return {
