@@ -5490,11 +5490,13 @@ Flutter. Общее у клиента и сервера вынесено в `app
 |---|---|---|---|
 | `appwrite_typed_core` | нет | `^3.8` | фильтры и сортировки колонок, операторы колонок, `PartialList`, `MappingFailure`, маппер `Option`, значения enum, общие интерфейсы ошибок, `ClientObserver`, `RetryPolicy`, `CallTimeout`, `onlyRow`, `readOrCreate`, готовые наборы прав `RowPermissions`, `TeamId` и `MembershipId`, `TransactionId`, `RowOperation`, ошибки транзакций и общая логика `TransactionsClient` |
 | `appwrite_typed` | `appwrite 28.4.0` | `^3.12` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone`, и службы клиента: авторизация, Realtime, файлы, транзакции, команды, Presence, Locale, Avatars |
-| `appwrite_typed_server` | `dart_appwrite 31.3.0` | `^3.8` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone` для `dart_appwrite`, `AppwriteServer` и `TransactionsClient` |
+| `appwrite_typed_server` | `dart_appwrite 31.3.0` | `^3.8` | всё ядро через свой барель, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone` для `dart_appwrite`; `AppwriteServer` и его ошибки `ServerSetupFailure`; `TransactionsClient` и `transactionExceptionOf`; `defaultBulkBatchSize` операций над многими строками; и службы сервера: пользователи, файлы и бакеты, токены файлов, Messaging, команды, выполнения функций, Presence, Locale, Avatars |
 
-Сгенерированные пакеты для Flutter импортируют только
+Сгенерированные пакеты для Flutter импортируют из ядра только
 `package:appwrite_typed/appwrite_typed.dart`, пакеты для сервера — только
-`package:appwrite_typed_server/appwrite_typed_server.dart`. Порог Dart `^3.8` у общего и серверного ядра — тот же, что у
+`package:appwrite_typed_server/appwrite_typed_server.dart`. SDK они
+импортируют и сами: `package:appwrite` и `package:dart_appwrite`, ради его
+сервисов (`TablesDB`, `Storage`, `Functions`) и `Query`. Порог Dart `^3.8` у общего и серверного ядра — тот же, что у
 пакетов функций: старые рантаймы Appwrite загружают их.
 
 Строки, которые читает сервер, строит само ядро: `WireQuery`, `WireOperator`
@@ -6283,13 +6285,16 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 
 ## Покрытие API Appwrite
 
-Генератор работает с клиентским SDK `appwrite`. Состояние по сервисам:
+Код генерируется на двух SDK: клиентском `appwrite 28.4.0` (пакеты с
+`target: client`, по умолчанию) и серверном `dart_appwrite 31.3.0` (пакеты с
+`target: server`). Методы считаются по серверу 2.7: устаревшие дубли и методы
+SDK, которых на 2.7 нет, в счёт не идут. Состояние по сервисам:
 
 | Сервис | Состояние |
 |---|---|
 | TablesDB | см. таблицу ниже |
 | Realtime | события строк таблицы и файлов бакета: операция `watch`; именованные потоки строк с фильтрами из спеки — `streams`. Аккаунт: `watch` в `features`. Presence — `PresenceClient.watch`. Команды и участники — `watchTeams`, `watchTeam`, `watchMembers` клиента команд; выполнения — `watchExecutions`, `watchExecution` клиента функции |
-| Account (авторизация) | вход по почте и паролю, по коду, по ссылке, анонимный, через OAuth в браузере и OAuth-токен для своего сервера, нативный по ID-токену Google и Apple, по своему токену, passkey; поток состояния, сессии, изменение аккаунта, подтверждение почты и восстановление пароля — 48 методов из 82 (`createOAuth2Token` — своим кодом, см. «Токен вместо сессии»). См. раздел «Авторизация» и [проект ядра](doc/auth-core.md) |
+| Account (авторизация) | вход по почте и паролю, по коду, по ссылке, анонимный, через OAuth в браузере и OAuth-токен для своего сервера, нативный по ID-токену Google и Apple, по своему токену, passkey; поток состояния, сессии, изменение аккаунта, подтверждение почты и телефона, восстановление пароля, второй фактор, привязки к провайдерам, JWT, push-цели, членства, passkeys — 56 методов из 58, что есть на 2.7 (`createOAuth2Token` — своим кодом, см. «Токен вместо сессии»). Не взяты `getPrefs` — настройки приходят с аккаунтом — и `getPasskey`: passkey читается списком. Из 82 методов SDK 13 — устаревшие дубли, 11 на 2.7 нет: согласия и устройства OAuth2, вход через LDAP. См. раздел «Авторизация» и [проект ядра](doc/auth-core.md) |
 | Storage | все 8 методов клиентского SDK, включая виртуальные папки `folder`, и события Realtime по файлам, см. раздел «Storage: бакеты и файлы» |
 | Messaging | оба метода клиентского SDK: подписка цели на тему и отписка, см. раздел «Messaging: подписка на темы» |
 | Functions | все 3 метода клиентского SDK: `createExecution` — вызов по маршрутам из спеки, синхронно, асинхронно и в заданное время, со своими заголовками; `getExecution` и `listExecutions` — состояние выполнения и страница выполнений. См. раздел «Функции: вызов с клиента» |
@@ -6307,7 +6312,21 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Avatars на сервере (`dart_appwrite`) | 10 из 11 методов: картинки и фото любого пользователя — `AvatarsClient`. `updatePhoto` меняет фото вошедшего пользователя, а ключ никого не представляет — нет |
 | Presences на сервере (`dart_appwrite`) | все 5 методов: `ProjectPresences` — запись для любого пользователя и с любыми правами, чтение по id и по пользователю, страница с фильтрами, изменение, удаление. `ttl` списка и `purge` не взяты |
 | Functions на сервере (`dart_appwrite`) | 4 метода выполнений: `createExecution`, `getExecution`, `listExecutions`, `deleteExecution` — клиент функции из `functions` пакета с `target: server`, или `FunctionExecutions` по id функции. Управление функциями, сборками и переменными (CRUD функций, деплойменты) — нет: это делает `awgen deploy`. См. «Функции на сервере» |
-| Остальное серверное API (`dart_appwrite`): Databases, управление Functions, Sites и другие | нет |
+| TablesDB, схема (`dart_appwrite`) | базы, таблицы, колонки, индексы — нет: их создают в консоли или CLI Appwrite, а `awgen pull` снимает схему в `schema.snapshot.json`, и `awgen check` сверяет с ней сервер |
+| VectorsDB | нет; будет в 2.7.x (FRL-658): 13 методов клиента, 32 метода сервера и Embeddings |
+| DocumentsDB | нет; будет в 2.7.x (FRL-659): 16 методов клиента, 34 метода сервера. На сервере проверки DocumentsDB выключен для всего экземпляра |
+| Databases, старый API документов | нет; будет позже (FRL-662): почти все 72 метода в `dart_appwrite` устарели в пользу TablesDB |
+| Account на сервере (`dart_appwrite`) | нет; будет позже (FRL-661). Аккаунт пользователя на сервере — клиент `asUser` с его JWT |
+| Остальное серверное API (`dart_appwrite`): управление Functions и Sites, Project, Webhooks, Proxy, Migrations, провайдеры Messaging | нет; это настройка проекта, её задумано делать из спеки через `awgen`. Функции спеки на сервер уже выкладывает `awgen deploy` |
+
+**Сознательно не покрываем:**
+
+- **GraphQL** (`query`, `mutation`) — повторяет REST; типизировать ответы GraphQL — отдельная работа, а всё, что он даёт, есть в клиентах выше.
+- **Advisor** (`dart_appwrite`) — советы консоли о проекте, приложению не нужны.
+- **Health** — в `dart_appwrite 31.3.0` такого сервиса нет.
+- **`Client.ping()`** — проверка связи; ошибки клиентов и так говорят, что сервер недоступен (`NoConnection`).
+
+**Нет на сервере 2.7** — есть в SDK, но сервер 2.7.3 их не знает; покроем с той линейкой, где они появятся: Analytics, Apps и установки приложений в Teams, OAuth2 (Appwrite как провайдер), большая часть Organization, Push по MQTT в клиентском SDK (брокер на 1883 и 8883 не отвечает), а на сервере — Backups, Domains, Waf, Activities, выделенные базы Mongo, MySQL и PostgreSQL, окружения Project.
 
 ### Методы TablesDB клиентского SDK
 
