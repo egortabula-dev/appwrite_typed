@@ -11,3 +11,8 @@ export 'product_id.dart';
 export 'product_kind.dart';
 export 'product_operators.dart';
 export 'product_update_payload.dart';
+export 'store_create_payload.dart';
+export 'store_document.dart';
+export 'store_fields.dart';
+export 'store_id.dart';
+export 'store_update_payload.dart';

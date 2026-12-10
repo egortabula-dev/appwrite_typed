@@ -1,5 +1,6 @@
 import 'package:appwrite_typed_core/src/column_conversions.dart';
 import 'package:appwrite_typed_core/src/enum_value.dart';
+import 'package:appwrite_typed_core/src/geometry.dart';
 import 'package:appwrite_typed_core/src/wire.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -379,6 +380,111 @@ final class JsonColumn<R> {
 
   /// The column key on the server.
   final String key;
+
+  /// Rows where the column has no value.
+  EventFilter<R> isNull() => EventFilter._(
+    (p) => WireQuery.isNull('$p$key'),
+    (row) => row[key] == null,
+  );
+
+  /// Rows where the column has a value.
+  EventFilter<R> isNotNull() => EventFilter._(
+    (p) => WireQuery.isNotNull('$p$key'),
+    (row) => row[key] != null,
+  );
+}
+
+/// A geometry column: points, lines or polygons, as [G] says.
+///
+/// Every filter takes any [Geometry] to compare with: a point column can be
+/// asked for the rows within a polygon, a polygon column for the rows that
+/// cover a point. The server needs no index for them.
+///
+/// Realtime does not take these filters, and rows cannot be sorted by a
+/// geometry: only [isNull] and [isNotNull] go into a stream.
+final class GeometryColumn<R, G extends Geometry> {
+  /// Creates a reference to the column stored under [key].
+  const GeometryColumn(this.key);
+
+  /// The column key on the server.
+  final String key;
+
+  /// Rows whose geometry is closer to [from] than [meters].
+  ///
+  /// The distance is along the surface of the Earth, between the nearest
+  /// points of the two geometries.
+  ColumnFilter<R> distanceLessThan(Geometry from, num meters) => ColumnFilter._(
+    (p) => WireQuery.distanceLessThan('$p$key', from.toJson(), meters),
+  );
+
+  /// Rows whose geometry is farther from [from] than [meters].
+  ColumnFilter<R> distanceGreaterThan(Geometry from, num meters) =>
+      ColumnFilter._(
+        (p) => WireQuery.distanceGreaterThan('$p$key', from.toJson(), meters),
+      );
+
+  /// Rows whose geometry is exactly [meters] from [from].
+  ColumnFilter<R> distanceEqual(Geometry from, num meters) => ColumnFilter._(
+    (p) => WireQuery.distanceEqual('$p$key', from.toJson(), meters),
+  );
+
+  /// Rows whose geometry is not exactly [meters] from [from].
+  ColumnFilter<R> distanceNotEqual(Geometry from, num meters) => ColumnFilter._(
+    (p) => WireQuery.distanceNotEqual('$p$key', from.toJson(), meters),
+  );
+
+  /// Rows whose geometry shares at least one point with [other].
+  ColumnFilter<R> intersects(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.intersects('$p$key', other.toJson()));
+
+  /// Rows whose geometry shares no point with [other].
+  ColumnFilter<R> notIntersects(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.notIntersects('$p$key', other.toJson()));
+
+  /// Rows whose geometry crosses [other]: they share some inner points, but
+  /// not all.
+  ColumnFilter<R> crosses(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.crosses('$p$key', other.toJson()));
+
+  /// Rows whose geometry does not cross [other].
+  ColumnFilter<R> notCrosses(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.notCrosses('$p$key', other.toJson()));
+
+  /// Rows whose geometry overlaps [other]: of the same dimension, sharing
+  /// part of it, neither holding the other whole.
+  ColumnFilter<R> overlaps(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.overlaps('$p$key', other.toJson()));
+
+  /// Rows whose geometry does not overlap [other].
+  ColumnFilter<R> notOverlaps(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.notOverlaps('$p$key', other.toJson()));
+
+  /// Rows whose geometry touches [other]: their borders meet, their insides
+  /// do not.
+  ColumnFilter<R> touches(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.touches('$p$key', other.toJson()));
+
+  /// Rows whose geometry does not touch [other].
+  ColumnFilter<R> notTouches(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.notTouches('$p$key', other.toJson()));
+
+  /// Rows whose geometry covers [other]: no point of [other] lies outside
+  /// it. A delivery area that covers the address of an order.
+  ColumnFilter<R> covers(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.covers('$p$key', other.toJson()));
+
+  /// Rows whose geometry does not cover [other].
+  ColumnFilter<R> notCovers(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.notCovers('$p$key', other.toJson()));
+
+  /// Rows whose geometry is the same shape as [other].
+  ColumnFilter<R> spatialEquals(Geometry other) =>
+      ColumnFilter._((p) => WireQuery.spatialEquals('$p$key', other.toJson()));
+
+  /// Rows whose geometry is not the same shape as [other].
+  ColumnFilter<R> notSpatialEquals(Geometry other) => ColumnFilter._(
+    (p) => WireQuery.notSpatialEquals('$p$key', other.toJson()),
+  );
 
   /// Rows where the column has no value.
   EventFilter<R> isNull() => EventFilter._(

@@ -2,7 +2,9 @@
 
 > What the typed Appwrite clients share, on the device and on the server.
 
-Typed filters, sorts and column operators, pages of rows that decode one by
+Typed filters, sorts and column operators, geometries of point, line and
+polygon columns (`GeoPoint`, `GeoLine`, `GeoPolygon`) with their filters by
+distance and shape, pages of rows that decode one by
 one (`PartialList`, `MappingFailure`), the `Option` mapper, enum values,
 the failures every operation shares, `ClientObserver`, `RetryPolicy` and
 call timeouts. The account of a user, `AuthAccount` with its targets, its

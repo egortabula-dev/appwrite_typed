@@ -105,7 +105,7 @@ YAML-спеки рабочий пакет.
 | [`packages/appwrite_typed_server`](../appwrite_typed_server) | Серверное ядро, Dart `^3.8`: общее ядро поверх SDK `dart_appwrite` и подключение функции к серверу, `AppwriteServer` |
 | [`packages/appwrite_typed_gen`](../appwrite_typed_gen) | Генератор, Dart CLI |
 | [`examples/orders`](../../examples/orders) | Пример со связью и политикой прав: спека, снимок схемы и сгенерированный `orders_client` с тестами |
-| [`examples/catalog`](../../examples/catalog) | Пример без связей: условие таблицы `where`, ключи в snake_case, значения по умолчанию, enum с дефисом; клиент для Flutter только читает, `products_server` — та же таблица для сервера, `target: server` |
+| [`examples/catalog`](../../examples/catalog) | Пример без связей: условие таблицы `where`, ключи в snake_case, значения по умолчанию, enum с дефисом; клиент для Flutter только читает, `products_server` — та же таблица для сервера, `target: server`; таблица `stores` с колонками геометрии и гео-фильтрами |
 | [`examples/leads`](../../examples/leads) | Свои типы колонок: JSON в текстовых колонках по структурам из спеки, `Uri` и `Duration`. Снимок написан руками, живых тестов нет |
 | [`examples/reports`](../../examples/reports) | Функция из спеки: клиент `reports_client`, пакет самой функции `reports_function` (маршруты в `lib/routes.dart` и `test/` написаны руками) и `reports_e2e`, написанный руками целиком: клиент против функции в процессе и живой тест с выкаткой на сервер. Снимок не нужен |
 | [`examples/blog`](../../examples/blog) | Проект с тестового сервера: одна спека, два пакета. `users_client` и `posts_client` со связью поста на автора и комментариями к посту, `auth_client` и `accounts_server` — пользователи проекта на сервере, `users`. Снимок забран командой `pull`, у пакетов есть живые тесты |
@@ -4488,7 +4488,7 @@ Fill the column in, or make it optional on the server.
 | Часть | Что можно |
 |---|---|
 | Колонка | ключ колонки, `$id`, `$createdAt`, `$updatedAt`, колонка связанной строки через точку: `customer.name` |
-| Оператор | `==`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `notIn`, `between`, `notBetween` (два значения: `views between $from $to`), `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `contains`, `notContains`, `containsAny`, `containsAll`, `search`, `notSearch`, `regex`, без значения: `isNull`, `isNotNull` |
+| Оператор | `==`, `!=`, `>`, `>=`, `<`, `<=`, `in`, `notIn`, `between`, `notBetween` (два значения: `views between $from $to`), `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `contains`, `notContains`, `containsAny`, `containsAll`, `search`, `notSearch`, `regex`, гео-операторы (см. «Геометрия»), без значения: `isNull`, `isNotNull` |
 | Значение | `$имя` — параметр метода, его тип выводится из колонки; `$?имя` — необязательный параметр; либо литерал: `true`, `42`, `'text'`, дата `'2026-01-31'` или `'2026-01-31T10:00:00Z'` (без смещения — UTC), значение enum без кавычек, список `[a, b]` для `in` и `notIn` |
 | Сортировка | элемент списка `orderBy`: `- <колонка>` — по возрастанию, `- <колонка>: desc` — по убыванию (`asc` тоже можно написать явно), `- random` — в случайном порядке. В одну строку: `orderBy: [name]`, `orderBy: [{views: desc}, name]` |
 | `limit: 10` | значение параметра `limit` метода по умолчанию вместо 25: «десять самых читаемых». При вызове его по-прежнему можно задать |
@@ -4507,6 +4507,7 @@ Fill the column in, or make it optional on the server.
 | массив | `contains`, `notContains`, `containsAny`, `containsAll` | нет |
 | JSON | только `isNull` и `isNotNull` | нет |
 | связь | только `isNull` и `isNotNull`; сравнивается колонка связанной строки: `customer.name` | нет |
+| геометрия | `distanceLessThan`, `distanceGreaterThan`, `distanceEqual`, `distanceNotEqual`, `intersects`, `crosses`, `overlaps`, `touches`, `covers`, `spatialEquals` и их `not…` | нет |
 
 Генератор останавливается с понятной ошибкой, если колонки нет в схеме,
 оператор неизвестен или не работает на этой колонке, литерал не подходит ей по
@@ -4550,6 +4551,58 @@ getLikedOrViewedPosts:
 
 Каждый следующий — подтип предыдущего. `Filter.or([PostFields.user.where(...)])`
 не скомпилируется.
+
+#### Геометрия
+
+Колонки `point`, `linestring` и `polygon` читаются и пишутся как `GeoPoint`,
+`GeoLine` и `GeoPolygon` из ядра. Координаты — долгота, потом широта, как их
+хранит сервер: `GeoPoint(longitude: 37.62, latitude: 55.75)` — это Москва.
+Полигон — список колец: первое внешнее, остальные — дыры; кольцо замкнуто,
+последняя точка равна первой, и точек в нём не меньше четырёх.
+
+```yaml
+stores:
+  queries:
+    getStoresNear:
+      where:
+        - location distanceLessThan $point $meters
+      orderBy:
+        - name
+    getStoresWithin5Km:
+      where:
+        - location distanceLessThan $point 5000
+    getStoresDeliveringTo:
+      where:
+        - delivery_area covers $address
+```
+
+```dart
+final near = await stores
+    .getStoresNear(point: here, meters: 2000)
+    .run();
+final custom = await stores.getStores(
+  where: [StoreFields.deliveryArea.covers(order.address)],
+).run();
+```
+
+- **Операторы.** `distanceLessThan`, `distanceGreaterThan`, `distanceEqual`,
+  `distanceNotEqual` берут геометрию и расстояние: `<колонка> <оператор>
+  $точка $метры` или с числом метров. Остальные — `intersects`, `crosses`,
+  `overlaps`, `touches`, `covers`, `spatialEquals` и их `not…` — берут одну
+  геометрию: `<колонка> covers $адрес`.
+- **Параметр — любая геометрия.** Его тип — `Geometry`: точку можно искать
+  внутри полигона, полигон — по точке, которую он покрывает. Расстояние —
+  `double`, в метрах, по поверхности Земли между ближайшими точками.
+- **Литералом геометрию в спеке не пишут:** только параметром.
+- **Сортировки по геометрии нет,** как и `by`, агрегатов кроме `count` и
+  `groupBy`. Сортировку по расстоянию сервер 2.7 не делает.
+- **Realtime гео-фильтров не берёт:** в `streams` и в `where` таблицы годятся
+  только `isNull` и `isNotNull`.
+- **Индекс не нужен.** Сервер выполняет гео-фильтры и без индекса `spatial`,
+  и `awgen indexes` его не предлагает.
+- **Значения проверяет сервер.** Долгота вне −180…180, широта вне −90…90,
+  незамкнутое кольцо — это `…Rejected` с текстом сервера, например
+  `Latitude (y) must be between -90 and 90, got 95`.
 
 #### Одна строка по уникальной колонке: `by`
 
@@ -4936,7 +4989,7 @@ class CachedPost with CachedPostMappable { ... }
 | `where`, `orderBy`, `limit` у связи к одной строке, на втором уровне, вне именованного запроса; фильтр через две связи, поиск, `random` | См. «Сколько связанных строк» |
 | В `streams` оператор, которого не понимает Realtime, колонка связи или массива, фильтр через связь; поток без `where` или без `watch` в `operations` | См. «Именованные потоки» |
 | Параметр запроса с именем, которое у метода уже есть (`$limit`, `$postId` в запросе по `$id`) | Переименовать параметр |
-| Колонка геометрии | Не поддержано |
+| Геометрия в `orderBy`, в `by`, в `where` таблицы и потока, в агрегатах (кроме `count`) и в `groupBy`; геометрия, записанная в спеке литералом | Передать её параметром; см. «Геометрия» |
 | `json` или `convert` на колонке не того типа, на массиве, на колонке из `files`, на колонке со значением по умолчанию (кроме `duration`) | Убрать ключ или изменить колонку; см. «Свои типы колонок» |
 | Структура, которой не владеет ни одна колонка; структура, вложенная в себя; ссылка на неописанную структуру | Исправить `structs` |
 | Оператор не работает на колонке этого типа; сортировка по массиву или связи | Взять оператор из сообщения; см. «Именованные запросы» |
@@ -6126,7 +6179,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | любой тип с `array: true` | `List<T>`; у enum и при чтении, и при записи `List<EnumValue<T>>` | поддержано |
 | `relationship` к одной строке: many-to-one, one-to-one, дочерняя сторона one-to-many | `Option<Модель>`, при записи `Option<Id>` | поддержано, два уровня связей |
 | `relationship` ко многим строкам: one-to-many, many-to-many, дочерняя сторона many-to-one | `List<Модель>`, при записи `List<Id>` | поддержано, два уровня связей; `where`, `orderBy`, `limit` в именованном запросе |
-| `point`, `linestring`, `polygon` | — | нет |
+| `point`, `linestring`, `polygon` | `GeoPoint`, `GeoLine`, `GeoPolygon`; в фильтрах `GeometryColumn`, см. «Геометрия» | поддержано; массивов геометрии сервер 2.7 не делает |
 
 ## Query
 
@@ -6146,6 +6199,7 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Пустые значения | `isNull`, `isNotNull` — у всех колонок, включая массивы |
 | Строки | `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `contains`, `notContains`, `regex`, `search`, `notSearch` |
 | Массивы | `containsAny`, `containsAll`, `notContains` |
+| Геометрия | `distanceEqual`, `distanceNotEqual`, `distanceGreaterThan`, `distanceLessThan` — в метрах; `intersects`, `notIntersects`, `crosses`, `notCrosses`, `overlaps`, `notOverlaps`, `touches`, `notTouches`, `covers`, `notCovers`, `spatialEquals`, `notSpatialEquals` — у колонок `point`, `linestring`, `polygon`, см. «Геометрия» |
 | Логика | `or`, `and` |
 | Сортировка | `orderAsc`, `orderDesc`, `orderRandom` |
 | Страницы | `limit`, `offset`, `cursorAfter`, `cursorBefore` |
@@ -6166,7 +6220,6 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 | Произвольная выборка колонок при вызове | `select` параметром метода | Тип результата зависел бы от аргумента. Набор колонок задаётся в спеке: `columns` для самой строки, `relations` для связанной |
 | Редкие агрегации | `stddevPop`, `stddevSamp`, `varPop`, `varSamp`, `bitAnd`, `bitOr`, `bitXor`, `distinct` | `stddev` и `variance` покрывают основной случай; побитовые и `distinct` не понадобились |
 | Соединения | `join`, `leftJoin`, `rightJoin`, `fullOuterJoin`, `crossJoin`, `on` | То же |
-| Геометрия | `distanceEqual`, `distanceNotEqual`, `distanceGreaterThan`, `distanceLessThan`, `intersects`, `notIntersects`, `crosses`, `notCrosses`, `overlaps`, `notOverlaps`, `touches`, `notTouches`, `covers`, `notCovers`, `spatialEquals`, `notSpatialEquals` | Колонки геометрии не поддержаны |
 | Векторы | `vectorDot`, `vectorCosine`, `vectorEuclidean` | Векторные колонки не поддержаны |
 | Прочее | `exists`, `notExists`, `elemMatch` | Для таблиц без схемы и массивов объектов |
 
@@ -7042,8 +7095,8 @@ url попадает «not a url», `append` к email и к enum проходи�
 Живой тест `examples/catalog/products_server/test/live/products_live_test.dart`,
 Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `ProductsClient`
 пакета с `target: server`. Клиент берёт базу параметром, поэтому тест создаёт
-свою базу `frl388_<случайное>` с таблицей `products` из снимка и в конце
-удаляет её.
+свою базу `frl388_<случайное>` с таблицами `products` и `stores` из снимка и
+в конце удаляет её.
 
 | Что | Результат |
 |---|---|
@@ -7073,6 +7126,13 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `Prod
 | `TransactionsClient.commit` из двух `operations.createProduct` и `operations.incrementProduct` | обе строки, счётчик увеличен |
 | `TransactionsClient.run` со `staged(...).deleteProduct`, и тело отказывает | транзакция откачена, строка на месте, ошибка тела как есть |
 | `run` со `staged(...).deleteProduct` и `staged(...).updateProduct` | строка удалена, другая изменена |
+| `createStore` с точкой, линией и полигоном; `pickup` не передан | строка, геометрия та же, `pickup` — точка по умолчанию сервера |
+| `getStore` | `GeoLine` и `GeoPolygon` равны записанным |
+| `getStoresNear` от Москвы, 650 км; `getStoresWithin5Km` | Москва и Петербург (635 км), без Казани (720 км); только Москва |
+| `getStoresDeliveringTo` с точкой внутри зоны Казани; `getStoresOnRoute` с полигоном поперёк маршрута и без него | Казань; Москва; все строки с зоной доставки |
+| `getStores` с `Filter.or` из `route.isNotNull()` и `location.spatialEquals` | обе строки |
+| `updateStore` с новой точкой, затем `getStoresNear` на 10 км | строка найдена на новом месте |
+| `createStore` с широтой 95 | `CreateStoreRejected` с текстом сервера |
 
 ### Пользователи проекта на сервере
 

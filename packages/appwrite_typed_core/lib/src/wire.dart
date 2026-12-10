@@ -139,6 +139,117 @@ abstract final class WireQuery {
 
   /// `offset`.
   static String offset(int offset) => _wire('offset', null, offset);
+
+  /// [method] of the distance from [geometry], in its wire form: in meters
+  /// when [meters], else in the degrees of the coordinates.
+  static String _distance(
+    String method,
+    String attribute,
+    Object geometry,
+    num distance, {
+    required bool meters,
+  }) => _wire(method, attribute, [
+    [geometry, distance, meters],
+  ]);
+
+  /// `distanceEqual`.
+  static String distanceEqual(
+    String attribute,
+    Object geometry,
+    num distance, {
+    bool meters = true,
+  }) =>
+      _distance('distanceEqual', attribute, geometry, distance, meters: meters);
+
+  /// `distanceNotEqual`.
+  static String distanceNotEqual(
+    String attribute,
+    Object geometry,
+    num distance, {
+    bool meters = true,
+  }) => _distance(
+    'distanceNotEqual',
+    attribute,
+    geometry,
+    distance,
+    meters: meters,
+  );
+
+  /// `distanceGreaterThan`.
+  static String distanceGreaterThan(
+    String attribute,
+    Object geometry,
+    num distance, {
+    bool meters = true,
+  }) => _distance(
+    'distanceGreaterThan',
+    attribute,
+    geometry,
+    distance,
+    meters: meters,
+  );
+
+  /// `distanceLessThan`.
+  static String distanceLessThan(
+    String attribute,
+    Object geometry,
+    num distance, {
+    bool meters = true,
+  }) => _distance(
+    'distanceLessThan',
+    attribute,
+    geometry,
+    distance,
+    meters: meters,
+  );
+
+  /// `intersects`, with [geometry] in its wire form.
+  static String intersects(String attribute, Object geometry) =>
+      _wire('intersects', attribute, [geometry]);
+
+  /// `notIntersects`, with [geometry] in its wire form.
+  static String notIntersects(String attribute, Object geometry) =>
+      _wire('notIntersects', attribute, [geometry]);
+
+  /// `crosses`, with [geometry] in its wire form.
+  static String crosses(String attribute, Object geometry) =>
+      _wire('crosses', attribute, [geometry]);
+
+  /// `notCrosses`, with [geometry] in its wire form.
+  static String notCrosses(String attribute, Object geometry) =>
+      _wire('notCrosses', attribute, [geometry]);
+
+  /// `overlaps`, with [geometry] in its wire form.
+  static String overlaps(String attribute, Object geometry) =>
+      _wire('overlaps', attribute, [geometry]);
+
+  /// `notOverlaps`, with [geometry] in its wire form.
+  static String notOverlaps(String attribute, Object geometry) =>
+      _wire('notOverlaps', attribute, [geometry]);
+
+  /// `touches`, with [geometry] in its wire form.
+  static String touches(String attribute, Object geometry) =>
+      _wire('touches', attribute, [geometry]);
+
+  /// `notTouches`, with [geometry] in its wire form.
+  static String notTouches(String attribute, Object geometry) =>
+      _wire('notTouches', attribute, [geometry]);
+
+  /// `covers`, with [geometry] in its wire form.
+  static String covers(String attribute, Object geometry) =>
+      _wire('covers', attribute, [geometry]);
+
+  /// `notCovers`, with [geometry] in its wire form.
+  static String notCovers(String attribute, Object geometry) =>
+      _wire('notCovers', attribute, [geometry]);
+
+  /// `spatialEquals`, with [geometry] in its wire form.
+  static String spatialEquals(String attribute, Object geometry) =>
+      _wire('spatialEquals', attribute, [geometry]);
+
+  /// `notSpatialEquals`, with [geometry] in its wire form.
+  static String notSpatialEquals(String attribute, Object geometry) =>
+      _wire('notSpatialEquals', attribute, [geometry]);
 }
 
 /// What `arrayFilter` keeps, as the SDK `Condition` names it.

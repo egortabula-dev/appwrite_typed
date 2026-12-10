@@ -9,7 +9,121 @@ import 'package:test/test.dart';
 final String _at = DateTime.utc(2026, 1, 2, 3, 4, 5).toIso8601String();
 
 /// Each case is the name, the string of the core and the one of the SDK.
+const _polygon = [
+  [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 0],
+  ],
+];
+
 final _queries = <(String, String Function(), String Function())>[
+  (
+    'distanceEqual',
+    () => WireQuery.distanceEqual('a', [1.5, 2], 300),
+    () => Query.distanceEqual('a', [1.5, 2], 300),
+  ),
+  (
+    'distanceEqual in degrees',
+    () => WireQuery.distanceEqual('a', [1.5, 2], 3, meters: false),
+    () => Query.distanceEqual('a', [1.5, 2], 3, false),
+  ),
+  (
+    'distanceNotEqual',
+    () => WireQuery.distanceNotEqual('a', [1.5, 2], 300),
+    () => Query.distanceNotEqual('a', [1.5, 2], 300),
+  ),
+  (
+    'distanceNotEqual in degrees',
+    () => WireQuery.distanceNotEqual('a', [1.5, 2], 3, meters: false),
+    () => Query.distanceNotEqual('a', [1.5, 2], 3, false),
+  ),
+  (
+    'distanceGreaterThan',
+    () => WireQuery.distanceGreaterThan('a', [1.5, 2], 300),
+    () => Query.distanceGreaterThan('a', [1.5, 2], 300),
+  ),
+  (
+    'distanceGreaterThan in degrees',
+    () => WireQuery.distanceGreaterThan(
+      'a',
+      [1.5, 2],
+      3,
+      meters: false,
+    ),
+    () => Query.distanceGreaterThan('a', [1.5, 2], 3, false),
+  ),
+  (
+    'distanceLessThan',
+    () => WireQuery.distanceLessThan('a', [1.5, 2], 300),
+    () => Query.distanceLessThan('a', [1.5, 2], 300),
+  ),
+  (
+    'distanceLessThan in degrees',
+    () => WireQuery.distanceLessThan('a', [1.5, 2], 3, meters: false),
+    () => Query.distanceLessThan('a', [1.5, 2], 3, false),
+  ),
+  (
+    'intersects',
+    () => WireQuery.intersects('a', _polygon),
+    () => Query.intersects('a', _polygon),
+  ),
+  (
+    'notIntersects',
+    () => WireQuery.notIntersects('a', _polygon),
+    () => Query.notIntersects('a', _polygon),
+  ),
+  (
+    'crosses',
+    () => WireQuery.crosses('a', _polygon),
+    () => Query.crosses('a', _polygon),
+  ),
+  (
+    'notCrosses',
+    () => WireQuery.notCrosses('a', _polygon),
+    () => Query.notCrosses('a', _polygon),
+  ),
+  (
+    'overlaps',
+    () => WireQuery.overlaps('a', _polygon),
+    () => Query.overlaps('a', _polygon),
+  ),
+  (
+    'notOverlaps',
+    () => WireQuery.notOverlaps('a', _polygon),
+    () => Query.notOverlaps('a', _polygon),
+  ),
+  (
+    'touches',
+    () => WireQuery.touches('a', _polygon),
+    () => Query.touches('a', _polygon),
+  ),
+  (
+    'notTouches',
+    () => WireQuery.notTouches('a', _polygon),
+    () => Query.notTouches('a', _polygon),
+  ),
+  (
+    'covers',
+    () => WireQuery.covers('a', _polygon),
+    () => Query.covers('a', _polygon),
+  ),
+  (
+    'notCovers',
+    () => WireQuery.notCovers('a', _polygon),
+    () => Query.notCovers('a', _polygon),
+  ),
+  (
+    'spatialEquals',
+    () => WireQuery.spatialEquals('a', _polygon),
+    () => Query.spatialEquals('a', _polygon),
+  ),
+  (
+    'notSpatialEquals',
+    () => WireQuery.notSpatialEquals('a', _polygon),
+    () => Query.notSpatialEquals('a', _polygon),
+  ),
   ('equal', () => WireQuery.equal('a', 1), () => Query.equal('a', 1)),
   (
     'equal of a list',

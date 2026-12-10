@@ -9,3 +9,4 @@ export 'package:appwrite_typed/appwrite_typed.dart';
 export 'src/exceptions/exceptions.dart';
 export 'src/models/models.dart';
 export 'src/products_client.dart';
+export 'src/stores_client.dart';
