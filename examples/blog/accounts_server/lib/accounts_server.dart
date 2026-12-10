@@ -5,6 +5,7 @@
 library;
 
 export 'package:appwrite_typed_server/appwrite_typed_server.dart';
+export 'src/caller_account_client.dart';
 export 'src/models/models.dart';
 export 'src/project_messaging_client.dart';
 export 'src/project_teams_client.dart';

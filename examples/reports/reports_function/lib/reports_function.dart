@@ -7,6 +7,7 @@ library;
 export 'package:appwrite_functions_router/appwrite_functions_router.dart';
 export 'package:appwrite_typed_server/appwrite_typed_server.dart';
 export 'src/generated/clients.dart';
+export 'src/generated/clients/caller_account_client.dart';
 export 'src/generated/clients/exceptions/exceptions.dart';
 export 'src/generated/clients/models/models.dart';
 export 'src/generated/clients/project_users_client.dart';

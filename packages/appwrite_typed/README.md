@@ -94,6 +94,7 @@ YAML-спеки рабочий пакет.
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
 | Файлы на сервере: клиенты бакетов в пакете с `target: server`, `BucketFiles` для бакета по id, бакеты `ProjectBuckets`, токены файлов `tokens` | есть, проверено на сервере |
 | Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, MFA, цели, личности, членства, passkeys, импорт с хешами, удаление | есть, проверено на сервере |
+| Аккаунт того, кто вызвал функцию, по его JWT: `CallerAccountClient` и `caller` у функции с `uses.users` | есть, проверено на сервере |
 | Свои типы колонок: JSON в текстовой колонке, `Uri`, `Duration` | есть, проверено на сервере |
 | Данные для тестов приложения: `fakePost()` и сравнение страниц, `testing` | есть |
 | Клиент в памяти для тестов приложения | нет |
@@ -2886,8 +2887,13 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
   таблиц и настройки бакетов клиенты не читают. Права ключа
   в Appwrite — на весь проект, а не на таблицу: «не шире нужного» значит
   «без лишних видов прав». `awgen deploy` даёт функции эти scopes сам.
-- **От имени пользователя** клиентов нет: только с ключом функции. Клиенты с
-  правами вызвавшего пользователя можно собрать вручную:
+- **Аккаунт вызвавшего.** С `uses.users` у клиентов есть и `caller`:
+  `Option<CallerAccountClient>`, аккаунт пользователя, который вызвал
+  функцию, с его правами — по JWT из `x-appwrite-user-jwt`. `None`, когда
+  функцию вызвал не вошедший пользователь, ключ или расписание. См.
+  «Аккаунт того, кто вызвал функцию». Таблицы и бакеты от имени
+  пользователя клиенты не дают: только с ключом функции. С правами
+  вызвавшего их можно собрать вручную:
   `ReportsClients(tablesDB: TablesDB(server.asUser...), databaseId: ...)`.
 - **Тесты** подставляют свои клиенты, как `env`:
 
@@ -6015,6 +6021,61 @@ await users
 (`listLogs`) в `dart_appwrite` 31.3.0 нет. Функция получает этот клиент
 через `uses.users`, см. «Таблицы и службы внутри функции: `uses`».
 
+### Аккаунт того, кто вызвал функцию: `CallerAccountClient`
+
+`ProjectUsersClient` работает с ключом и с любым пользователем проекта.
+Когда функцию вызвал вошедший пользователь, Appwrite передаёт его JWT в
+`x-appwrite-user-jwt`, и функция может действовать от его имени, с его
+правами: прочитать его аккаунт, поменять имя или настройки, закончить
+сессии. Для этого пакет с `users` получает и `CallerAccountClient` — те же
+`AuthUser`, `AuthPrefs` и `AuthLabel`, что у `ProjectUsersClient`:
+
+```dart
+final server = AppwriteServer.fromHeaders(
+  headers,
+  endpoint: endpoint,
+  project: project,
+).getOrElse((failure) => throw failure);
+
+final caller = server.asUser.map(
+  (client) => CallerAccountClient(account: Account(client)),
+);
+// В функции с uses.users то же самое — clients.caller.
+```
+
+| Метод | Что делает |
+|---|---|
+| `get` | аккаунт вызвавшего, `AuthUser` |
+| `sessions`, `session` | его сессии; одна по id, без id — та, что за JWT |
+| `identities`, `mfaFactors` | его аккаунты у OAuth-провайдеров; какие вторые факторы он может пройти |
+| `updateName`, `updatePrefs` | имя, настройки целиком |
+| `updateEmail`, `updatePhone` | почта, телефон — с текущим паролем; новые не подтверждены |
+| `updatePassword` | новый пароль с текущим; у аккаунта без пароля (OAuth) — `oldPassword: None()` |
+| `enableMfa`, `disableMfa` | спрашивать ли второй фактор при входе |
+| `deactivate` | пользователь сам блокирует аккаунт; снять блокировку может только ключ |
+| `endSession`, `endOtherSessions`, `endAllSessions` | выход: на одном устройстве (без id — там, где JWT), везде кроме текущего, везде |
+| `removeIdentity` | отвязать аккаунт OAuth-провайдера |
+
+Ошибки — `GetCallerException` у чтений и `UpdateCallerException` у
+изменений. Варианты: `NotSignedIn` — JWT нет, он неверный, истёк или его
+сессия закончилась; `Blocked` — аккаунт заблокирован; `MfaRequired` — сессия
+ещё не прошла второй фактор; `NotFound` — нет такой сессии или личности;
+`WrongPassword` — неверный текущий пароль; `AlreadyExists` — почта или
+телефон заняты другим аккаунтом; `PasswordRejected` — политика паролей
+проекта; `Rejected` — сервер не принял значение; `Malformed` — настройки не
+разобрались в модель спеки; и общие `NoConnection`, `TimedOut`, `Forbidden`,
+`RateLimited`, `ServerError`, `Unexpected`.
+
+Не взяты: вход и выход по паролю, коду, ссылке и OAuth — на сервере сессию
+создаёт ключ, `ProjectUsersClient.createUserSession`; JWT от имени JWT
+сервер не выдаёт (`403`), его делает ключ, `createUserJwt`; push-цели — их
+регистрирует само устройство; passkeys, приложение-аутентификатор и коды
+восстановления — их настраивает пользователь в приложении; подтверждение
+почты и телефона и восстановление пароля — письмо и код уходят пользователю
+из приложения; членства — `ProjectUsersClient.getUserMemberships` с id из
+`get`; согласия и устройства OAuth2 и вход через LDAP — их нет на сервере
+2.7.
+
 ### Файлы и бакеты на сервере: `buckets` и `ProjectBuckets`
 
 Пакет с `target: server` описывает `buckets` так же, как клиентский, только
@@ -6521,7 +6582,7 @@ SDK, которых на 2.7 нет, в счёт не идут. Состояни
 | Embeddings на сервере (`dart_appwrite`) | единственный метод, `createTextEmbeddings`: `TextEmbeddingsClient` |
 | DocumentsDB | нет; будет в 2.7.x (FRL-659): 16 методов клиента, 34 метода сервера. На сервере проверки DocumentsDB выключен для всего экземпляра |
 | Databases, старый API документов | нет; будет позже (FRL-662): почти все 72 метода в `dart_appwrite` устарели в пользу TablesDB |
-| Account на сервере (`dart_appwrite`) | нет; будет позже (FRL-661). Аккаунт пользователя на сервере — клиент `asUser` с его JWT |
+| Account на сервере (`dart_appwrite`) | аккаунт вызвавшего по его JWT, `CallerAccountClient` пакета с `users` или `caller` функции: 15 методов SDK — чтение аккаунта, сессий, личностей и факторов; имя, почта, телефон, пароль, настройки, MFA, блокировка; выход и отвязка личности. Вход, push-цели, passkeys, аутентификатор и коды восстановления, подтверждение и восстановление — на устройстве, см. «Аккаунт того, кто вызвал функцию» |
 | Остальное серверное API (`dart_appwrite`): управление Functions и Sites, Project, Webhooks, Proxy, Migrations, провайдеры Messaging | нет; это настройка проекта, её задумано делать из спеки через `awgen`. Функции спеки на сервер уже выкладывает `awgen deploy` |
 
 **Сознательно не покрываем:**
@@ -7527,6 +7588,23 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `Prod
 | `getStores` с `Filter.or` из `route.isNotNull()` и `location.spatialEquals` | обе строки |
 | `updateStore` с новой точкой, затем `getStoresNear` на 10 км | строка найдена на новом месте |
 | `createStore` с широтой 95 | `CreateStoreRejected` с текстом сервера |
+
+### Аккаунт того, кто вызвал функцию
+
+Живой тест `examples/blog/accounts_server/test/live/caller_live_test.dart`,
+Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный
+`CallerAccountClient` с JWT пользователя, как его получает функция. Ключ
+создаёт пользователей `frl661a_<случайное>` и `frl661b_<случайное>`,
+сессии и JWT и в конце удаляет пользователей.
+
+| Что | Результат |
+|---|---|
+| `get`, `updateName`, `updateEmail`, `updatePrefs`, `updatePassword` | аккаунт того, чей JWT; изменения видны и ключу |
+| `updateEmail` с неверным паролем; с почтой другого пользователя; пароль из 5 знаков; `removeIdentity` и `session` с чужим id | `UpdateCallerWrongPassword`, `UpdateCallerAlreadyExists` (сервер отвечает `user_target_already_exists`), `UpdateCallerRejected`, `UpdateCallerNotFound`, `GetCallerNotFound` |
+| `sessions`, `session`, `identities`, `mfaFactors`, `enableMfa`, `disableMfa` | обе сессии, текущая — та, что за JWT; пусто; пусто; MFA включается и выключается |
+| `endOtherSessions`, затем `get` с JWT другой сессии; `endSession`, затем `get` | `GetCallerNotSignedIn` у другой, своя работает; затем `GetCallerNotSignedIn` и у своей |
+| Неверный JWT; `deactivate`, затем `get` | `GetCallerNotSignedIn`; `GetCallerBlocked` (`user_blocked`, `403`), ключ видит аккаунт выключенным |
+| Запросом к API: JWT от имени JWT, `POST /account/jwts` | `403`: поэтому `createJwt` у клиента нет |
 
 ### Пользователи проекта на сервере
 

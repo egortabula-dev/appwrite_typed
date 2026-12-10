@@ -643,6 +643,32 @@ void main() {
       );
     });
 
+    test('give the account of the user who called the function with the '
+        'users', () {
+      // Act
+      final files = functionPackage(_spec(services, database: null)).files;
+
+      // Assert
+      expect(
+        files.keys,
+        contains('lib/src/generated/clients/caller_account_client.dart'),
+      );
+      final clients = _squashed(files['lib/src/generated/clients.dart']!);
+      expect(
+        clients,
+        allOf([
+          contains('Option<Account>callerAccount=constOption.none(),'),
+          contains(
+            'userJwt:Option.fromNullable(context.req.headers.userJwt),',
+          ),
+          contains('callerAccount:server.asUser.map(Account.new),'),
+          contains(
+            'latefinalOption<CallerAccountClient>caller=_callerAccount.map(',
+          ),
+        ]),
+      );
+    });
+
     test('name the scopes of the key from what is used', () {
       // Act
       final files = functionPackage(_spec(services, database: null)).files;

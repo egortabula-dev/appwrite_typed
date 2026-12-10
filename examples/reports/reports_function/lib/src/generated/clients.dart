@@ -6,6 +6,7 @@ import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:dart_appwrite/enums.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:reports_function/src/generated/clients/caller_account_client.dart';
 import 'package:reports_function/src/generated/clients/project_users_client.dart';
 import 'package:reports_function/src/generated/clients/report_views_client.dart';
 
@@ -31,11 +32,13 @@ final class ReportsClients {
     required TablesDB tablesDB,
     required Users users,
     required this.databaseId,
+    Option<Account> callerAccount = const Option.none(),
     Option<ClientObserver> observer = const Option.none(),
     Option<Duration> timeout = const Some(defaultCallTimeout),
     Option<RetryPolicy> retry = const Option.none(),
   }) : _tablesDB = tablesDB,
        _users = users,
+       _callerAccount = callerAccount,
        _observer = observer,
        _timeout = timeout,
        _retry = retry;
@@ -50,6 +53,9 @@ final class ReportsClients {
   ///
   /// Throws [ServerSetupFailure] when the execution has no key, or the
   /// environment has no endpoint or project of a function.
+  ///
+  /// When a signed-in user called the function, [caller] acts as them with
+  /// the token in `x-appwrite-user-jwt`.
   factory ReportsClients.forExecution(
     RouteRequest request, {
     Option<ClientObserver> observer = const Option.none(),
@@ -60,10 +66,12 @@ final class ReportsClients {
       endpoint: context.env.apiEndpoint,
       project: context.env.projectId,
       apiKey: context.req.headers.apiKey,
+      userJwt: Option.fromNullable(context.req.headers.userJwt),
     ).fold((failure) => throw failure, (server) => server);
     return ReportsClients(
       tablesDB: TablesDB(server.client),
       users: Users(server.client),
+      callerAccount: server.asUser.map(Account.new),
       databaseId:
           context.env.variable('APPWRITE_TYPED_DATABASE_ID') ??
           reportsDatabaseId,
@@ -77,6 +85,7 @@ final class ReportsClients {
 
   final TablesDB _tablesDB;
   final Users _users;
+  final Option<Account> _callerAccount;
 
   /// The id of the database the clients of the tables work in.
   final String databaseId;
@@ -110,5 +119,16 @@ final class ReportsClients {
     observer: _observer,
     timeout: _timeout,
     retry: _retry,
+  );
+
+  /// The account of the user who called the function, acting as them:
+  /// `None` when nobody signed in called it.
+  late final Option<CallerAccountClient> caller = _callerAccount.map(
+    (account) => CallerAccountClient(
+      account: account,
+      observer: _observer,
+      timeout: _timeout,
+      retry: _retry,
+    ),
   );
 }
