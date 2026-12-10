@@ -1656,6 +1656,261 @@ void main() {
     });
   });
 
+  group('passkeys', () {
+    const options = {
+      'challenge': 'c',
+      'rp': {'id': 'example.com'},
+    };
+    models.Passkey passkey({String id = 'pk1', String accessedAt = ''}) =>
+        models.Passkey(
+          $id: id,
+          $createdAt: '2026-01-02T03:04:05.000+00:00',
+          $updatedAt: '2026-01-02T03:04:05.000+00:00',
+          name: 'Phone',
+          accessedAt: accessedAt,
+        );
+    final challenge = models.PasskeyChallenge(
+      $id: 'ch1',
+      $createdAt: '2026-01-02T03:04:05.000+00:00',
+      passkeyId: 'pk1',
+      expire: '2026-01-02T03:09:05.000+00:00',
+      publicKey: options,
+    );
+    const credential = {'id': 'cred', 'type': 'public-key'};
+
+    test('are listed', () async {
+      // Arrange
+      when(() => account.listPasskeys()).thenAnswer(
+        (_) async => models.PasskeyList(
+          total: 2,
+          passkeys: [
+            passkey(),
+            passkey(id: 'pk2', accessedAt: '2026-02-01T00:00:00.000+00:00'),
+          ],
+        ),
+      );
+
+      // Act
+      final passkeys = _right(await auth.getPasskeys().run());
+
+      // Assert
+      expect(passkeys.map((p) => p.id), [
+        const PasskeyId('pk1'),
+        const PasskeyId('pk2'),
+      ]);
+      expect(passkeys.first.lastUsedAt, const None());
+      expect(passkeys.last.lastUsedAt.isSome(), isTrue);
+    });
+
+    test('one is added through the ceremony of the device', () async {
+      // Arrange
+      when(
+        () => account.createPasskey(name: 'Phone'),
+      ).thenAnswer((_) async => challenge);
+      when(
+        () => account.updatePasskeyVerification(
+          passkeyId: 'pk1',
+          credential: credential,
+        ),
+      ).thenAnswer((_) async => passkey());
+      final seen = <Map<String, dynamic>>[];
+
+      // Act
+      final added = _right(
+        await auth
+            .addPasskey(
+              ceremony: (publicKey) async {
+                seen.add(publicKey);
+                return const Some(credential);
+              },
+              name: const Some('Phone'),
+            )
+            .run(),
+      );
+
+      // Assert
+      expect(seen.single, options);
+      expect(added.id, const PasskeyId('pk1'));
+    });
+
+    test('a cancelled ceremony adds nothing', () async {
+      // Arrange
+      when(
+        () => account.createPasskey(),
+      ).thenAnswer((_) async => challenge);
+
+      // Act
+      final failure = _left(
+        await auth.addPasskey(ceremony: (_) async => const None()).run(),
+      );
+
+      // Assert
+      expect(failure, isA<PasskeyCancelled>());
+      verifyNever(
+        () => account.updatePasskeyVerification(
+          passkeyId: any(named: 'passkeyId'),
+          credential: any(named: 'credential'),
+        ),
+      );
+    });
+
+    for (final (type, code, matcher) in [
+      ('user_auth_method_unsupported', 501, isA<PasskeyDisabled>()),
+      (
+        'user_reauthentication_required',
+        401,
+        isA<PasskeyReauthenticationRequired>(),
+      ),
+      ('user_passkey_limit_exceeded', 400, isA<PasskeyLimitReached>()),
+      ('user_passkey_already_exists', 409, isA<PasskeyAlreadyExists>()),
+      ('user_unauthorized', 401, isA<PasskeyNotSignedIn>()),
+    ]) {
+      test('$type on adding is told apart', () async {
+        // Arrange
+        when(
+          () => account.createPasskey(),
+        ).thenThrow(AppwriteException('no', code, type));
+
+        // Act
+        final failure = _left(
+          await auth.addPasskey(ceremony: (_) async => const None()).run(),
+        );
+
+        // Assert
+        expect(failure, matcher);
+      });
+    }
+
+    test('a credential the server cannot verify is invalid', () async {
+      // Arrange
+      when(() => account.createPasskey()).thenAnswer((_) async => challenge);
+      when(
+        () => account.updatePasskeyVerification(
+          passkeyId: 'pk1',
+          credential: credential,
+        ),
+      ).thenThrow(AppwriteException('bad', 401, 'user_passkey_invalid'));
+
+      // Act
+      final failure = _left(
+        await auth
+            .addPasskey(ceremony: (_) async => const Some(credential))
+            .run(),
+      );
+
+      // Assert
+      expect(failure, isA<PasskeyInvalid>());
+      expect(auth.state.value, isA<AuthUnknown<_User>>());
+    });
+
+    test('one is renamed and removed; a missing one is not found', () async {
+      // Arrange
+      when(
+        () => account.updatePasskey(passkeyId: 'pk1', name: 'Laptop'),
+      ).thenAnswer((_) async => passkey());
+      when(
+        () => account.deletePasskey(passkeyId: 'pk1'),
+      ).thenAnswer((_) async => null);
+      when(
+        () => account.deletePasskey(passkeyId: 'nope'),
+      ).thenThrow(AppwriteException('no', 404, 'user_passkey_not_found'));
+
+      // Act
+      final renamed = await auth
+          .renamePasskey(passkeyId: const PasskeyId('pk1'), name: 'Laptop')
+          .run();
+      final removed = await auth
+          .removePasskey(passkeyId: const PasskeyId('pk1'))
+          .run();
+      final missing = await auth
+          .removePasskey(passkeyId: const PasskeyId('nope'))
+          .run();
+
+      // Assert
+      expect(_right(renamed).id, const PasskeyId('pk1'));
+      expect(_right(removed), unit);
+      expect(_left(missing), isA<PasskeyNotFound>());
+    });
+
+    test(
+      'signing in trades the token for a session and announces it',
+      () async {
+        // Arrange
+        when(
+          () => account.createPasskeyToken(),
+        ).thenAnswer((_) async => challenge);
+        when(
+          () => account.updatePasskeyToken(
+            challengeId: 'ch1',
+            credential: credential,
+          ),
+        ).thenAnswer(
+          (_) async => models.TokenSecret(
+            $id: 't1',
+            $createdAt: '2026-01-02T03:04:05.000+00:00',
+            userId: 'u1',
+            secret: 's1',
+            expire: '2026-01-02T03:05:05.000+00:00',
+            phrase: '',
+          ),
+        );
+        when(
+          () => account.createSession(userId: 'u1', secret: 's1'),
+        ).thenAnswer((_) async => _session(provider: 'passkey'));
+        when(() => account.get()).thenAnswer((_) async => _user());
+
+        // Act
+        final user = _right(
+          await auth
+              .signInWithPasskey(ceremony: (_) async => const Some(credential))
+              .run(),
+        );
+
+        // Assert
+        expect(auth.state.value, isA<SignedIn<_User>>());
+        expect(user.id, const _UserId('u1'));
+      },
+    );
+
+    for (final (name, arrange, matcher) in [
+      (
+        'a cancelled ceremony',
+        () => when(
+          () => account.createPasskeyToken(),
+        ).thenAnswer((_) async => challenge),
+        isA<SignInCancelled>(),
+      ),
+      (
+        'passkeys turned off',
+        () => when(() => account.createPasskeyToken()).thenThrow(
+          AppwriteException('off', 501, 'user_auth_method_unsupported'),
+        ),
+        isA<SignInMethodDisabled>(),
+      ),
+    ]) {
+      test('signing in with $name fails as such', () async {
+        // Arrange
+        arrange();
+
+        // Act
+        final failure = _left(
+          await auth
+              .signInWithPasskey(ceremony: (_) async => const None())
+              .run(),
+        );
+
+        // Assert
+        expect(failure, matcher);
+        verifyNever(
+          () => account.createSession(
+            userId: any(named: 'userId'),
+            secret: any(named: 'secret'),
+          ),
+        );
+      });
+    }
+  });
+
   group('signing in with a token of a provider', () {
     test('a Google token is sent with its nonce', () async {
       // Arrange

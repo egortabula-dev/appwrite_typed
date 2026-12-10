@@ -64,6 +64,7 @@ class AuthIR {
     for (final provider in spec.functionProviders.keys)
       'signInWith${pascal(provider)}',
     if (_has('customToken')) 'signInWithCustomToken',
+    if (_has('passkey')) 'signInWithPasskey',
     'signOut',
     'signOutEverywhere',
     'signOutOtherSessions',
@@ -110,6 +111,12 @@ class AuthIR {
     ],
     if (_offers('identities')) ...['getIdentities', 'removeIdentity'],
     if (_offers('jwt')) 'createJwt',
+    if (_offers('passkeys')) ...[
+      'getPasskeys',
+      'addPasskey',
+      'renamePasskey',
+      'removePasskey',
+    ],
     if (_offers('push')) ...[
       'registerPushTarget',
       'updatePushTarget',
@@ -172,7 +179,13 @@ extension type const AuthUserId(String value) implements Object {}
           id: 'account',
           // The user is in the browser of the provider for as long as it
           // takes; a photo of 5 MiB on a slow network takes minutes.
-          untimed: {'signInWithOAuth', 'createOAuthToken', 'updatePhoto'},
+          untimed: {
+            'signInWithOAuth',
+            'createOAuthToken',
+            'signInWithPasskey',
+            'addPasskey',
+            'updatePhoto',
+          },
           reads: {
             'GetAuthUser',
             'GetIdentities',
@@ -523,6 +536,21 @@ $_browserHint
     required String secret,
   }) => _auth.signInWithCustomToken(userId: userId, secret: secret);
 ''',
+      if (_has('passkey'))
+        '''
+  /// Signs in with a passkey of the device and announces it on [state].
+  ///
+  /// No email or id is asked for: [ceremony] gets the options of the server
+  /// and performs `navigator.credentials.get` with them, or what the platform
+  /// has for it; the user picks a passkey, and the token the server gives is
+  /// traded for a session at once. The session passes the second factor too.
+  ///
+  /// A ceremony that gives `None` ends in [SignInCancelled]. Passkeys turned
+  /// off in the project give [SignInMethodDisabled].
+  TaskEither<SignInException, AuthUser> signInWithPasskey({
+    required PasskeyCeremony ceremony,
+  }) => _auth.signInWithPasskey(ceremony: ceremony);
+''',
       '''
   /// Ends the current session and announces it on [state]. A session that
   /// has ended already is a success too.
@@ -860,6 +888,41 @@ $_browserHint
   TaskEither<RemoveIdentityException, Unit> removeIdentity({
     required IdentityId identityId,
   }) => _auth.removeIdentity(identityId: identityId);
+''',
+      ],
+      if (_offers('passkeys')) ...[
+        '''
+  /// Reads the passkeys of the account whose registration is finished.
+  TaskEither<PasskeyException, List<AuthPasskey>> getPasskeys() =>
+      _auth.getPasskeys();
+''',
+        '''
+  /// Adds a passkey to the account: [ceremony] has the authenticator of the
+  /// device create a credential with the options of the server
+  /// (`navigator.credentials.create`), and the server verifies it.
+  ///
+  /// The session must have been made, or have passed a second factor, in
+  /// the last ten minutes: otherwise [PasskeyReauthenticationRequired]. A
+  /// ceremony that gives `None` ends in [PasskeyCancelled].
+  TaskEither<PasskeyException, AuthPasskey> addPasskey({
+    required PasskeyCeremony ceremony,
+    Option<String> name = const Option.none(),
+  }) => _auth.addPasskey(ceremony: ceremony, name: name);
+''',
+        '''
+  /// Gives the passkey [passkeyId] the name [name], up to 128 characters.
+  TaskEither<PasskeyException, AuthPasskey> renamePasskey({
+    required PasskeyId passkeyId,
+    required String name,
+  }) => _auth.renamePasskey(passkeyId: passkeyId, name: name);
+''',
+        '''
+  /// Removes the passkey [passkeyId] from the account: it no longer signs
+  /// in, though the device may keep it. It needs a session made in the last
+  /// ten minutes, as [addPasskey] does.
+  TaskEither<PasskeyException, Unit> removePasskey({
+    required PasskeyId passkeyId,
+  }) => _auth.removePasskey(passkeyId: passkeyId);
 ''',
       ],
       if (_offers('jwt'))

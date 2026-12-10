@@ -93,10 +93,8 @@ const _unmet = {
   'user_anonymous_console_prohibited', 'user_console_count_exceeded',
   'user_email_not_whitelisted', 'user_id_missing', 'user_invalid_code',
   'user_ip_not_whitelisted', //
-  // Signing in with a passkey or an id token has no method.
-  'user_oauth2_token_invalid', 'user_passkey_already_exists',
-  'user_passkey_invalid', 'user_passkey_limit_exceeded',
-  'user_passkey_not_found', 'user_reauthentication_required', //
+  // Signing in with an id token of OAuth2 has no method.
+  'user_oauth2_token_invalid', //
   // The other pictures of Avatars have no method.
   'avatar_icon_not_found', 'avatar_image_not_found',
   'avatar_remote_url_failed', 'avatar_set_not_found',

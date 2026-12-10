@@ -858,6 +858,7 @@ class AuthSpec {
     'oauthBrowser',
     'oauthNative',
     'customToken',
+    'passkey',
   ];
 
   /// The providers whose ID tokens the server takes.
@@ -933,6 +934,7 @@ class AuthSpec {
     'mfa',
     'identities',
     'jwt',
+    'passkeys',
     'push',
     'watch',
   ];
