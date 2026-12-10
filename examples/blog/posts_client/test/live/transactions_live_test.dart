@@ -3,7 +3,8 @@
 // `commit` in one request.
 //
 // Skipped unless APPWRITE_API_KEY is set. Creates posts of its own and
-// deletes them afterwards.
+// deletes them afterwards. The server keeps a transaction after it ends,
+// so the test also deletes every transaction that was not there before it.
 
 import 'dart:io';
 
@@ -72,7 +73,14 @@ void main() {
     TaskEither<Object, A> Function(TransactionId transactionId) body,
   ) => transactions.run(body: body, onException: (exception) => exception);
 
+  final before = <TransactionId>{};
+
   setUpAll(() async {
+    before.addAll(
+      _right(await transactions.list(limit: 100).run()).items.map(
+        (transaction) => transaction.id,
+      ),
+    );
     _right(
       await posts
           .createPost(
@@ -86,6 +94,12 @@ void main() {
   tearDownAll(() async {
     for (final id in createdIds) {
       await posts.deletePost(postId: id).run();
+    }
+    final after = _right(await transactions.list(limit: 100).run());
+    for (final transaction in after.items) {
+      if (!before.contains(transaction.id)) {
+        await transactions.delete(transaction.id).run();
+      }
     }
   });
 
@@ -421,6 +435,58 @@ void main() {
       ]).run();
 
       expect(_left(result), isA<TransactionRejected>());
+    });
+  });
+
+  group('the transactions of the project', () {
+    test('a user lists and deletes only the transactions they opened; the '
+        'key sees them all', () async {
+      // Arrange: a user of this test, signed in on a client of their own.
+      final userId = 'frl654-$run';
+      final email = '$userId@example.com';
+      const password = 'Passw0rd-frl654';
+      final asUser = Client()
+          .setEndpoint('https://appwrite.egortabula.dev/v1')
+          .setProject('testproject');
+      final users = TransactionsClient(tablesDB: TablesDB(asUser));
+      // The Flutter SDK has no Users service: the user goes with the key.
+      addTearDown(() async {
+        final request = await HttpClient().deleteUrl(
+          Uri.parse('https://appwrite.egortabula.dev/v1/users/$userId'),
+        );
+        request.headers
+          ..set('X-Appwrite-Project', 'testproject')
+          ..set('X-Appwrite-Key', apiKey);
+        await (await request.close()).drain<void>();
+      });
+      await Account(
+        asUser,
+      ).create(userId: userId, email: email, password: password);
+      await Account(
+        asUser,
+      ).createEmailPasswordSession(email: email, password: password);
+      final ofUser = TransactionId(
+        (await TablesDB(asUser).createTransaction(ttl: 60)).$id,
+      );
+      final ofKey = TransactionId(
+        (await tablesDB.createTransaction(ttl: 60)).$id,
+      );
+      addTearDown(() => transactions.delete(ofKey).run());
+
+      // Act
+      final seenByUser = _right(await users.list().run());
+      final seenByKey = _right(await transactions.list().run());
+      final otherDeleted = _left(await users.delete(ofKey).run());
+      _right(await users.delete(ofUser).run());
+
+      // Assert
+      expect(seenByUser.items.map((item) => item.id), [ofUser]);
+      expect(seenByUser.total, const Some(1));
+      expect(
+        seenByKey.items.map((item) => item.id),
+        containsAll([ofUser, ofKey]),
+      );
+      expect(otherDeleted, isA<DeleteTransactionNotFound>());
     });
   });
 }

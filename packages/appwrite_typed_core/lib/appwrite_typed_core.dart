@@ -35,6 +35,7 @@ export 'src/session.dart';
 export 'src/subscriber_id.dart';
 export 'src/team_ids.dart';
 export 'src/teams.dart';
+export 'src/stored_transactions.dart';
 export 'src/transactions.dart';
 export 'src/unique_row.dart';
 export 'src/unknown_values.dart';

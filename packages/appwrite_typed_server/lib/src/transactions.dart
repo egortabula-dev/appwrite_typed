@@ -28,6 +28,37 @@ TransactionException transactionExceptionOf(
   _ => TransactionUnexpected(error, stackTrace),
 };
 
+/// What an error thrown by reading a page of transactions means.
+ListTransactionsException listTransactionsExceptionOf(
+  Object error,
+  StackTrace stackTrace,
+) => switch (error) {
+  _ when isNoConnection(error) => const ListTransactionsNoConnection(),
+  AppwriteException(code: 401 || 403) => const ListTransactionsForbidden(),
+  AppwriteException(code: 429) => const ListTransactionsRateLimited(),
+  AppwriteException(code: 400, :final message) => ListTransactionsRejected(
+    Option.fromNullable(message),
+  ),
+  AppwriteException(serverErrorCode: final code?) =>
+    ListTransactionsServerError(code),
+  _ => ListTransactionsUnexpected(error, stackTrace),
+};
+
+/// What an error thrown by deleting a transaction means.
+DeleteTransactionException deleteTransactionExceptionOf(
+  Object error,
+  StackTrace stackTrace,
+) => switch (error) {
+  _ when isNoConnection(error) => const DeleteTransactionNoConnection(),
+  AppwriteException(type: 'transaction_not_found') =>
+    const DeleteTransactionNotFound(),
+  AppwriteException(code: 401 || 403) => const DeleteTransactionForbidden(),
+  AppwriteException(code: 429) => const DeleteTransactionRateLimited(),
+  AppwriteException(serverErrorCode: final code?) =>
+    DeleteTransactionServerError(code),
+  _ => DeleteTransactionUnexpected(error, stackTrace),
+};
+
 /// Runs operations of several clients as one transaction.
 ///
 /// A transaction belongs to the repository layer: it ties together writes
@@ -103,6 +134,32 @@ class TransactionsClient {
     timeToLive: timeToLive,
   );
 
+  /// Reads a page of every transaction of the project, matching every filter in
+  /// [where]: `TransactionFields` names what they can be filtered and sorted
+  /// by. The server keeps ended transactions too, until they are deleted.
+  ///
+  /// A page goes on with [offset]: the server cannot start a page after a
+  /// transaction.
+  TaskEither<ListTransactionsException, PartialList<StoredTransaction>> list({
+    List<Filter<StoredTransaction>> where = const [],
+    List<Sort<StoredTransaction>> orderBy = const [],
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    bool countTotal = true,
+  }) => _engine.list(
+    where: where,
+    orderBy: orderBy,
+    limit: limit,
+    offset: offset,
+    countTotal: countTotal,
+  );
+
+  /// Deletes the transaction [transactionId], open or ended. An open one
+  /// is dropped with its operations, which are never applied.
+  TaskEither<DeleteTransactionException, Unit> delete(
+    TransactionId transactionId,
+  ) => _engine.delete(transactionId);
+
   /// Opens a transaction, runs [body] with its id, and commits when [body]
   /// succeeds.
   ///
@@ -158,8 +215,39 @@ final class _Server implements TransactionServer {
       _tablesDB.getRow(databaseId: databaseId, tableId: tableId, rowId: rowId);
 
   @override
+  Future<({int total, List<Map<String, dynamic>> transactions})> list(
+    List<String> queries, {
+    required bool total,
+  }) async {
+    final page = await _tablesDB.listTransactions(
+      queries: queries,
+      total: total,
+    );
+    return (
+      total: page.total,
+      transactions: [
+        for (final transaction in page.transactions) transaction.toMap(),
+      ],
+    );
+  }
+
+  @override
+  Future<void> delete(String transactionId) =>
+      _tablesDB.deleteTransaction(transactionId: transactionId);
+
+  @override
   TransactionException failure(Object error, StackTrace stackTrace) =>
       transactionExceptionOf(error, stackTrace);
+
+  @override
+  ListTransactionsException listFailure(Object error, StackTrace stackTrace) =>
+      listTransactionsExceptionOf(error, stackTrace);
+
+  @override
+  DeleteTransactionException deleteFailure(
+    Object error,
+    StackTrace stackTrace,
+  ) => deleteTransactionExceptionOf(error, stackTrace);
 
   @override
   bool isNotReady(Object error) =>

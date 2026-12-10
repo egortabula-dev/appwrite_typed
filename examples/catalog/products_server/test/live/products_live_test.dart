@@ -3,7 +3,9 @@
 //
 // Skipped unless APPWRITE_API_KEY is set. The client takes the database as a
 // parameter, so the test makes a database of its own, `frl388_<random>`, with
-// the `products` table of the snapshot, and deletes it at the end.
+// the `products` table of the snapshot, and deletes it at the end, with
+// every transaction that was not there before it: the server keeps them
+// after they end.
 @Timeout(Duration(minutes: 3))
 library;
 
@@ -35,6 +37,8 @@ void main() {
   late TablesDB tables;
   var databaseMade = false;
 
+  final before = <TransactionId>{};
+
   setUpAll(() async {
     if (_key == null) return;
     final server = AppwriteServer.connect(
@@ -43,6 +47,11 @@ void main() {
       apiKey: _key!,
     );
     tables = TablesDB(server.client);
+    before.addAll(
+      (await _value(
+        TransactionsClient(tablesDB: tables).list(limit: 100),
+      )).items.map((transaction) => transaction.id),
+    );
     await tables.create(databaseId: _database, name: 'FRL-388 live test');
     databaseMade = true;
     await tables.createTable(
@@ -55,6 +64,14 @@ void main() {
 
   tearDownAll(() async {
     if (databaseMade) await tables.delete(databaseId: _database);
+    if (_key == null) return;
+    final transactions = TransactionsClient(tablesDB: tables);
+    final after = await _value(transactions.list(limit: 100));
+    for (final transaction in after.items) {
+      if (!before.contains(transaction.id)) {
+        await transactions.delete(transaction.id).run();
+      }
+    }
   });
 
   group('live', skip: _key == null ? 'APPWRITE_API_KEY is not set' : null, () {

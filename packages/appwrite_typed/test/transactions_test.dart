@@ -1074,4 +1074,65 @@ void main() {
       'TransactionRejected(message: Some(Row not found))',
     );
   });
+
+  group('TransactionsClient.list and delete', () {
+    test('reads a page of the transactions of the user', () async {
+      // Arrange
+      when(
+        () => tablesDB.listTransactions(
+          queries: any(named: 'queries'),
+          total: any(named: 'total'),
+        ),
+      ).thenAnswer(
+        (_) async => TransactionList(
+          total: 1,
+          transactions: [
+            Transaction(
+              $id: 'tx-1',
+              $createdAt: '2026-12-10T07:45:06.654+00:00',
+              $updatedAt: '2026-12-10T07:45:06.654+00:00',
+              status: 'committed',
+              operations: 2,
+              expiresAt: '2026-12-10T07:47:06.652+00:00',
+            ),
+          ],
+        ),
+      );
+
+      // Act
+      final result = await transactions
+          .list(
+            where: [TransactionFields.id.equal(const TransactionId('tx-1'))],
+          )
+          .run();
+
+      // Assert
+      final page = result.getOrElse((failure) => fail('$failure'));
+      expect(page.items.single.state, TransactionState.committed);
+      expect(page.items.single.operations, 2);
+      verify(
+        () => tablesDB.listTransactions(
+          queries: [Query.equal(r'$id', 'tx-1'), Query.limit(25)],
+          total: true,
+        ),
+      ).called(1);
+    });
+
+    test('a transaction that is not there is not found', () async {
+      // Arrange
+      when(
+        () => tablesDB.deleteTransaction(
+          transactionId: any(named: 'transactionId'),
+        ),
+      ).thenThrow(AppwriteException('No', 404, 'transaction_not_found'));
+
+      // Act
+      final result = await transactions
+          .delete(const TransactionId('tx-1'))
+          .run();
+
+      // Assert
+      expect(result.getLeft().toNullable(), isA<DeleteTransactionNotFound>());
+    });
+  });
 }

@@ -17,10 +17,41 @@ models.Transaction _transaction(String status) => models.Transaction.fromMap({
 /// The TablesDB of dart_appwrite with the calls of a transaction written
 /// down, and a commit that fails with [commitError] when it is given.
 class _FakeTablesDB implements TablesDB {
-  _FakeTablesDB({this.commitError});
+  _FakeTablesDB({this.commitError, this.error});
 
   final Object? commitError;
+
+  /// What listing and deleting throw, when it is given.
+  final Object? error;
   final calls = <String>[];
+  List<String>? queries;
+
+  @override
+  Future<models.TransactionList> listTransactions({
+    List<String>? queries,
+    bool? total,
+  }) async {
+    calls.add('list total=$total');
+    this.queries = queries;
+    if (error case final error?) throw error;
+    return models.TransactionList(
+      total: 2,
+      transactions: [
+        _transaction('rolled_back'),
+        models.Transaction.fromMap({
+          ..._transaction('pending').toMap(),
+          r'$id': 't2',
+          'expiresAt': 'not a date',
+        }),
+      ],
+    );
+  }
+
+  @override
+  Future<dynamic> deleteTransaction({required String transactionId}) async {
+    calls.add('delete $transactionId');
+    if (error case final error?) throw error;
+  }
 
   @override
   Future<models.Transaction> createTransaction({int? ttl}) async {
@@ -155,6 +186,118 @@ void main() {
         matcher,
         reason: '$error',
       );
+    }
+  });
+
+  group('list', () {
+    test('asks for a page with the filters, sorts, limit and offset, and '
+        'reads each transaction on its own', () async {
+      // Arrange
+      final tablesDB = _FakeTablesDB();
+
+      // Act
+      final page = await TransactionsClient(tablesDB: tablesDB)
+          .list(
+            where: [TransactionFields.state.equal(TransactionState.rolledBack)],
+            orderBy: [TransactionFields.createdAt.desc],
+            limit: 2,
+            offset: const Some(4),
+          )
+          .run();
+
+      // Assert
+      final list = page.getOrElse((failure) => fail('$failure'));
+      expect(tablesDB.queries, [
+        Query.equal('status', 'rolled_back'),
+        Query.orderDesc(r'$createdAt'),
+        Query.limit(2),
+        Query.offset(4),
+      ]);
+      expect(tablesDB.calls, ['list total=true']);
+      expect(list.items.single.id, const TransactionId('t1'));
+      expect(list.items.single.state, TransactionState.rolledBack);
+      expect(list.failures.single.itemId, 't2');
+      expect(list.total, const Some(2));
+    });
+
+    for (final (error, matcher) in [
+      (
+        AppwriteException('Bad', 400, 'general_argument_invalid'),
+        isA<ListTransactionsRejected>(),
+      ),
+      (
+        AppwriteException('No', 401, 'general_unauthorized_scope'),
+        isA<ListTransactionsForbidden>(),
+      ),
+      (AppwriteException('Slow', 429), isA<ListTransactionsRateLimited>()),
+      (
+        AppwriteException('Down', 500, 'general_unknown', ''),
+        isA<ListTransactionsServerError>(),
+      ),
+      (
+        AppwriteException('SocketException: Connection refused'),
+        isA<ListTransactionsNoConnection>(),
+      ),
+      (StateError('odd'), isA<ListTransactionsUnexpected>()),
+    ]) {
+      test('makes ${error.runtimeType} '
+          '${matcher.describe(StringDescription())}', () async {
+        // Act
+        final result = await TransactionsClient(
+          tablesDB: _FakeTablesDB(error: error),
+        ).list().run();
+
+        // Assert
+        expect(result.getLeft().toNullable(), matcher);
+      });
+    }
+  });
+
+  group('delete', () {
+    test('deletes the transaction', () async {
+      // Arrange
+      final tablesDB = _FakeTablesDB();
+
+      // Act
+      final result = await TransactionsClient(
+        tablesDB: tablesDB,
+      ).delete(const TransactionId('t1')).run();
+
+      // Assert
+      expect(result, const Right<DeleteTransactionException, Unit>(unit));
+      expect(tablesDB.calls, ['delete t1']);
+    });
+
+    for (final (error, matcher) in [
+      (
+        AppwriteException('No', 404, 'transaction_not_found'),
+        isA<DeleteTransactionNotFound>(),
+      ),
+      (
+        AppwriteException('No', 401, 'general_unauthorized_scope'),
+        isA<DeleteTransactionForbidden>(),
+      ),
+      (AppwriteException('Slow', 429), isA<DeleteTransactionRateLimited>()),
+      (
+        AppwriteException('Down', 503, '', ''),
+        isA<DeleteTransactionServerError>(),
+      ),
+      (
+        AppwriteException('SocketException: Connection refused'),
+        isA<DeleteTransactionNoConnection>(),
+      ),
+      (StateError('odd'), isA<DeleteTransactionUnexpected>()),
+    ]) {
+      test('makes ${error.runtimeType} '
+          '${matcher.describe(StringDescription())}', () async {
+        // Act
+        final result = await TransactionsClient(
+          tablesDB: _FakeTablesDB(error: error),
+        ).delete(const TransactionId('t1')).run();
+
+        // Assert
+        expect(result.getLeft().toNullable(), matcher);
+      });
     }
   });
 }
