@@ -5,8 +5,8 @@ import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:dart_appwrite/models.dart';
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:reports_function/src/generated/tables/exceptions/exceptions.dart';
-import 'package:reports_function/src/generated/tables/models/models.dart';
+import 'package:reports_function/src/generated/clients/exceptions/exceptions.dart';
+import 'package:reports_function/src/generated/clients/models/models.dart';
 
 /// Client for the `report_views` table.
 class ReportViewsClient {

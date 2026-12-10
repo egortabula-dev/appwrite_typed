@@ -38,9 +38,12 @@ functions:
     package:                     # пакет самой функции: reports_function
       description: The reports function.
     logRequests: true            # строка лога роутера на каждый запрос
-    uses:                        # таблицы, которые функция читает и пишет
-      tables:                    # с ключом своего выполнения
+    uses:                        # что функция читает и пишет с ключом
+      tables:                    # своего выполнения: таблицы и бакеты
         report_views: [create, list]
+      users:                     # пользователи проекта: ProjectUsersClient
+        labels: [reader]         # метки, которые функция знает
+                                 # ещё можно: buckets, messaging, teams
     env:                         # переменные окружения функции
       REPORTS_REGION: string!
       REPORTS_MAX_LINES: {type: int, default: 100}
@@ -81,3 +84,8 @@ functions:
         method: GET
         path: /reports/$reportId/views
         output: ViewCount
+      grantReader:               # даёт пользователю метку reader
+        method: PUT
+        path: /readers/$userId
+        errors:
+          404: UnknownUser

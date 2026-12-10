@@ -9,12 +9,13 @@ import 'package:reports_function/reports_function.dart';
 /// The reports themselves keep no state: what those routes answer depends
 /// on what they are given, so the same calls give the same answers here, in
 /// the tests and on the server. The views are rows of the table
-/// `report_views`, written and counted through [tables].
+/// `report_views`, written and counted through [clients]; [grantReader]
+/// labels a user of the project through them too.
 class ReportsRoutesImpl extends ReportsRoutes {
   /// Routes that take the variables of the environment from [env], or from
-  /// the execution, with the clients of the tables from [tables], or from the
+  /// the execution, with the clients of `uses` from [clients], or from the
   /// key of each execution.
-  ReportsRoutesImpl({super.env, super.tables});
+  ReportsRoutesImpl({super.env, super.clients});
 
   @override
   void configure(FunctionRouter router) {
@@ -80,7 +81,7 @@ class ReportsRoutesImpl extends ReportsRoutes {
     required ViewEvent input,
   }) async {
     request.log('Viewed ${input.reportId}');
-    (await tables(request).reportViews
+    (await clients(request).reportViews
             .createReportView(
               payload: ReportViewCreatePayload(reportId: input.reportId),
             )
@@ -94,7 +95,7 @@ class ReportsRoutesImpl extends ReportsRoutes {
     required String reportId,
   }) async {
     final page =
-        (await tables(request).reportViews
+        (await clients(request).reportViews
                 .getReportViews(
                   where: [ReportViewFields.reportId.equal(reportId)],
                   limit: 1,
@@ -106,5 +107,25 @@ class ReportsRoutesImpl extends ReportsRoutes {
         () => throw StateError('The server did not count the rows.'),
       ),
     );
+  }
+
+  @override
+  Future<void> grantReader(
+    RouteRequest request, {
+    required String userId,
+  }) async {
+    (await clients(request).users
+            .updateLabels(
+              AuthUserId(userId),
+              (labels) => {...labels, AuthLabel.reader},
+            )
+            .run())
+        .getOrElse(
+          (failure) => switch (failure) {
+            UpdateProjectUserNotFound() =>
+              throw const GrantReaderError.unknownUser(),
+            _ => throw failure,
+          },
+        );
   }
 }

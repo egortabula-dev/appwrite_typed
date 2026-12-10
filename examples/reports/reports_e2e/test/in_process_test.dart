@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:appwrite_typed/testing.dart';
+import 'package:dart_appwrite/dart_appwrite.dart' as sdk;
+import 'package:dart_appwrite/models.dart' as models;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:reports_client/reports_client.dart';
 import 'package:reports_e2e/reports_e2e.dart';
@@ -11,15 +13,31 @@ import 'scenarios.dart';
 
 const _env = function.ReportsEnv(reportsRegion: 'eu');
 
-/// The tables of the function, in memory.
-function.ReportsTables _tables(function.RouteRequest request) =>
-    function.ReportsTables(tablesDB: _memory, databaseId: 'in-process');
+/// The clients of the function: its tables in memory, and a project that
+/// has no users.
+function.ReportsClients _clients(function.RouteRequest request) =>
+    function.ReportsClients(
+      tablesDB: _memory,
+      users: _NoUsers(),
+      databaseId: 'in-process',
+    );
 
 final _memory = MemoryTablesDB();
 
+/// The users of a project that has none.
+final class _NoUsers implements sdk.Users {
+  @override
+  Future<models.User> get({required String userId}) async =>
+      throw sdk.AppwriteException('User not found', 404, 'user_not_found');
+
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
 /// Routes whose `getTags` is not written yet.
 final class _Unfinished extends ReportsRoutesImpl {
-  _Unfinished() : super(env: _env, tables: _tables);
+  _Unfinished() : super(env: _env, clients: _clients);
 
   @override
   FutureOr<List<String>> getTags(function.RouteRequest request) =>
@@ -36,7 +54,7 @@ void main() {
         reportsInProcess(
           function
               .buildReportsRouter(
-                ReportsRoutesImpl(env: _env, tables: _tables),
+                ReportsRoutesImpl(env: _env, clients: _clients),
               )
               .handle,
         ),
@@ -103,7 +121,7 @@ void main() {
     final functions = reportsInProcess(
       function
           .buildReportsRouter(
-            ReportsRoutesImpl(env: _env, tables: _tables),
+            ReportsRoutesImpl(env: _env, clients: _clients),
           )
           .handle,
     );

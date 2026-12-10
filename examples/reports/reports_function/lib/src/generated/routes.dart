@@ -3,9 +3,9 @@
 
 import 'dart:async';
 import 'package:appwrite_functions_router/appwrite_functions_router.dart';
+import 'package:reports_function/src/generated/clients.dart';
 import 'package:reports_function/src/generated/env.dart';
 import 'package:reports_function/src/generated/models/models.dart';
-import 'package:reports_function/src/generated/tables.dart';
 
 /// The routes of the function `reports`: a method per route of the
 /// spec.
@@ -14,13 +14,13 @@ import 'package:reports_function/src/generated/tables.dart';
 /// implemented there stops the package from compiling.
 abstract class ReportsRoutes {
   /// Routes that take the variables of the environment from [env], or from the
-  /// execution when it is null, and make the clients of the tables with
-  /// [tables], or with the key of each execution when it is null.
+  /// execution when it is null, and make the clients of `uses` with [clients],
+  /// or with the key of each execution when it is null.
   ReportsRoutes({
     ReportsEnv? env,
-    ReportsTables Function(RouteRequest request)? tables,
+    ReportsClients Function(RouteRequest request)? clients,
   }) : _env = env,
-       _tables = tables ?? ReportsTables.forExecution;
+       _clients = clients ?? ReportsClients.forExecution;
 
   ReportsEnv? _env;
 
@@ -42,17 +42,17 @@ abstract class ReportsRoutes {
   ReportsEnv envOf(RouteRequest request) =>
       _env ??= ReportsEnv.read(request.context.env);
 
-  final ReportsTables Function(RouteRequest request) _tables;
+  final ReportsClients Function(RouteRequest request) _clients;
 
-  /// The clients of the tables the function uses, made once for the
-  /// execution of [request], with the key Appwrite gave it.
+  /// The clients of what the function uses, made once for the execution of
+  /// [request], with the key Appwrite gave it.
   ///
   /// Throws [ServerSetupFailure] when the execution has no key, or the
   /// environment is not that of a function of Appwrite; the router answers
   /// it with 500.
-  ReportsTables tables(RouteRequest request) =>
-      request.attributes.putIfAbsent('ReportsTables', () => _tables(request))
-          as ReportsTables;
+  ReportsClients clients(RouteRequest request) =>
+      request.attributes.putIfAbsent('ReportsClients', () => _clients(request))
+          as ReportsClients;
 
   /// Called once with the router, after the routes are added: add
   /// middleware with `use`, `beforeSend`, `onSchedule` and `onEvent` here.
@@ -95,4 +95,9 @@ abstract class ReportsRoutes {
     RouteRequest request, {
     required String reportId,
   });
+
+  /// `PUT /readers/$userId`.
+  ///
+  /// Refuses by throwing [GrantReaderError].
+  FutureOr<void> grantReader(RouteRequest request, {required String userId});
 }

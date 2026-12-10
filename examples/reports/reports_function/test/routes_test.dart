@@ -79,18 +79,58 @@ final class _FakeTablesDB implements sdk.TablesDB {
       throw UnimplementedError('${invocation.memberName}');
 }
 
-FunctionTester _tester({ReportsEnv? env, _FakeTablesDB? tablesDB}) =>
-    FunctionTester(
-      buildReportsRouter(
-        ReportsRoutesImpl(
-          env: env ?? const ReportsEnv(reportsRegion: 'eu'),
-          tables: (_) => ReportsTables(
-            tablesDB: tablesDB ?? _FakeTablesDB(),
-            databaseId: 'test',
-          ),
-        ),
-      ).handle,
-    );
+/// Keeps the labels of the users in memory.
+final class _FakeUsers implements sdk.Users {
+  final labels = <String, List<String>>{'u1': []};
+
+  models.User _user(String userId) {
+    final labels = this.labels[userId];
+    if (labels == null) {
+      throw AppwriteException('No user', 404, 'user_not_found');
+    }
+    return models.User.fromMap({
+      r'$id': userId,
+      r'$createdAt': '2026-12-08T10:00:00.000+00:00',
+      r'$updatedAt': '2026-12-08T10:00:00.000+00:00',
+      'registration': '2026-12-08T10:00:00.000+00:00',
+      'labels': labels,
+    });
+  }
+
+  @override
+  Future<models.User> get({required String userId}) async => _user(userId);
+
+  @override
+  Future<models.User> updateLabels({
+    required String userId,
+    required List<String> labels,
+  }) async {
+    _user(userId);
+    this.labels[userId] = labels;
+    return _user(userId);
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
+FunctionTester _tester({
+  ReportsEnv? env,
+  _FakeTablesDB? tablesDB,
+  _FakeUsers? users,
+}) => FunctionTester(
+  buildReportsRouter(
+    ReportsRoutesImpl(
+      env: env ?? const ReportsEnv(reportsRegion: 'eu'),
+      clients: (_) => ReportsClients(
+        tablesDB: tablesDB ?? _FakeTablesDB(),
+        users: users ?? _FakeUsers(),
+        databaseId: 'test',
+      ),
+    ),
+  ).handle,
+);
 
 void main() {
   group('createReport', () {
@@ -242,6 +282,29 @@ void main() {
     expect(response.json, ['daily', 'weekly']);
   });
 
+  group('grantReader', () {
+    test('gives the user the label, and keeps the others', () async {
+      // Arrange
+      final users = _FakeUsers()..labels['u1'] = ['vip'];
+
+      // Act
+      final response = await _tester(users: users).put('/readers/u1');
+
+      // Assert
+      expect(response.status, 204);
+      expect(users.labels['u1'], ['reader', 'vip']);
+    });
+
+    test('refuses a user who is not there with 404', () async {
+      // Act
+      final response = await _tester().put('/readers/nobody');
+
+      // Assert
+      expect(response.status, 404);
+      expect(response.json, containsPair('type', 'unknown_user'));
+    });
+  });
+
   group('the views', () {
     test('are written as rows, and counted by report', () async {
       // Arrange
@@ -308,10 +371,11 @@ void main() {
         buildReportsRouter(
           ReportsRoutesImpl(
             env: const ReportsEnv(reportsRegion: 'eu'),
-            tables: (request) {
-              databases.add(ReportsTables.forExecution(request).databaseId);
-              return ReportsTables(
+            clients: (request) {
+              databases.add(ReportsClients.forExecution(request).databaseId);
+              return ReportsClients(
                 tablesDB: _FakeTablesDB(),
+                users: _FakeUsers(),
                 databaseId: 'test',
               );
             },
@@ -339,9 +403,11 @@ void main() {
     });
   });
 
-  test('the key of the function needs to read and write rows, and no '
-      'more', () {
+  test('the key of the function needs to read and write users and rows, '
+      'and no more', () {
     expect(reportsScopes, [
+      ProjectKeyScopes.usersRead,
+      ProjectKeyScopes.usersWrite,
       ProjectKeyScopes.rowsRead,
       ProjectKeyScopes.rowsWrite,
     ]);

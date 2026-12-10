@@ -6,27 +6,36 @@ import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:dart_appwrite/enums.dart';
 import 'package:fpdart/fpdart.dart';
-import 'package:reports_function/src/generated/tables/report_views_client.dart';
+import 'package:reports_function/src/generated/clients/project_users_client.dart';
+import 'package:reports_function/src/generated/clients/report_views_client.dart';
 
-/// The scopes the key of the function `reports` needs for the tables
-/// it uses, and no more: what the operations of `uses` read and write.
-const reportsScopes = [ProjectKeyScopes.rowsRead, ProjectKeyScopes.rowsWrite];
+/// The scopes the key of the function `reports` needs for what it
+/// uses, and no more: what the operations of `uses` read and write.
+const reportsScopes = [
+  ProjectKeyScopes.usersRead,
+  ProjectKeyScopes.usersWrite,
+  ProjectKeyScopes.rowsRead,
+  ProjectKeyScopes.rowsWrite,
+];
 
 /// The id of the database of the tables, when the variable
 /// `APPWRITE_TYPED_DATABASE_ID` of the function does not name another.
 const reportsDatabaseId = 'reports';
 
-/// The clients of the tables the function `reports` uses: `uses` of
-/// its spec, each with the operations it lists.
-final class ReportsTables {
-  /// The clients over [tablesDB], in the database [databaseId].
-  ReportsTables({
+/// The clients of what the function `reports` uses: `uses` of its
+/// spec, each with the operations it lists.
+final class ReportsClients {
+  /// The clients over the services of the SDK, the clients of the tables in the
+  /// database [databaseId].
+  ReportsClients({
     required TablesDB tablesDB,
+    required Users users,
     required this.databaseId,
     Option<ClientObserver> observer = const Option.none(),
     Option<Duration> timeout = const Some(defaultCallTimeout),
     Option<RetryPolicy> retry = const Option.none(),
   }) : _tablesDB = tablesDB,
+       _users = users,
        _observer = observer,
        _timeout = timeout,
        _retry = retry;
@@ -41,7 +50,7 @@ final class ReportsTables {
   ///
   /// Throws [ServerSetupFailure] when the execution has no key, or the
   /// environment has no endpoint or project of a function.
-  factory ReportsTables.forExecution(
+  factory ReportsClients.forExecution(
     RouteRequest request, {
     Option<ClientObserver> observer = const Option.none(),
     bool logCalls = true,
@@ -52,8 +61,9 @@ final class ReportsTables {
       project: context.env.projectId,
       apiKey: context.req.headers.apiKey,
     ).fold((failure) => throw failure, (server) => server);
-    return ReportsTables(
+    return ReportsClients(
       tablesDB: TablesDB(server.client),
+      users: Users(server.client),
       databaseId:
           context.env.variable('APPWRITE_TYPED_DATABASE_ID') ??
           reportsDatabaseId,
@@ -66,15 +76,16 @@ final class ReportsTables {
   }
 
   final TablesDB _tablesDB;
+  final Users _users;
 
-  /// The id of the database the clients work in.
+  /// The id of the database the clients of the tables work in.
   final String databaseId;
 
   final Option<ClientObserver> _observer;
   final Option<Duration> _timeout;
   final Option<RetryPolicy> _retry;
 
-  /// Runs the writes of the clients as one transaction: their
+  /// Runs the writes of the clients of the tables as one transaction: their
   /// `operations` with `commit`, their `staged` calls with `run`. With the
   /// same key, observer and time limit as the clients.
   late final TransactionsClient transactions = TransactionsClient(
@@ -88,6 +99,14 @@ final class ReportsTables {
   late final ReportViewsClient reportViews = ReportViewsClient(
     tablesDB: _tablesDB,
     databaseId: databaseId,
+    observer: _observer,
+    timeout: _timeout,
+    retry: _retry,
+  );
+
+  /// The client of the users of the project.
+  late final ProjectUsersClient users = ProjectUsersClient(
+    users: _users,
     observer: _observer,
     timeout: _timeout,
     retry: _retry,

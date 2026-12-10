@@ -173,6 +173,28 @@ class ReportsFunctionClient {
         ),
       );
 
+  /// Calls `PUT /readers/$userId` of the function `reports` and waits for its
+  /// answer.
+  TaskEither<GrantReaderException, Unit> grantReader({
+    required String userId,
+  }) => _executions
+      .call(
+        method: ExecutionMethod.pUT,
+        path: '/readers/${Uri.encodeComponent(userId)}',
+      )
+      .mapLeft(GrantReaderException.fromFailure)
+      .chainEither(GrantReaderException.fromResponse)
+      .timedOut(_timeout, GrantReaderTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'ReportsFunctionClient',
+          method: 'grantReader',
+          targetKind: CallTargetKind.function,
+          target: 'reports',
+        ),
+      );
+
   /// Reads the execution [executionId] of the function: whether it has run
   /// and the status the function answered with. The answer itself is not
   /// kept by the server.

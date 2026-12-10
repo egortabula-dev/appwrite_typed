@@ -2095,11 +2095,8 @@
           },
           "uses": {
             "type": "object",
-            "description": "The tables the function reads and writes, through server clients the generator puts into the package of the function. Needs `package`, a snapshot and `database`. The scopes of the key of the function come from the operations listed here.",
+            "description": "What the function reaches with the key of each execution, through server clients the generator puts into the package of the function: tables and buckets with the operations it lists, and the users, messaging and teams of the project. One holder, `<Name>Clients`, gives them to the routes. Needs `package`; tables and buckets need a snapshot, tables also `database`. The scopes of the key of the function come from what is listed here.",
             "additionalProperties": false,
-            "required": [
-              "tables"
-            ],
             "properties": {
               "tables": {
                 "type": "object",
@@ -2136,8 +2133,346 @@
                     }
                   ]
                 }
+              },
+              "buckets": {
+                "type": "object",
+                "description": "Bucket ids of the snapshot. A list of operations, or the settings of a bucket of a package with `target: server`, which must list `operations`: they give the key its scopes (`files.read`, `files.write`, `tokens.*`).",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "uniqueItems": true,
+                      "items": {
+                        "enum": [
+                          "upload",
+                          "get",
+                          "list",
+                          "update",
+                          "delete",
+                          "download",
+                          "view",
+                          "preview",
+                          "tokens"
+                        ]
+                      },
+                      "description": "What the function does with the files of the bucket. Each gives the key of the function its scopes: reads `files.read`, writes `files.write`, tokens `tokens.read` and `tokens.write`.",
+                      "minItems": 1
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "model": {
+                          "type": "string",
+                          "pattern": "^[A-Z][A-Za-z0-9]*$",
+                          "description": "The singular name of a file of the bucket: PostImage gives PostImageId, PostImageFile and uploadPostImage. Defaults to the singular of the bucket id."
+                        },
+                        "plural": {
+                          "type": "string",
+                          "pattern": "^[A-Z][A-Za-z0-9]*$",
+                          "description": "The plural name: PostImages gives PostImagesClient and getPostImages. Defaults to the bucket id."
+                        },
+                        "operations": {
+                          "type": "array",
+                          "uniqueItems": true,
+                          "items": {
+                            "enum": [
+                              "upload",
+                              "get",
+                              "list",
+                              "update",
+                              "delete",
+                              "download",
+                              "view",
+                              "preview",
+                              "tokens"
+                            ]
+                          },
+                          "description": "What the function does with the files of the bucket. Each gives the key of the function its scopes: reads `files.read`, writes `files.write`, tokens `tokens.read` and `tokens.write`.",
+                          "minItems": 1
+                        },
+                        "permissions": {
+                          "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",
+                          "oneOf": [
+                            {
+                              "enum": [
+                                "private",
+                                "publicRead",
+                                "usersRead",
+                                "teamRead",
+                                "team",
+                                "readOnly"
+                              ]
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "minProperties": 1,
+                              "properties": {
+                                "read": {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "string",
+                                    "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                                  }
+                                },
+                                "update": {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "string",
+                                    "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                                  }
+                                },
+                                "delete": {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "string",
+                                    "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                                  }
+                                },
+                                "write": {
+                                  "type": "array",
+                                  "minItems": 1,
+                                  "items": {
+                                    "type": "string",
+                                    "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                                  },
+                                  "description": "Shorthand for update and delete."
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "type": "object",
+                      "required": [
+                        "operations"
+                      ]
+                    }
+                  ]
+                }
+              },
+              "users": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "The users of the project, managed with an API key: ProjectUsersClient finds, creates, blocks and deletes users and changes their labels and prefs. Only in a package with `target: server`; the account of the signed-in user is `auth`. Inside `uses` of a function: the same section, whose client the function gets with the key of each execution; the key gets `users.read` and `users.write`.",
+                "properties": {
+                  "labels": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
+                  },
+                  "prefs": {
+                    "type": "object",
+                    "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
+                    "additionalProperties": {
+                      "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+                      "oneOf": [
+                        {
+                          "enum": [
+                            "string",
+                            "int",
+                            "double",
+                            "bool"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "type"
+                          ],
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "string",
+                                "int",
+                                "double",
+                                "bool",
+                                "enum"
+                              ]
+                            },
+                            "values": {
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The values of an enum."
+                            },
+                            "default": {
+                              "description": "The value for an account that has not set the preference."
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "messaging": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "topics"
+                ],
+                "description": "Messaging. In a package with `target: flutter`: `MessagingClient`, which subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. In a package with `target: server`: `ProjectMessagingClient`, which sends emails, text messages and pushes and manages the topics and their subscribers with an API key. Both generate the enum `MessagingTopic`, and `PushData` when `push` lists kinds of push. Inside `uses` of a function: the same section, whose client the function gets with the key of each execution; the key gets `messages.*`, `topics.*` and `subscribers.*`.",
+                "properties": {
+                  "topics": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "description": "The ids of the topics on the server, each once, as text: an id that reads as a number goes in quotes. Two ids that come to one name in Dart, such as `in-progress` and `in_progress`, are rejected.",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
+                    }
+                  },
+                  "push": {
+                    "type": "object",
+                    "minProperties": 1,
+                    "description": "The kinds of push the application gets, each with the values it carries: the sealed class `PushData` with a class a kind, such as `NewCommentPush` for `newComment`. The server sends one as the data of a push; the application reads the data with `PushData.fromData`. The key `type` carries the kind, and every value travels as text.",
+                    "propertyNames": {
+                      "pattern": "^[a-z][A-Za-z0-9]*$"
+                    },
+                    "additionalProperties": {
+                      "oneOf": [
+                        {
+                          "type": "null"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "pattern": "^[a-z][A-Za-z0-9]*$",
+                            "not": {
+                              "enum": [
+                                "type",
+                                "toData",
+                                "hashCode",
+                                "runtimeType"
+                              ]
+                            }
+                          },
+                          "additionalProperties": {
+                            "oneOf": [
+                              {
+                                "enum": [
+                                  "string",
+                                  "int",
+                                  "double",
+                                  "bool"
+                                ]
+                              },
+                              {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "required": [
+                                  "type"
+                                ],
+                                "properties": {
+                                  "type": {
+                                    "enum": [
+                                      "string",
+                                      "int",
+                                      "double",
+                                      "bool",
+                                      "enum"
+                                    ]
+                                  },
+                                  "values": {
+                                    "type": "array",
+                                    "minItems": 1,
+                                    "items": {
+                                      "type": "string"
+                                    },
+                                    "description": "The values of an `enum`."
+                                  },
+                                  "optional": {
+                                    "type": "boolean",
+                                    "description": "Whether a push may come without the value: the field is then an `Option`. False unless set."
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              "teams": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Teams. In a package with `target: flutter`: the client of the teams of the signed-in account (creating them, the members, the roles and the invitations), `TeamsClient`, which needs `auth` in the same package and adds `acceptTeamInvitation` to the auth client. In a package with `target: server`: `ProjectTeamsClient`, which manages any team of the project with an API key and adds members without an invitation. Both generate the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`. `teams: {}` is enough: the only role is then `owner`. Inside `uses` of a function: the same section, whose client the function gets with the key of each execution; the key gets `teams.read` and `teams.write`.",
+                "properties": {
+                  "roles": {
+                    "type": "array",
+                    "uniqueItems": true,
+                    "description": "The roles of the members besides `owner`, which is always there and manages the team. A role a member has and this list lacks is kept apart in `unknownRoles`. Roles written in the `permissions` of tables and buckets, as in `team:support/agent`, must be listed here.",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9._-]{1,32}$"
+                    }
+                  },
+                  "prefs": {
+                    "type": "object",
+                    "description": "The preferences of a team, shared by its members: the class `TeamPrefs` instead of a map, with the same grammar as `auth.prefs`. A preference without a default is an `Option`. The enum of a preference with `values` is named `Team` and the name, as `TeamPlan`, so it cannot be one the package has already: `role`, `id` and `member` are taken.",
+                    "additionalProperties": {
+                      "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+                      "oneOf": [
+                        {
+                          "enum": [
+                            "string",
+                            "int",
+                            "double",
+                            "bool"
+                          ]
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": [
+                            "type"
+                          ],
+                          "properties": {
+                            "type": {
+                              "enum": [
+                                "string",
+                                "int",
+                                "double",
+                                "bool",
+                                "enum"
+                              ]
+                            },
+                            "values": {
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The values of an enum."
+                            },
+                            "default": {
+                              "description": "The value for a team that has not set the preference."
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
               }
-            }
+            },
+            "minProperties": 1
           }
         }
       }
