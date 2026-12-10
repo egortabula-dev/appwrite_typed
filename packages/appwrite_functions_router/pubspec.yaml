@@ -1,6 +1,6 @@
 name: appwrite_functions_router
 description: Router for Appwrite cloud functions in Dart, with path parameters, typed errors, middleware, guards, schedule and event handlers.
-version: 0.4.0
+version: 0.4.1
 repository: https://github.com/egortabula-dev/appwrite_typed/tree/main/packages/appwrite_functions_router
 issue_tracker: https://github.com/egortabula-dev/appwrite_typed/issues
 

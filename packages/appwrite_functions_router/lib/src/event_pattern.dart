@@ -1,5 +1,5 @@
 /// An Appwrite event name with wildcards, such as
-/// `databases.*.tables.orders.rows.*.create`.
+/// `tablesdb.*.tables.orders.rows.*.create`.
 ///
 /// The name is split on dots; `*` stands for any one part, and every other
 /// part must be equal. As in the events a function subscribes to, a pattern

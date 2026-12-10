@@ -18,6 +18,8 @@ final router = FunctionRouter(logRequests: true)
       'method': req.method.value,
       'trigger': req.trigger.name,
       'user': req.userId,
+      'execution': req.executionId,
+      'hasJwt': req.userJwt != null,
     }),
   )
   ..get('/fail', (req) => throw StateError('boom'))
@@ -40,6 +42,10 @@ final router = FunctionRouter(logRequests: true)
   })
   ..onEvent('users.*.create', (req) {
     req.context.log('user created ${req.jsonMap[r'$id']}');
+    return const RouteResponse.empty();
+  })
+  ..onEvent('tablesdb.*.tables.*.rows.*.create', (req) {
+    req.context.log('row event ${req.event}');
     return const RouteResponse.empty();
   })
   ..onEvent('users.*', (req) {

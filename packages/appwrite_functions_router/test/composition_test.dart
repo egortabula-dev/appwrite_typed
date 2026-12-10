@@ -288,6 +288,13 @@ void main() {
         ),
         throwsArgumentError,
       );
+      expect(
+        () => FunctionRouter().mount(
+          '/v1',
+          FunctionRouter()..onEmail((_) => const RouteResponse.empty()),
+        ),
+        throwsArgumentError,
+      );
       final router = FunctionRouter();
       expect(() => router.mount('/x', router), throwsArgumentError);
     });
@@ -315,7 +322,7 @@ void main() {
             return const RouteResponse.empty();
           })
           ..onEvent(
-            'databases.*.tables.orders.rows.*.*',
+            'tablesdb.*.tables.orders.rows.*.*',
             (req) {
               ran.add('order ${req.attributes['seen']}');
               return const RouteResponse.empty();
@@ -342,7 +349,7 @@ void main() {
 
     test('an event goes to the first pattern that matches', () async {
       await tester.event('users.u1.create', payload: {r'$id': 'u1'});
-      await tester.event('databases.main.tables.orders.rows.r1.update');
+      await tester.event('tablesdb.main.tables.orders.rows.r1.update');
       expect(ran, ['user users.u1.create u1', 'order true']);
     });
 
@@ -370,6 +377,68 @@ void main() {
         ).schedule();
         expect(response.status, 404);
         expect(response.errors, ['The function has no onSchedule handler.']);
+        expect(ran, isEmpty);
+      },
+    );
+
+    test('an email without onEmail is a 404, never routed by path', () async {
+      final response = await tester.email({'id': 'd1'});
+      expect(response.status, 404);
+      expect(response.json, containsPair('type', 'trigger_not_handled'));
+      expect(response.errors, ['The function has no onEmail handler.']);
+      expect(response.logs.single, startsWith('email (no handler) → 404'));
+      expect(ran, isEmpty);
+    });
+
+    test('an email goes to onEmail, outside the router middleware', () async {
+      final seen = <String>[];
+      final response = await testerOf(
+        FunctionRouter(logRequests: true)
+          ..use(requireUser())
+          ..post('/', (_) {
+            seen.add('route');
+            return const RouteResponse.empty();
+          })
+          ..onEmail(
+            (req) {
+              final headers = req.context.req.headers;
+              seen.add(
+                '${req.trigger.name} ${headers.emailId} '
+                '${headers.emailRecipient} ${req.attributes['seen']} '
+                '${req.executionId} ${req.pattern}',
+              );
+              return const RouteResponse.empty();
+            },
+            middleware: [
+              onRequest((req) {
+                req.attributes['seen'] = true;
+                return null;
+              }),
+            ],
+          ),
+      ).email({'id': 'd1'}, recipient: 'support@x.appwrite.email');
+      expect(response.status, 204);
+      expect(seen, ['email d1 support@x.appwrite.email true null null']);
+      expect(response.logs.single, startsWith('email → 204'));
+    });
+
+    test(
+      'a trigger the router does not know is a 404, never routed by path',
+      () async {
+        final response = await tester.post(
+          '/',
+          userId: 'u1',
+          headers: {'x-appwrite-trigger': 'webhook'},
+        );
+        expect(response.status, 404);
+        expect(response.json, containsPair('type', 'trigger_not_handled'));
+        expect(response.errors, [
+          'The router does not know the trigger "webhook".',
+        ]);
+        expect(
+          response.logs.single,
+          startsWith('trigger webhook (not handled) → 404'),
+        );
         expect(ran, isEmpty);
       },
     );
@@ -418,11 +487,16 @@ void main() {
       expect(ran, ['first']);
     });
 
-    test('a second schedule handler throws', () {
+    test('a second schedule or email handler throws', () {
       final router = FunctionRouter()
-        ..onSchedule((_) => const RouteResponse.empty());
+        ..onSchedule((_) => const RouteResponse.empty())
+        ..onEmail((_) => const RouteResponse.empty());
       expect(
         () => router.onSchedule((_) => const RouteResponse.empty()),
+        throwsStateError,
+      );
+      expect(
+        () => router.onEmail((_) => const RouteResponse.empty()),
         throwsStateError,
       );
       expect(

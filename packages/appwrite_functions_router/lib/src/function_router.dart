@@ -32,9 +32,11 @@ import 'package:appwrite_functions_router/src/route_response.dart';
 /// one with a static segment where the others have a parameter wins.
 ///
 /// A scheduled execution goes to [onSchedule], an event to the most
-/// specific [onEvent] whose pattern matches it. One the router has no
-/// handler for is answered 404 and logged with `ctx.error`: it is never
-/// routed by path, so a handler written for callers does not get it.
+/// specific [onEvent] whose pattern matches it, an email to [onEmail]. One
+/// the router has no handler for, and one started by a trigger the router
+/// does not know, is answered 404 `trigger_not_handled` and logged with
+/// `ctx.error`: it is never routed by path, so a handler written for
+/// callers does not get it.
 ///
 /// A [RouteError] thrown by a handler or a middleware becomes its answer.
 /// Any other exception is logged with `ctx.error` and answered 500, with a
@@ -54,6 +56,7 @@ final class FunctionRouter {
   final List<ResponseHook> _beforeSend = [];
   final Map<_Route, RouteHandler> _pipelines = {};
   _Trigger? _schedule;
+  _Trigger? _email;
   bool _mounted = false;
 
   /// Adds the route [method] [path] answered by [handler], with its own
@@ -135,8 +138,8 @@ final class FunctionRouter {
   /// too.
   ///
   /// Middleware runs in the order it was added, the first outermost. It
-  /// does not run for a path no route has, nor for [onSchedule] and
-  /// [onEvent], which take their own.
+  /// does not run for a path no route has, nor for [onSchedule], [onEvent]
+  /// and [onEmail], which take their own.
   void use(Middleware middleware) {
     _checkOpen();
     _middleware.add(middleware);
@@ -163,7 +166,7 @@ final class FunctionRouter {
   /// are.
   ///
   /// The routes are taken as they are now, so [router] cannot change once
-  /// it is mounted. It must have no [onSchedule], [onEvent] or
+  /// it is mounted. It must have no [onSchedule], [onEvent], [onEmail] or
   /// [beforeSend]: those belong to the function, not to a path.
   ///
   /// When a route of [router] collides with one of this router, nothing is
@@ -180,10 +183,11 @@ final class FunctionRouter {
       throw ArgumentError('A router cannot be mounted into itself.');
     }
     if (router._schedule != null ||
+        router._email != null ||
         router._events.isNotEmpty ||
         router._beforeSend.isNotEmpty) {
       throw ArgumentError(
-        'A mounted router cannot handle schedules or events, nor have '
+        'A mounted router cannot handle schedules, events or email, nor have '
         'beforeSend hooks; add them to the router that handles the function.',
       );
     }
@@ -215,8 +219,31 @@ final class FunctionRouter {
     _schedule = _Trigger(handler, middleware);
   }
 
+  /// Handles the emails that arrive at the function's addresses, on
+  /// Appwrite Cloud with the function's email trigger turned on.
+  ///
+  /// Appwrite sends an email as a POST to `/` with the trigger `email`;
+  /// the router gives it to [handler] and never to a route, so `post('/')`
+  /// does not get it. The body is `multipart/form-data`: a part `email`
+  /// with the email as JSON, then a part per attachment. The headers
+  /// `x-appwrite-email-id`, `x-appwrite-email-recipient` and
+  /// `x-appwrite-email-domain` are in `req.context.req.headers`. See
+  /// https://appwrite.io/docs/products/functions/email.
+  ///
+  /// Anyone who knows an address can send an email: the execute access of
+  /// the function does not apply, so treat the body as untrusted. Without
+  /// [onEmail], an email is answered 404 `trigger_not_handled`; Appwrite
+  /// still accepts it.
+  void onEmail(RouteHandler handler, {List<Middleware> middleware = const []}) {
+    _checkOpen();
+    if (_email != null) {
+      throw StateError('The router already handles email.');
+    }
+    _email = _Trigger(handler, middleware);
+  }
+
   /// Handles the executions started by an event that [pattern] matches,
-  /// such as `databases.*.tables.orders.rows.*.create`; `*` stands for any
+  /// such as `tablesdb.*.tables.orders.rows.*.create`; `*` stands for any
   /// one part of the event name, and a pattern matches the events it is the
   /// beginning of, as the events a function subscribes to do: `users.*`
   /// matches `users.u1.create`. See [EventPattern].
@@ -235,7 +262,7 @@ final class FunctionRouter {
   }
 
   /// Runs [hook] on every answer before it is sent: the answers of routes,
-  /// schedules and events, refusals, 404, 405 and 500 alike.
+  /// schedules, events and email, refusals, 404, 405 and 500 alike.
   ///
   /// Hooks run in the order they were added. When one throws, the
   /// exception is logged and the answer is a 500 that no hook sees.
@@ -321,6 +348,21 @@ final class FunctionRouter {
           'event ${route.pattern}',
           route.trigger.run,
           RouteRequest(ctx),
+        );
+      case AppwriteTrigger.email:
+        if (_email case final email?) {
+          return _Target('email', email.run, RouteRequest(ctx));
+        }
+        ctx.error('The function has no onEmail handler.');
+        return _Target.refuse('email (no handler)', _triggerNotHandled, ctx);
+      case AppwriteTrigger.unknown:
+        ctx.error(
+          'The router does not know the trigger "${headers.triggerName}".',
+        );
+        return _Target.refuse(
+          'trigger ${headers.triggerName} (not handled)',
+          _triggerNotHandled,
+          ctx,
         );
       case AppwriteTrigger.http:
         break;

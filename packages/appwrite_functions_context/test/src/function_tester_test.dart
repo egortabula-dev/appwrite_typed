@@ -102,6 +102,57 @@ void main() {
       expect(event['json'], {r'$id': 'u1'});
     });
 
+    test('runs an email as Appwrite sends it', () async {
+      final response =
+          await FunctionTester(
+            (context) => AppwriteContext.handle(context, (ctx) {
+              final headers = ctx.req.headers;
+              return ctx.res.json({
+                'trigger': headers.trigger.name,
+                'method': ctx.req.methodName,
+                'path': ctx.req.path,
+                'emailId': headers.emailId,
+                'recipient': headers.emailRecipient,
+                'domain': headers.emailDomain,
+                'executionId': headers.executionId,
+                'contentType': headers.contentType,
+                'body': latin1.decode(ctx.req.bodyBinary),
+              });
+            }),
+          ).email(
+            {'id': 'd1', 'subject': 'Hi'},
+            attachments: {
+              'attachment-0': [0, 255],
+            },
+            recipient: 'support@fn-proj.appwrite.email',
+          );
+
+      final body = response.json! as Map<String, dynamic>;
+      expect(body['trigger'], 'email');
+      expect(body['method'], 'POST');
+      expect(body['path'], '/');
+      expect(body['emailId'], 'd1');
+      expect(body['recipient'], 'support@fn-proj.appwrite.email');
+      expect(body['domain'], 'fn-proj.appwrite.email');
+      expect(body['executionId'], isEmpty);
+      expect(
+        body['contentType'],
+        'multipart/form-data; boundary=appwrite-email-test-boundary',
+      );
+      expect(
+        body['body'],
+        '--appwrite-email-test-boundary\r\n'
+        'Content-Disposition: form-data; name="email"\r\n'
+        'Content-Type: application/json\r\n\r\n'
+        '{"id":"d1","subject":"Hi"}\r\n'
+        '--appwrite-email-test-boundary\r\n'
+        'Content-Disposition: form-data; name="attachment-0"\r\n'
+        'Content-Type: application/octet-stream\r\n\r\n'
+        '\x00\xff\r\n'
+        '--appwrite-email-test-boundary--\r\n',
+      );
+    });
+
     test('says so when the function answers with no response', () {
       expect(
         FunctionTester((context) => {'not': 'a response'}).get('/'),

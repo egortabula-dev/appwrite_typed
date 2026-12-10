@@ -26,7 +26,7 @@ nothing else.
 - [Every answer: beforeSend](#every-answer-beforesend)
 - [Guards](#guards)
 - [Groups, mounting and API versions](#groups-mounting-and-api-versions)
-- [Schedules and events](#schedules-and-events)
+- [Schedules, events and email](#schedules-events-and-email)
 - [Logging](#logging)
 - [Testing](#testing)
 - [On the server](#on-the-server)
@@ -110,7 +110,8 @@ OPTIONS is not answered unless you add it.
 | `text` / `bytes` | The body as UTF-8 text, empty when it is not UTF-8; the bytes as they came |
 | `header(name)` | Any header, whatever its case |
 | `query` | Query parameters; of a repeated key, the last value |
-| `userId` | The signed-in caller, from `x-appwrite-user-id` |
+| `userId` / `userJwt` | The signed-in caller and their JWT, from `x-appwrite-user-id` and `x-appwrite-user-jwt`. The JWT is a secret: never log it |
+| `executionId` | This execution's id; null for an email, which Appwrite sends without one |
 | `trigger` / `event` | What started the execution |
 | `method` / `path` / `pattern` | The method, the path as it arrived, the pattern that matched |
 | `attributes` | Values middleware hands on to the handler |
@@ -255,7 +256,7 @@ those belong to the function, as do `beforeSend` hooks. A prefix of `''`
 or `/` mounts the routes as they are. When a route collides, `mount` throws
 and adds nothing.
 
-## Schedules and events
+## Schedules, events and email
 
 ```dart
 router
@@ -263,9 +264,15 @@ router
     await store.purgeOld();
     return const RouteResponse.empty();
   })
-  ..onEvent('databases.*.tables.orders.rows.*.create', (req) async {
+  ..onEvent('tablesdb.*.tables.orders.rows.*.create', (req) async {
     final row = req.jsonMap; // the row the event is about
     await notify(row[r'$id'] as String);
+    return const RouteResponse.empty();
+  })
+  ..onEmail((req) async {
+    // multipart/form-data: a part `email` with the email as JSON, then a
+    // part per attachment.
+    await inbox.save(req.bytes, req.header('content-type'));
     return const RouteResponse.empty();
   });
 ```
@@ -280,12 +287,23 @@ whose pattern matches it:
   be copied into `onEvent` as it is.
 - When several patterns match, the most specific wins: the longest, then
   the one with fewer `*`, then the first added.
+- Take event names from Appwrite's list: a row event is
+  `tablesdb.<database>.tables.<table>.rows.<row>.<action>`.
 
-Appwrite sends schedules and events as `POST /`, but the router never routes
-them by path: a handler written for callers would get a row as its body. A
-schedule or an event the router has no handler for is answered 404 with
-`{"type": "trigger_not_handled"}` and logged with `ctx.error`, so a typo in
-a pattern shows in the execution's errors.
+An email goes to `onEmail`. Appwrite Cloud sends one when an email arrives
+at an address of a function whose email trigger is on
+([email triggers](https://appwrite.io/docs/products/functions/email)), with
+`x-appwrite-email-id`, `x-appwrite-email-recipient` and
+`x-appwrite-email-domain`, read through `req.context.req.headers`. Anyone
+who knows the address can send one, whatever the function's execute access,
+so treat it as untrusted input.
+
+Appwrite sends schedules, events and email as `POST /`, but the router never
+routes them by path: a handler written for callers would get a row or an
+email as its body. A schedule, an event or an email the router has no
+handler for, and an execution started by a trigger it does not know, is
+answered 404 with `{"type": "trigger_not_handled"}` and logged with
+`ctx.error`, so a typo in a pattern shows in the execution's errors.
 
 ## Logging
 
@@ -306,7 +324,7 @@ to, even when the runtime serves several executions at once.
 ```
 GET /reports/:reportId → 200 in 12 ms
 GET (no route) → 404 in 0 ms
-event databases.*.tables.orders.rows.*.create → 204 in 31 ms
+event tablesdb.*.tables.orders.rows.*.create → 204 in 31 ms
 ```
 
 It logs the pattern and never the path, so ids and other personal data in
@@ -344,7 +362,8 @@ void main() {
 }
 ```
 
-`tester.event('users.u1.create', payload: {...})` runs an event.
+`tester.event('users.u1.create', payload: {...})` runs an event, and
+`tester.email({...}, attachments: {...})` an email.
 
 A function that builds its context itself calls `router.dispatch(ctx)`
 instead of `router.handle(context)`.
@@ -352,8 +371,9 @@ instead of `router.handle(context)`.
 ## On the server
 
 Checked on Appwrite 2.7.3 with the `dart-3.11` runtime, by the live test in
-`test/live`. It deploys a function built on the router, calls it, and
-deletes it. Run it with `APPWRITE_API_KEY` set; `APPWRITE_ENDPOINT` and
+`test/live`. It deploys a function built on the router, calls it, starts
+events with a temporary user and a temporary database, and deletes them
+all. Run it with `APPWRITE_API_KEY` set; `APPWRITE_ENDPOINT` and
 `APPWRITE_PROJECT` choose another server.
 
 - The path reaches the function percent-encoded, as the caller sent it, so
@@ -370,6 +390,12 @@ deletes it. Run it with `APPWRITE_API_KEY` set; `APPWRITE_ENDPOINT` and
   checked: the test server issues no function domains.
 - A function subscribed to `users.*` gets `users.<id>.create` and
   `users.<id>.update.name`, and `onEvent('users.*')` takes the second.
+- A function subscribed to `tablesdb.*.tables.*.rows.*.create` gets
+  `tablesdb.<database>.tables.<table>.rows.<row>.create` when a row is
+  created.
+- `executionId` is the id of the execution the API returns.
+- Email was not checked: email triggers are on Appwrite Cloud only, and the
+  test server is self-hosted. `onEmail` follows Appwrite's documentation.
 - A schedule and an event arrive as `POST /` with `x-appwrite-trigger` and,
   for an event, `x-appwrite-event`; they reach `onSchedule` and `onEvent`.
 

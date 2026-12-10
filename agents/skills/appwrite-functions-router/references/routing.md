@@ -2,8 +2,9 @@
 
 `FunctionRouter` sends each execution of a function to a handler: HTTP calls
 by method and path, schedules to `onSchedule`, events to the most specific
-`onEvent`. Read this when you add or change routes, path parameters, groups
-and API versions, or schedule and event handlers, and for the full
+`onEvent`, emails to `onEmail`. Read this when you add or change routes,
+path parameters, groups and API versions, or schedule, event and email
+handlers, and for the full
 `RouteRequest` and `RouteResponse` API. Refusals and middleware are in
 errors-and-middleware.md.
 
@@ -21,6 +22,8 @@ errors-and-middleware.md.
 - Mount another router: API versions
 - Handle the schedule: `onSchedule`
 - Handle events: `onEvent` and event patterns
+- Handle email: `onEmail`
+- Any other trigger
 - Log one line per execution
 - Serve a context you built: `dispatch`
 - Not supported / limits
@@ -160,11 +163,13 @@ answers, `beforeSend` hooks do.
 | `query` | `Map<String, String>` | query parameters, values as strings |
 | `header(name)` | `String?` | any header, any case |
 | `userId` | `String?` | `x-appwrite-user-id`; null when nobody signed in |
-| `trigger` | `AppwriteTrigger` | `http`, `schedule`, `event` |
+| `userJwt` | `String?` | `x-appwrite-user-jwt`, the caller's JWT for a server SDK; null when nobody signed in. A secret: never log it |
+| `executionId` | `String?` | `x-appwrite-execution-id`; null for an email, which Appwrite sends without one |
+| `trigger` | `AppwriteTrigger` | `http`, `schedule`, `event`, `email`, `unknown` |
 | `event` | `String?` | `users.u1.create`; null unless an event |
 | `method` | `HttpMethod` | |
 | `path` | `String` | as it arrived, percent-encoded |
-| `pattern` | `String?` | the route that matched, `/orders/:orderId`; null for schedule and event |
+| `pattern` | `String?` | the route that matched, `/orders/:orderId`; null for schedule, event and email |
 | `attributes` | `Map<String, Object?>` | values middleware hands to the handler |
 | `log(message, [data])` / `error(message, [data])` | | write to this execution's log or errors |
 | `context` | `AppwriteContext` | `env`, typed headers (`context.req.headers`), `logger`, raw `req` |
@@ -359,6 +364,61 @@ router
 - A handler may run twice, and one that changes what it listens to starts
   itself again; see recipes.md, "Handlers that are safe to run twice".
 
+## Handle email: `onEmail`
+
+On Appwrite Cloud, a function whose email trigger is on runs when an email
+arrives at its built-in address (`<anything>@<FUNCTION_ID>-<PROJECT_ID>.appwrite.email`)
+or a custom domain connected to it
+(`https://appwrite.io/docs/products/functions/email`).
+
+<!-- app-names: inbox save -->
+```dart
+router.onEmail((req) async {
+  final headers = req.context.req.headers;
+  req.log('Email ${headers.emailId} to ${headers.emailRecipient}');
+  // multipart/form-data: a part `email` with the email as JSON, then one
+  // part per attachment, named by the attachment's id.
+  await inbox.save(req.bytes, req.header('content-type'));
+  return const RouteResponse.empty();
+}, middleware: [/* only for email */]);
+```
+
+- Appwrite sends it as `POST /` with `x-appwrite-trigger: email`; the
+  router gives it to `onEmail`, never to `post('/')`.
+- Headers: `emailId` (`x-appwrite-email-id`, the delivery id, also the `id`
+  of the email JSON), `emailRecipient` (the function's first address in the
+  delivery) and `emailDomain`. There is no `x-appwrite-execution-id`
+  (`req.executionId` is null), no client IP and no geography.
+- The email JSON has `id`, `envelope` (`from`, `to`: the function's
+  addresses), `from`, `to`, `cc`, `replyTo`, `subject`, `messageId`, `date`,
+  `text`, `html`, `headers`, `attachments` (`id`, `name`, `contentType`,
+  `contentId`, `disposition`, `size`), `transport`, `receivedAt` and `spam`
+  (`score`, `verdict`: `ham`, `unsure` or `spam`; null when not scored).
+- The packages do not parse multipart: split `req.bytes` at the boundary of
+  the `content-type` header yourself, byte-safe (Appwrite's own Dart sample
+  decodes with `latin1`).
+- **Anyone who knows the address can send an email**: the function's
+  execute access does not apply, and `userId` is null. Treat the body as
+  untrusted input; `requireUser` on the router does not run for email.
+- An email may arrive more than once (a new `id` each time): deduplicate on
+  `messageId`, which can be empty. Answer within 60 seconds, or the mail
+  server sends it again.
+- Answering an error still accepts the email (the execution is `failed`, the
+  sender gets no bounce). Nobody reads the answer: return
+  `RouteResponse.empty()`.
+- One `onEmail` per router; a second throws `StateError`. Without one, an
+  email is answered 404 `trigger_not_handled` and logged with `ctx.error`
+  ("The function has no onEmail handler.").
+- Email triggers exist on Appwrite Cloud only; the packages' live test runs
+  on a self-hosted server and did not cover them.
+
+## Any other trigger
+
+A value of `x-appwrite-trigger` the packages do not know is
+`AppwriteTrigger.unknown` (`headers.triggerName` keeps the value). The router
+answers it 404 `trigger_not_handled` and logs
+`The router does not know the trigger "<name>".`; it never routes it by path.
+
 ## Log one line per execution
 
 `FunctionRouter(logRequests: true)` writes one line per execution after the
@@ -398,10 +458,13 @@ Prefer middleware or `beforeSend` when they can do the same.
 - No automatic `HEAD` for `GET`, no automatic `OPTIONS`/CORS preflight: add
   the routes.
 - Query parameters are not part of matching; a repeated key gives one value.
-- Router `use` middleware does not run for 404/405, schedules or events.
-- A mounted router cannot handle schedules or events or have `beforeSend`.
-- Only the triggers `http`, `schedule` and `event` exist; any other trigger
-  value is routed as `http` (see context.md).
+- Router `use` middleware does not run for 404/405, schedules, events or
+  email.
+- A mounted router cannot handle schedules, events or email or have
+  `beforeSend`.
+- No multipart parsing for an email: read `req.bytes`.
+- A trigger other than `http`, `schedule`, `event` and `email` cannot be
+  handled: it is always answered 404 `trigger_not_handled`.
 - No streaming responses.
 
 ## See also
@@ -410,6 +473,6 @@ Prefer middleware or `beforeSend` when they can do the same.
 - context.md: `req.context`, headers, variables, logging.
 - recipes.md: checked bodies, calling Appwrite, CORS, webhooks, timeouts,
   handlers safe to run twice.
-- testing.md: `FunctionTester.schedule()` and `.event(...)`.
+- testing.md: `FunctionTester.schedule()`, `.event(...)` and `.email(...)`.
 - deploy.md: setting the cron and the event subscriptions on the server.
 - Package README: `packages/appwrite_functions_router/README.md`.

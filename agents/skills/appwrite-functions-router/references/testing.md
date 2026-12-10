@@ -12,7 +12,7 @@ a schedule or an event, give a test its variables, or fake a service.
 - Test a route
 - What `TestResponse` holds
 - Send any request
-- Test a schedule and an event
+- Test a schedule, an event and an email
 - Test guards and refusals
 - Give the function its variables
 - Fake what the function calls
@@ -131,7 +131,7 @@ with a body also goes through `request(HttpMethod.delete, path, json: ...)`.
   `x-appwrite-client-ip: 127.0.0.1`.
 - Sending two bodies throws `ArgumentError`.
 
-## Test a schedule and an event
+## Test a schedule, an event and an email
 
 ```dart
 test('the schedule purges', () async {
@@ -171,6 +171,32 @@ test('an event nobody handles is 404 and an error line', () async {
   is to prove the pattern matches.
 - Send an event twice when the handler writes: the second run must change
   nothing (recipes.md, "Handlers that are safe to run twice").
+- `email(json, attachments: {...}, recipient: ...)` sends what Appwrite
+  Cloud sends for an email: `POST /`, `x-appwrite-trigger: email`, the
+  `x-appwrite-email-*` headers (the id is the JSON's `id`), no execution id,
+  and a `multipart/form-data` body with the part `email` (the JSON) and one
+  part per attachment, named by its key:
+
+  <!-- app-names: pdfBytes -->
+  ```dart
+  final response = await tester.email(
+    {
+      'id': 'd1',
+      'messageId': '<m1@example.net>',
+      'from': 'Walter <walter@example.net>',
+      'subject': 'Order 1042',
+      'text': 'It did not arrive.',
+      'attachments': [
+        {'id': 'attachment-0', 'name': 'receipt.pdf', 'size': pdfBytes.length},
+      ],
+    },
+    attachments: {'attachment-0': pdfBytes},
+    recipient: 'support@orders-myproject.appwrite.email',
+  );
+  ```
+- A trigger the packages do not know goes as a header:
+  `tester.post('/', headers: {'x-appwrite-trigger': 'webhook'})` is answered
+  404 `trigger_not_handled`.
 
 ## Test guards and refusals
 
@@ -434,7 +460,7 @@ Fix what they report and run them again until all three are clean.
   internal), and no constructor for `AppwriteContext` or `RouteRequest`: go
   through `FunctionTester`.
 - `schedule()` and `event()` take no headers or user; use `request(...)` with
-  `trigger:` and `event:` for an unusual case.
+  `trigger:` and `event:` for an unusual case. `email()` takes `headers:`.
 - The tester does not enforce Appwrite's rules: it lets a test send
   `x-appwrite-*` headers that the real executions API refuses, and does not
   apply the function's `execute` permission, timeout or body size limit.

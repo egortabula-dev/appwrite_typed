@@ -87,19 +87,22 @@ way.
 
 | Header | Member | Type | When empty |
 |---|---|---|---|
-| `x-appwrite-trigger` | `trigger` | `AppwriteTrigger` | `http` |
+| `x-appwrite-trigger` | `trigger` / `triggerName` | `AppwriteTrigger` / `String` | `http` / `''` |
 | `x-appwrite-event` | `event` | `String?` | null unless an event started it |
 | `x-appwrite-key` | `apiKey` | `String` | `''` |
 | `x-appwrite-user-id` | `userId` | `String?` | null when nobody signed in |
 | `x-appwrite-user-jwt` | `userJwt` | `String?` | null without a user session |
-| `x-appwrite-execution-id` | `executionId` | `String` | `''` |
+| `x-appwrite-execution-id` | `executionId` | `String` | `''` (always for an email) |
 | `x-appwrite-client-ip` | `clientIp` | `String` | `''` |
 | `x-appwrite-country-code` | `countryCode` | `String?` | null |
 | `x-appwrite-continent-code` | `continentCode` | `String?` | null |
 | `x-appwrite-continent-eu` | `isInEU` | `bool` | false |
+| `x-appwrite-email-id` | `emailId` | `String?` | null unless an email |
+| `x-appwrite-email-recipient` | `emailRecipient` | `String?` | null unless an email |
+| `x-appwrite-email-domain` | `emailDomain` | `String?` | null unless an email |
 
-Shortcuts: `isHttpTrigger`, `isScheduleTrigger`, `isEventTrigger`, `hasUser`,
-`hasUserJwt`, `hasEvent`.
+Shortcuts: `isHttpTrigger`, `isScheduleTrigger`, `isEventTrigger`,
+`isEmailTrigger`, `hasUser`, `hasUserJwt`, `hasEvent`.
 
 - **`apiKey`** is the dynamic key Appwrite issues for this execution, with
   the scopes set on the function, valid only while it runs. Use it to build a
@@ -133,7 +136,7 @@ too). Log the fields you need.
 
 ## Tell the triggers apart
 
-`AppwriteTrigger` has `http`, `schedule` and `event`.
+`AppwriteTrigger` has `http`, `schedule`, `event`, `email` and `unknown`.
 
 - **http**: a call through the executions API, the SDKs or the function's
   domain. Method, path, headers and body are the caller's.
@@ -143,15 +146,25 @@ too). Log the fields you need.
   `users.u1.create`. Arrives as `POST /`; `event` holds the event name and the
   body is the resource the event is about (the user, the row, the file) as
   JSON.
+- **email**: an email that arrived at one of the function's addresses, on
+  Appwrite Cloud with the function's email trigger on. Arrives as `POST /`
+  with a `multipart/form-data` body (a part `email` with the email as JSON,
+  a part per attachment) and the `x-appwrite-email-*` headers; no
+  execution id, client IP or geography. Anyone can send one: untrusted
+  input. Details: routing.md, "Handle email: `onEmail`".
+- **unknown**: a value of `x-appwrite-trigger` the package does not know;
+  `triggerName` has it. It is never read as `http`. A missing header reads
+  as `http`.
 
-A schedule and an event have no caller: `userId` and `userJwt` are null, and
+A schedule, an event and an email have no caller: `userId` and `userJwt` are null, and
 nobody receives the answer (Appwrite runs them asynchronously and does not
 store response bodies; `https://appwrite.io/docs/products/functions/execute`).
 The status still marks the execution `completed` or `failed`.
 
 Without the router, branch on `ctx.req.headers.trigger` first, because a
-schedule and an event look like a `POST /` call otherwise. The router does
-this for you (`onSchedule`, `onEvent`; see routing.md).
+schedule, an event and an email look like a `POST /` call otherwise. The
+router does this for you (`onSchedule`, `onEvent`, `onEmail`; see
+routing.md).
 
 ## Answer with `ctx.res`
 
@@ -306,12 +319,11 @@ second trigger, move to the router.
 
 ## Not supported / limits
 
-- **Other triggers.** `AppwriteTrigger` knows `http`, `schedule` and `event`.
-  Any other value of `x-appwrite-trigger` (Appwrite Cloud documents an
-  `email` trigger, with a `multipart/form-data` body) reads as `http`, so the
-  router routes it by path as an ordinary `POST`. Check
-  `headers.value('x-appwrite-trigger')` yourself if a function receives one.
-- **No multipart parsing.** Read `bodyBinary` and parse it yourself.
+- **Other triggers.** `AppwriteTrigger` knows `http`, `schedule`, `event`
+  and `email`; any other value is `unknown` (see "Tell the triggers apart"),
+  which the router always answers 404.
+- **No multipart parsing**, an email's body included. Read `bodyBinary` and
+  parse it yourself.
 - **No response streaming**: a builder sends one body. The packages do not
   wrap the runtime's own streaming call.
 - `methodNotAllowed` and `tooManyRequests` put no `Allow` / `Retry-After`

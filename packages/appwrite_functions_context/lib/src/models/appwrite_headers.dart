@@ -11,6 +11,7 @@ class AppwriteHeaders with PrettyToStringMixin {
   /// Private constructor that extracts Appwrite headers from the headers map
   AppwriteHeaders._(Map<String, String> headers)
     : trigger = AppwriteTriggerExtension.parse(headers['x-appwrite-trigger']),
+      triggerName = headers['x-appwrite-trigger'] ?? '',
       event = headers['x-appwrite-event']?.isEmpty ?? true
           ? null
           : headers['x-appwrite-event'],
@@ -30,6 +31,15 @@ class AppwriteHeaders with PrettyToStringMixin {
       isInEU = headers['x-appwrite-continent-eu'] == 'true',
       clientIp = headers['x-appwrite-client-ip'] ?? '',
       executionId = headers['x-appwrite-execution-id'] ?? '',
+      emailId = headers['x-appwrite-email-id']?.isEmpty ?? true
+          ? null
+          : headers['x-appwrite-email-id'],
+      emailRecipient = headers['x-appwrite-email-recipient']?.isEmpty ?? true
+          ? null
+          : headers['x-appwrite-email-recipient'],
+      emailDomain = headers['x-appwrite-email-domain']?.isEmpty ?? true
+          ? null
+          : headers['x-appwrite-email-domain'],
       authorization = headers['authorization']?.isEmpty ?? true
           ? null
           : headers['authorization'],
@@ -74,6 +84,9 @@ class AppwriteHeaders with PrettyToStringMixin {
     'x-appwrite-continent-eu',
     'x-appwrite-client-ip',
     'x-appwrite-execution-id',
+    'x-appwrite-email-id',
+    'x-appwrite-email-recipient',
+    'x-appwrite-email-domain',
   };
 
   /// Standard HTTP header keys that are extracted as separate fields
@@ -106,10 +119,15 @@ class AppwriteHeaders with PrettyToStringMixin {
 
   /// Header: `x-appwrite-trigger`
   ///
-  /// Describes how the function execution was invoked.
-  /// Possible values: http, schedule, or event.
-  /// Always present.
+  /// Describes how the function execution was invoked: http, schedule,
+  /// event or email, and [AppwriteTrigger.unknown] for a value this
+  /// package does not know ([triggerName] has it).
+  /// [AppwriteTrigger.http] when the header is missing.
   final AppwriteTrigger trigger;
+
+  /// Header: `x-appwrite-trigger`, as it was sent, such as `email`.
+  /// Empty when the header is missing.
+  final String triggerName;
 
   /// Header: `x-appwrite-event`
   ///
@@ -170,8 +188,26 @@ class AppwriteHeaders with PrettyToStringMixin {
   /// Header: `x-appwrite-execution-id`
   ///
   /// ID of the current execution.
-  /// Always present.
+  /// Empty when Appwrite does not send it, as for an email.
   final String executionId;
+
+  /// Header: `x-appwrite-email-id`
+  ///
+  /// The id of the email delivery, the same as the `id` of the email in the
+  /// body. Null unless [trigger] is [AppwriteTrigger.email].
+  final String? emailId;
+
+  /// Header: `x-appwrite-email-recipient`
+  ///
+  /// The first address of the function in the email delivery.
+  /// Null unless [trigger] is [AppwriteTrigger.email].
+  final String? emailRecipient;
+
+  /// Header: `x-appwrite-email-domain`
+  ///
+  /// The domain of [emailRecipient].
+  /// Null unless [trigger] is [AppwriteTrigger.email].
+  final String? emailDomain;
 
   /// Header: `authorization`
   ///
@@ -263,6 +299,9 @@ class AppwriteHeaders with PrettyToStringMixin {
   /// Returns true if the function was triggered by an event.
   bool get isEventTrigger => trigger == AppwriteTrigger.event;
 
+  /// Returns true if the function was triggered by an email.
+  bool get isEmailTrigger => trigger == AppwriteTrigger.email;
+
   /// Returns true if the execution has an authenticated user.
   bool get hasUser => userId != null;
 
@@ -295,8 +334,13 @@ class AppwriteHeaders with PrettyToStringMixin {
   @override
   Map<String, dynamic> toMap() {
     return {
-      'trigger': trigger.value,
+      'trigger': trigger == AppwriteTrigger.unknown
+          ? triggerName
+          : trigger.value,
       'executionId': executionId,
+      if (emailId != null) 'emailId': emailId,
+      if (emailRecipient != null) 'emailRecipient': emailRecipient,
+      if (emailDomain != null) 'emailDomain': emailDomain,
       'userId': userId,
       'event': event,
       'clientIp': clientIp,
