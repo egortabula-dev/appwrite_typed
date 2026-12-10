@@ -46,8 +46,9 @@ final class FunctionTester {
   /// are. [headers] are sent as given, their names in lower case.
   ///
   /// [userId] and [userJwt] stand for a signed-in caller. [trigger] and
-  /// [event] say what started the execution; see [schedule] and [event] for
-  /// the usual shapes.
+  /// [event] say what started the execution; see [schedule], [event] and
+  /// [email] for the usual shapes. A trigger [AppwriteTrigger] does not
+  /// know is sent as a header: `headers: {'x-appwrite-trigger': 'webhook'}`.
   Future<TestResponse> request(
     HttpMethod method,
     String path, {
@@ -122,8 +123,11 @@ final class FunctionTester {
           'x-appwrite-key': 'test-key',
           'x-appwrite-user-id': userId ?? '',
           'x-appwrite-user-jwt': userJwt ?? '',
-          'x-appwrite-execution-id': 'test-execution',
-          'x-appwrite-client-ip': '127.0.0.1',
+          // Appwrite sends neither with an email.
+          if (trigger != AppwriteTrigger.email) ...{
+            'x-appwrite-execution-id': 'test-execution',
+            'x-appwrite-client-ip': '127.0.0.1',
+          },
           if (json != null) 'content-type': 'application/json',
           'content-length': '${body.length}',
           for (final MapEntry(:key, :value) in headers.entries)
@@ -258,7 +262,7 @@ final class FunctionTester {
       request(HttpMethod.post, '/', trigger: AppwriteTrigger.schedule);
 
   /// Runs the function as the Appwrite [event] does, such as
-  /// `databases.main.tables.orders.rows.r1.create`: a POST to `/` whose
+  /// `tablesdb.main.tables.orders.rows.r1.create`: a POST to `/` whose
   /// body is [payload], the resource the event is about.
   Future<TestResponse> event(String event, {Object? payload}) => request(
     HttpMethod.post,
@@ -267,6 +271,68 @@ final class FunctionTester {
     trigger: AppwriteTrigger.event,
     event: event,
   );
+
+  /// Runs the function as an email that arrives at its address [recipient]
+  /// does on Appwrite Cloud: a POST to `/` whose `multipart/form-data`
+  /// body has a part `email` with [email] as JSON, then one part for each
+  /// of [attachments], named by its id, with its bytes.
+  ///
+  /// [email] has the fields Appwrite documents, such as `id`, `envelope`,
+  /// `from`, `subject`, `text` and `attachments`; give only those the
+  /// function reads. `x-appwrite-email-id` is its `id`, or `test-email`.
+  ///
+  /// ```dart
+  /// final response = await tester.email({
+  ///   'id': 'd1',
+  ///   'from': 'Walter <walter@example.net>',
+  ///   'subject': 'Order 1042',
+  ///   'text': 'It did not arrive.',
+  ///   'attachments': <Object>[],
+  /// });
+  /// ```
+  Future<TestResponse> email(
+    Map<String, Object?> email, {
+    Map<String, List<int>> attachments = const {},
+    String recipient = 'contact@function-project.appwrite.email',
+    Map<String, String> headers = const {},
+  }) {
+    const boundary = 'appwrite-email-test-boundary';
+    final body = BytesBuilder(copy: false)
+      ..add(
+        utf8.encode(
+          '--$boundary\r\n'
+          'Content-Disposition: form-data; name="email"\r\n'
+          'Content-Type: application/json\r\n\r\n'
+          '${jsonEncode(email)}',
+        ),
+      );
+    for (final MapEntry(key: id, value: bytes) in attachments.entries) {
+      body
+        ..add(
+          utf8.encode(
+            '\r\n--$boundary\r\n'
+            'Content-Disposition: form-data; name="$id"\r\n'
+            'Content-Type: application/octet-stream\r\n\r\n',
+          ),
+        )
+        ..add(bytes);
+    }
+    body.add(utf8.encode('\r\n--$boundary--\r\n'));
+    final at = recipient.lastIndexOf('@');
+    return request(
+      HttpMethod.post,
+      '/',
+      bytes: body.takeBytes(),
+      trigger: AppwriteTrigger.email,
+      headers: {
+        'content-type': 'multipart/form-data; boundary=$boundary',
+        'x-appwrite-email-id': '${email['id'] ?? 'test-email'}',
+        'x-appwrite-email-recipient': recipient,
+        'x-appwrite-email-domain': at < 0 ? '' : recipient.substring(at + 1),
+        ...headers,
+      },
+    );
+  }
 }
 
 /// What a function answered under [FunctionTester].

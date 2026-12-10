@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0 (2026-12-10)
+
+- `AppwriteTrigger.email`: Appwrite Cloud executes a function when an email
+  arrives at its address. `AppwriteHeaders` reads `emailId`,
+  `emailRecipient` and `emailDomain`, and `isEmailTrigger`.
+- A trigger the package does not know is `AppwriteTrigger.unknown`, no longer
+  `http`, and `AppwriteHeaders.triggerName` keeps the value as it was sent.
+  A switch over `AppwriteTrigger` needs the two new cases.
+- `FunctionTester.email(...)` runs a function as an email does.
+
 ## 0.6.0 (2026-12-09)
 
 - `AppwriteEnvironment.variable(key)` reads any variable of the function,

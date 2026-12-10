@@ -19,7 +19,7 @@ final class RouteRequest {
   final AppwriteContext context;
 
   /// The pattern of the route that matched, such as `/reports/:reportId`;
-  /// null for a schedule or an event.
+  /// null for a schedule, an event or an email.
   final String? pattern;
 
   /// The path parameters, decoded.
@@ -44,6 +44,18 @@ final class RouteRequest {
 
   /// The id of the signed-in caller; null when nobody signed in.
   String? get userId => context.req.headers.userId;
+
+  /// The JWT of the signed-in caller, to act as them with a server SDK
+  /// (`Client().setJWT(...)`); null when nobody signed in. It is a secret:
+  /// never log it or send it back.
+  String? get userJwt => context.req.headers.userJwt;
+
+  /// The id of this execution, to find it in the console or tie log lines
+  /// together; null when Appwrite does not send one, as for an email.
+  String? get executionId => switch (context.req.headers.executionId) {
+    '' => null,
+    final id => id,
+  };
 
   /// The path parameter [name].
   ///

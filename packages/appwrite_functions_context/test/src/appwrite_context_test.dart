@@ -375,12 +375,21 @@ void main() {
       expect(AppwriteTriggerExtension.parse('EVENT'), AppwriteTrigger.event);
     });
 
-    test('parse returns http for null', () {
-      expect(AppwriteTriggerExtension.parse(null), AppwriteTrigger.http);
+    test('parse returns email', () {
+      expect(AppwriteTriggerExtension.parse('email'), AppwriteTrigger.email);
+      expect(AppwriteTriggerExtension.parse('EMAIL'), AppwriteTrigger.email);
     });
 
-    test('parse returns http for invalid value', () {
-      expect(AppwriteTriggerExtension.parse('unknown'), AppwriteTrigger.http);
+    test('parse returns http for null or empty', () {
+      expect(AppwriteTriggerExtension.parse(null), AppwriteTrigger.http);
+      expect(AppwriteTriggerExtension.parse(''), AppwriteTrigger.http);
+    });
+
+    test('parse returns unknown, not http, for a value it does not know', () {
+      expect(
+        AppwriteTriggerExtension.parse('webhook'),
+        AppwriteTrigger.unknown,
+      );
     });
   });
 
@@ -453,6 +462,39 @@ void main() {
   });
 
   group('AppwriteHeaders', () {
+    test('parses the headers of an email execution', () {
+      final headers = AppwriteHeaders.fromHeaders({
+        'x-appwrite-trigger': 'email',
+        'x-appwrite-email-id': 'delivery-1',
+        'x-appwrite-email-recipient': 'support@fn-proj.appwrite.email',
+        'x-appwrite-email-domain': 'fn-proj.appwrite.email',
+        'x-custom': 'kept',
+      });
+
+      expect(headers.trigger, AppwriteTrigger.email);
+      expect(headers.isEmailTrigger, isTrue);
+      expect(headers.isHttpTrigger, isFalse);
+      expect(headers.triggerName, 'email');
+      expect(headers.emailId, 'delivery-1');
+      expect(headers.emailRecipient, 'support@fn-proj.appwrite.email');
+      expect(headers.emailDomain, 'fn-proj.appwrite.email');
+      expect(headers.executionId, isEmpty);
+      expect(headers.customHeaders, {'x-custom': 'kept'});
+      expect(headers.toMap(), containsPair('emailId', 'delivery-1'));
+    });
+
+    test('keeps the name of a trigger it does not know', () {
+      final headers = AppwriteHeaders.fromHeaders({
+        'x-appwrite-trigger': 'webhook',
+      });
+
+      expect(headers.trigger, AppwriteTrigger.unknown);
+      expect(headers.triggerName, 'webhook');
+      expect(headers.isHttpTrigger, isFalse);
+      expect(headers.emailId, isNull);
+      expect(headers.toMap(), containsPair('trigger', 'webhook'));
+    });
+
     test('parses appwrite headers correctly', () {
       final headers = AppwriteHeaders.fromHeaders({
         'x-appwrite-trigger': 'http',

@@ -83,23 +83,33 @@ void main() {
 
   group('headers, query and caller', () {
     test('are read from the request', () async {
-      final response = await answering(
-        (req) => RouteResponse.json({
-          'key': req.header('IDEMPOTENCY-KEY'),
-          'missing': req.header('x-missing'),
-          'query': req.query,
-          'user': req.userId,
-          'trigger': req.trigger.name,
-          'method': req.method.value,
-          'path': req.path,
-          'pattern': req.pattern,
-        }),
-      ).get('/?limit=5', headers: {'Idempotency-Key': 'k1'}, userId: 'u1');
+      final response =
+          await answering(
+            (req) => RouteResponse.json({
+              'key': req.header('IDEMPOTENCY-KEY'),
+              'missing': req.header('x-missing'),
+              'query': req.query,
+              'user': req.userId,
+              'jwt': req.userJwt,
+              'execution': req.executionId,
+              'trigger': req.trigger.name,
+              'method': req.method.value,
+              'path': req.path,
+              'pattern': req.pattern,
+            }),
+          ).get(
+            '/?limit=5',
+            headers: {'Idempotency-Key': 'k1'},
+            userId: 'u1',
+            userJwt: 'jwt1',
+          );
       expect(response.json, {
         'key': 'k1',
         'missing': null,
         'query': {'limit': '5'},
         'user': 'u1',
+        'jwt': 'jwt1',
+        'execution': 'test-execution',
         'trigger': 'http',
         'method': 'GET',
         'path': '/',

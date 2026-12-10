@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.1 (2026-12-10)
+
+- Needs `appwrite_functions_context` 0.7.0.
+- `onEmail` handles the emails that arrive at the function's addresses on
+  Appwrite Cloud. An email without `onEmail`, and an execution started by a
+  trigger the router does not know, is answered 404 `trigger_not_handled`
+  and logged with `ctx.error`; before, both were routed by path as HTTP.
+- `RouteRequest.userJwt` and `RouteRequest.executionId`.
+
 ## 0.4.0 (2026-12-10)
 
 - `RouteRequest.log` and `RouteRequest.error` write to the log and the

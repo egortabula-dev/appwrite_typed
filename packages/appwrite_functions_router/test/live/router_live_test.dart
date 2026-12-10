@@ -1,7 +1,8 @@
 // Deploys a function built on the router to the test server and calls it.
 //
 // Skipped unless APPWRITE_API_KEY is set. The test creates a temporary
-// function and a temporary user, and deletes both at the end.
+// function, a temporary user and a temporary database, and deletes them at
+// the end.
 @Timeout(Duration(minutes: 8))
 library;
 
@@ -20,7 +21,9 @@ final _key = Platform.environment['APPWRITE_API_KEY'];
 
 void main() {
   final functionId = 'router-live-${DateTime.now().millisecondsSinceEpoch}';
+  final databaseId = 'router_live_${DateTime.now().millisecondsSinceEpoch}';
   String? userId;
+  var databaseCreated = false;
 
   setUpAll(() async {
     if (_key == null) return;
@@ -29,7 +32,7 @@ void main() {
       'name': 'appwrite_functions_router live test',
       'runtime': 'dart-3.11',
       'execute': <String>[],
-      'events': ['users.*'],
+      'events': ['users.*', 'tablesdb.*.tables.*.rows.*.create'],
       'schedule': '* * * * *',
       'timeout': 15,
       'logging': true,
@@ -43,6 +46,7 @@ void main() {
   tearDownAll(() async {
     if (_key == null) return;
     if (userId != null) await _call('DELETE', '/users/$userId');
+    if (databaseCreated) await _call('DELETE', '/tablesdb/$databaseId');
     await _call('DELETE', '/functions/$functionId');
   });
 
@@ -122,6 +126,8 @@ void main() {
         'method': 'GET',
         'trigger': 'http',
         'user': null,
+        'execution': got[r'$id'],
+        'hasJwt': false,
       });
     });
 
@@ -212,6 +218,51 @@ void main() {
       printOnFailure('$updated');
       expect(updated['logs'], contains('user event users.$userId.update.name'));
       expect(updated['logs'], contains('event users.* → 204'));
+    });
+
+    test('a row event is named tablesdb.<db>.tables.<table>.rows…', () async {
+      await _call('POST', '/tablesdb', {
+        'databaseId': databaseId,
+        'name': 'router live test',
+      });
+      databaseCreated = true;
+      await _call('POST', '/tablesdb/$databaseId/tables', {
+        'tableId': 'orders',
+        'name': 'orders',
+      });
+      const table = '/tables/orders';
+      await _call('POST', '/tablesdb/$databaseId$table/columns/string', {
+        'key': 'note',
+        'size': 16,
+        'required': false,
+      });
+      for (var i = 0; i < 40; i++) {
+        final column =
+            await _call('GET', '/tablesdb/$databaseId$table/columns/note')
+                as Map<String, dynamic>;
+        if (column['status'] == 'available') break;
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+      final row =
+          await _call('POST', '/tablesdb/$databaseId$table/rows', {
+                'rowId': 'unique()',
+                'data': {'note': 'live'},
+              })
+              as Map<String, dynamic>;
+
+      final execution = await _waitForExecution(
+        functionId,
+        'event',
+        (logs) => logs.contains('row event'),
+      );
+      printOnFailure('$execution');
+      expect(
+        execution['logs'],
+        contains(
+          'row event tablesdb.$databaseId.tables.orders.rows.'
+          '${row[r'$id']}.create',
+        ),
+      );
     });
 
     test('a schedule goes to onSchedule', () async {

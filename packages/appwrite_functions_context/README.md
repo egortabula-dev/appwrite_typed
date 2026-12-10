@@ -112,12 +112,14 @@ different mistakes, and the caller deserves to know which one it made.
 
 | Member | Type | Description |
 |--------|------|-------------|
-| `trigger` | `AppwriteTrigger` | `http`, `schedule` or `event` |
+| `trigger` | `AppwriteTrigger` | `http`, `schedule`, `event`, `email`, or `unknown` for a value the package does not know (never `http`) |
+| `triggerName` | `String` | `x-appwrite-trigger` as it was sent |
 | `event` | `String?` | Event name when the trigger is an event |
+| `emailId` / `emailRecipient` / `emailDomain` | `String?` | The delivery id, the function's address and its domain, when the trigger is an email |
 | `apiKey` | `String` | The dynamic key Appwrite issues for this execution |
 | `userId` | `String?` | Caller's user id, when a user is attached |
 | `userJwt` | `String?` | Caller's JWT, when one was sent |
-| `executionId` | `String` | This execution's id, for correlating logs |
+| `executionId` | `String` | This execution's id, for correlating logs; empty for an email, which Appwrite sends without one |
 | `clientIp` | `String` | Caller's address |
 | `countryCode` / `continentCode` / `isInEU` | `String?` / `String?` / `bool` | Geography, as Appwrite resolved it |
 | `contentType` / `contentLength` / `accept` / `authorization` | | Standard HTTP headers |
@@ -272,6 +274,13 @@ void main() {
 - `schedule()` and `event('users.u1.create', payload: {...})` run the
   function as a schedule or an event does: a POST to `/` with the trigger
   headers.
+- `email({'id': 'd1', 'subject': ...}, attachments: {'attachment-0': bytes})`
+  runs it as an email that arrives on Appwrite Cloud does: a POST to `/`
+  with the trigger `email`, the `x-appwrite-email-*` headers, and a
+  `multipart/form-data` body with the email as JSON in the part `email`
+  and a part per attachment.
+- A trigger `AppwriteTrigger` does not know is sent as a header:
+  `post('/', headers: {'x-appwrite-trigger': 'webhook'})`.
 - The answer has `status`, `headers`, `bytes`, `text`, `json`, and the lines
   written with `ctx.log` and `ctx.error` as `logs` and `errors`.
 
