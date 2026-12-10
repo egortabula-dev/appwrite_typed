@@ -9,6 +9,8 @@ export 'src/bucket_exceptions.dart';
 export 'src/bucket_files.dart';
 export 'src/buckets.dart';
 export 'src/bulk.dart';
+export 'src/caller_account.dart';
+export 'src/caller_account_exceptions.dart';
 export 'src/connection.dart';
 export 'src/embedding_exceptions.dart';
 export 'src/embeddings.dart';

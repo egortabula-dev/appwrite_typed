@@ -841,8 +841,12 @@ String _emitClients(
   final transfers = clients.any((client) => client.transfers);
   final database = used.database;
   final hasTables = database != null;
+  final hasCaller = clients.any(
+    (client) => client.client == 'ProjectUsersClient',
+  );
   final reserved = {
     if (hasTables) ...{'transactions', 'databaseId'},
+    if (hasCaller) 'caller',
   };
   final fields = <String, UsedClient>{};
   for (final client in clients) {
@@ -879,6 +883,8 @@ String _emitClients(
     'package:fpdart/fpdart.dart',
     for (final client in clients)
       'package:$package/${client.path.substring('lib/'.length)}',
+    if (hasCaller)
+      'package:$package/src/generated/clients/caller_account_client.dart',
   };
   String arguments(UsedClient client) => [
     for (final service in client.services) '$service: _$service,',
@@ -905,8 +911,8 @@ const ${prefix}DatabaseId = ${literal(database)};
 final class $name {
   ${docComment('The clients over the services of the SDK${hasTables ? ', the clients of the tables in the database [databaseId]' : ''}.', indent: 2)}
   $name({
-    ${[for (final service in services) 'required ${typeOf(service)} $service,', if (hasTables) 'required this.databaseId,', 'Option<ClientObserver> observer = const Option.none(),', 'Option<Duration> timeout = const Some(defaultCallTimeout),', if (transfers) 'Option<Duration> transferTimeout = const Option.none(),', if (retries) 'Option<RetryPolicy> retry = const Option.none(),'].join('\n    ')}
-  }) : ${[for (final service in services) '_$service = $service', '_observer = observer', '_timeout = timeout', if (transfers) '_transferTimeout = transferTimeout', if (retries) '_retry = retry'].join(',\n       ')};
+    ${[for (final service in services) 'required ${typeOf(service)} $service,', if (hasTables) 'required this.databaseId,', if (hasCaller) 'Option<Account> callerAccount = const Option.none(),', 'Option<ClientObserver> observer = const Option.none(),', 'Option<Duration> timeout = const Some(defaultCallTimeout),', if (transfers) 'Option<Duration> transferTimeout = const Option.none(),', if (retries) 'Option<RetryPolicy> retry = const Option.none(),'].join('\n    ')}
+  }) : ${[for (final service in services) '_$service = $service', if (hasCaller) '_callerAccount = callerAccount', '_observer = observer', '_timeout = timeout', if (transfers) '_transferTimeout = transferTimeout', if (retries) '_retry = retry'].join(',\n       ')};
 
   /// The clients of the execution of [request]: with the key Appwrite gave
   /// it, on the server and in the project of its environment${hasTables ? ', in the\n  /// database `$databaseVariable` names, or in [${prefix}DatabaseId]' : ''}.
@@ -916,7 +922,7 @@ final class $name {
   /// [logCalls] is false.
   ///
   /// Throws [ServerSetupFailure] when the execution has no key, or the
-  /// environment has no endpoint or project of a function.
+  /// environment has no endpoint or project of a function.${hasCaller ? '\n  ///\n  /// When a signed-in user called the function, [caller] acts as them with\n  /// the token in `x-appwrite-user-jwt`.' : ''}
   factory $name.forExecution(
     RouteRequest request, {
     Option<ClientObserver> observer = const Option.none(),
@@ -926,10 +932,10 @@ final class $name {
     final server = AppwriteServer.forExecution(
       endpoint: context.env.apiEndpoint,
       project: context.env.projectId,
-      apiKey: context.req.headers.apiKey,
+      apiKey: context.req.headers.apiKey,${hasCaller ? '\n      userJwt: Option.fromNullable(context.req.headers.userJwt),' : ''}
     ).fold((failure) => throw failure, (server) => server);
     return $name(
-      ${[for (final service in services) '$service: ${typeOf(service)}(server.client),'].join('\n      ')}
+      ${[for (final service in services) '$service: ${typeOf(service)}(server.client),', if (hasCaller) 'callerAccount: server.asUser.map(Account.new),'].join('\n      ')}
       ${hasTables ? "databaseId:\n          context.env.variable('$databaseVariable') ?? ${prefix}DatabaseId," : ''}
       observer: observer.alt(
         () => logCalls
@@ -939,7 +945,7 @@ final class $name {
     );
   }
 
-  ${[for (final service in services) 'final ${typeOf(service)} _$service;'].join('\n  ')}
+  ${[for (final service in services) 'final ${typeOf(service)} _$service;', if (hasCaller) 'final Option<Account> _callerAccount;'].join('\n  ')}
 ${hasTables ? '''
   /// The id of the database the clients of the tables work in.
   final String databaseId;
@@ -963,6 +969,18 @@ ${[
     ${arguments(client)}
   );''',
   ].join('\n\n')}
+${hasCaller ? '''
+
+  /// The account of the user who called the function, acting as them:
+  /// `None` when nobody signed in called it.
+  late final Option<CallerAccountClient> caller = _callerAccount.map(
+    (account) => CallerAccountClient(
+      account: account,
+      observer: _observer,
+      timeout: _timeout,
+      ${retries ? 'retry: _retry,' : ''}
+    ),
+  );''' : ''}
 }
 ''';
 }

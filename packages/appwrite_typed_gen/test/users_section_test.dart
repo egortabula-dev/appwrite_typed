@@ -45,6 +45,38 @@ void main() {
       );
     });
 
+    test('gives the account of the caller, with the same types', () {
+      // Act
+      final files = _generate(
+        '{labels: [admin], prefs: {theme: {type: enum, values: [light, dark], '
+        'default: light}}}',
+      );
+
+      // Assert
+      final caller = _squashed(files['lib/src/caller_account_client.dart']!);
+      expect(
+        caller,
+        contains(
+          'finalclassCallerAccountClientextendsCallerAccount<AuthUserId,'
+          'AuthPrefs,AuthLabel>{',
+        ),
+      );
+      expect(caller, contains('toPrefs:AuthPrefs.fromMap,'));
+      expect(caller, contains("client:'CallerAccountClient',"));
+      expect(
+        files['lib/accounts_server.dart'],
+        contains("export 'src/caller_account_client.dart';"),
+      );
+      // Without labels and prefs the types are Unit and Never.
+      expect(
+        _squashed(_generate('{}')['lib/src/caller_account_client.dart']!),
+        allOf(
+          contains('CallerAccount<AuthUserId,Unit,Never>'),
+          contains('toPrefs:(_)=>unit,'),
+        ),
+      );
+    });
+
     test('takes labels and prefs as `auth` does', () {
       // Act
       final files = _generate(

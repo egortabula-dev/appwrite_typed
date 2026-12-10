@@ -56,6 +56,7 @@ extension type const AuthUserId(String value) implements Object {}
     if (_hasLabels) 'lib/src/models/auth_label.dart': _auth.emitLabels(),
     ..._prefs.emit(package),
     'lib/src/models/auth_user.dart': _emitUser(package),
+    'lib/src/caller_account_client.dart': _emitCaller(package),
     'lib/src/project_users_client.dart': observe(
       _emitClient(package),
       clients: const {
@@ -110,6 +111,38 @@ typedef AuthUserMembership = AuthMembership<AuthUserId, Never>;
 
 /// The code of a second-factor challenge of a user.
 typedef AuthUserMfaCode = MfaChallengeCode<AuthUserId>;
+''';
+
+  String _emitCaller(String package) =>
+      '''
+${imports({_core, if (!_hasPrefs || !_hasLabels) _fpdart, 'package:$package/src/models/models.dart'})}
+
+/// The account of the caller: the user whose JWT the client carries, as
+/// `AppwriteServer.asUser` gives it to a function that a signed-in user
+/// called.
+///
+/// It acts as that user, with their rights, not with the API key: what a
+/// function does with the account of who called it. The same [AuthUser] as
+/// [ProjectUsersClient] reads.
+final class CallerAccountClient
+    extends CallerAccount<AuthUserId, $_prefsType, $_labelType> {
+  /// Creates a [CallerAccountClient] over [account], the `Account` of the
+  /// client of the user.
+  CallerAccountClient({
+    required super.account,
+    super.observer,
+    super.timeout,
+    super.retry,
+  }) : super(
+         reader: AccountReader(
+           toId: AuthUserId.new,
+           toPrefs: ${_hasPrefs ? 'AuthPrefs.fromMap' : '(_) => unit'},
+           toLabel: ${_hasLabels ? 'AuthLabel.fromValue' : '(_) => const Option.none()'},
+         ),
+         fromPrefs: ${_hasPrefs ? '(prefs) => prefs.toMap()' : '(_) => const {}'},
+         client: 'CallerAccountClient',
+       );
+}
 ''';
 
   String _emitClient(String package) {

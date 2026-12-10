@@ -582,6 +582,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       for (final collection in vectors) 'src/${collection.file}.dart',
       if (spec.auth != null) 'src/auth_client.dart',
       if (spec.users != null) 'src/project_users_client.dart',
+      if (spec.users != null) 'src/caller_account_client.dart',
       if (spec.teams != null && spec.target.isServer)
         'src/project_teams_client.dart'
       else if (spec.teams != null)
