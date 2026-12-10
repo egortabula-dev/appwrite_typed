@@ -622,10 +622,13 @@ void logFailure(RouteRequest req, String what, AppwriteException e) =>
 | Log | Never log |
 |---|---|
 | ids: the execution id, the row id, `req.userId` | `x-appwrite-key`, `x-appwrite-user-jwt`, `authorization`, `cookie`, a shared secret or signature header |
-| the route pattern (`logRequests: true` does it) | `ctx.req`, `ctx.req.headers`, `headers.all`, `toMap()`: they hold the headers above |
+| the route pattern (`logRequests: true` does it) | the raw header getters: `apiKey`, `userJwt`, `authorization`, `cookie`, `customHeaders`, `headers.all`, `value(name)`, `req.header(name)` |
+| `ctx.req` or `ctx.req.headers` itself: `toString()` and `toMap()` keep the names and print `***` for the secrets above and every custom header | a URL or query string that may carry a token |
 | counts, durations, statuses, a failure's `code` and `type` | request and response bodies, emails, phone numbers, tokens of other services |
 | the name of a variable that is missing | the value of any variable |
 
+- Masking covers only what the context prints for you. A value read from a
+  header, the body or a variable is raw: decide before logging it.
 - `FunctionRouter(logRequests: true)` gives one line per execution with the
   pattern, the status and the time; add ids with `req.log`.
 - An unhandled exception is logged with its text and stack trace. Do not put

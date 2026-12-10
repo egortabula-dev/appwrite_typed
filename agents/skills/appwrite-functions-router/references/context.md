@@ -127,9 +127,14 @@ final custom = ctx.req.headers.customHeaders;         // all but the typed ones 
 
 In a route, `req.header('Idempotency-Key')` is the same as `value`.
 
-Do not log `ctx.req`, `ctx.req.headers`, `toMap()`, `asMap` or `all`: they
-include `authorization`, `cookie` and every custom header (a shared secret
-too). Log the fields you need.
+`toString()`, `toMap()`, `asMap` and `asMapNonNull` of `ctx.req` and
+`ctx.req.headers` mask secrets: every header name is kept, but the values of
+`x-appwrite-key`, `x-appwrite-user-jwt`, `authorization`, `cookie` and every
+custom header print as `***` (`AppwriteHeaders.redacted`), and the request
+leaves the body out. So `ctx.log(ctx.req)` is safe. The raw values stay
+where code reads them: `apiKey`, `userJwt`, `authorization`, `cookie`,
+`customHeaders`, `all`, `value(name)`, `req.header(name)`. Never log those,
+and never log the URL or query when a caller may put a token there.
 
 ## Tell the triggers apart
 

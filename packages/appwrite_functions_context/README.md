@@ -128,6 +128,20 @@ The `apiKey` is worth knowing about: Appwrite issues a key scoped to what the
 function declared, alive only for this execution. Use it instead of storing
 a key in a variable.
 
+Printing the request or its headers is safe: `toString()`, `toMap()`,
+`asMap` and `asMapNonNull` of `ctx.req` and `ctx.req.headers` keep every
+header name but print `***` for the values of `x-appwrite-key`,
+`x-appwrite-user-jwt`, `authorization`, `cookie` and every custom header,
+and leave the body out. The fields (`apiKey`, `userJwt`, `authorization`,
+`cookie`, `customHeaders`), `all` and `value(name)` return the raw values,
+so never log those.
+
+```dart
+ctx.log(ctx.req.headers);
+// {"trigger": "http", "userId": "u1", "apiKey": "***",
+//  "authorization": "***", "customHeaders": {"x-function-secret": "***"}, ...}
+```
+
 ## Response
 
 `ctx.res` — builders. The generic ones:
@@ -188,6 +202,8 @@ ctx.error('Could not clear tokens', error);
 ```
 
 Both accept an optional second argument, pretty-printed next to the message.
+Logging `ctx.req` or `ctx.req.headers` masks the secrets among the headers
+(see [Headers](#headers)); a raw value you read yourself is not masked.
 
 Services and repositories that log take an `AppwriteLogger`, and the handler
 hands them `ctx.logger`:

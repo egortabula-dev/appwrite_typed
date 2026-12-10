@@ -281,17 +281,28 @@ class AppwriteHeaders with PrettyToStringMixin {
   /// Returns true if content-type header is present.
   bool get hasContentType => contentType != null;
 
-  /// Convenient getter for [toMap()].
-  /// Returns the headers as a Map with all fields.
+  /// What [toMap] prints in place of a value that may be a secret.
+  static const redacted = '***';
+
+  static String? _mask(String? value) =>
+      value == null || value.isEmpty ? value : redacted;
+
+  /// Same as [toMap()]: the headers for logs, secrets masked.
   Map<String, dynamic> get asMap => toMap();
 
-  /// Returns the headers as a Map excluding null values.
-  /// Only includes fields that have actual values.
+  /// [toMap()] without the null values; secrets masked.
   Map<String, dynamic> get asMapNonNull {
     final map = toMap()..removeWhere((key, value) => value == null);
     return map;
   }
 
+  /// The headers for logs, so that `ctx.log(ctx.req.headers)` is safe.
+  ///
+  /// The values of `x-appwrite-key`, `x-appwrite-user-jwt`, `authorization`,
+  /// `cookie` and every custom header are masked as [redacted]: the name
+  /// shows that the header was sent, the value does not. The fields
+  /// ([apiKey], [userJwt], [authorization], [cookie], [customHeaders]),
+  /// [all] and [value] still return the raw values.
   @override
   Map<String, dynamic> toMap() {
     return {
@@ -303,18 +314,23 @@ class AppwriteHeaders with PrettyToStringMixin {
       'countryCode': countryCode,
       'continentCode': continentCode,
       'isInEU': isInEU,
-      'authorization': authorization,
+      'apiKey': _mask(apiKey),
+      'userJwt': _mask(userJwt),
+      'authorization': _mask(authorization),
       'contentType': contentType,
       'contentLength': contentLength,
       'accept': accept,
       'host': host,
-      'cookie': cookie,
+      'cookie': _mask(cookie),
       'cacheControl': cacheControl,
       'forwarded': forwarded,
       'userAgent': userAgent,
       'referer': referer,
       'origin': origin,
-      if (hasCustomHeaders) 'customHeaders': customHeaders,
+      if (hasCustomHeaders)
+        'customHeaders': {
+          for (final name in customHeaders.keys) name: redacted,
+        },
     };
   }
 }
