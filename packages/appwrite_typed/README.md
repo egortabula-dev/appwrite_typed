@@ -6449,7 +6449,7 @@ final posts = PostsClient(
 | 404 `table_not_found`, `collection_not_found`, `database_not_found`, `project_not_found`, `storage_bucket_not_found`, `general_route_not_found`, `router_host_not_found` | Ошибка конфигурации, а не данных |
 | 404 `transaction_not_found` в шагах транзакции и в `staged` | Транзакции нет: ошибка в коде, а не в данных. У `TransactionsClient.delete` это `DeleteTransactionNotFound` |
 | 408 `database_timeout` | Лечится индексом, а не повтором |
-| 409 `general_resource_locked` при загрузке файла | Редкий случай, нужен повтор |
+| 409 `general_resource_locked` | Таблицы, файлы, аккаунт и транзакции его не отдают. Сервер 2.7 бросает его в трёх местах: создание организации в консоли, токены установки VCS и тестовые эндпоинты OIDC. Блокировки на обычных запросах (`accessedAt`, ключи) при занятости просто пропускают запись |
 | 409 `user_authenticator_already_verified` | Приложение-аутентификатор уже подключено, например с другого устройства |
 | 403 `user_impersonation_read_only`, `user_jwt_creation_denied` | Имперсонации нет, а JWT создаёт клиент с сессией, а не с другим JWT |
 | 404 `user_recovery_codes_not_found` | Кодов восстановления ещё не создавали |
