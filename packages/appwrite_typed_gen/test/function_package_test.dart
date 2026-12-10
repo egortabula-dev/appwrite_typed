@@ -321,7 +321,7 @@ void main() {
       expect(pubspec, contains('sdk: ^3.8.0'));
       expect(
         pubspec,
-        contains('appwrite_functions_router: ^0.3.0\n'),
+        contains('appwrite_functions_router: ^0.4.0\n'),
       );
       expect(pubspec, contains('dart_mappable: ^4.10.0'));
       expect(pubspec, isNot(contains('appwrite_typed:')));
@@ -427,11 +427,11 @@ void main() {
       (
         'a router of another version',
         (String pubspec) => pubspec.replaceFirst(
-          'appwrite_functions_router: ^0.3.0',
+          'appwrite_functions_router: ^0.4.0',
           'appwrite_functions_router: ^0.1.0',
         ),
         '`appwrite_functions_router` is `^0.1.0`, and the code is written '
-            'for `^0.3.0`',
+            'for `^0.4.0`',
       ),
       (
         'no builder of the models',
@@ -744,7 +744,7 @@ packages:
         '      path: packages/appwrite_functions_router',
         '      url: https://x.test/r.git',
       ].join('\n'),
-      ' ^0.3.1',
+      ' ^0.4.1',
     ]) {
       test('takes the router from wherever the pubspec says: $source', () {
         // Arrange
@@ -755,7 +755,7 @@ packages:
         );
         pubspec.writeAsStringSync(
           pubspec.readAsStringSync().replaceFirst(
-            ' ^0.3.0',
+            ' ^0.4.0',
             source,
           ),
         );
@@ -773,7 +773,7 @@ packages:
         p.join(directory.path, 'reports_function', 'pubspec.yaml'),
       );
       pubspec.writeAsStringSync(
-        '${pubspec.readAsStringSync().replaceFirst(' ^0.3.0', ' ^0.2.0')}'
+        '${pubspec.readAsStringSync().replaceFirst(' ^0.4.0', ' ^0.3.0')}'
         'dependency_overrides:\n'
         '  appwrite_functions_router:\n'
         '    path: ../router\n',

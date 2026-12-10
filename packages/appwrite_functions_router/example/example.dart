@@ -27,7 +27,7 @@ final router = FunctionRouter(logRequests: true)
     return RouteResponse.json(note, status: 201);
   }, middleware: [requireUser()])
   ..onSchedule((req) {
-    req.context.log('${_notes.length} notes');
+    req.log('${_notes.length} notes');
     return const RouteResponse.empty();
   });
 

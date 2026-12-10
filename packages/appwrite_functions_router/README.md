@@ -114,7 +114,8 @@ OPTIONS is not answered unless you add it.
 | `trigger` / `event` | What started the execution |
 | `method` / `path` / `pattern` | The method, the path as it arrived, the pattern that matched |
 | `attributes` | Values middleware hands on to the handler |
-| `context` | The `AppwriteContext`: `log`, `error`, `env`, typed headers |
+| `log(message, [data])` / `error(message, [data])` | Write to the log or the errors of this execution, the same as `context.log` and `context.error` |
+| `context` | The `AppwriteContext`: `env`, typed headers, the logger |
 
 A `content-type` header is not required for `json`: the body is decoded
 whatever the header says.
@@ -286,6 +287,18 @@ schedule or an event the router has no handler for is answered 404 with
 a pattern shows in the execution's errors.
 
 ## Logging
+
+A handler logs through its request:
+
+```dart
+router.get('/reports/:reportId', (request) {
+  request.log('Opening report', {'reportId': request.param('reportId')});
+  ...
+});
+```
+
+`request.log` and `request.error` go to the execution the request belongs
+to, even when the runtime serves several executions at once.
 
 `FunctionRouter(logRequests: true)` logs one line per execution:
 

@@ -55,6 +55,16 @@ final class RouteRequest {
         'The route ${pattern ?? '(none)'} has no parameter "$name".',
       ));
 
+  /// Writes [message] to the log of this execution, and then [data] as a
+  /// line of its own, Maps and Lists pretty-printed. The same as
+  /// `context.log`: the line stays with this execution while others run
+  /// in the same process.
+  void log(Object? message, [Object? data]) => context.log(message, data);
+
+  /// Writes [message] to the errors of this execution, and then [data] as
+  /// a line of its own. The same as `context.error`.
+  void error(Object? message, [Object? data]) => context.error(message, data);
+
   /// The header [name], whatever its case; null when it was not sent.
   String? header(String name) => context.req.headers.value(name);
 

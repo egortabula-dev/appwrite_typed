@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0 (2026-12-10)
+
+- `RouteRequest.log` and `RouteRequest.error` write to the log and the
+  errors of their own execution: `request.log('...')` instead of
+  `request.context.log('...')`.
+
 ## 0.3.0 (2026-12-09)
 
 - Needs `appwrite_functions_context` 0.6.0: functions read their variables
