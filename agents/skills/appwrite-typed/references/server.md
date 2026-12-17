@@ -22,6 +22,7 @@ buckets, messaging, teams, locale, avatars, presences, vectors and embeddings.
 - Messaging, teams, functions on the server
 - Locale, Avatars, Presences
 - VectorsDB and embeddings
+- Tables outside the spec: `DatabaseSchemaClient`
 - Not supported / limits
 - See also
 
@@ -605,6 +606,44 @@ await presences
   `appwrite-embedding` container running and scope `embeddings.write`.
 
 Details: [vectors.md](vectors.md).
+
+## Tables outside the spec: `DatabaseSchemaClient`
+
+Hand-written, untyped: for work over tables the spec does not list, such as
+deleting a tenant's rows in every table that has a `tenantId` column. For
+spec tables use their generated clients (`deleteOrders(where:)`).
+
+```dart
+final schema = DatabaseSchemaClient(
+  tablesDB: TablesDB(server.client),
+  databaseId: 'production',
+);
+final tables = await schema.listTables().run(); // pages by 100 itself
+for (final table in tables.getOrElse((_) => const [])) {
+  if (table.column('tenantId').isNone()) continue;
+  await schema
+      .deleteRowsWhere(
+        tableId: table.id,
+        queries: [Query.equal('tenantId', tenantId)],
+      )
+      .run(); // Right(number of rows deleted)
+}
+```
+
+- `SchemaTable`: `id`, `name`, `enabled`, `rowSecurity`, `columns`,
+  `indexes`, `column(key)` -> `Option<SchemaColumn>`.
+- `SchemaColumn`: `key`, `type` (server name: `varchar`, `integer`,
+  `relationship`...), `format` (`Option`, `None` when empty), `required`,
+  `array`, `status` (`available` once usable). `SchemaIndex`: `key`, `type`,
+  `columns`.
+- `deleteRowsWhere` is one `deleteRows` request on one table; no queries
+  deletes every row. A timeout does not mean nothing was deleted.
+- Scopes: `tables.read` (list), `rows.write` (delete); `uses` does not add
+  them, grant them to the function key by hand.
+- Errors: `ListSchemaTablesException` (`NotFound` = no database, `Malformed`,
+  `NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`, `ServerError`,
+  `Unexpected`); `DeleteRowsWhereException` (`NotFound` = no table or
+  database, `Rejected` (400, server message), and the same rest).
 
 ## Not supported / limits
 

@@ -12,6 +12,7 @@ export 'src/bulk.dart';
 export 'src/caller_account.dart';
 export 'src/caller_account_exceptions.dart';
 export 'src/connection.dart';
+export 'src/database_schema.dart';
 export 'src/embedding_exceptions.dart';
 export 'src/embeddings.dart';
 export 'src/file_exceptions.dart';

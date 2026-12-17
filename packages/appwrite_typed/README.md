@@ -88,6 +88,7 @@ YAML-спеки рабочий пакет.
 | Locale: страны, телефонные коды, языки, валюты, страна по IP | есть, проверено на сервере |
 | Locale, Avatars и Presences на сервере: `LocaleClient`, `AvatarsClient` с фото любого пользователя, `ProjectPresences` | есть, проверено на сервере |
 | Presence: кто онлайн, статус, живой список | есть, проверено на сервере |
+| Схема базы на сервере: таблицы с колонками и удаление строк любой таблицы по запросу, `DatabaseSchemaClient` | есть; живой тест написан, на сервере ещё не запускался |
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции на сервере: клиент функции в пакете с `target: server` — вызов с ключом, выполнения всех, удаление выполнения; `FunctionExecutions` | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы, бакеты, пользователи, Messaging и команды внутри функции, `uses` | есть, проверено на сервере |
@@ -6562,6 +6563,57 @@ generating embedding», то есть `NotEmbedded` и `EmbedTextFailed`. Зап
 Не сделано на сервере: базы, коллекции и индексы VectorsDB (их создают в
 консоли или CLI, `pull` снимает в снимок), операции над многими документами
 (`createDocuments`, `upsertDocuments`, `updateDocuments`, `deleteDocuments`).
+
+### Схема базы и удаление строк по запросу: `DatabaseSchemaClient`
+
+Иногда функции нужно пройти по таблицам, которых нет в спеке: например,
+удалить все строки арендатора во всех таблицах, где есть колонка
+`tenantId`. Для этого в `appwrite_typed_server` есть рукописный
+`DatabaseSchemaClient`. Он ничего не знает о спеке: таблица в нём — это id
+строкой, строки выбираются запросами `dart_appwrite`. Для таблиц спеки
+по-прежнему берите их сгенерированные клиенты (`deleteOrders(where: …)`).
+
+```dart
+final schema = DatabaseSchemaClient(
+  tablesDB: TablesDB(server.client),
+  databaseId: 'production',
+);
+
+// Все таблицы базы с колонками и индексами, по 100 за запрос.
+final tables = await schema.listTables().run();
+
+// Строки одной таблицы по запросу; ответ — сколько удалено.
+for (final table in tablesWithTenant) {
+  final deleted = await schema
+      .deleteRowsWhere(
+        tableId: table.id,
+        queries: [Query.equal('tenantId', tenantId)],
+      )
+      .run();
+}
+```
+
+`SchemaTable` — это `id`, `name`, `enabled`, `rowSecurity`, `columns` и
+`indexes`; `column('tenantId')` отдаёт колонку или `None`. У `SchemaColumn`
+есть `key`, `type` так, как его называет сервер (`varchar`, `integer`,
+`relationship` и т. д.), `format` (`Some('email')` для email, `None`, если
+формата нет), `required`, `array` и `status`. Колонка годится для запросов,
+когда её `status` — `available`.
+
+`deleteRowsWhere` — один запрос `deleteRows` к одной таблице. Обход
+таблиц остаётся в коде функции. Без запросов удаляются все строки таблицы.
+Сервер отвечает только после удаления, поэтому большой таблице может
+понадобиться `timeout` больше; `DeleteRowsWhereTimedOut` не значит, что
+ничего не удалено. Удалять порциями можно с `Query.limit(…)`.
+
+Ключу нужны `tables.read` для `listTables` и `rows.write` для
+`deleteRowsWhere`. В `uses` функции этих прав нет: их добавляют ключу
+функции вручную. Ошибки `ListSchemaTablesException`: `NotFound` (нет
+базы), `Malformed`, `NoConnection`, `TimedOut`, `Forbidden`,
+`RateLimited`, `ServerError`, `Unexpected`. Ошибки
+`DeleteRowsWhereException`: `NotFound` (нет таблицы или базы), `Rejected`
+(400, например неверный запрос, с текстом сервера), `NoConnection`,
+`TimedOut`, `Forbidden`, `RateLimited`, `ServerError`, `Unexpected`.
 
 ### Функции на сервере: клиент функции с ключом
 
