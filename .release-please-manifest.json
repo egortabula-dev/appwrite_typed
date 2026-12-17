@@ -1,5 +1,5 @@
 {
-  ".": "2.7.1",
+  ".": "2.7.2",
   "packages/appwrite_functions_router": "0.4.2",
   "packages/appwrite_functions_context": "0.7.0"
 }
