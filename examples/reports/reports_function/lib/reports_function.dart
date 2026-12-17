@@ -21,7 +21,22 @@ export 'package:fpdart/fpdart.dart'
         TaskEither,
         TaskOption,
         Unit,
-        unit;
+        unit,
+        CompositionEitherExtension,
+        CompositionOptionExtension,
+        FpdartOnIterable,
+        FpdartOnIterableOfIterable,
+        FpdartOnList,
+        FpdartOnMap,
+        FpdartOnOption,
+        FpdartOnOptionMap,
+        FpdartOnString,
+        FpdartSequenceIterableEither,
+        FpdartSequenceIterableOption,
+        FpdartSequenceIterableTask,
+        FpdartSequenceIterableTaskEither,
+        FpdartSequenceIterableTaskOption,
+        FpdartTraversableIterable;
 export 'src/generated/clients.dart';
 export 'src/generated/clients/caller_account_client.dart';
 export 'src/generated/clients/exceptions/exceptions.dart';

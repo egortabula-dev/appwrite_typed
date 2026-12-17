@@ -348,6 +348,8 @@ String _signature(RouteSpec route) {
       ? 'Uri'
       : route.output == null
       ? 'void'
+      : route.statuses.isNotEmpty
+      ? 'WithStatus<${_type(route.output!)}>'
       : _type(route.output!);
   final named = _parameters(route);
   return 'FutureOr<$output> ${route.name}(RouteRequest request'
@@ -363,6 +365,9 @@ String _routeDoc(RouteSpec route) {
     else if (route.redirect)
       '${_call(route)}. Answers ${route.status ?? 302}, a redirect to what it '
           'returns.'
+    else if (route.statuses.isNotEmpty)
+      '${_call(route)}. Answers with the status it returns, one of '
+          '${route.statuses.join(', ')}.'
     else
       '${_call(route)}.',
     if (route.errors.isNotEmpty) 'Refuses by throwing [${_errorClass(route)}].',
@@ -472,8 +477,29 @@ $constructor$env$clientsMembers  /// Called once with the router, after the rout
 
 ${[for (final route in function.routes) '${_routeDoc(route)}\n  ${_signature(route)};', for (final event in events) '${_eventDoc(event)}\n  ${_eventSignature(event)};'].join('\n\n')}
 }
-''';
+${function.routes.any((route) => route.statuses.isNotEmpty) ? _withStatus : ''}''';
 }
+
+/// The status a route whose `status` is a list answers with.
+const _answerStatus = 'status: answer.status';
+
+/// What a route whose `status` is a list returns: the status it answers
+/// with, and the body.
+const _withStatus = '''
+
+/// What a route whose `status` is a list returns: the [status] of success
+/// it answers with, one of those the spec lists, and the [body].
+final class WithStatus<T> {
+  /// Answers with [status] and [body].
+  const WithStatus(this.status, this.body);
+
+  /// The status of the answer.
+  final int status;
+
+  /// What the route answers with.
+  final T body;
+}
+''';
 
 String _emitImpl(FunctionSpec function, List<_EventHandler> events) {
   final package = function.package!.name;
@@ -651,6 +677,17 @@ String _handlerBodyOf(RouteSpec route) {
     if (route.redirect) ...[
       'final location = await $call;',
       'return RouteResponse.redirect(location.toString()$status);',
+    ] else if (route.output case final output?
+        when route.statuses.isNotEmpty) ...[
+      'final answer = await $call;',
+      'if (!const ${route.statuses}.contains(answer.status)) {',
+      '  throw StateError(',
+      "    '${route.name} answered \${answer.status}, which the spec does '",
+      "    'not list: ${route.statuses.join(', ')}.',",
+      '  );',
+      '}',
+      'final output = answer.body;',
+      'return RouteResponse.json(${_write(output, 'output')}, $_answerStatus);',
     ] else if (route.output case final output?) ...[
       'final output = await $call;',
       'return RouteResponse.json(${_write(output, 'output')}$status);',
@@ -1181,10 +1218,18 @@ ${hasCaller ? '''
 }
 
 /// What the package of a function re-exports of fpdart: what the generated
-/// code answers with. A class of the spec cannot take one of these names.
+/// code answers with, and the extensions that give `Option`, `Either` and
+/// the lists their methods (`getOrElse`, `traverseOption`...). A class of
+/// the spec cannot take one of these names.
 const _fpdartShown =
     'Either, IO, Left, None, Option, Right, Some, Task, TaskEither, '
-    'TaskOption, Unit, unit';
+    'TaskOption, Unit, unit, '
+    'CompositionEitherExtension, CompositionOptionExtension, '
+    'FpdartOnIterable, FpdartOnIterableOfIterable, FpdartOnList, FpdartOnMap, '
+    'FpdartOnOption, FpdartOnOptionMap, FpdartOnString, '
+    'FpdartSequenceIterableEither, FpdartSequenceIterableOption, '
+    'FpdartSequenceIterableTask, FpdartSequenceIterableTaskEither, '
+    'FpdartSequenceIterableTaskOption, FpdartTraversableIterable';
 
 /// The helpers of the router of [function] for [cors]: the headers every
 /// answer carries, and the answer to a preflight.

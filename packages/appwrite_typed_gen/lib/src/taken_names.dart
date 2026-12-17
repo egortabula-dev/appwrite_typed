@@ -12,6 +12,21 @@ const Set<String> libraryNames = {
   'num', //
   'Either', 'IO', 'Left', 'None', 'Option', 'Right', 'Some', 'Task',
   'TaskEither', 'TaskOption', 'Unit', //
+  'CompositionEitherExtension',
+  'CompositionOptionExtension',
+  'FpdartOnIterable',
+  'FpdartOnIterableOfIterable',
+  'FpdartOnList',
+  'FpdartOnMap',
+  'FpdartOnOption',
+  'FpdartOnOptionMap',
+  'FpdartOnString',
+  'FpdartSequenceIterableEither',
+  'FpdartSequenceIterableOption',
+  'FpdartSequenceIterableTask',
+  'FpdartSequenceIterableTaskEither',
+  'FpdartSequenceIterableTaskOption',
+  'FpdartTraversableIterable', //
   'ChainedHook', 'GenerateMethods', 'MappableClass', 'MappableEnum',
   'MappableField', 'MapperContainer', 'MappingHook', 'SimpleMapper',
   'UnmappedPropertiesHook', //
@@ -1038,6 +1053,7 @@ const Set<String> clientRuntimeNames = {
 /// `appwrite_typed_server`: the package exports all of it. A test keeps the
 /// list equal to their sources.
 const Set<String> serverRuntimeNames = {
+  'SchemaRelationship',
   'DatabaseSchemaClient',
   'DeleteRowsWhereException',
   'DeleteRowsWhereForbidden',

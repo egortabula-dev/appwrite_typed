@@ -320,6 +320,72 @@ void main() {
       );
     });
 
+    test('lets the handler pick one of the statuses of a list', () {
+      // Act
+      final files = functionPackage('''
+  reports:
+    package: {}
+    routes:
+      createReport:
+        output: Report
+        status: [200, 201]
+''').files;
+
+      // Assert
+      final routes = _squashed(files['lib/src/generated/routes.dart']!);
+      expect(
+        routes,
+        contains(
+          'FutureOr<WithStatus<Report>>createReport(RouteRequestrequest);',
+        ),
+      );
+      expect(routes, contains('finalclassWithStatus<T>{'));
+      final router = _squashed(files['lib/src/generated/router.dart']!);
+      expect(router, contains('if(!const[200,201].contains(answer.status))'));
+      expect(
+        router,
+        contains(
+          'returnRouteResponse.json(output.toMap(),status:answer.status);',
+        ),
+      );
+    });
+
+    test('has no WithStatus when no route lists statuses', () {
+      final routes = functionPackage(
+        _reports,
+      ).files['lib/src/generated/routes.dart']!;
+
+      expect(routes, isNot(contains('WithStatus')));
+    });
+
+    for (final (name, route, fragment) in [
+      (
+        'no output',
+        '{status: [200, 201]}',
+        'answers 204 with no body, so it takes no `status`',
+      ),
+      (
+        'a redirect',
+        '{output: redirect, status: [301, 302]}',
+        'a redirect answers with one status',
+      ),
+      ('one status', '{output: Report, status: [201]}', '`status: 201`'),
+      ('204', '{output: Report, status: [200, 204]}', 'other than 204'),
+      ('a status twice', '{output: Report, status: [201, 201]}', 'twice'),
+    ]) {
+      test('refuses a list of statuses with $name', () {
+        expect(
+          () => functionPackage('''
+  reports:
+    package: {}
+    routes:
+      createReport: $route
+'''),
+          _fails(fragment),
+        );
+      });
+    }
+
     test('gets an error class for the refusals of a route', () {
       // Act
       final errors = _squashed(
