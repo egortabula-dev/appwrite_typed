@@ -156,6 +156,10 @@ final class FunctionExecutions {
           statusCode: execution.responseStatusCode,
           body: execution.responseBody,
           finished: _answered(execution),
+          headers: {
+            for (final header in execution.responseHeaders)
+              header.name.toLowerCase(): header.value,
+          },
         ),
       );
 

@@ -17,6 +17,7 @@ models.Execution _execution({
   String body = '',
   String? scheduledAt,
   String method = 'POST',
+  Map<String, String> headers = const {},
 }) => models.Execution.fromMap({
   r'$id': 'e1',
   r'$createdAt': '2026-01-02T03:04:05.000+00:00',
@@ -32,7 +33,10 @@ models.Execution _execution({
   'requestHeaders': <Object>[],
   'responseStatusCode': code,
   'responseBody': body,
-  'responseHeaders': <Object>[],
+  'responseHeaders': [
+    for (final MapEntry(:key, :value) in headers.entries)
+      {'name': key, 'value': value},
+  ],
   'logs': '',
   'errors': '',
   'duration': 0.25,
@@ -97,6 +101,36 @@ void main() {
           headers: {'content-type': 'application/json'},
         ),
       ).called(1);
+    });
+
+    test('keeps the headers of the answer by their names in lower case, and '
+        'reads where a redirect sends the caller', () async {
+      answer(
+        () async => _execution(
+          code: 302,
+          headers: {'Location': 'https://example.com/a?b=1', 'X-Id': '7'},
+        ),
+      );
+
+      final response = _right(
+        await executions.call(method: ExecutionMethod.gET, path: '/').run(),
+      );
+
+      expect(response.headers, {
+        'location': 'https://example.com/a?b=1',
+        'x-id': '7',
+      });
+      expect(response.location, Uri.parse('https://example.com/a?b=1'));
+    });
+
+    test('has no location without the header', () async {
+      answer(() async => _execution(code: 302));
+
+      final response = _right(
+        await executions.call(method: ExecutionMethod.gET, path: '/').run(),
+      );
+
+      expect(response.location, isNull);
     });
 
     test('sends no body and no headers without a body', () async {
