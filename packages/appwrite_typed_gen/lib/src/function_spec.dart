@@ -532,6 +532,7 @@ class RouteSpec {
     this.headers = const [],
     this.redirect = false,
     this.status,
+    this.statuses = const [],
     this.rawInput = false,
     this.span,
   });
@@ -672,12 +673,23 @@ class RouteSpec {
       _ when redirect => null,
       final node => value('$at, `output`', node),
     };
-    final status = switch (yaml['status']) {
-      null => null,
+    final statusNode = yaml['status'];
+    if (redirect && statusNode is SpecList) {
+      statusNode.fail(
+        '$at: a redirect answers with one status. A list of statuses is for '
+        'an `output`.',
+      );
+    }
+    final statuses = switch (statusNode) {
+      final SpecList list => _statuses(at, list, output: output),
+      _ => const <int>[],
+    };
+    final status = switch (statusNode) {
+      null || SpecList() => null,
       final node => _status(at, node, redirect: redirect, output: output),
     };
     final errorsNode = yaml['errors'];
-    if (isAsync && (redirect || status != null)) {
+    if (isAsync && (redirect || status != null || statuses.isNotEmpty)) {
       (yaml['output'] ?? yaml['status'])!.fail(
         '$at: an `async` route returns before the function answers, so it '
         'has no `output` and no `status`.',
@@ -717,6 +729,7 @@ class RouteSpec {
       headers: headers,
       redirect: redirect,
       status: status,
+      statuses: statuses,
       rawInput: rawInput,
       span: name.span,
     );
@@ -760,6 +773,45 @@ class RouteSpec {
       );
     }
     return code;
+  }
+
+  /// Reads a `status` that is a list at [at]: the statuses of success an
+  /// object can answer with, of which the handler picks one.
+  static List<int> _statuses(
+    String at,
+    SpecList list, {
+    required JsonSpec? output,
+  }) {
+    if (output == null) {
+      list.fail(
+        '$at: a route with no `output` answers 204 with no body, so it takes '
+        'no `status`.',
+      );
+    }
+    final codes = <int>[];
+    for (final item in list.items) {
+      final code = switch (item) {
+        SpecScalar(value: final int code) => code,
+        _ => null,
+      };
+      if (code == null || code < 200 || code > 299 || code == 204) {
+        item.fail(
+          '$at: an `output` goes with statuses of success, 200 to 299 other '
+          'than 204, which has no body.',
+        );
+      }
+      if (codes.contains(code)) {
+        item.fail('$at: the status $code is listed twice.');
+      }
+      codes.add(code);
+    }
+    if (codes.length < 2) {
+      list.fail(
+        '$at: a list of statuses names two or more; one status is written '
+        'without a list, `status: ${codes.isEmpty ? 201 : codes.single}`.',
+      );
+    }
+    return codes;
   }
 
   /// The statuses a redirect can answer with.
@@ -847,6 +899,10 @@ class RouteSpec {
   /// The status the route answers with when it succeeds, or null for the
   /// default: 302 for a redirect, 200 for an object, 204 for nothing.
   final int? status;
+
+  /// The statuses of success the handler picks from, when `status` is a
+  /// list; empty otherwise. The handler then returns `WithStatus`.
+  final List<int> statuses;
 
   /// Where the route is declared in the spec file.
   final SourceSpan? span;
@@ -1557,17 +1613,28 @@ class TableEventsSpec {
 
   /// The events the function subscribes to on the server, in the database
   /// [database].
+  ///
+  /// The server names an event of a row after the type of its database:
+  /// `tablesdb.…` for a database of TablesDB, `databases.…collections…`
+  /// for one made through the legacy Databases API, and adds aliases to
+  /// both. `databases.<db>.tables.<table>.rows.…` is among the names of
+  /// either, so a function subscribed with it runs whatever the type;
+  /// `tablesdb.…` alone would miss a legacy database.
   List<String> subscriptions(String database) => [
     for (final action in actions)
-      'tablesdb.$database.tables.$table.rows.*.$action',
+      'databases.$database.tables.$table.rows.*.$action',
   ];
 
-  /// The patterns of the router for [action]: the name of the event of
-  /// TablesDB, and the one of the legacy Databases API, which the server
-  /// still gives a function subscribed with it.
+  /// The patterns of the router for [action]. The function is told the
+  /// first name of the event: `tablesdb.…` for a database of TablesDB,
+  /// `databases.…collections…documents…` for a legacy one. The third,
+  /// `databases.…tables…rows…`, is an alias the server does not put first
+  /// today; it is matched so that a change of the order does not lose an
+  /// event.
   List<String> patterns(String action) => [
     'tablesdb.*.tables.$table.rows.*.$action',
     'databases.*.collections.$table.documents.*.$action',
+    'databases.*.tables.$table.rows.*.$action',
   ];
 
   /// The past tense of [action] in a name: `Created`.
