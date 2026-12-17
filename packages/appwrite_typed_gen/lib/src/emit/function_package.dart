@@ -335,6 +335,7 @@ String _errorClass(RouteSpec route) => '${pascal(route.name)}Error';
 List<String> _parameters(RouteSpec route) => [
   if (route.input case final input?) 'required ${_type(input)} input',
   for (final parameter in route.parameters) 'required String $parameter',
+  if (route.optionalParameter case final name?) 'String? $name',
   for (final header in route.headers)
     if (header.isRequired)
       'required String ${header.parameter}'
@@ -549,45 +550,130 @@ String _emitRouter(
   }
 ''',
   ].join('\n');
+  String pathOf(String path) => [
+    for (final segment in path.split('/'))
+      if (segment.startsWith(r'$'))
+        ':${segment.substring(1).replaceAll('?', '')}'
+      else
+        segment,
+  ].join('/');
+  // A route whose last segment can be left out is served on both paths by
+  // one function.
+  final twoPaths = [
+    for (final route in function.routes)
+      if (route.optionalParameter != null) route,
+  ];
   String handler(RouteSpec route) {
-    final path = [
-      for (final segment in route.path.split('/'))
-        if (segment.startsWith(r'$')) ':${segment.substring(1)}' else segment,
-    ].join('/');
-    final arguments = [
-      if (route.input != null) 'input: input',
-      for (final parameter in route.parameters)
-        "$parameter: request.param('$parameter')",
-      for (final header in route.headers)
-        if (header.isRequired)
-          '${header.parameter}: _header(request, ${literal(header.header)})'
-        else
-          '${header.parameter}: request.header(${literal(header.header)})',
-    ];
-    final call = arguments.isEmpty
-        ? 'routes.${route.name}(request)'
-        : 'routes.${route.name}(request, ${arguments.join(', ')})';
-    final status = route.status == null ? '' : ', status: ${route.status}';
-    final body = [
-      if (route.input case final input?)
-        'final input = _read(() => ${_read(input)});',
-      if (route.redirect) ...[
-        'final location = await $call;',
-        'return RouteResponse.redirect(location.toString()$status);',
-      ] else if (route.output case final output?) ...[
-        'final output = await $call;',
-        'return RouteResponse.json(${_write(output, 'output')}$status);',
-      ] else ...[
-        'await $call;',
-        'return const RouteResponse.empty();',
-      ],
-    ];
     final method = route.method.toLowerCase();
-    return '..$method(${literal(path)}, (request) async {\n'
-        '${body.join('\n')}\n'
-        '})';
+    if (route.optionalParameter != null) {
+      final serve = 'serve${pascal(route.name)}';
+      return [
+        '..$method(${literal(pathOf(route.requiredPath))}, $serve)',
+        '..$method(${literal(pathOf(route.path))}, $serve)',
+      ].join('\n    ');
+    }
+    return '..$method(${literal(pathOf(route.path))}, '
+        '(request) async {\n${_handlerBodyOf(route)}\n})';
   }
 
+  final routeFunctions = [
+    for (final route in twoPaths)
+      '''
+  // ${route.method} ${route.path}, with or without its last segment.
+  Future<RouteResponse> serve${pascal(route.name)}(RouteRequest request) async {
+${_handlerBodyOf(route)}
+  }
+''',
+  ].join('\n');
+  final cors = function.cors;
+  final preflights = <String, String>{};
+  if (cors != null) {
+    final answered = {
+      for (final route in function.routes)
+        if (route.method == 'OPTIONS') ...route.pathPatterns,
+    };
+    for (final route in function.routes) {
+      for (final (index, pattern) in route.pathPatterns.indexed) {
+        if (answered.contains(pattern)) continue;
+        final path = route.optionalParameter != null && index == 0
+            ? route.requiredPath
+            : route.path;
+        preflights.putIfAbsent(pattern, () => pathOf(path));
+      }
+    }
+  }
+  return _routerSource(
+    function,
+    uris: uris,
+    events: events,
+    cors: cors == null
+        ? null
+        : (
+            handlers: [
+              _corsHook,
+              for (final path in preflights.values)
+                '..options(${literal(path)}, _preflight)',
+            ],
+            helpers: _corsHelpers(function, cors),
+          ),
+    eventFunctions: [
+      routeFunctions,
+      eventFunctions,
+    ].where((part) => part.isNotEmpty).join('\n'),
+    handlers: [...function.routes.map(handler), ...events.map(eventHandler)],
+    hasEnv: hasEnv,
+    readsBody: readsBody,
+    readsObjects: readsObjects,
+    hasRequiredHeader: hasRequiredHeader,
+  );
+}
+
+String _handlerBodyOf(RouteSpec route) {
+  final arguments = [
+    if (route.input != null) 'input: input',
+    for (final parameter in route.parameters)
+      "$parameter: request.param('$parameter')",
+    if (route.optionalParameter case final name?)
+      "$name: request.params['$name']",
+    for (final header in route.headers)
+      if (header.isRequired)
+        '${header.parameter}: _header(request, ${literal(header.header)})'
+      else
+        '${header.parameter}: request.header(${literal(header.header)})',
+  ];
+  final call = arguments.isEmpty
+      ? 'routes.${route.name}(request)'
+      : 'routes.${route.name}(request, ${arguments.join(', ')})';
+  final status = route.status == null ? '' : ', status: ${route.status}';
+  final body = [
+    if (route.input case final input?)
+      'final input = _read(() => ${_read(input)});',
+    if (route.redirect) ...[
+      'final location = await $call;',
+      'return RouteResponse.redirect(location.toString()$status);',
+    ] else if (route.output case final output?) ...[
+      'final output = await $call;',
+      'return RouteResponse.json(${_write(output, 'output')}$status);',
+    ] else ...[
+      'await $call;',
+      'return const RouteResponse.empty();',
+    ],
+  ];
+  return body.join('\n');
+}
+
+String _routerSource(
+  FunctionSpec function, {
+  required Set<String> uris,
+  required List<_EventHandler> events,
+  required ({List<String> handlers, String helpers})? cors,
+  required String eventFunctions,
+  required List<String> handlers,
+  required bool hasEnv,
+  required bool readsBody,
+  required bool readsObjects,
+  required bool hasRequiredHeader,
+}) {
   return '''
 ${imports(uris)}
 
@@ -595,15 +681,15 @@ ${imports(uris)}
 /// served by [routes].
 ///
 /// A body that does not read as the route takes it, or a required header
-/// that is missing, is answered 400 before [routes] is called.${events.isEmpty ? '' : '\n/// So is an event whose row does not read as the model of its table.'}
+/// that is missing, is answered 400 before [routes] is called.${events.isEmpty ? '' : '\n/// So is an event whose row does not read as the model of its table.'}${cors == null ? '' : '\n///\n/// Every answer carries the CORS headers of `cors` of the spec, and an\n/// OPTIONS request to a path of a route is answered 204: the preflight of\n/// a browser.'}
 FunctionRouter ${function.buildRouter}(${function.routesClass} routes) {
 $eventFunctions${eventFunctions.isEmpty ? '' : '\n'}  final router = FunctionRouter(logRequests: ${function.logsRequests})
 ${hasEnv ? _checkEnv : ''}
-    ${[...function.routes.map(handler), ...events.map(eventHandler)].join('\n    ')};
+    ${[...?cors?.handlers, ...handlers].join('\n    ')};
   routes.configure(router);
   return router;
 }
-${readsBody ? _readBody : ''}${readsObjects ? _readObject : ''}${hasRequiredHeader ? _readHeader : ''}''';
+${cors?.helpers ?? ''}${readsBody ? _readBody : ''}${readsObjects ? _readObject : ''}${hasRequiredHeader ? _readHeader : ''}''';
 }
 
 const _checkEnv = '''
@@ -1099,3 +1185,57 @@ ${hasCaller ? '''
 const _fpdartShown =
     'Either, IO, Left, None, Option, Right, Some, Task, TaskEither, '
     'TaskOption, Unit, unit';
+
+/// The helpers of the router of [function] for [cors]: the headers every
+/// answer carries, and the answer to a preflight.
+String _corsHelpers(FunctionSpec function, CorsSpec cors) {
+  final methods = {
+    for (final route in function.routes) route.method,
+    'OPTIONS',
+  }.toList()..sort();
+  final headers = {
+    'content-type',
+    for (final route in function.routes)
+      for (final header in route.headers) header.header.toLowerCase(),
+    for (final header in cors.headers) header.toLowerCase(),
+  }.toList()..sort();
+  final allow = [
+    "'access-control-allow-methods': ${literal(methods.join(', '))},",
+    "'access-control-allow-headers': ${literal(headers.join(', '))},",
+    "'access-control-max-age': '86400',",
+  ].join('\n    ');
+  final origin = cors.anyOrigin
+      ? "'access-control-allow-origin': '*',"
+      : [
+          _corsOriginCheck,
+          "  'access-control-allow-origin': origin,",
+          "'vary': 'origin',",
+        ].join('\n    ');
+  final origins = cors.anyOrigin
+      ? ''
+      : '''
+
+/// The origins of the pages that may call the function.
+const _corsOrigins = {${cors.origins.map(literal).join(', ')}};''';
+  return '''
+$origins
+
+/// The CORS headers of the answer to [request].
+Map<String, String> _cors(RouteRequest request) => {
+    $origin
+    $allow
+  };
+
+/// The answer to the preflight of a browser: the headers come from
+/// [_cors].
+RouteResponse _preflight(RouteRequest request) => const RouteResponse.empty();
+''';
+}
+
+const _corsHook =
+    '..beforeSend((request, response) => '
+    'response.withHeaders(_cors(request)))';
+
+const _corsOriginCheck =
+    "if (request.header('origin') case final origin? "
+    'when _corsOrigins.contains(origin))';

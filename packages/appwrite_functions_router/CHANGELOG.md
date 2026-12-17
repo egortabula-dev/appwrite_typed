@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2 (2026-12-17)
+
+- `RouteRequest.form`: the fields of an `application/x-www-form-urlencoded`
+  body.
+
 ## 0.4.1 (2026-12-10)
 
 - Needs `appwrite_functions_context` 0.7.0.

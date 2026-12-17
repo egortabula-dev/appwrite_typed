@@ -108,6 +108,7 @@ OPTIONS is not answered unless you add it.
 | `json` | The body decoded as JSON, null when there is no body. 400 when it is not JSON |
 | `jsonMap` / `jsonList` | The body as an object or an array; 400 for another shape |
 | `text` / `bytes` | The body as UTF-8 text, empty when it is not UTF-8; the bytes as they came |
+| `form` | The fields of an `application/x-www-form-urlencoded` body (`+` is a space, a repeated name keeps its last value); 400 when it does not decode |
 | `header(name)` | Any header, whatever its case |
 | `query` | Query parameters; of a repeated key, the last value |
 | `userId` / `userJwt` | The signed-in caller and their JWT, from `x-appwrite-user-id` and `x-appwrite-user-jwt`. The JWT is a secret: never log it |

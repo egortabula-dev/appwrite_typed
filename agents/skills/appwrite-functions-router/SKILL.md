@@ -180,6 +180,7 @@ Appwrite ──raw context──► main(context)
 | Route | `router.get('/orders/:orderId', handler, middleware: [...])`; also `post`, `put`, `patch`, `delete`, `head`, `options`, `add(HttpMethod, ...)` |
 | Path parameter | `req.param('orderId')`, percent-decoded; `req.params` |
 | JSON body | `req.jsonMap` / `req.jsonList` / `req.json`; 400 by themselves when the body does not fit |
+| Form body | `req.form`: fields of `application/x-www-form-urlencoded`; 400 when it does not decode |
 | Caller | `req.userId` (from `x-appwrite-user-id`), `null` when nobody signed in |
 | Answer | `RouteResponse.json(value, status: 201)`, `.text`, `.bytes`, `.empty()` (204), `.redirect` |
 | Refusal | `throw RouteError(409, type: 'order_paid')`, `RouteError.notFound('...')`, or a subclass |

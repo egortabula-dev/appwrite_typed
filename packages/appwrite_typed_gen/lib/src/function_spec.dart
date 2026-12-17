@@ -25,6 +25,7 @@ class FunctionSpec {
     this.usedMessaging,
     this.usedTeams,
     this.events = const [],
+    this.cors,
     this.deploy,
     this.span,
   });
@@ -53,6 +54,7 @@ class FunctionSpec {
         'logRequests',
         'uses',
         'events',
+        'cors',
         'deploy',
       },
       hints: const {'logging': 'It is called `logRequests`.'},
@@ -95,17 +97,19 @@ class FunctionSpec {
     ];
     final calls = <String, RouteSpec>{};
     for (final route in routes) {
-      final key = '${route.method} ${route.pathPattern}';
-      if (calls[key] case final other?) {
-        problems.add(
-          Problem(
-            '$at: routes `${other.name}` and `${route.name}` are both '
-            '`$key`. The function cannot tell them apart.',
-            span: route.span,
-          ),
-        );
+      for (final pattern in route.pathPatterns) {
+        final key = '${route.method} $pattern';
+        if (calls[key] case final other? when other != route) {
+          problems.add(
+            Problem(
+              '$at: routes `${other.name}` and `${route.name}` are both '
+              '`$key`. The function cannot tell them apart.',
+              span: route.span,
+            ),
+          );
+        }
+        calls[key] = route;
       }
-      calls[key] = route;
     }
     final packageNode = yaml['package'];
     final package = packageNode == null
@@ -119,6 +123,7 @@ class FunctionSpec {
         'logRequests',
         'uses',
         'events',
+        'cors',
         'deploy',
       ]) {
         yaml[key]?.fail(
@@ -289,21 +294,24 @@ class FunctionSpec {
       }
       final served = <String, RouteSpec>{};
       for (final route in routes) {
-        // The router takes `/a/` for `/a`.
-        final key = '${route.method} ${route.pathPattern}'.replaceFirst(
-          RegExp(r'(?<=.)/$'),
-          '',
-        );
-        if (served[key] case final other?) {
-          problems.add(
-            Problem(
-              '$at: routes `${other.name}` and `${route.name}` differ only '
-              'by a slash at the end, which the router does not tell apart.',
-              span: route.span,
-            ),
+        for (final pattern in route.pathPatterns) {
+          // The router takes `/a/` for `/a`.
+          final key = '${route.method} $pattern'.replaceFirst(
+            RegExp(r'(?<=.)/$'),
+            '',
           );
+          if (served[key] case final other? when other != route) {
+            problems.add(
+              Problem(
+                '$at: routes `${other.name}` and `${route.name}` differ '
+                'only by a slash at the end, which the router does not tell '
+                'apart.',
+                span: route.span,
+              ),
+            );
+          }
+          served[key] = route;
         }
-        served[key] = route;
       }
     }
     return FunctionSpec(
@@ -320,6 +328,12 @@ class FunctionSpec {
       usedMessaging: usedMessaging,
       usedTeams: usedTeams,
       events: events,
+      cors: switch (yaml['cors']) {
+        final node? when packageNode != null => problems.guard(
+          () => CorsSpec.read(at, node),
+        ),
+        _ => null,
+      },
       deploy: deploy,
       span: id.span,
     );
@@ -361,6 +375,10 @@ class FunctionSpec {
 
   /// Whether the router of the function logs a line per execution.
   final bool logsRequests;
+
+  /// Which web pages may call the function from a browser: `cors`, or null
+  /// when the router answers no preflight and adds no CORS headers.
+  final CorsSpec? cors;
 
   /// The row events of tables the function takes: `events`, each a
   /// method of the routes class and subscriptions of the deployed function.
@@ -514,6 +532,7 @@ class RouteSpec {
     this.headers = const [],
     this.redirect = false,
     this.status,
+    this.rawInput = false,
     this.span,
   });
 
@@ -549,23 +568,36 @@ class RouteSpec {
     }
     final pathNode = yaml['path'];
     final path = pathNode?.text() ?? '/';
-    if (!path.startsWith('/') || path.contains('?') || path.contains('#')) {
+    // `?` after a parameter marks it optional; anywhere else it is a query.
+    final query = path.replaceAll(RegExp(r'(?<=/\$\w+)\?(?=/|$)'), '');
+    if (!path.startsWith('/') || query.contains('?') || path.contains('#')) {
       pathNode!.fail(
         '$at: `path` starts with `/` and holds no query and no fragment.',
       );
     }
     final segments = path.split('/').skip(1).toList();
     final parameters = <String>[];
-    for (final segment in segments) {
-      if (!segment.contains(r'$')) continue;
+    for (final (index, written) in segments.indexed) {
+      if (!written.contains(r'$')) continue;
+      final optional = written.endsWith('?');
+      if (optional && index != segments.length - 1) {
+        pathNode!.fail(
+          '$at: only the last segment of the path can be left out: '
+          r'`/leads/$token?`, not `$written` in the middle.',
+        );
+      }
+      final segment = optional
+          ? written.substring(0, written.length - 1)
+          : written;
       final parameter = segment.substring(1);
       if (!segment.startsWith(r'$') ||
           !RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(parameter) ||
           dartKeywords.contains(parameter)) {
         pathNode!.fail(
-          '$at: `$segment` is not a parameter of the path. A parameter is a '
+          '$at: `$written` is not a parameter of the path. A parameter is a '
           r'whole segment, `$` and a name in lowerCamelCase: '
-          r'`/reports/$reportId`.',
+          r'`/reports/$reportId`, and `?` after the last one when it can be '
+          'left out.',
         );
       }
       if (parameters.contains(parameter) ||
@@ -587,7 +619,21 @@ class RouteSpec {
               const <(SpecText, SpecNode)>[])
         HeaderSpec.read(at, header, node),
     ];
-    final taken = {...parameters, ...reservedParameters};
+    final rawInput = switch (yaml['input']) {
+      SpecScalar(value: 'raw') => true,
+      _ => false,
+    };
+    if (rawInput && parameters.contains(rawContentType)) {
+      pathNode!.fail(
+        '$at: `\$$rawContentType` is a name the method already takes for '
+        'the `content-type` of a raw body. Name the parameter otherwise.',
+      );
+    }
+    final taken = {
+      ...parameters,
+      ...reservedParameters,
+      if (rawInput) rawContentType,
+    };
     final sent = <String>{};
     for (final header in headers) {
       if (!sent.add(header.header.toLowerCase())) {
@@ -609,9 +655,10 @@ class RouteSpec {
     final isAsync = yaml['async']?.boolean() ?? false;
     final input = switch (yaml['input']) {
       null => null,
+      _ when rawInput => null,
       final node => value('$at, `input`', node),
     };
-    if (input != null && (method == 'GET' || method == 'HEAD')) {
+    if ((input != null || rawInput) && (method == 'GET' || method == 'HEAD')) {
       yaml['input']!.fail(
         '$at: a `$method` request carries no body, so it takes no `input`.',
       );
@@ -670,9 +717,14 @@ class RouteSpec {
       headers: headers,
       redirect: redirect,
       status: status,
+      rawInput: rawInput,
       span: name.span,
     );
   }
+
+  /// The parameter of the client that gives the `content-type` of a raw
+  /// body.
+  static const rawContentType = 'contentType';
 
   /// Reads the `status` of the route at [at]: a redirect answers with one
   /// of [redirectStatuses], an object with a status of success.
@@ -783,6 +835,11 @@ class RouteSpec {
   /// Whether the route only starts the function and returns at once.
   final bool isAsync;
 
+  /// Whether the route takes its body as it comes (`input: raw`): the
+  /// client sends a string with its `content-type`, the function reads
+  /// `request.text`, `request.bytes` or `request.form`.
+  final bool rawInput;
+
   /// Whether the route answers with a redirect (`output: redirect`): the
   /// function returns where to, the client reads it from `location`.
   final bool redirect;
@@ -794,15 +851,39 @@ class RouteSpec {
   /// Where the route is declared in the spec file.
   final SourceSpan? span;
 
-  /// The parameters of the path, in their order.
+  /// The parameters of the path the call always has, in their order: not
+  /// [optionalParameter].
   List<String> get parameters => [
     for (final segment in path.split('/'))
-      if (segment.startsWith(r'$')) segment.substring(1),
+      if (segment.startsWith(r'$') && !segment.endsWith('?'))
+        segment.substring(1),
   ];
 
-  /// The path with its parameters standing as `{}`: two routes with the
-  /// same pattern cannot be told apart.
-  String get pathPattern => path
+  /// The parameter of the last segment when the path can go without it:
+  /// `token` for `/leads/$token?`.
+  String? get optionalParameter => switch (path.split('/').last) {
+    final last when last.startsWith(r'$') && last.endsWith('?') =>
+      last.substring(1, last.length - 1),
+    _ => null,
+  };
+
+  /// The path without the segment of [optionalParameter], or [path] when
+  /// it has none: `/leads` for `/leads/$token?`.
+  String get requiredPath => optionalParameter == null
+      ? path
+      : switch (path.substring(0, path.lastIndexOf('/'))) {
+          '' => '/',
+          final shorter => shorter,
+        };
+
+  /// The paths the route is called with, with its parameters standing as
+  /// `{}`: two routes with one pattern cannot be told apart.
+  List<String> get pathPatterns => [
+    if (optionalParameter != null) _pattern(requiredPath),
+    _pattern(path.endsWith('?') ? path.substring(0, path.length - 1) : path),
+  ];
+
+  static String _pattern(String path) => path
       .split('/')
       .map((segment) => segment.startsWith(r'$') ? '{}' : segment)
       .join('/');
@@ -827,6 +908,7 @@ class RouteSpec {
     }
     for (final parameter in [
       ...parameters,
+      ?optionalParameter,
       for (final header in headers) header.parameter,
     ]) {
       if (parameter == 'request') {
@@ -1494,4 +1576,69 @@ class TableEventsSpec {
     'update' => 'Updated',
     _ => 'Deleted',
   };
+}
+
+/// Which web pages may call a function from a browser: the `cors` key of a
+/// function with `package`.
+class CorsSpec {
+  /// Creates a [CorsSpec].
+  const CorsSpec({required this.origins, this.headers = const []});
+
+  /// Reads the `cors` key of the function at [at].
+  factory CorsSpec.read(String at, SpecNode node) {
+    final where = '$at, `cors`';
+    final yaml = node.map(where)..keys(const {'origins', 'headers'});
+    final originsNode = yaml.need(
+      'origins',
+      '$where needs `origins`: the origins of the pages that call the '
+          "function, as `[https://example.com]`, or `['*']` for any.",
+    );
+    final origins = originsNode.list().names();
+    if (origins.isEmpty) {
+      originsNode.fail('$where, `origins` names no origin.');
+    }
+    for (final origin in origins) {
+      final uri = Uri.tryParse(origin.value);
+      final valid =
+          origin.value == '*' ||
+          (uri != null &&
+              (uri.scheme == 'http' || uri.scheme == 'https') &&
+              uri.host.isNotEmpty &&
+              uri.path.isEmpty &&
+              !uri.hasQuery &&
+              !uri.hasFragment);
+      if (!valid) {
+        throw GenerationException(
+          '$where: `${origin.value}` is not an origin. An origin is a scheme '
+          'and a host, and a port when it is not the default: '
+          '`https://example.com`. `*` stands for any.',
+          span: origin.span,
+        );
+      }
+    }
+    if (origins.length > 1 && origins.any((origin) => origin.value == '*')) {
+      originsNode.fail(
+        '$where: `*` stands for any origin, so it is listed alone.',
+      );
+    }
+    final headers = [
+      for (final header
+          in yaml['headers']?.list().names() ?? const <SpecText>[])
+        header.value,
+    ];
+    return CorsSpec(
+      origins: [for (final origin in origins) origin.value],
+      headers: headers,
+    );
+  }
+
+  /// The origins that may call the function, or `['*']` for any.
+  final List<String> origins;
+
+  /// The headers a page may send besides those of the routes and
+  /// `content-type`.
+  final List<String> headers;
+
+  /// Whether any origin may call the function.
+  bool get anyOrigin => origins.length == 1 && origins.single == '*';
 }

@@ -133,6 +133,30 @@ void main() {
       expect(response.location, isNull);
     });
 
+    test('sends a body as JSON unless the headers say what it is', () async {
+      answer(() async => _execution());
+
+      await executions
+          .call(
+            method: ExecutionMethod.pOST,
+            path: '/leads',
+            body: const Some('name=Ann'),
+            headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+          )
+          .run();
+
+      verify(
+        () => functions.createExecution(
+          functionId: 'reports',
+          body: 'name=Ann',
+          xasync: false,
+          path: '/leads',
+          method: ExecutionMethod.pOST,
+          headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        ),
+      ).called(1);
+    });
+
     test('sends no body and no headers without a body', () async {
       answer(() async => _execution());
 

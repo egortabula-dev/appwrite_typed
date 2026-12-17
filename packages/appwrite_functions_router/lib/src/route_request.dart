@@ -127,6 +127,26 @@ final class RouteRequest {
     ),
   };
 
+  /// The body as the fields of a form sent as
+  /// `application/x-www-form-urlencoded`, as HTML forms and many form
+  /// builders send it: `name=Ann&city=Riga`. A name given twice keeps its
+  /// last value; `+` is a space.
+  ///
+  /// Throws a [RouteError] with 400 when the body does not decode.
+  Map<String, String> get form {
+    try {
+      return Uri.splitQueryString(text);
+    } on ArgumentError {
+      throw const RouteError.badRequest(
+        'The request body is not a form: it does not decode.',
+      );
+    } on FormatException {
+      throw const RouteError.badRequest(
+        'The request body is not a form: it does not decode.',
+      );
+    }
+  }
+
   /// The body as a JSON array.
   ///
   /// Throws a [RouteError] with 400 when the body is not a JSON array.

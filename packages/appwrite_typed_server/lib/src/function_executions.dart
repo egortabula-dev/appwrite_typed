@@ -133,7 +133,8 @@ final class FunctionExecutions {
   final String functionId;
 
   /// Runs the function and waits for its answer: a request with [method]
-  /// to [path], with [body] as JSON and [headers].
+  /// to [path], with [body] and [headers]. The body goes as JSON unless
+  /// [headers] give its `content-type`.
   ///
   /// The answer comes whatever its status: what a status means is the
   /// function's to say. A failure is only what kept the function from
@@ -292,7 +293,10 @@ final class FunctionExecutions {
       method: method,
       headers: {
         ...headers,
-        if (body.isSome()) 'content-type': 'application/json',
+        // A body is JSON unless the caller says what else it is.
+        if (body.isSome() &&
+            !headers.keys.any((name) => name.toLowerCase() == 'content-type'))
+          'content-type': 'application/json',
       }.nonEmpty,
       scheduledAt: at.map((at) => at.toUtc().toIso8601String()).toNullable(),
     ),

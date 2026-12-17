@@ -1927,12 +1927,19 @@
                 },
                 "path": {
                   "type": "string",
-                  "pattern": "^/[^?#]*$",
-                  "description": "The path the function gets, `/` by default. A whole segment `$name` is a parameter of the method: `/reports/$reportId`."
+                  "pattern": "^/[^?#]*(\\?)?$",
+                  "description": "The path the function gets, `/` by default. A whole segment `$name` is a parameter of the method: `/reports/$reportId`. `?` after the last parameter lets the call leave it out: `/leads/$token?`, an `Option` on the client."
                 },
                 "input": {
-                  "$ref": "#/$defs/functionValue",
-                  "description": "What the route takes, sent as JSON. Not for GET and HEAD."
+                  "description": "What the route takes, sent as JSON; or `raw`: the client sends a string with its `contentType`, and the function reads `request.text`, `request.bytes` or `request.form`. Not for GET and HEAD.",
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/functionValue"
+                    },
+                    {
+                      "const": "raw"
+                    }
+                  ]
                 },
                 "output": {
                   "description": "What a 2xx answer carries, or `redirect`: the function returns a `Uri` and answers with a redirect to it, which the method returns. Without it the method answers with `unit` and reads nothing.",
@@ -2083,6 +2090,31 @@
           "logRequests": {
             "type": "boolean",
             "description": "The router logs a line per execution: `GET /tags → 200 in 3 ms`. Needs `package`."
+          },
+          "cors": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "origins"
+            ],
+            "description": "Which web pages may call the function from a browser. Every answer carries the CORS headers, and the router answers the OPTIONS preflight of every path of a route with 204. Needs `package`.",
+            "properties": {
+              "origins": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                },
+                "description": "The origins of the pages, as `https://example.com`, or `['*']` for any."
+              },
+              "headers": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Headers a page may send besides `content-type` and the headers of the routes."
+              }
+            }
           },
           "events": {
             "type": "object",

@@ -69,6 +69,22 @@ void main() {
       expect((await list.post('/', json: {'a': 1})).status, 400);
     });
 
+    test('form reads the fields of a urlencoded body', () async {
+      final form = answering((req) => RouteResponse.json(req.form));
+      final response = await form.post(
+        '/',
+        text: 'name=Ann+Lee&city=R%C4%ABga&name=Eve',
+        headers: {'content-type': 'application/x-www-form-urlencoded'},
+      );
+      expect(response.json, {'name': 'Eve', 'city': 'Rīga'});
+      final broken = await form.post('/', text: 'a=%zz');
+      expect(broken.status, 400);
+      expect(broken.json, {
+        'type': 'bad_request',
+        'message': 'The request body is not a form: it does not decode.',
+      });
+    });
+
     test('text and bytes as they came', () async {
       final raw = answering(
         (req) => RouteResponse.json({'text': req.text, 'bytes': req.bytes}),

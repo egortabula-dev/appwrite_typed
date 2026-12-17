@@ -98,8 +98,8 @@ Route keys:
 | Key | Meaning | Default |
 |---|---|---|
 | `method` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `HEAD` | `POST` |
-| `path` | path the function receives; a whole segment `$name` is a required `String` parameter | `/` |
-| `input` | struct or `{list: ...}`, sent as JSON; method parameter `input` | no input |
+| `path` | path the function receives; a whole segment `$name` is a required `String` parameter; a last segment `$name?` can be left out: `Option<String>` on the client, `String?` in the function, both paths served | `/` |
+| `input` | struct or `{list: ...}`, sent as JSON; method parameter `input`. Or `raw`: the client takes `String input` and `String contentType`, the function reads `request.form` / `request.text` / `request.bytes` | no input |
 | `output` | struct or `{list: ...}` that a 2xx carries, or `redirect` | method returns `Unit`, body not read |
 | `status` | status of success: 200-299 except 204 with a struct or list; 301, 302, 303, 307, 308 with `output: redirect` | 200; 302 for a redirect |
 | `errors` | status (100-599, not 2xx) -> `Name` or `{name, body, doc}` | none |
@@ -456,6 +456,7 @@ functions:
 | `package.directory` | folder, relative to the spec | the package name |
 | `package.description` | `pubspec.yaml` description, written once | "The `reports` function." |
 | `logRequests` | router logs a line per execution (route pattern, status, time; never the concrete path) | `false` |
+| `cors` | `{origins: [https://example.com], headers: [x-key]}` or `{origins: ['*']}`: CORS headers on every answer, and a 204 to `OPTIONS` on every path of a route | no CORS |
 | `env` | environment variables the function reads | none |
 | `uses` | tables, buckets, users, messaging, teams the function reaches with its key | none |
 | `deploy` | settings for `awgen deploy`, or `false` | see "Deploy" |
