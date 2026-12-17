@@ -78,6 +78,7 @@ YAML-спеки рабочий пакет.
 | Realtime: события строк таблицы, сигнал об обрыве и о пропущенных событиях | есть, проверено на сервере |
 | Realtime: события команд, их участников и выполнений функций | есть, проверено на сервере |
 | Storage: клиент бакета, прямые ссылки, типизированные id файлов в таблицах | есть, проверено на сервере |
+| Videos (Appwrite 2.8): видео из файла бакета, версии, субтитры, лента превью, ссылки для плеера, `VideosClient` | есть, проверено на сервере |
 | VectorsDB: клиент коллекции с типизированными метаданными, поиск ближайших с расстоянием, фильтры метаданных, транзакции, `vectors` | есть, проверено на сервере |
 | Embeddings на сервере: текст в вектор, `TextEmbeddingsClient` | есть, проверено на сервере |
 | Авторизация: почта и пароль, поток состояния входа | есть, проверено на сервере |
@@ -3326,6 +3327,84 @@ images
 может читать.
 
 Не сделано: список папок бакета (папку файла задаёт `folder` при загрузке), создание и настройка самих бакетов.
+
+### Videos: видео из файлов бакета
+
+С Appwrite 2.8 сервер делает из файла бакета видео: смотрит, что в файле
+(длительность, размер кадра, кодеки), строит ленту превью для полосы
+перемотки и по профилям кодирует версии для плеера — HLS, DASH или CMAF.
+Видео не описываются в спеке: схемы у них нет, клиент один на проект,
+`VideosClient`.
+
+```dart
+final videos = VideosClient(videos: Videos(client));
+
+final video = await videos
+    .create(source: VideoSource(bucketId: 'images', fileId: fileId))
+    .run();
+
+// Ссылка для плеера: HLS всех версий видео
+final url = videos.url(videoId, const VideoManifestLink(VideoManifest.hls));
+```
+
+| Метод | Что делает |
+|---|---|
+| `create` | видео из файла бакета; без `permissions` видео видит и меняет только текущий пользователь. Сервер отвечает сразу, а файл разбирает потом: размер, длительность и `timelineStatus` видны при следующем чтении |
+| `get`, `list` | видео по id; страница видео, которые пользователь может читать |
+| `update` | имя и права; без них — `UpdateVideoNothingToUpdate` без запроса |
+| `delete` | видео с версиями, субтитрами и превью; файл остаётся в бакете |
+| `getCodecs` | кодеки, включённые на сервере, и в каком формате каждый отдаётся |
+| `getRenditions`, `getRendition`, `deleteRendition` | версии видео: статус, процент готовности, размер, профиль, ошибка |
+| `addCaption`, `getCaptions`, `updateCaption`, `deleteCaption` | субтитры из файла WebVTT того же или другого бакета; встроенные в видео дорожки приходят с `isEmbedded` |
+| `read` | байты того, на что указывает `VideoLink`: манифест, манифест субтитров, ленту превью или одно превью |
+| `url` | прямая ссылка на то же, для плеера |
+
+Что открыть, задаёт `VideoLink`:
+
+| Ссылка | Что это |
+|---|---|
+| `VideoManifestLink(VideoManifest.hls)` | главный манифест HLS; ещё `dash`, `cmafHls`, `cmafDash` |
+| `VideoCaptionLink(captionId, output: VideoOutput.hls)` | манифест дорожки субтитров для плеера этого формата |
+| `VideoTimelineLink()` | лента превью, WebVTT: какое превью показать над каждым отрезком полосы перемотки |
+| `VideoThumbnailLink(id, width: Some(240))` | одно превью ленты; id превью из ленты достаёт `thumbnailIdsOf(timeline)` |
+
+**Версии делает только ключ.** Кодирование тратит ресурсы проекта, поэтому
+`createRendition` и профили кодирования (`/project/videos/profiles`) доступны
+только с ключом, у которого есть `videos.write`. Клиент версии читает и
+удаляет. Пока версий нет, манифеста тоже нет: `read` манифеста отвечает
+`ReadVideoNotFound`.
+
+**Ссылка не несёт сессии.** Плеер открывает `url` как гость. Закрытое видео
+по такой ссылке не откроется (401 или 404): чтобы плеер играл видео по
+ссылке, дайте ему право чтения для `any` или для гостей. Иначе читайте байты
+через `read`, он идёт с сессией пользователя.
+
+**Ошибки** лежат в ядре, по типу на операцию; ошибку SDK в них переводят
+функции `createVideoExceptionOf`, `getVideoExceptionOf` и остальные
+`…ExceptionOf`. Кроме общих вариантов (`NoConnection`, `TimedOut`,
+`Forbidden`, `RateLimited`, `ServerError`, `Unexpected`):
+
+| Тип | Свои варианты |
+|---|---|
+| `CreateVideoException` | `AlreadyExists`, `SourceNotFound` (нет файла или бакета), `NotAVideo`, `MalformedVideo`, `Rejected` |
+| `GetVideoException` | `NotFound`, `MalformedVideo` |
+| `GetVideosException` | `Rejected` |
+| `UpdateVideoException` | `NotFound`, `NothingToUpdate`, `MalformedVideo`, `Rejected` |
+| `DeleteVideoException` | `NotFound`, `InProgress` (идёт кодирование или построение ленты) |
+| `GetVideoCodecsException` | `MalformedCodecs` |
+| `GetVideoRenditionsException`, `GetVideoRenditionException` | `NotFound`; `Rejected` у страницы, `MalformedRendition` у одной версии |
+| `DeleteVideoRenditionException` | `NotFound`, `InProgress` |
+| `CreateVideoCaptionException` | `VideoNotFound`, `SourceNotFound`, `NotACaption`, `MalformedCaption`, `Rejected` |
+| `GetVideoCaptionsException` | `NotFound`, `Rejected` |
+| `UpdateVideoCaptionException` | `NotFound`, `SourceNotFound`, `NotACaption`, `NothingToUpdate`, `MalformedCaption`, `Rejected` |
+| `DeleteVideoCaptionException` | `NotFound`, `InProgress` |
+| `ReadVideoException` | `NotFound` (нет видео, версии, субтитров или превью), `Rejected` |
+
+Чтения повторяются по `retry` клиента, запись — нет; у всех вызовов есть
+`timeout` и `observer` (цель `videos`, элемент — id видео).
+
+Не сделано: создание версий и профилей с ключом — это серверная часть
+(FRL-753). Realtime у видео нет.
 
 ### VectorsDB: векторы и поиск ближайших
 
@@ -6801,6 +6880,7 @@ SDK, которых на 2.7 нет, в счёт не идут. Состояни
 | Realtime | события строк таблицы и файлов бакета: операция `watch`; именованные потоки строк с фильтрами из спеки — `streams`. Аккаунт: `watch` в `features`. Presence — `PresenceClient.watch`. Команды и участники — `watchTeams`, `watchTeam`, `watchMembers` клиента команд; выполнения — `watchExecutions`, `watchExecution` клиента функции |
 | Account (авторизация) | вход по почте и паролю, по коду, по ссылке, анонимный, через OAuth в браузере и OAuth-токен для своего сервера, нативный по ID-токену Google и Apple, по своему токену, passkey; поток состояния, сессии, изменение аккаунта, подтверждение почты и телефона, восстановление пароля, второй фактор, привязки к провайдерам, JWT, push-цели, членства, passkeys — 56 методов из 58, что есть на 2.7 (`createOAuth2Token` — своим кодом, см. «Токен вместо сессии»). Не взяты `getPrefs` — настройки приходят с аккаунтом — и `getPasskey`: passkey читается списком. Из 82 методов SDK 13 — устаревшие дубли, 11 на 2.7 нет: согласия и устройства OAuth2, вход через LDAP. См. раздел «Авторизация» и [проект ядра](doc/auth-core.md) |
 | Storage | все 8 методов клиентского SDK, включая виртуальные папки `folder`, и события Realtime по файлам, см. раздел «Storage: бакеты и файлы» |
+| Videos (с 2.8) | все 20 методов клиентского SDK: видео, кодеки, версии (чтение и удаление), субтитры; семь методов чтения байтов — манифесты HLS, DASH, CMAF и субтитров, лента превью, превью — один `read` с `VideoLink`, а ссылка для плеера — `url`. См. раздел «Videos: видео из файлов бакета» |
 | Messaging | оба метода клиентского SDK: подписка цели на тему и отписка, см. раздел «Messaging: подписка на темы» |
 | Functions | все 3 метода клиентского SDK: `createExecution` — вызов по маршрутам из спеки, синхронно, асинхронно и в заданное время, со своими заголовками; `getExecution` и `listExecutions` — состояние выполнения и страница выполнений. См. раздел «Функции: вызов с клиента» |
 | Teams | все методы клиентского SDK, кроме установок приложений (на сервере 2.7 их нет): команды, настройки, участники, роли, приглашения и их принятие. См. раздел «Команды» |
@@ -7200,7 +7280,7 @@ final posts = PostsClient(
 
 | Ответ сервера | Почему не выделено |
 |---|---|
-| 404 `table_not_found`, `collection_not_found`, `database_not_found`, `project_not_found`, `storage_bucket_not_found`, `general_route_not_found`, `router_host_not_found` | Ошибка конфигурации, а не данных |
+| 404 `table_not_found`, `collection_not_found`, `database_not_found`, `project_not_found`, `storage_bucket_not_found`, `general_route_not_found`, `router_host_not_found` | Ошибка конфигурации, а не данных. Бакет файла, из которого делают видео или субтитры, — `…SourceNotFound` |
 | 404 `transaction_not_found` в шагах транзакции и в `staged` | Транзакции нет: ошибка в коде, а не в данных. У `TransactionsClient.delete` это `DeleteTransactionNotFound` |
 | 408 `database_timeout` | Лечится индексом, а не повтором |
 | 409 `general_resource_locked` | Таблицы, файлы, аккаунт и транзакции его не отдают. Сервер 2.7 бросает его в трёх местах: создание организации в консоли, токены установки VCS и тестовые эндпоинты OIDC. Блокировки на обычных запросах (`accessedAt`, ключи) при занятости просто пропускают запись |
@@ -8019,6 +8099,30 @@ Flutter, где он проверен целиком.
 | `TextEmbeddingsClient.embedAll` трёх текстов и `embed`, модель `nomicEmbedText`; пустой список | векторы по 768 чисел в порядке текстов, близкие по смыслу тексты ближе друг к другу; пустой список без запроса |
 | `embed` с `allMiniLm`, которой нет в `_APP_EMBEDDING_MODELS` сервера | `EmbedTextFailed`: на 2.8.0 из 503 `general_embedding_unavailable`, на 2.7.3 — с «Error while generating embedding» |
 | Без контейнера `appwrite-embedding` (так было до 10.12.2026, сервер 2.7.3) | у каждого текста «Error while generating embedding»: `NotEmbedded` и `EmbedTextFailed` |
+
+### Видео
+
+Живой тест `examples/blog/auth_client/test/live/videos_live_test.dart`
+(SDK `appwrite 29.0.0`), Appwrite 2.8.0. Ключ создаёт пользователя, тест
+входит им по почте и паролю и загружает в бакет `images` ролик 160×120 на
+3 секунды (h264 и aac) и субтитры WebVTT. Для проверки версий ключ создаёт
+временный профиль кодирования. В конце тест удаляет видео, файлы, профиль и
+пользователя.
+
+| Что | Результат |
+|---|---|
+| `create` из ролика; `get`, пока лента не готова; `create` с тем же id | 160×120, 3 с, h264 и aac, лента `ready`; права только у создателя; `CreateVideoAlreadyExists` |
+| `create` из файла, которого нет, и из файла субтитров | `CreateVideoSourceNotFound`, `CreateVideoNotAVideo` |
+| `list`, `update` имени, `getCodecs` | видео на странице, новое имя, h264 среди кодеков |
+| `read` ленты превью и одного превью шириной 120 | WebVTT, `thumbnailIdsOf` находит превью, картинка читается |
+| Без версий: `getRenditions` и `read` манифеста HLS | пустая страница; `ReadVideoNotFound` |
+| Версия HLS по профилю 160×120, созданная ключом: `getRendition`, пока не готова; `getRenditions`; `read` манифеста HLS; `deleteRendition` дважды | `ready`, h264, 160×120, профиль и `endedAt` на месте; манифест `#EXTM3U`; `GetVideoRenditionNotFound`, `DeleteVideoRenditionNotFound` |
+| `addCaption` из файла WebVTT, `getCaptions`, пока не готовы; `updateCaption`; `deleteCaption` дважды | `ready`, язык `eng`, не встроенные; новое имя; `DeleteVideoCaptionNotFound` |
+| `url` ленты закрытого видео, открытый без сессии | 401 или 404 |
+| `delete`, затем `get` и снова `delete` | `GetVideoNotFound`, `DeleteVideoNotFound` |
+
+Не проверено: `InProgress` при удалении (ролик кодируется за секунды),
+манифесты DASH и CMAF, встроенные в видео субтитры.
 
 ### Не подтверждено
 

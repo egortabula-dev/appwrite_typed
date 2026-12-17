@@ -52,6 +52,10 @@ enum CallTargetKind {
 
   /// The embeddings the server makes of text. The target is the model.
   embeddings,
+
+  /// The videos of the project. The target is `videos`; the item is the id
+  /// of the video.
+  videos,
 }
 
 /// One call of a method of a generated client, as a [ClientObserver] sees
