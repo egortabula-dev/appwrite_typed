@@ -5983,10 +5983,13 @@ final deleted = await products.deleteProducts(
   передайте клиенту `bulkBatchSize`. Пустой список ничего не отправляет.
 - **Ошибка — на весь вызов.** Занятый id, повтор id в одном вызове или
   занятое уникальное значение — `…AlreadyExists` или `…UniqueViolation`, и
-  ни одна строка вызова не записана (проверено на сервере).
-- **Ответ create и upsert — записанные строки,** все, включая те, что upsert
-  не изменил. Строки, которые не разобрались в модель, лежат в
-  `failures`, а не роняют вызов.
+  ни одна строка вызова не записана (проверено на сервере). Исключение на
+  Appwrite 2.8: upsert с повтором строки, которая совпадает с той, что на
+  сервере, ничего не пишет и отвечает успехом.
+- **Ответ create и upsert — записанные строки.** Строку, которую upsert
+  не изменил (те же значения), Appwrite 2.8 в ответ не кладёт и в `total`
+  не считает; 2.7 присылал и её. Строки, которые не разобрались в модель,
+  лежат в `failures`, а не роняют вызов.
 - **`updateProducts` и `deleteProducts` возвращают число строк,** которые
   сервер изменил или удалил. Без фильтров меняется или удаляется вся
   таблица: это не запрещено. `updateProducts` принимает тот же
@@ -6581,11 +6584,16 @@ final all = await embeddings
 Модели: `nomicEmbedText` (по умолчанию, 768 чисел) и `allMiniLm` (384).
 Векторы считает отдельный контейнер `appwrite-embedding`. В
 `docker-compose.yml` Appwrite он в профиле `embedding` и сам не
-запускается: без него сервер на каждый текст отвечает «Error while
-generating embedding», то есть `NotEmbedded` и `EmbedTextFailed`. Запуск —
+запускается. Запуск —
 `docker compose --profile embedding up -d appwrite-embedding`; модели,
 которые он загружает, перечислены в `_APP_EMBEDDING_MODELS` (по умолчанию
-только `nomic-embed-text`).
+только `nomic-embed-text`). Установщик Appwrite при обновлении сервисы
+профилей не пересоздаёт: после обновления этот контейнер поднимают той же
+командой с `pull`.
+Модель, которой сервер не запускает, на Appwrite 2.8 отказывает всему
+запросу: 503 `general_embedding_unavailable`, и `embed`, и `embedAll`
+дают `EmbedTextFailed` с текстом сервера. Appwrite 2.7 отвечал на каждый
+текст отдельно «Error while generating embedding», то есть `NotEmbedded`.
 Коллекцию создают с размерностью той модели, чьи векторы она хранит:
 `TextEmbeddingModel.dimension`. Ключу нужен `embeddings.write`. Ошибки
 `EmbedTextException`: `Failed` (у `embed`: сервер не сделал вектор),
@@ -7811,8 +7819,8 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`: сгенерированный `Prod
 | `createRows` и `upsertRows` SDK со 101 строкой | 400: лимит сервера — 100 |
 | `createProducts` со 101 строкой | `CreateProductsTooManyRows`, без запроса |
 | `createProducts` с занятым id; с занятым `sku` | `CreateProductsAlreadyExists`; `CreateProductsUniqueViolation`; ни одна строка вызова не записана |
-| `upsertProducts`: 50 новых, одна изменённая, одна без изменений | 52 строки в ответе, изменение записано |
-| `upsertProducts` с одним id дважды | `UpsertProductsAlreadyExists` |
+| `upsertProducts`: 50 новых, одна изменённая, одна без изменений | 51 строка в ответе, без неизменённой (на 2.7.3 было 52), изменение записано |
+| `upsertProducts` с одним id дважды | `UpsertProductsAlreadyExists`; на 2.8.0 если строка та же, что на сервере, — успех с пустым ответом |
 | `updateRows` SDK по 150 строкам | в ответе 100 строк, `total` 150 |
 | `updateProducts` с фильтром и оператором `multiply`; с `permissions` | число изменённых строк, новые значения и права |
 | `deleteProducts` с фильтром; без фильтра | число удалённых строк; таблица пуста |
@@ -8009,8 +8017,8 @@ Flutter, где он проверен целиком.
 | Гостем: `get`, `nearest` с фильтром, `list` по коллекции с `read("any")`; `create`, `delete` | читает; `WriteVectorForbidden`, `DeleteVectorForbidden` |
 | Запросами к API до тестов: `greaterThan`, `between`, `equal` с числом по пути `metadata.n`, сортировка по ключу метаданных; два векторных запроса сразу | `400`: сервер их не принимает, поэтому у клиента их нет |
 | `TextEmbeddingsClient.embedAll` трёх текстов и `embed`, модель `nomicEmbedText`; пустой список | векторы по 768 чисел в порядке текстов, близкие по смыслу тексты ближе друг к другу; пустой список без запроса |
-| `embed` с `allMiniLm`, которой нет в `_APP_EMBEDDING_MODELS` сервера | `EmbedTextFailed` с «Error while generating embedding» |
-| Без контейнера `appwrite-embedding` (так было до 10.12.2026) | у каждого текста «Error while generating embedding»: `NotEmbedded` и `EmbedTextFailed` |
+| `embed` с `allMiniLm`, которой нет в `_APP_EMBEDDING_MODELS` сервера | `EmbedTextFailed`: на 2.8.0 из 503 `general_embedding_unavailable`, на 2.7.3 — с «Error while generating embedding» |
+| Без контейнера `appwrite-embedding` (так было до 10.12.2026, сервер 2.7.3) | у каждого текста «Error while generating embedding»: `NotEmbedded` и `EmbedTextFailed` |
 
 ### Не подтверждено
 

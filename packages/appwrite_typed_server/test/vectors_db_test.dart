@@ -322,6 +322,29 @@ void main() {
       );
     });
 
+    test('a model the server does not run fails the whole request on '
+        'Appwrite 2.8', () {
+      const message = 'The embedding service could not generate embeddings.';
+      expect(
+        embedTextExceptionOf(
+          AppwriteException(message, 503, 'general_embedding_unavailable'),
+          StackTrace.empty,
+        ),
+        isA<EmbedTextFailed>().having(
+          (failure) => failure.message,
+          'message',
+          message,
+        ),
+      );
+      expect(
+        embedTextExceptionOf(
+          AppwriteException('', 503, 'general_unknown', '{}'),
+          StackTrace.empty,
+        ),
+        isA<EmbedTextServerError>(),
+      );
+    });
+
     test('sends nothing for no text', () async {
       final embeddings = _FakeEmbeddings([]);
       final result = await TextEmbeddingsClient(

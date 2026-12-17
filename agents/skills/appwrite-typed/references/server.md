@@ -204,8 +204,9 @@ final deleted = await products.deleteProducts(
 - All or nothing: a taken id, a repeated id in one call or a unique value taken
   -> `...AlreadyExists` / `...UniqueViolation`, and no row of the call is
   written (verified live).
-- create and upsert answer with the written rows, unchanged ones too; rows
-  that do not read land in `failures`.
+- create and upsert answer with the written rows. Appwrite 2.8 leaves out a
+  row that upsert did not change (same values), also from `total`; 2.7 sent
+  it too. Rows that do not read land in `failures`.
 - `updateProducts(payload:, operators:, permissions:, where:)` and
   `deleteProducts(where:)` return the number of rows changed. **No `where`
   means the whole table.** The table's spec `where` is not added. An empty

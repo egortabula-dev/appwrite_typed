@@ -324,9 +324,13 @@ void main() {
           ],
         ),
       );
-      // Every row comes back, the unchanged one too.
-      expect(upserted.items, hasLength(52));
-      expect(upserted.total, const Some(52));
+      // Appwrite 2.8 leaves out the unchanged row; 2.7 sent it too.
+      expect(upserted.items, hasLength(51));
+      expect(upserted.total, const Some(51));
+      expect(
+        upserted.items.map((row) => row.id),
+        isNot(contains(const ProductId('b1'))),
+      );
       expect(
         (await _value(
           products.getProduct(productId: const ProductId('b0')),
@@ -334,10 +338,21 @@ void main() {
         'Bulk B0 again',
       );
       expect(await count(bulk), 150);
+      // A repeated id is refused when the row changes; on Appwrite 2.8 the
+      // same unchanged row twice is skipped instead and answers nothing.
       final twice = await products
-          .upsertProducts(rows: [draft(1), draft(1)])
+          .upsertProducts(
+            rows: [
+              draft(1, prefix: 'C'),
+              draft(1, prefix: 'C'),
+            ],
+          )
           .run();
       expect(twice.getLeft().toNullable(), isA<UpsertProductsAlreadyExists>());
+      final same = await _value(
+        products.upsertProducts(rows: [draft(1), draft(1)]),
+      );
+      expect(same.items, isEmpty);
 
       // Act & Assert: the answer of an update holds a batch, the total all
       final raw = await tables.updateRows(
