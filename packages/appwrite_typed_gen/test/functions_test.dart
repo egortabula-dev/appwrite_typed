@@ -281,6 +281,36 @@ structs:
       expect(files, contains('lib/src/models/report.dart'));
     });
 
+    test('with a last segment that can be left out takes it as an '
+        'Option', () {
+      final files = _generate(r'''
+  leads:
+    routes:
+      intake:
+        path: /v1/leads/$token?
+        input: raw
+''');
+
+      final client = _squashed(files['lib/src/leads_function_client.dart']!);
+      expect(
+        client,
+        contains(
+          'intake({Option<String>token=constOption.none(),'
+          'requiredStringinput,requiredStringcontentType,})',
+        ),
+      );
+      expect(
+        client,
+        contains(
+          r"path:'/v1/leads${switch(token){Some(:finalvalue)=>"
+          r"'/${Uri.encodeComponent(value)}',None()=>'',}}',",
+        ),
+      );
+      expect(client, contains('body:Some(input),'));
+      expect(client, contains("headers:{'content-type':contentType}"));
+      expect(client, isNot(contains('jsonEncode')));
+    });
+
     test('with a redirect returns where it sends the caller', () {
       final files = _generate(r'''
   links:
@@ -501,6 +531,52 @@ packages:
           201: Created
 '''),
         _fails('`201` is not a status of a refusal'),
+      );
+    });
+
+    test('when a segment in the middle can be left out', () {
+      expect(
+        () => _generate(r'''
+  leads:
+    routes:
+      intake: {path: /v1/$token?/leads}
+'''),
+        _fails('only the last segment of the path can be left out'),
+      );
+    });
+
+    test('when a GET route takes a raw body', () {
+      expect(
+        () => _generate('''
+  leads:
+    routes:
+      intake: {method: GET, input: raw}
+'''),
+        _fails('a `GET` request carries no body'),
+      );
+    });
+
+    test('when a raw body meets a parameter named as its content type', () {
+      expect(
+        () => _generate(r'''
+  leads:
+    routes:
+      intake: {path: /leads/$contentType, input: raw}
+'''),
+        _fails(r'`$contentType` is a name the method already takes'),
+      );
+    });
+
+    test('when two routes share a path once the last segment is left '
+        'out', () {
+      expect(
+        () => _generate(r'''
+  leads:
+    routes:
+      intake: {path: /v1/leads/$token?}
+      create: {path: /v1/leads}
+'''),
+        _fails('are both `POST /v1/leads`'),
       );
     });
 

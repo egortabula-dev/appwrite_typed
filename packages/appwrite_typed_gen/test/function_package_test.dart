@@ -181,6 +181,125 @@ void main() {
       );
     });
 
+    test('serves a route with a last segment that can be left out on '
+        'both paths, and a raw body unread', () {
+      // Act
+      final files = functionPackage(r'''
+  reports:
+    package: {}
+    routes:
+      intake:
+        path: /v1/leads/$token?
+        input: raw
+''').files;
+
+      // Assert
+      final routes = _squashed(files['lib/src/generated/routes.dart']!);
+      expect(
+        routes,
+        contains('FutureOr<void>intake(RouteRequestrequest,{String?token});'),
+      );
+      final router = _squashed(files['lib/src/generated/router.dart']!);
+      expect(router, contains("..post('/v1/leads',serveIntake)"));
+      expect(router, contains("..post('/v1/leads/:token',serveIntake)"));
+      expect(
+        router,
+        contains("awaitroutes.intake(request,token:request.params['token']);"),
+      );
+      expect(router, isNot(contains('_read')));
+    });
+
+    test('answers the preflight of a browser and adds CORS headers with '
+        '`cors`', () {
+      // Act
+      final router = _squashed(
+        functionPackage(r'''
+  reports:
+    package: {}
+    cors:
+      origins: [https://example.com, http://localhost:8080]
+      headers: [X-Token]
+    routes:
+      getReport:
+        method: GET
+        path: /reports/$reportId
+        output: Report
+        headers:
+          Accept-Language: $?language
+      check:
+        method: OPTIONS
+        path: /check
+''').files['lib/src/generated/router.dart']!,
+      );
+
+      // Assert
+      expect(
+        router,
+        contains(
+          '..beforeSend((request,response)=>'
+          'response.withHeaders(_cors(request)))',
+        ),
+      );
+      expect(router, contains("..options('/reports/:reportId',_preflight)"));
+      expect(router, isNot(contains("..options('/check',_preflight)")));
+      expect(
+        router,
+        contains(
+          "const_corsOrigins={'https://example.com','http://localhost:8080'};",
+        ),
+      );
+      expect(
+        router,
+        contains("'access-control-allow-methods':'GET,OPTIONS',"),
+      );
+      expect(
+        router,
+        contains(
+          "'access-control-allow-headers':"
+          "'accept-language,content-type,x-token',",
+        ),
+      );
+      expect(router, contains("'vary':'origin',"));
+    });
+
+    test('answers any origin with `*`', () {
+      // Act
+      final router = functionPackage('''
+  reports:
+    package: {}
+    cors: {origins: ['*']}
+    routes:
+      ping: {method: GET, path: /ping}
+''').files['lib/src/generated/router.dart']!;
+
+      // Assert
+      expect(router, contains("'access-control-allow-origin': '*',"));
+      expect(router, isNot(contains('_corsOrigins')));
+    });
+
+    for (final (name, cors, fragment) in [
+      (
+        'an origin with a path',
+        '{origins: [https://example.com/app]}',
+        '`https://example.com/app` is not an origin',
+      ),
+      ('`*` among origins', "{origins: ['*', https://a.com]}", 'listed alone'),
+      ('no origins', '{headers: [x-a]}', 'needs `origins`'),
+    ]) {
+      test('refuses `cors` with $name', () {
+        expect(
+          () => functionPackage('''
+  reports:
+    package: {}
+    cors: $cors
+    routes:
+      ping: {method: GET, path: /ping}
+'''),
+          _fails(fragment),
+        );
+      });
+    }
+
     test('answers an object with the status of the spec', () {
       // Act
       final router = _squashed(

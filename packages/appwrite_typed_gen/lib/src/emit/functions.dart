@@ -73,8 +73,17 @@ String _encode(JsonSpec value) => switch (value) {
 
 /// The Dart string of the path of [route], with its parameters put in.
 String _path(RouteSpec route) {
+  final optional = switch (route.optionalParameter) {
+    null => '',
+    final name =>
+      "\${switch ($name) {Some(:final value) => '/\${Uri.encodeComponent(value)}', None() => ''}}",
+  };
+  final path = route.optionalParameter == null
+      ? route.path
+      : route.path.substring(0, route.path.lastIndexOf('/'));
+  if (path.isEmpty) return "'$optional'";
   final segments = [
-    for (final segment in route.path.split('/'))
+    for (final segment in path.split('/'))
       if (segment.startsWith(r'$'))
         '\${Uri.encodeComponent(${segment.substring(1)})}'
       else
@@ -83,7 +92,7 @@ String _path(RouteSpec route) {
             .replaceAll("'", r"\'")
             .replaceAll(r'$', r'\$'),
   ];
-  return "'${segments.join('/')}'";
+  return "'${segments.join('/')}$optional'";
 }
 
 /// What a route is called by in the docs: `POST /reports`.
@@ -525,7 +534,13 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
   final family = '${pascal(route.name)}Exception';
   final parameters = [
     for (final parameter in route.parameters) 'required String $parameter,',
+    if (route.optionalParameter case final name?)
+      'Option<String> $name = const Option.none(),',
     if (route.input case final input?) 'required ${dartType(input)} input,',
+    if (route.rawInput) ...[
+      'required String input,',
+      'required String ${RouteSpec.rawContentType},',
+    ],
     for (final header in route.headers)
       if (header.isRequired)
         'required String ${header.parameter},'
@@ -534,6 +549,7 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
     if (route.isAsync) 'Option<DateTime> at = const Option.none(),',
   ];
   final headers = [
+    if (route.rawInput) "'content-type': ${RouteSpec.rawContentType},",
     for (final header in route.headers)
       if (header.isRequired)
         '${literal(header.header)}: ${header.parameter},'
@@ -548,6 +564,7 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
     'path: ${_path(route)}',
     if (route.input case final input?)
       'body: Some(jsonEncode(${_encode(input)}))',
+    if (route.rawInput) 'body: Some(input)',
     if (headers.isNotEmpty) 'headers: {${headers.join(' ')}}',
     if (route.isAsync) 'at: at',
   ].join(', ');
@@ -569,7 +586,11 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
   const redirectNote =
       'The function answers with a redirect: this is where it sends the '
       'caller, read from `location`.';
+  const rawNote =
+      'Sends [input] as the body as it is, with [contentType] as its '
+      '`content-type`.';
   final notes = [
+    if (route.rawInput) rawNote,
     ?headerNote,
     if (route.isAsync) asyncNote,
     if (route.redirect) redirectNote,
