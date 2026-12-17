@@ -299,6 +299,7 @@ String emitClient(
   final tableId = '_${camel(t.plural)}TableId';
   // Watches every row of the table, through the filters `where`.
   final watchAll = switch (t.eventView) {
+    _ when !t.watches => '',
     null => '',
     final events =>
       '''
@@ -671,7 +672,7 @@ $listDoc
       else
         _namedQuery(query, t, listMethod, tableId, filter),
     for (final aggregate in aggregates) aggregate.emitMethod(tableId),
-    if (t.eventView case final events?) ...[
+    if (t.eventView case final events? when t.watches) ...[
       '''
   /// Watches the ${t.nouns}: emits an event every time one is created,
   /// changed, upserted or deleted.

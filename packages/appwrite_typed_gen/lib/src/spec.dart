@@ -2540,6 +2540,7 @@ class Spec {
     this.teams,
     this.messaging,
     this.functions = const [],
+    this.eventTables = const {},
     this.appwriteSpan,
     this.span,
   });
@@ -2585,6 +2586,7 @@ class Spec {
           if (ofTables.contains(struct.name)) struct,
       ],
       target: Target.server,
+      eventTables: {for (final events in function.events) events.table},
     );
   }
 
@@ -2669,6 +2671,10 @@ class Spec {
 
   /// The functions of the project the package calls.
   final List<FunctionSpec> functions;
+
+  /// The tables whose row events a function takes (`events` of a function):
+  /// their rows get the model events carry, as for `watch`.
+  final Set<String> eventTables;
 
   /// Reads the table [id] of `uses.tables` of the function [function]:
   /// the list of its operations, or the settings of a table of a package

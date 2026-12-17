@@ -292,7 +292,9 @@ String emitDocument(ViewIR view, String package) {
   final intro = view == table.view
       ? 'A row of the `${table.id}` table.'
       : view == table.eventView
-      ? 'A row of the `${table.id}` table as a realtime event carries it: '
+      ? 'A row of the `${table.id}` table as '
+            '${table.watches ? 'a realtime event' : 'an event of the server'} '
+            'carries it: '
             'without its relationships, which the server does not send '
             'with an event.'
       : 'A row of the `${table.id}` table in the shape the named queries '

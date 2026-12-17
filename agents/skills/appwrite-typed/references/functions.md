@@ -22,6 +22,7 @@ the app, implement or test a function, give it tables or services through
 - Refuse from a route
 - Environment variables
 - Tables and services inside the function: `uses`
+- Row events: `events`
 - The account of the caller inside the function
 - Test a function
 - Client and function together, without a server
@@ -764,6 +765,34 @@ Future<void> grantReader(RouteRequest request, {required String userId}) async {
   need (`tablesDB`, `storage`, `tokens`, `users`, `messaging`, `teams`) and
   `databaseId` only with tables; plus `callerAccount`, `observer`, `timeout`,
   `retry`.
+
+## Row events: `events`
+
+```yaml
+functions:
+  link-click-counter:
+    package: {}
+    uses:
+      tables:
+        link_clicks: [get]       # the table of an event must be in uses.tables
+        links: [get, increment]
+    events:
+      link_clicks: [create]      # create, update, delete
+```
+
+- No `routes` needed when `events` is set.
+- Each event is an abstract method of the routes class:
+  `FutureOr<void> onLinkClickCreated(RouteRequest request, LinkClickDocument row)`
+  (`on` + row model + `Created` / `Updated` / `Deleted`). With relationships
+  the row model is `...EventDocument`, without them: events carry none.
+- The router registers it under `tablesdb.*.tables.<t>.rows.*.<event>` and
+  the legacy `databases.*.collections.<t>.documents.*.<event>`. Do not loop
+  over prefixes in `configure`. A body that does not decode is 400.
+- `awgen deploy` adds `tablesdb.<database>.tables.<t>.rows.*.<event>` to
+  `deploy.events`. A function subscribed to `databases.*` before gets the
+  `tablesdb.*` subscription instead: check on a dev server first.
+- `lib/routes.dart` is never rewritten: add the override of a new event by
+  hand.
 
 ## The account of the caller inside the function
 
