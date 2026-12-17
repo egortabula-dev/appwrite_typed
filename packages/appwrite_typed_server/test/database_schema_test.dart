@@ -75,6 +75,19 @@ class _FakeTablesDB implements TablesDB {
               },
               if (malformed && i == 1) {'type': 'integer'},
               {
+                'key': 'partner',
+                'type': 'relationship',
+                'status': 'available',
+                'required': false,
+                'array': false,
+                'relatedTable': 'partners',
+                'relationType': 'manyToOne',
+                'twoWay': true,
+                'twoWayKey': 'leads',
+                'onDelete': 'setNull',
+                'side': 'parent',
+              },
+              {
                 'key': 'email',
                 'type': 'varchar',
                 'status': 'available',
@@ -129,6 +142,15 @@ void main() {
       final email = table.column('email').toNullable()!;
       expect(email.format, const Some('email'));
       expect(email.array, isTrue);
+      expect(tenant.relationship, const None());
+      final partner = table.column('partner').toNullable()!;
+      final link = partner.relationship.toNullable()!;
+      expect(link.relatedTable, 'partners');
+      expect(link.relationType, 'manyToOne');
+      expect(link.twoWay, isTrue);
+      expect(link.twoWayKey, 'leads');
+      expect(link.onDelete, 'setNull');
+      expect(link.side, 'parent');
       expect(table.column('missing'), const None());
     });
 
