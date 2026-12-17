@@ -925,6 +925,12 @@ void main() {
       );
       expect(
         router,
+        contains(
+          "..onEvent('databases.*.tables.orders.rows.*.create',onOrderCreated",
+        ),
+      );
+      expect(
+        router,
         contains('_read(()=>OrderDocument.fromMap(request.jsonMap));'),
       );
       expect(
@@ -1004,8 +1010,8 @@ functions:
       // Assert
       expect(settings['events'], [
         'users.*.create',
-        'tablesdb.production.tables.orders.rows.*.create',
-        'tablesdb.production.tables.orders.rows.*.update',
+        'databases.production.tables.orders.rows.*.create',
+        'databases.production.tables.orders.rows.*.update',
       ]);
     });
 
