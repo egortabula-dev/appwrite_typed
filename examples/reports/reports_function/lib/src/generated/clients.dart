@@ -18,8 +18,6 @@ const reportsScopes = [
   ProjectKeyScopes.usersWrite,
   ProjectKeyScopes.rowsRead,
   ProjectKeyScopes.rowsWrite,
-  ProjectKeyScopes.targetsRead,
-  ProjectKeyScopes.targetsWrite,
 ];
 
 /// The id of the database of the tables, when the variable

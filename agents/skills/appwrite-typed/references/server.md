@@ -390,8 +390,8 @@ Pitfalls:
 - Names carry `Project` because a table called `users` generates its own
   `UsersClient` and `GetUserException`; they do not clash.
 - Calls are observed with `CallTargetKind.users`; reads retry with `retry`.
-- Key scopes: `users.read`, `users.write`, and `targets.read` /
-  `targets.write` for the targets of a user.
+- Key scopes: `users.read` and `users.write`; the targets of a user need no
+  other (`targets.*` are the scopes of Messaging).
 - `users: {readOnly: true}` generates only the reading methods.
 - `AuthUser.passwordUpdatedAt` is `None` for an account that never had a
   password (an invited user who has not signed in); `accessedAt` is the last

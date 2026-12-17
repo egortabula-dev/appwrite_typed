@@ -361,11 +361,11 @@ class FunctionSpec {
       for (final bucket in usedBuckets)
         for (final operation in bucket.operations)
           ...bucketOperationScopes[operation]!,
-      // The targets of a user are their own scopes.
+      // The targets of a user go with `users.*` too (checked on 2.7.3):
+      // `targets.*` are the scopes of Messaging.
       if (usedUsers case final users?) ...[
         KeyScope.usersRead,
-        KeyScope.targetsRead,
-        if (!users.readOnly) ...[KeyScope.usersWrite, KeyScope.targetsWrite],
+        if (!users.readOnly) KeyScope.usersWrite,
       ],
       if (usedMessaging case final messaging?) ...[
         KeyScope.messagesRead,

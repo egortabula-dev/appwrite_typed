@@ -655,7 +655,7 @@ server.md) into the package, only for what is listed.
 |---|---|---|
 | `tables` | one per table (`report_views` -> `reportViews`), plus `transactions` | `rows.read` / `rows.write` by operation |
 | `buckets` | one per bucket (`images` -> `images`, the bucket's plural) | `files.read` / `files.write`; `tokens` -> `tokens.read`, `tokens.write` |
-| `users` | `users`: `ProjectUsersClient`; and `caller` | `users.read`, `targets.read`; without `readOnly` also `users.write`, `targets.write` |
+| `users` | `users`: `ProjectUsersClient`; and `caller` | `users.read`; without `readOnly` also `users.write` (targets of a user too) |
 | `messaging` | `messaging`: `ProjectMessagingClient` | `messages.*`; with `topics` also `topics.*`, `subscribers.*` |
 | `teams` | `teams`: `ProjectTeamsClient` | `teams.read`; without `readOnly` also `teams.write` |
 
