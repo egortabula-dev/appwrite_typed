@@ -319,11 +319,14 @@ TaskEither<SaveHintFailure, ProductHintDocument> saveHint(ProductHint hint) =>
   `NotEmbedded`.
 - Vectors are computed by the separate container `appwrite-embedding`. In
   Appwrite's `docker-compose.yml` it is in the profile `embedding` and does not
-  start by default; without it every text answers "Error while generating
-  embedding" (`NotEmbedded` / `EmbedTextFailed`). Start it with
-  `docker compose --profile embedding up -d appwrite-embedding`. Only models in
-  `_APP_EMBEDDING_MODELS` (default just `nomic-embed-text`) work; another model
-  gives the same error.
+  start by default. Start it with
+  `docker compose --profile embedding up -d appwrite-embedding` (the Appwrite
+  installer does not recreate profile services on upgrade: pull and start it
+  again). Only models in `_APP_EMBEDDING_MODELS` (default just
+  `nomic-embed-text`) work. On Appwrite 2.8 another model fails the whole
+  request with 503 `general_embedding_unavailable`, which `embed` and
+  `embedAll` give as `EmbedTextFailed`; Appwrite 2.7 answered per text
+  "Error while generating embedding" (`NotEmbedded`).
 - `EmbedTextException`: `Failed` (from `embed`: no vector for the text),
   `Rejected`, `NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`,
   `ServerError`, `Unexpected`.

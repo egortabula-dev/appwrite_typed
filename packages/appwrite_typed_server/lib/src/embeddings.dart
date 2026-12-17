@@ -57,19 +57,23 @@ final class NotEmbedded extends TextEmbedding {
 }
 
 /// What an error thrown by making embeddings means.
-EmbedTextException embedTextExceptionOf(Object error, StackTrace stackTrace) =>
-    switch (error) {
-      _ when isNoConnection(error) => const EmbedTextNoConnection(),
-      AppwriteException(code: 401 || 403) => const EmbedTextForbidden(),
-      AppwriteException(code: 429) => const EmbedTextRateLimited(),
-      AppwriteException(code: 400, :final message) => EmbedTextRejected(
-        Option.fromNullable(message),
-      ),
-      AppwriteException(serverErrorCode: final code?) => EmbedTextServerError(
-        code,
-      ),
-      _ => EmbedTextUnexpected(error, stackTrace),
-    };
+EmbedTextException embedTextExceptionOf(
+  Object error,
+  StackTrace stackTrace,
+) => switch (error) {
+  _ when isNoConnection(error) => const EmbedTextNoConnection(),
+  AppwriteException(code: 401 || 403) => const EmbedTextForbidden(),
+  AppwriteException(code: 429) => const EmbedTextRateLimited(),
+  AppwriteException(code: 400, :final message) => EmbedTextRejected(
+    Option.fromNullable(message),
+  ),
+  // Appwrite 2.8 answers a model it does not run, or an embedding
+  // service that failed, for the whole request; 2.7 did it per text.
+  AppwriteException(type: 'general_embedding_unavailable', :final message) =>
+    EmbedTextFailed(message ?? 'The embedding service is unavailable.'),
+  AppwriteException(serverErrorCode: final code?) => EmbedTextServerError(code),
+  _ => EmbedTextUnexpected(error, stackTrace),
+};
 
 /// Turns text into vectors with the models of the server, to keep in a
 /// collection of VectorsDB and to search it by.

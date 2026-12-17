@@ -62,8 +62,9 @@ final class EmbedTextRejected extends EmbedTextException {
   String toString() => 'EmbedTextRejected($message)';
 }
 
-/// The server took the request but could not make the embedding of the
-/// text: its model is not running, or it failed on this text.
+/// The server could not make the embedding of the text: its model is not
+/// running (on Appwrite 2.8 a 503 `general_embedding_unavailable` for the
+/// whole request), or it failed on this text.
 final class EmbedTextFailed extends EmbedTextException {
   /// Creates an [EmbedTextFailed].
   const EmbedTextFailed(this.message);
