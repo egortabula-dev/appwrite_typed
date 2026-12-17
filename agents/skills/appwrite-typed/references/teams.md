@@ -421,7 +421,7 @@ await teams
 | `getMembers({teamId, search, limit, after, total})` | page of members, invitees included | `ListProjectTeamsException` |
 | `updateMemberRoles({teamId, membershipId, roles, unknownRoles})` | replace roles | `UpdateProjectTeamException` |
 | `removeMember({teamId, membershipId})` | remove or cancel invitation; user stays | `DeleteProjectTeamException` |
-| `confirmMembership({teamId, membershipId, userId, secret})` | accept an invitation for a user, when the email link leads to a backend | `ConfirmTeamMembershipException` |
+| `confirmMembership({teamId, membershipId, userId, secret})` | accept an invitation for a user, when the email link leads to a backend. Works with the key: no session as the user is needed (the server then also creates a session for the user). A membership the key added is confirmed already | `ConfirmTeamMembershipException` |
 
 Differences from the Flutter client:
 
