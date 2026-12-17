@@ -39,7 +39,13 @@ final class UsedClients {
     required this.clients,
     required this.database,
     required this.dependencies,
+    this.eventRows = const {},
   });
+
+  /// The tables of `events` of the function by id: the name of their row
+  /// in the names of the methods, as `LinkClick`, and the model an event
+  /// carries the row in.
+  final Map<String, ({String model, String row})> eventRows;
 
   /// The files of the clients and their models, formatted: path in the
   /// package of the function to content.
@@ -54,6 +60,63 @@ final class UsedClients {
 
   /// The lines of `dependencies` of the pubspec the clients need.
   final String dependencies;
+}
+
+/// A row event a function takes: a method of the routes class.
+typedef _EventHandler = ({
+  String method,
+  String row,
+  String table,
+  String action,
+  TableEventsSpec events,
+});
+
+/// The methods of the row events of [function], named after the rows of
+/// [clients].
+List<_EventHandler> _eventHandlers(
+  FunctionSpec function,
+  UsedClients? clients,
+) {
+  final handlers = <_EventHandler>[];
+  for (final events in function.events) {
+    final (:model, :row) = clients!.eventRows[events.table]!;
+    for (final action in events.actions) {
+      final method = 'on$model${TableEventsSpec.pastOf(action)}';
+      final route = function.routes
+          .where((route) => route.name == method)
+          .firstOrNull;
+      if (route != null || RouteSpec.routesMembers.contains(method)) {
+        throw GenerationException(
+          'Function `${function.id}`: the events of `${events.table}` would '
+          'be the method `$method`, which the routes class already has. '
+          'Name the route otherwise.',
+          span: route?.span ?? events.span,
+        );
+      }
+      handlers.add((
+        method: method,
+        row: row,
+        table: events.table,
+        action: action,
+        events: events,
+      ));
+    }
+  }
+  return handlers;
+}
+
+String _eventDoc(_EventHandler handler) => docComment(
+  'Called when a row of `${handler.table}` is '
+  '${TableEventsSpec.pastOf(handler.action).toLowerCase()}, with the row '
+  'the event carries: the event '
+  '`${handler.events.patterns(handler.action).first}`, or its name in the '
+  'Databases API.',
+  indent: 2,
+);
+
+String _eventSignature(_EventHandler handler) {
+  final parameters = 'RouteRequest request, ${handler.row} row';
+  return 'FutureOr<void> ${handler.method}($parameters)';
 }
 
 /// The variable of the environment of a function that names the database of
@@ -116,16 +179,19 @@ const databaseVariable = 'APPWRITE_TYPED_DATABASE_ID';
       package,
     );
   }
+  final events = _eventHandlers(function, clients);
   files['$functionGeneratedDir/routes.dart'] = _emitRoutes(
     function,
     generated,
     hasModels: models.isNotEmpty,
     hasClients: clients != null,
+    events: events,
   );
   files['$functionGeneratedDir/router.dart'] = _emitRouter(
     function,
     generated,
     hasModels: models.isNotEmpty,
+    events: events,
   );
   _checkNames(function, {
     ...files,
@@ -169,7 +235,7 @@ Future<dynamic> main(dynamic context) => _router.handle(context);
   return (
     files: files,
     scaffold: {
-      'lib/routes.dart': scaffoldHeader + _emitImpl(function),
+      'lib/routes.dart': scaffoldHeader + _emitImpl(function, events),
       'pubspec.yaml': _pubspec(served, clients?.dependencies ?? ''),
       'analysis_options.yaml': _analysisOptions,
     },
@@ -308,6 +374,7 @@ String _emitRoutes(
   String generated, {
   required bool hasModels,
   required bool hasClients,
+  required List<_EventHandler> events,
 }) {
   final hasEnv = function.env.isNotEmpty;
   final clientsClass = function.clientsClass;
@@ -322,6 +389,7 @@ String _emitRoutes(
       '$generated/models/models.dart',
     if (hasEnv) '$generated/env.dart',
     if (hasClients) '$generated/clients.dart',
+    if (events.isNotEmpty) '$generated/clients/models/models.dart',
   };
   final constructorDoc = switch ((hasEnv, hasClients)) {
     (true, true) =>
@@ -401,12 +469,12 @@ $constructor$env$clientsMembers  /// Called once with the router, after the rout
   /// middleware with `use`, `beforeSend`, `onSchedule` and `onEvent` here.
   void configure(FunctionRouter router) {}
 
-${[for (final route in function.routes) '${_routeDoc(route)}\n  ${_signature(route)};'].join('\n\n')}
+${[for (final route in function.routes) '${_routeDoc(route)}\n  ${_signature(route)};', for (final event in events) '${_eventDoc(event)}\n  ${_eventSignature(event)};'].join('\n\n')}
 }
 ''';
 }
 
-String _emitImpl(FunctionSpec function) {
+String _emitImpl(FunctionSpec function, List<_EventHandler> events) {
   final package = function.package!.name;
   final parameters = [
     if (function.env.isNotEmpty) 'super.env',
@@ -430,6 +498,12 @@ $constructor${[
     // ${route.method} ${route.path}
     throw UnimplementedError('${route.name}');
   }''',
+    for (final event in events) '''
+  @override
+  ${_eventSignature(event)} {
+    // ${event.table}: ${event.action}
+    throw UnimplementedError('${event.method}');
+  }''',
   ].join('\n\n')}
 }
 ''';
@@ -439,9 +513,11 @@ String _emitRouter(
   FunctionSpec function,
   String generated, {
   required bool hasModels,
+  required List<_EventHandler> events,
 }) {
   final hasEnv = function.env.isNotEmpty;
-  final readsBody = function.routes.any((route) => route.input != null);
+  final readsBody =
+      function.routes.any((route) => route.input != null) || events.isNotEmpty;
   final readsObjects = function.routes.any(
     (route) => route.input?.struct != null && route.input!.isList,
   );
@@ -455,8 +531,24 @@ String _emitRouter(
     if (hasModels &&
         function.routes.any((route) => route.input?.struct != null))
       '$generated/models/models.dart',
+    if (events.isNotEmpty) '$generated/clients/models/models.dart',
     '$generated/routes.dart',
   };
+  String eventHandler(_EventHandler event) => [
+    for (final pattern in event.events.patterns(event.action))
+      '..onEvent(${literal(pattern)}, ${event.method})',
+  ].join('\n    ');
+  final eventFunctions = [
+    for (final event in events)
+      '''
+  // A row of `${event.table}` ${TableEventsSpec.pastOf(event.action).toLowerCase()}.
+  Future<RouteResponse> ${event.method}(RouteRequest request) async {
+    final row = _read(() => ${event.row}.fromMap(request.jsonMap));
+    await routes.${event.method}(request, row);
+    return const RouteResponse.empty();
+  }
+''',
+  ].join('\n');
   String handler(RouteSpec route) {
     final path = [
       for (final segment in route.path.split('/'))
@@ -499,15 +591,15 @@ String _emitRouter(
   return '''
 ${imports(uris)}
 
-/// The router of the function `${function.id}`: each route of the spec,
+/// The router of the function `${function.id}`: each route of the spec${events.isEmpty ? ',' : '\n/// and each row event it takes,'}
 /// served by [routes].
 ///
 /// A body that does not read as the route takes it, or a required header
-/// that is missing, is answered 400 before [routes] is called.
+/// that is missing, is answered 400 before [routes] is called.${events.isEmpty ? '' : '\n/// So is an event whose row does not read as the model of its table.'}
 FunctionRouter ${function.buildRouter}(${function.routesClass} routes) {
-  final router = FunctionRouter(logRequests: ${function.logsRequests})
+$eventFunctions${eventFunctions.isEmpty ? '' : '\n'}  final router = FunctionRouter(logRequests: ${function.logsRequests})
 ${hasEnv ? _checkEnv : ''}
-    ${function.routes.map(handler).join('\n    ')};
+    ${[...function.routes.map(handler), ...events.map(eventHandler)].join('\n    ')};
   routes.configure(router);
   return router;
 }

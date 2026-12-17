@@ -126,14 +126,26 @@ final class FunctionPlan {
   bool get isUpToDate => lines.isEmpty;
 }
 
-/// The settings of [function] as the server takes them.
-Map<String, dynamic> functionSettings(FunctionSpec function) {
+/// The settings of [function] as the server takes them. [database] is the
+/// id of the database of the environment: the row events of `events` are
+/// subscribed to in it.
+Map<String, dynamic> functionSettings(
+  FunctionSpec function, {
+  String? database,
+}) {
   final deploy = function.deploy!;
   return {
     'name': deploy.name ?? function.id,
     'runtime': deploy.runtime,
     'execute': [for (final role in deploy.execute) role.value],
-    'events': deploy.events,
+    'events': [
+      ...{
+        ...deploy.events,
+        if (database != null)
+          for (final events in function.events)
+            ...events.subscriptions(database),
+      },
+    ],
     'schedule': deploy.schedule ?? '',
     'timeout': deploy.timeout,
     'enabled': true,
@@ -214,7 +226,7 @@ Future<FunctionPlan> planFunction(
     FunctionDeploySpec.entrypoint,
     deploy.commands,
   ]);
-  final settings = functionSettings(function);
+  final settings = functionSettings(function, database: database);
   final existing = await server.function(id);
   final stored = existing == null
       ? const <String, FunctionVariable>{}

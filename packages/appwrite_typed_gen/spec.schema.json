@@ -1876,8 +1876,18 @@
       "additionalProperties": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "routes"
+        "anyOf": [
+          {
+            "required": [
+              "routes"
+            ]
+          },
+          {
+            "required": [
+              "events",
+              "package"
+            ]
+          }
         ],
         "properties": {
           "name": {
@@ -2073,6 +2083,23 @@
           "logRequests": {
             "type": "boolean",
             "description": "The router logs a line per execution: `GET /tags → 200 in 3 ms`. Needs `package`."
+          },
+          "events": {
+            "type": "object",
+            "minProperties": 1,
+            "description": "The row events the function takes, by table id: a table of `uses.tables` with an operation. Each event is a method of the routes class, `on<Row>Created(request, row)`, with the row as its model; the router serves it under the names of TablesDB and of the legacy Databases API, and `awgen deploy` subscribes the function to `tablesdb.<database>.tables.<table>.rows.*.<event>`. A function with `events` needs no `routes`. Needs `package`.",
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "enum": [
+                  "create",
+                  "update",
+                  "delete"
+                ]
+              }
+            }
           },
           "deploy": {
             "description": "How `awgen deploy` creates the function on the server. `false`: it does not. Needs `package`.",

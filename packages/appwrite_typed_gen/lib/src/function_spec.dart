@@ -24,6 +24,7 @@ class FunctionSpec {
     this.usedUsers,
     this.usedMessaging,
     this.usedTeams,
+    this.events = const [],
     this.deploy,
     this.span,
   });
@@ -51,6 +52,7 @@ class FunctionSpec {
         'env',
         'logRequests',
         'uses',
+        'events',
         'deploy',
       },
       hints: const {'logging': 'It is called `logRequests`.'},
@@ -67,13 +69,18 @@ class FunctionSpec {
         span: nameNode?.span ?? id.span,
       );
     }
-    final listed = yaml.need(
-      'routes',
-      '$at needs `routes`: what the application calls, by the name of the '
-          'method of the client.',
-    );
-    final entries = listed.map('$at, `routes`').entries();
-    if (entries.isEmpty) {
+    // A function with its own package may only take row events.
+    final listed = yaml['events'] != null && yaml['package'] != null
+        ? yaml['routes']
+        : yaml.need(
+            'routes',
+            '$at needs `routes`: what the application calls, by the name of '
+                'the method of the client.',
+          );
+    final entries =
+        listed?.map('$at, `routes`').entries() ??
+        const <(SpecText, SpecNode)>[];
+    if (listed != null && entries.isEmpty) {
       listed.fail('$at, `routes` names no route.');
     }
     final routes = [
@@ -107,7 +114,13 @@ class FunctionSpec {
             () => FunctionPackageSpec.read(id.value, packageNode),
           );
     if (packageNode == null) {
-      for (final key in const ['env', 'logRequests', 'uses', 'deploy']) {
+      for (final key in const [
+        'env',
+        'logRequests',
+        'uses',
+        'events',
+        'deploy',
+      ]) {
         yaml[key]?.fail(
           '$at: `$key` describes the function itself, which is generated '
           'only with `package`.',
@@ -205,6 +218,34 @@ class FunctionSpec {
       }
       checkServerTables(at, uses, problems, files: usedBuckets.isNotEmpty);
     }
+    final events = <TableEventsSpec>[];
+    if (yaml['events'] case final eventsNode? when packageNode != null) {
+      final entries =
+          problems.guard(() => eventsNode.map('$at, `events`').entries()) ??
+          const <(SpecText, SpecNode)>[];
+      if (entries.isEmpty) {
+        problems.add(
+          Problem('$at, `events` names no table.', span: eventsNode.span),
+        );
+      }
+      for (final (table, node) in entries) {
+        if (problems.guard(() => TableEventsSpec.read(at, table, node))
+            case final read?) {
+          if (!uses.any((used) => used.id == read.table && used.hasClient)) {
+            problems.add(
+              Problem(
+                '$at, `events`: the function takes the events of '
+                '`${read.table}`, which `uses.tables` does not list with an '
+                'operation. The row comes as the model of that table: list '
+                'it, as `${read.table}: [get]`.',
+                span: read.span,
+              ),
+            );
+          }
+          events.add(read);
+        }
+      }
+    }
     if (packageNode != null && id.value == reservedFunctionId) {
       problems.add(
         Problem(
@@ -278,6 +319,7 @@ class FunctionSpec {
       usedUsers: usedUsers,
       usedMessaging: usedMessaging,
       usedTeams: usedTeams,
+      events: events,
       deploy: deploy,
       span: id.span,
     );
@@ -319,6 +361,10 @@ class FunctionSpec {
 
   /// Whether the router of the function logs a line per execution.
   final bool logsRequests;
+
+  /// The row events of tables the function takes: `events`, each a
+  /// method of the routes class and subscriptions of the deployed function.
+  final List<TableEventsSpec> events;
 
   /// The tables the function reads and writes through clients of its own:
   /// `uses.tables`, each with the operations it lists.
@@ -1371,4 +1417,81 @@ extension type const ExecuteRole._(String value) {
     r'|member:[^:/\s]+'
     r'|label:[^:/\s]+)$',
   );
+}
+
+/// The row events of one table that a function takes: an entry of
+/// `events`, as `link_clicks: [create]`.
+class TableEventsSpec {
+  /// Creates a [TableEventsSpec].
+  const TableEventsSpec({
+    required this.table,
+    required this.actions,
+    this.span,
+  });
+
+  /// Reads the events of [table] of the function at [at].
+  factory TableEventsSpec.read(String at, SpecText table, SpecNode node) {
+    final where = '$at, `events.$table`';
+    final listed = node.list().names();
+    if (listed.isEmpty) {
+      node.fail('$where lists no event: ${allActions.join(', ')}.');
+    }
+    final actions = <String>[];
+    for (final action in listed) {
+      if (!allActions.contains(action.value)) {
+        throw GenerationException(
+          '$where: `${action.value}` is not an event of a row. Known: '
+          '${allActions.join(', ')}.',
+          span: action.span,
+          hint: didYouMean(action.value, allActions),
+        );
+      }
+      if (actions.contains(action.value)) {
+        throw GenerationException(
+          '$where lists `${action.value}` twice.',
+          span: action.span,
+        );
+      }
+      actions.add(action.value);
+    }
+    return TableEventsSpec(
+      table: table.value,
+      actions: actions,
+      span: table.span,
+    );
+  }
+
+  /// What can happen to a row, as the last part of the name of its event.
+  static const allActions = ['create', 'update', 'delete'];
+
+  /// The id of the table.
+  final String table;
+
+  /// The events taken, of [allActions], in the order of the spec.
+  final List<String> actions;
+
+  /// Where the table is named under `events`.
+  final SourceSpan? span;
+
+  /// The events the function subscribes to on the server, in the database
+  /// [database].
+  List<String> subscriptions(String database) => [
+    for (final action in actions)
+      'tablesdb.$database.tables.$table.rows.*.$action',
+  ];
+
+  /// The patterns of the router for [action]: the name of the event of
+  /// TablesDB, and the one of the legacy Databases API, which the server
+  /// still gives a function subscribed with it.
+  List<String> patterns(String action) => [
+    'tablesdb.*.tables.$table.rows.*.$action',
+    'databases.*.collections.$table.documents.*.$action',
+  ];
+
+  /// The past tense of [action] in a name: `Created`.
+  static String pastOf(String action) => switch (action) {
+    'create' => 'Created',
+    'update' => 'Updated',
+    _ => 'Deleted',
+  };
 }

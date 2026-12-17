@@ -1189,6 +1189,11 @@ UsedClients _usedClients(
         ]),
     ],
     database: function.uses.isEmpty ? null : database,
+    eventRows: {
+      for (final table in resolved)
+        if (function.events.any((events) => events.table == table.id))
+          table.id: (model: table.model, row: table.eventView!.name),
+    },
     dependencies:
         '  appwrite_typed_server: "$_coreLine"\n'
         '  dart_appwrite: $dartAppwriteSdkVersion\n'

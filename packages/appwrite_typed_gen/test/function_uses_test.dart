@@ -885,4 +885,167 @@ void main() {
       });
     }
   });
+
+  group('`events` of a function', () {
+    test('gives a method per event of a row, served under both names of '
+        'the event, with the row as its model', () {
+      // Act
+      final package = functionPackage(
+        _spec(
+          '$orders'
+          '    events:\n'
+          '      orders: [create, delete]\n',
+        ),
+      );
+      final files = package.files;
+
+      // Assert
+      final routes = _squashed(files['lib/src/generated/routes.dart']!);
+      expect(
+        routes,
+        contains(
+          'FutureOr<void>onOrderCreated(RouteRequestrequest,'
+          'OrderDocumentrow);',
+        ),
+      );
+      expect(routes, contains('FutureOr<void>onOrderDeleted('));
+      final router = _squashed(files['lib/src/generated/router.dart']!);
+      expect(
+        router,
+        contains(
+          "..onEvent('tablesdb.*.tables.orders.rows.*.create',onOrderCreated",
+        ),
+      );
+      expect(
+        router,
+        contains(
+          "..onEvent('databases.*.collections.orders.documents.*.create',"
+          'onOrderCreated',
+        ),
+      );
+      expect(
+        router,
+        contains('_read(()=>OrderDocument.fromMap(request.jsonMap));'),
+      );
+      expect(
+        router,
+        contains('awaitroutes.onOrderCreated(request,row);'),
+      );
+      expect(package.scaffold['lib/routes.dart'], contains('onOrderDeleted('));
+    });
+
+    test('takes a row without its relationships, which an event does not '
+        'carry', () {
+      // Act
+      final files = functionPackage(
+        _spec(
+          '    uses:\n'
+          '      tables:\n'
+          '        posts: [get]\n'
+          '        users: [get]\n'
+          '    events:\n'
+          '      posts: [update]\n',
+        ),
+      ).files;
+
+      // Assert
+      expect(
+        _squashed(files['lib/src/generated/routes.dart']!),
+        contains('onPostUpdated(RouteRequestrequest,PostEventDocumentrow)'),
+      );
+      final client = files['lib/src/generated/clients/posts_client.dart']!;
+      expect(client, isNot(contains('watch')));
+    });
+
+    test('needs no route', () {
+      // Act
+      final package = generateProject(
+        specFile('''
+appwrite: "2.7"
+database: production
+package: {name: reports_client}
+functions:
+  reports:
+    package: {}
+    uses:
+      tables:
+        orders: [get]
+    events:
+      orders: [update]
+'''),
+      );
+
+      // Assert
+      final function = package[p.join(directory.path, 'reports_function')]!;
+      expect(
+        function.files['lib/src/generated/router.dart'],
+        contains('onOrderUpdated'),
+      );
+      final client = package[p.join(directory.path, 'reports_client')]!
+          .files['lib/src/reports_function_client.dart']!;
+      expect(client, isNot(contains('exceptions.dart')));
+    });
+
+    test('subscribes the deployed function to the events in its database', () {
+      // Act
+      final settings = functionSettings(
+        ProjectSpec.fromYaml(
+          _spec(
+            '$orders'
+            '    events:\n'
+            '      orders: [create, update]\n'
+            '    deploy:\n'
+            '      events: [users.*.create]\n',
+          ),
+        ).functionPackages.single,
+        database: 'production',
+      );
+
+      // Assert
+      expect(settings['events'], [
+        'users.*.create',
+        'tablesdb.production.tables.orders.rows.*.create',
+        'tablesdb.production.tables.orders.rows.*.update',
+      ]);
+    });
+
+    for (final (name, section, fragment) in [
+      (
+        'a table that `uses` does not list',
+        '    events:\n      orders: [create]\n',
+        'which `uses.tables` does not list with an operation',
+      ),
+      (
+        'an event a row does not have',
+        '$orders    events:\n      orders: [upsert]\n',
+        '`upsert` is not an event of a row',
+      ),
+      (
+        'an event listed twice',
+        '$orders    events:\n      orders: [create, create]\n',
+        'lists `create` twice',
+      ),
+      (
+        'no event',
+        '$orders    events:\n      orders: []\n',
+        'lists no event',
+      ),
+    ]) {
+      test('refuses $name', () {
+        expect(() => functionPackage(_spec(section)), _fails(fragment));
+      });
+    }
+
+    test('refuses a route named as the method of an event', () {
+      expect(
+        () => functionPackage(
+          _spec('$orders    events:\n      orders: [create]\n').replaceFirst(
+            'getTags:',
+            'onOrderCreated:',
+          ),
+        ),
+        _fails('would be the method `onOrderCreated`'),
+      );
+    });
+  });
 }

@@ -2672,8 +2672,9 @@ functions:
 | `logRequests` | роутер пишет в лог строку на каждое выполнение: `GET /tags → 200 in 3 ms` | `false` |
 | `env` | переменные окружения, которые функция читает | нет |
 | `uses` | таблицы и бакеты, которые функция читает и пишет, пользователи, Messaging и команды проекта, см. [«Таблицы и службы внутри функции: `uses`»](#таблицы-и-службы-внутри-функции-uses) | нет |
+| `events` | события строк, которые запускают функцию, см. [«События строк внутри функции: `events`»](#события-строк-внутри-функции-events) | нет |
 
-`env`, `logRequests` и `uses` без `package` спека не примет: клиенту они не
+`env`, `logRequests`, `uses` и `events` без `package` спека не примет: клиенту они не
 нужны. Пакет функции не зависит от `appwrite_typed`: только роутер (а через
 него `appwrite_functions_context`) и `dart_mappable`, а с `uses` — ещё
 серверное ядро `appwrite_typed_server`, `dart_appwrite` и `fpdart`. Нижняя
@@ -2973,6 +2974,42 @@ ReportsRoutesImpl(
 
 **Выкатка** — `awgen deploy`, см. [«Выкатка функции: `awgen
 deploy`»](#выкатка-функции-awgen-deploy).
+
+#### События строк внутри функции: `events`
+
+Функция, которую запускают события строк, перечисляет их в `events` по
+таблицам: `create`, `update`, `delete`. Таблица должна быть в `uses.tables` с
+какой-нибудь операцией: строка приходит моделью этой таблицы. Маршруты такой
+функции не нужны: `routes` можно не писать, если есть `events`.
+
+```yaml
+functions:
+  link-click-counter:
+    package: {}
+    uses:
+      tables:
+        link_clicks: [get]
+        links: [get, increment]
+    events:
+      link_clicks: [create]
+```
+
+- **Метод на событие.** В классе маршрутов появляется
+  `FutureOr<void> onLinkClickCreated(RouteRequest request, LinkClickDocument row)`:
+  `on` + модель строки + `Created`, `Updated` или `Deleted`. Если у строки
+  есть связи, модель — `…EventDocument`, без них: событие связей не несёт, как
+  и в Realtime. Тело, которое не читается моделью, — 400 до метода.
+- **Оба имени события.** Роутер вызывает метод и на
+  `tablesdb.*.tables.<таблица>.rows.*.<событие>`, и на старое
+  `databases.*.collections.<таблица>.documents.*.<событие>`, которое сервер
+  даёт функциям, подписанным через Databases API. Перебирать префиксы в
+  `configure` не нужно.
+- **Подписка.** `awgen deploy` добавляет к `deploy.events`
+  `tablesdb.<база окружения>.tables.<таблица>.rows.*.<событие>`. У функции,
+  подписанной раньше на `databases.*`, deploy заменит подписку на
+  `tablesdb.*`: проверьте это на dev-сервере до прода.
+- `lib/routes.dart` генератор не переписывает: метод нового события
+  добавьте сами, пакет не соберётся без него.
 
 **Проверено на сервере** (testproject, Appwrite 2.7.3, PostgreSQL,
 09.12.2026): `reports_e2e/test/live` выкладывает копию примера командой

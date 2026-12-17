@@ -1050,7 +1050,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
   }
   problems.throwIfAny();
   for (final table in tables.values) {
-    if (!table.watches) continue;
+    if (!table.watches && !spec.eventTables.contains(table.id)) continue;
     final own = table.view.readColumns.where((c) => c.kind != Kind.relation);
     if (own.length == table.view.readColumns.length) {
       table.eventView = table.view;

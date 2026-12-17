@@ -492,10 +492,11 @@ ${imports([
     'package:appwrite/appwrite.dart',
     // `dart_appwrite.dart` does not export the enums, as `appwrite.dart`
     // does.
-    if (server) 'package:appwrite/enums.dart',
+    if (server && function.routes.isNotEmpty) 'package:appwrite/enums.dart',
     'package:appwrite_typed/appwrite_typed.dart',
     'package:fpdart/fpdart.dart',
-    'package:$package/src/exceptions/exceptions.dart',
+    // A function that only takes row events has no route to fail.
+    if (function.routes.isNotEmpty) 'package:$package/src/exceptions/exceptions.dart',
     if (usesStructs) 'package:$package/src/models/models.dart',
   ])}
 
