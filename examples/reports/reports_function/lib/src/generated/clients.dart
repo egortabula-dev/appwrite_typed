@@ -10,14 +10,18 @@ import 'package:fpdart/fpdart.dart';
 import 'package:reports_function/src/generated/clients/caller_account_client.dart';
 import 'package:reports_function/src/generated/clients/project_users_client.dart';
 import 'package:reports_function/src/generated/clients/report_views_client.dart';
+import 'package:reports_function/src/generated/clients/reports_function_client.dart';
 
 /// The scopes the key of the function `reports` needs for what it
 /// uses, and no more: what the operations of `uses` read and write.
 const reportsScopes = [
   ProjectKeyScopes.usersRead,
   ProjectKeyScopes.usersWrite,
+  ProjectKeyScopes.tablesRead,
   ProjectKeyScopes.rowsRead,
   ProjectKeyScopes.rowsWrite,
+  ProjectKeyScopes.executionRead,
+  ProjectKeyScopes.executionWrite,
 ];
 
 /// The id of the database of the tables, when the variable
@@ -32,6 +36,7 @@ final class ReportsClients {
   ReportsClients({
     required TablesDB tablesDB,
     required Users users,
+    required Functions functions,
     required this.databaseId,
     Option<Account> callerAccount = const Option.none(),
     Option<ClientObserver> observer = const Option.none(),
@@ -39,6 +44,7 @@ final class ReportsClients {
     Option<RetryPolicy> retry = const Option.none(),
   }) : _tablesDB = tablesDB,
        _users = users,
+       _functions = functions,
        _callerAccount = callerAccount,
        _observer = observer,
        _timeout = timeout,
@@ -72,6 +78,7 @@ final class ReportsClients {
     return ReportsClients(
       tablesDB: TablesDB(server.client),
       users: Users(server.client),
+      functions: Functions(server.client),
       callerAccount: server.asUser.map(Account.new),
       databaseId:
           context.env.variable('APPWRITE_TYPED_DATABASE_ID') ??
@@ -86,6 +93,7 @@ final class ReportsClients {
 
   final TablesDB _tablesDB;
   final Users _users;
+  final Functions _functions;
   final Option<Account> _callerAccount;
 
   /// The id of the database the clients of the tables work in.
@@ -120,6 +128,20 @@ final class ReportsClients {
     observer: _observer,
     timeout: _timeout,
     retry: _retry,
+  );
+
+  /// The client of the function itself, `reports`.
+  late final ReportsFunctionClient self = ReportsFunctionClient(
+    functions: _functions,
+    observer: _observer,
+  );
+
+  /// The client of the schema of the database.
+  late final DatabaseSchemaClient schema = DatabaseSchemaClient(
+    tablesDB: _tablesDB,
+    databaseId: databaseId,
+    observer: _observer,
+    timeout: _timeout,
   );
 
   /// The account of the user who called the function, acting as them:

@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'package:appwrite_functions_router/testing.dart';
 import 'package:dart_appwrite/dart_appwrite.dart' show AppwriteException;
 import 'package:dart_appwrite/dart_appwrite.dart' as sdk;
-import 'package:dart_appwrite/enums.dart' show ProjectKeyScopes;
+import 'package:dart_appwrite/enums.dart'
+    show ExecutionMethod, ProjectKeyScopes;
 import 'package:dart_appwrite/models.dart' as models;
 import 'package:reports_function/reports_function.dart';
 import 'package:reports_function/routes.dart';
@@ -115,6 +116,53 @@ final class _FakeUsers implements sdk.Users {
       throw UnimplementedError('${invocation.memberName}');
 }
 
+/// Records the executions the function starts, and answers each as queued.
+final class _FakeFunctions implements sdk.Functions {
+  final started = <Map<Symbol, Object?>>[];
+
+  @override
+  Future<models.Execution> createExecution({
+    required String functionId,
+    String? body,
+    bool? xasync,
+    String? path,
+    ExecutionMethod? method,
+    Map<dynamic, dynamic>? headers,
+    String? scheduledAt,
+  }) async {
+    started.add({
+      #functionId: functionId,
+      #body: body,
+      #xasync: xasync,
+      #path: path,
+      #method: method,
+    });
+    return models.Execution.fromMap({
+      r'$id': 'execution-1',
+      r'$createdAt': '2026-12-17T00:00:00.000+00:00',
+      r'$updatedAt': '2026-12-17T00:00:00.000+00:00',
+      'resourceId': functionId,
+      'resourceType': 'functions',
+      'deploymentId': 'deployment-1',
+      'trigger': 'http',
+      'status': 'waiting',
+      'requestMethod': method?.value ?? 'POST',
+      'requestPath': path ?? '/',
+      'requestHeaders': <Object?>[],
+      'responseStatusCode': 0,
+      'responseBody': '',
+      'responseHeaders': <Object?>[],
+      'logs': '',
+      'errors': '',
+      'duration': 0,
+    });
+  }
+
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
 FunctionTester _tester({
   ReportsEnv? env,
   _FakeTablesDB? tablesDB,
@@ -126,6 +174,7 @@ FunctionTester _tester({
       clients: (_) => ReportsClients(
         tablesDB: tablesDB ?? _FakeTablesDB(),
         users: users ?? _FakeUsers(),
+        functions: _FakeFunctions(),
         databaseId: 'test',
       ),
     ),
@@ -376,6 +425,7 @@ void main() {
               return ReportsClients(
                 tablesDB: _FakeTablesDB(),
                 users: _FakeUsers(),
+                functions: _FakeFunctions(),
                 databaseId: 'test',
               );
             },
@@ -404,12 +454,47 @@ void main() {
   });
 
   test('the key of the function needs to read and write users and rows, '
-      'and no more', () {
+      'to read the tables and to run executions, and no more', () {
     expect(reportsScopes, [
       ProjectKeyScopes.usersRead,
       ProjectKeyScopes.usersWrite,
+      ProjectKeyScopes.tablesRead,
       ProjectKeyScopes.rowsRead,
       ProjectKeyScopes.rowsWrite,
+      ProjectKeyScopes.executionRead,
+      ProjectKeyScopes.executionWrite,
+    ]);
+  });
+
+  test('the function starts a route of its own through its typed client, '
+      'without waiting for it', () async {
+    // Arrange
+    final functions = _FakeFunctions();
+    final clients = ReportsClients(
+      tablesDB: _FakeTablesDB(),
+      users: _FakeUsers(),
+      functions: functions,
+      databaseId: 'test',
+    );
+
+    // Act
+    final result = await clients.self
+        .countView(input: const ViewEvent(reportId: 'r1'))
+        .run();
+
+    // Assert
+    expect(
+      result,
+      const Right<CountViewException, ExecutionId>(ExecutionId('execution-1')),
+    );
+    expect(functions.started, [
+      {
+        #functionId: 'reports',
+        #body: '{"reportId":"r1"}',
+        #xasync: true,
+        #path: '/views',
+        #method: ExecutionMethod.pOST,
+      },
     ]);
   });
 

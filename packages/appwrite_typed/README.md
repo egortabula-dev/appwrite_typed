@@ -89,10 +89,11 @@ YAML-спеки рабочий пакет.
 | Locale: страны, телефонные коды, языки, валюты, страна по IP | есть, проверено на сервере |
 | Locale, Avatars и Presences на сервере: `LocaleClient`, `AvatarsClient` с фото любого пользователя, `ProjectPresences` | есть, проверено на сервере |
 | Presence: кто онлайн, статус, живой список | есть, проверено на сервере |
-| Схема базы на сервере: таблицы с колонками и удаление строк любой таблицы по запросу, `DatabaseSchemaClient` | есть, проверено на сервере |
+| Схема базы на сервере: таблицы с колонками, чтение и удаление строк любой таблицы по запросу (и таблицы со связями), `DatabaseSchemaClient`; в функции — `uses.schema` | есть, проверено на сервере |
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции на сервере: клиент функции в пакете с `target: server` — вызов с ключом, выполнения всех, удаление выполнения; `FunctionExecutions` | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы, бакеты, пользователи, Messaging и команды внутри функции, `uses` | есть, проверено на сервере |
+| Функции внутри функции, в том числе вызов себя: `uses.functions` | есть; клиент тот же, что проверен на сервере, функция с `uses.functions` на сервер не выкладывалась |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
 | Файлы на сервере: клиенты бакетов в пакете с `target: server`, `BucketFiles` для бакета по id, бакеты `ProjectBuckets`, токены файлов `tokens` | есть, проверено на сервере |
 | Пользователи проекта на сервере, `users`: создание, блокировка, метки, настройки, сессии, токены, JWT, MFA, цели, личности, членства, passkeys, импорт с хешами, удаление | есть, проверено на сервере |
@@ -2860,11 +2861,46 @@ final reports = ReportsFunctionClient(functions: functions);
 | `users` | `users`: `ProjectUsersClient` | `users.read`; без `readOnly` ещё `users.write` (цели пользователя тоже под ними) |
 | `messaging` | `messaging`: `ProjectMessagingClient` | `messages.*`; с `topics` ещё `topics.*`, `subscribers.*` |
 | `teams` | `teams`: `ProjectTeamsClient` | `teams.read`; без `readOnly` ещё `teams.write` |
+| `functions` | клиент каждой функции (`notification-dispatcher` → `notificationDispatcher`), своей — `self` | `execution.read`, `execution.write` |
+| `schema` | `schema`: `DatabaseSchemaClient` | `tables.read`, `rows.read`, `rows.write` |
 
 Секции `users`, `messaging` и `teams` — те же, что у пакета с
 `target: server`: метки и настройки пользователей, темы и виды пушей, роли
 и настройки команд.
 
+- **`functions`** — список id функций спеки, которые функция вызывает
+  своим ключом, в том числе себя. Клиент тот же, что у пакета с
+  `target: server` (см. [«Функции на сервере: клиент функции с
+  ключом»](#функции-на-сервере-клиент-функции-с-ключом)): методы маршрутов,
+  `async: true` и выполнения. Функция, которая ставит в очередь следующую
+  порцию своей работы, вызывает свой маршрут типизированно, без пути и JSON
+  руками. Структуры маршрутов — те же модели пакета функции, что у её
+  собственных маршрутов: что функция отправляет себе, то она и читает.
+  Выполнение ждёт столько же, сколько клиент функции снаружи
+  (`defaultExecutionTimeout`), а не `timeout` остальных клиентов.
+
+```yaml
+functions:
+  tenant-purge:
+    package: {}
+    uses:
+      functions: [tenant-purge, notification-dispatcher]
+    routes:
+      purge:
+        input: PurgeTenantInput
+        async: true
+```
+
+```dart
+// Следующая порция — новое выполнение этой же функции.
+await clients(request).self.purge(input: PurgeTenantInput(tenantId: id)).run();
+```
+
+- **`schema: {}`** — `DatabaseSchemaClient` (см. [«Схема базы и удаление
+  строк по запросу»](#схема-базы-и-удаление-строк-по-запросу-databaseschemaclient))
+  над базой таблиц функции: та же база, что у клиентов таблиц, с
+  `APPWRITE_TYPED_DATABASE_ID`. Для таблиц, которые известны только во время
+  работы. Нужен `database` спеки.
 - **`readOnly: true` у `users` и `teams`** — клиент только читает: в нём нет
   методов, которые что-то меняют, а ключ функции просит только права на
   чтение (`users.read`, `teams.read`). То же в пакете с
@@ -2976,7 +3012,7 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
   `update`, `delete`) — `files.write`, `tokens` — `tokens.read` и
   `tokens.write`. Клиенты пользователей, Messaging и команд дают все
   свои методы, поэтому права у них на чтение и запись целиком. Схему
-  таблиц и настройки бакетов клиенты не читают. Права ключа
+  таблиц читает только `schema`, настройки бакетов клиенты не читают. Права ключа
   в Appwrite — на весь проект, а не на таблицу: «не шире нужного» значит
   «без лишних видов прав». `awgen deploy` даёт функции эти scopes сам.
 - **Аккаунт вызвавшего.** С `uses.users` у клиентов есть и `caller`:
@@ -2987,7 +3023,10 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
   пользователя клиенты не дают: только с ключом функции. С правами
   вызвавшего их можно собрать вручную:
   `ReportsClients(tablesDB: TablesDB(server.asUser...), databaseId: ...)`.
-- **Тесты** подставляют свои клиенты, как `env`:
+- **Тесты** подставляют свои клиенты, как `env`. Сервисы SDK
+  (`TablesDB`, `Functions`, …) приходят в конструктор, поэтому подменять
+  нужно только их: сырой `AppwriteServer.forExecution` и свой класс для
+  сервисов в функции не нужны.
 
 ```dart
 ReportsRoutesImpl(
@@ -3003,8 +3042,8 @@ ReportsRoutesImpl(
 - **Имена.** Модели таблиц и бакетов и структуры функции экспортируются из
   одного пакета: совпадут — генератор остановится и попросит переименовать
   структуру или задать таблице или бакету `model`. Поле клиента таблицы или
-  бакета не может совпасть с `users`, `messaging`, `teams`, `transactions`
-  или `databaseId`.
+  бакета не может совпасть с `users`, `messaging`, `teams`, `transactions`,
+  `databaseId`, `schema`, `self` или полем клиента функции.
 
 **Выкатка** — `awgen deploy`, см. [«Выкатка функции: `awgen
 deploy`»](#выкатка-функции-awgen-deploy).
@@ -6775,7 +6814,8 @@ final all = await embeddings
 Иногда функции нужно пройти по таблицам, которых нет в спеке: например,
 удалить все строки арендатора во всех таблицах, где есть колонка
 `tenantId`. Для этого в `appwrite_typed_server` есть рукописный
-`DatabaseSchemaClient`. Он ничего не знает о спеке: таблица в нём — это id
+`DatabaseSchemaClient`. В функции его даёт `uses.schema` вместе с правами
+ключа. Он ничего не знает о спеке: таблица в нём — это id
 строкой, строки выбираются запросами `dart_appwrite`. Для таблиц спеки
 по-прежнему берите их сгенерированные клиенты (`deleteOrders(where: …)`).
 
@@ -6787,6 +6827,18 @@ final schema = DatabaseSchemaClient(
 
 // Все таблицы базы с колонками и индексами, по 100 за запрос.
 final tables = await schema.listTables().run();
+
+// Строки таблицы по запросу как Map: id и id файла, чтобы удалить файл.
+final page = await schema
+    .listRowsWhere(
+      tableId: table.id,
+      queries: [
+        Query.equal('tenantId', tenantId),
+        Query.select([r'$id', 'logo']),
+        Query.limit(100),
+      ],
+    )
+    .run();
 
 // Строки одной таблицы по запросу; ответ — сколько удалено.
 for (final table in tablesWithTenant) {
@@ -6810,23 +6862,36 @@ for (final table in tablesWithTenant) {
 (`restrict`, `cascade`, `setNull`) и `side` (`parent` или `child`); по ним
 строится порядок удаления по таблицам. У остальных колонок — `None`.
 
-`deleteRowsWhere` — один запрос `deleteRows` к одной таблице. Обход
-таблиц остаётся в коде функции. Таблицу с колонками-связями сервер так
-удалять не даёт: `DeleteRowsWhereRejected` с текстом «Bulk delete is not
-supported for tablesDB with relationship attributes» (проверено на
-сервере, 2.7.3). Строки такой таблицы удаляют по одной или в транзакции. Без запросов удаляются все строки таблицы.
-Сервер отвечает только после удаления, поэтому большой таблице может
-понадобиться `timeout` больше; `DeleteRowsWhereTimedOut` не значит, что
-ничего не удалено. Удалять порциями можно с `Query.limit(…)`.
+`listRowsWhere` — один запрос `listRows`: строки как `Map` с `$id` и
+колонками, которые выбрал `Query.select`. Без `Query.limit` сервер отдаёт
+свою страницу в 25 строк; следующие — `Query.cursorAfter(id)`.
 
-Ключу нужны `tables.read` для `listTables` и `rows.write` для
-`deleteRowsWhere`. В `uses` функции этих прав нет: их добавляют ключу
-функции вручную. Ошибки `ListSchemaTablesException`: `NotFound` (нет
+`deleteRowsWhere` удаляет строки одной таблицы одним запросом
+`deleteRows`. Обход таблиц остаётся в коде функции. Таблицу с
+колонками-связями сервер так удалять не даёт, с любой стороны связи:
+400 «Bulk delete is not supported for tablesDB with relationship
+attributes» (проверено на 2.7.3 и 2.8.0). Тогда клиент проверяет, есть ли у
+таблицы связи, и удаляет её строки по одной: читает id страницами по 100
+и удаляет каждую строку, так что сервер выполняет `onDelete` каждой связи.
+Строка, которую к этому моменту уже удалили (например, каскадом), не
+считается. С `Query.limit(n)` удаляется одна страница из `n` строк, как
+сделал бы сервер. Если связей у таблицы нет, остаётся
+`DeleteRowsWhereRejected` с текстом сервера. Без запросов удаляются все
+строки таблицы. Сервер отвечает только после удаления, поэтому большой
+таблице может понадобиться `timeout` больше (он действует на каждый
+запрос); `DeleteRowsWhereTimedOut` не значит, что ничего не удалено.
+Удалять порциями можно с `Query.limit(…)`.
+
+Ключу нужны `tables.read` для `listTables`, `rows.read` для
+`listRowsWhere` и `rows.write` для `deleteRowsWhere` (для таблицы со
+связями ещё `tables.read` и `rows.read`). В функции `uses.schema` даёт
+ключу все три. Ошибки `ListSchemaTablesException`: `NotFound` (нет
 базы), `Malformed`, `NoConnection`, `TimedOut`, `Forbidden`,
 `RateLimited`, `ServerError`, `Unexpected`. Ошибки
-`DeleteRowsWhereException`: `NotFound` (нет таблицы или базы), `Rejected`
-(400, например неверный запрос, с текстом сервера), `NoConnection`,
-`TimedOut`, `Forbidden`, `RateLimited`, `ServerError`, `Unexpected`.
+`ListRowsWhereException` и `DeleteRowsWhereException`: `NotFound` (нет
+таблицы или базы), `Rejected` (400, например неверный запрос, с текстом
+сервера), `NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`,
+`ServerError`, `Unexpected`.
 
 ### Функции на сервере: клиент функции с ключом
 
@@ -7964,6 +8029,8 @@ Appwrite 2.7.3: `DatabaseSchemaClient`. Тест создаёт свою таб�
 | `listTables`: своя таблица, колонка `varchar` и массив email | `type` `varchar`, `format` `Some('email')`, `array`, `status` `available` |
 | `deleteRowsWhere` с `Query.equal('tenantId', 'a')` | 3 удалено, 2 строки другого арендатора остались |
 | `deleteRowsWhere` по таблице, которой нет | `DeleteRowsWhereNotFound` |
+| `listRowsWhere` с `Query.equal` и `Query.select` (2.8.0, 17.12.2026) | 2 строки арендатора, `$id` и выбранная колонка |
+| `deleteRowsWhere` по таблицам связи `manyToOne`, с обеих сторон (2.8.0) | сервер отказал в массовом удалении, клиент удалил строки по одной: 2 с `Query.limit(2)`, затем 1, затем 1 строку другой стороны |
 
 ### Клиенты таблиц на сервере
 

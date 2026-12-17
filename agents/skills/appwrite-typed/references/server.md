@@ -629,7 +629,21 @@ for (final table in tables.getOrElse((_) => const [])) {
       )
       .run(); // Right(number of rows deleted)
 }
+// Rows as maps, e.g. to delete the file a row names before the row.
+final rows = await schema
+    .listRowsWhere(
+      tableId: 'promo_materials',
+      queries: [
+        Query.equal('tenantId', tenantId),
+        Query.select([r'$id', 'fileId']),
+        Query.limit(100),
+      ],
+    )
+    .run(); // Right(List<Map<String, dynamic>>)
 ```
+
+In a function, `uses.schema: {}` gives it as `clients(request).schema` with
+the key scopes it needs.
 
 - `SchemaTable`: `id`, `name`, `enabled`, `rowSecurity`, `columns`,
   `indexes`, `column(key)` -> `Option<SchemaColumn>`.
@@ -639,16 +653,26 @@ for (final table in tables.getOrElse((_) => const [])) {
   (`Option<SchemaRelationship>`: `relatedTable`, `relationType`, `twoWay`,
   `twoWayKey`, `onDelete`, `side` `parent`/`child`; `None` unless the type is
   `relationship`). `SchemaIndex`: `key`, `type`, `columns`.
+- `listRowsWhere` is one `listRows` request: the rows as maps with `$id`
+  and the columns `Query.select` picks. Without `Query.limit` the server
+  sends 25 rows; page with `Query.cursorAfter(id)`.
 - `deleteRowsWhere` is one `deleteRows` request on one table; no queries
-  deletes every row. A table with relationship columns refuses it
-  (`DeleteRowsWhereRejected`, server limit): delete those rows one by one
-  or in a transaction. A timeout does not mean nothing was deleted.
-- Scopes: `tables.read` (list), `rows.write` (delete); `uses` does not add
-  them, grant them to the function key by hand.
+  deletes every row. A table with relationship columns (either side)
+  refuses a bulk delete (400, checked on 2.7.3 and 2.8.0): the client then
+  checks the table for relationships and deletes its rows one by one, ids
+  read 100 at a time, so each relationship's `onDelete` runs. A row already
+  gone (e.g. by cascade) is not counted. With `Query.limit(n)` one page of
+  `n` is deleted, as the server would. Without relationships the refusal
+  stays `DeleteRowsWhereRejected`. The timeout applies per request; a
+  timeout does not mean nothing was deleted.
+- Scopes: `tables.read` (list), `rows.read` (read rows), `rows.write`
+  (delete; one by one also needs `tables.read` and `rows.read`). In a
+  function `uses.schema` adds all three.
 - Errors: `ListSchemaTablesException` (`NotFound` = no database, `Malformed`,
   `NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`, `ServerError`,
-  `Unexpected`); `DeleteRowsWhereException` (`NotFound` = no table or
-  database, `Rejected` (400, server message), and the same rest).
+  `Unexpected`); `ListRowsWhereException` and `DeleteRowsWhereException`
+  (`NotFound` = no table or database, `Rejected` (400, server message), and
+  the same rest).
 
 ## Not supported / limits
 
@@ -656,8 +680,9 @@ for (final table in tables.getOrElse((_) => const [])) {
   server there is no Realtime; the signed-in account is `CallerAccountClient`.
 - Bulk operations (`create/upsert/update/deleteRows`) and `permissions`:
   server packages only; never on Flutter.
-- Bulk operations on tables with relationship columns: refused (server limit).
-  Use single-row operations or a transaction.
+- Bulk operations of generated clients on tables with relationship columns:
+  refused (server limit). Use single-row operations or a transaction;
+  `DatabaseSchemaClient.deleteRowsWhere` falls back to one by one itself.
 - More than `bulkBatchSize` rows per create/upsert call: split the list.
 - Atomic "grant one permission": not possible; replace the whole list.
 - User activity logs (`listLogs`): not in `dart_appwrite` 32.0.0.
