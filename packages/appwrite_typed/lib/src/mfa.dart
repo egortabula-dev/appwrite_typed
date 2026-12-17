@@ -452,6 +452,8 @@ sealed class MfaAuthenticatorException implements Exception {
       const MfaAuthenticatorChallengeRequired(),
     AppwriteException(type: 'user_more_factors_required') =>
       const MfaAuthenticatorMfaRequired(),
+    AppwriteException(type: 'user_authenticator_last_factor') =>
+      const MfaAuthenticatorLastFactor(),
     AppwriteException(code: 401) => const MfaAuthenticatorNotSignedIn(),
     AppwriteException(code: 429) => const MfaAuthenticatorRateLimited(),
     AppwriteException(code: 400, :final message) => MfaAuthenticatorRejected(
@@ -516,6 +518,17 @@ final class MfaAuthenticatorMfaRequired extends MfaAuthenticatorException {
 
   @override
   String toString() => 'MfaAuthenticatorMfaRequired()';
+}
+
+/// The authenticator is the last confirmed factor of an account with the
+/// second factor on: the server keeps it until the second factor is turned
+/// off. Appwrite 2.8 and later.
+final class MfaAuthenticatorLastFactor extends MfaAuthenticatorException {
+  /// Creates a [MfaAuthenticatorLastFactor].
+  const MfaAuthenticatorLastFactor();
+
+  @override
+  String toString() => 'MfaAuthenticatorLastFactor()';
 }
 
 /// The account has no authenticator: add one first.

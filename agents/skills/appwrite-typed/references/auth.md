@@ -703,6 +703,7 @@ await auth.enableMfa().run();
 | Recovery codes already exist | `MfaRecoveryCodesAlreadyExist` |
 | Fresh second factor needed | `MfaRecoveryCodesChallengeRequired`, `MfaAuthenticatorChallengeRequired` |
 | No authenticator on the account | `MfaAuthenticatorNotFound` |
+| Removing the last verified factor while MFA is on (Appwrite 2.8+): call `disableMfa` first | `MfaAuthenticatorLastFactor` |
 
 Known server bug (2.7.3): a challenge confirmed with a recovery code is
 refused with `user_invalid_token` (`ConfirmMfaChallengeInvalidCode`) even for
@@ -1073,7 +1074,7 @@ family also has `…NoConnection`, `…TimedOut`, `…ServerError(statusCode)`,
 | `GetMfaFactorsException` | `NotSignedIn` |
 | `StartMfaChallengeException` | `NoPhone`, `EmailNotVerified`, `MailUnavailable`, `SmsUnavailable`, `NotSignedIn`, `Rejected` |
 | `ConfirmMfaChallengeException` | `InvalidCode`, `MalformedUser`, `NotSignedIn`, `Rejected` |
-| `MfaAuthenticatorException` | `InvalidCode`, `NotFound`, `ChallengeRequired`, `MfaRequired`, `NotSignedIn`, `Rejected` |
+| `MfaAuthenticatorException` | `InvalidCode`, `NotFound`, `LastFactor`, `ChallengeRequired`, `MfaRequired`, `NotSignedIn`, `Rejected` |
 | `MfaRecoveryCodesException` | `AlreadyExist`, `ChallengeRequired`, `MfaRequired`, `NotSignedIn` |
 | `PasskeyException` | `Cancelled`, `Disabled`, `ReauthenticationRequired`, `NotFound`, `AlreadyExists`, `LimitReached`, `Invalid`, `MfaRequired`, `Malformed`, `NotSignedIn`, `Rejected` |
 | `GetIdentitiesException` / `RemoveIdentityException` | `Blocked`, `MfaRequired`, `NotSignedIn`; get `MalformedIdentity`; remove `NotFound` |

@@ -361,7 +361,7 @@ final class ProjectMessage {
   final MessageStatus status;
 
   /// When the message goes or went out, when the server says. Appwrite
-  /// 2.7.3 does not: the time is kept, but read back empty.
+  /// 2.7 does not: the time is kept, but read back empty; 2.8 reads it.
   final Option<DateTime> scheduledAt;
 
   /// When the message was delivered.
@@ -751,8 +751,8 @@ final class ProjectMessages {
 
   /// Deletes the message [id]. One being sent is not stopped.
   ///
-  /// One waiting for its time fails with [DeleteProjectMessageScheduled]:
-  /// make it a draft first.
+  /// One waiting for its time is deleted and does not go out. One whose
+  /// time has come fails with [DeleteProjectMessageScheduled].
   TaskEither<DeleteProjectMessageException, Unit> delete(MessageId id) =>
       TaskEither.tryCatch(() async {
         await _messaging.delete(messageId: id.value);

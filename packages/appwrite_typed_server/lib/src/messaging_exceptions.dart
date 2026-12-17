@@ -541,7 +541,9 @@ final class DeleteProjectMessageNotFound extends DeleteProjectMessageException {
   String toString() => 'DeleteProjectMessageNotFound()';
 }
 
-/// The message waits for its time, and the server does not delete it so:
+/// The time of the scheduled message has come: it is going out, and the
+/// server no longer deletes it. On Appwrite 2.7, which read the time of a
+/// scheduled message back empty, every scheduled message was refused so:
 /// make it a draft first with the `update` of its kind and
 /// `MessageDelivery.draft()`.
 final class DeleteProjectMessageScheduled

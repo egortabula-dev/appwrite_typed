@@ -1081,6 +1081,7 @@ await auth.enableMfa().run();
 | Коды восстановления уже созданы | `MfaRecoveryCodesAlreadyExist` |
 | Нужен свежий второй фактор | `MfaRecoveryCodesChallengeRequired`, `MfaAuthenticatorChallengeRequired` |
 | Аутентификатора у аккаунта нет | `MfaAuthenticatorNotFound` |
+| Удалить последний подтверждённый фактор, пока второй фактор включён (с Appwrite 2.8): сначала `disableMfa` | `MfaAuthenticatorLastFactor` |
 
 Проверено на сервере 2.7.3, тест `mfa_live_test.dart`: коды аутентификатора
 тест считает сам. Добавление и подтверждение аутентификатора, коды
@@ -6396,11 +6397,14 @@ await messaging
 - **Обновление частичное:** что не передано, остаётся. Значение можно
   заменить, но не стереть: SDK не отправляет пустые поля. У темы так же
   нельзя убрать `qos` и `expiry`, уже заданные.
-- **Отложенное сообщение не удаляется:** сервер отвечает
-  `message_already_scheduled`, клиент — `DeleteProjectMessageScheduled`.
-  Сначала его делают черновиком (`update…` с `MessageDelivery.draft()`).
-- **Время отложенного сообщения не читается:** Appwrite 2.7.3 хранит его,
-  но отдаёт `scheduledAt` пустым, и `ProjectMessage.scheduledAt` — `None`.
+- **Отложенное сообщение удаляется, пока его время не пришло** (с Appwrite
+  2.8), и не уходит. Когда время пришло, сервер отвечает
+  `message_already_scheduled`, клиент — `DeleteProjectMessageScheduled`. На
+  2.7 так отказывали любому отложенному сообщению: его сначала делали
+  черновиком (`update…` с `MessageDelivery.draft()`).
+- **Время отложенного сообщения** `ProjectMessage.scheduledAt` читается с
+  Appwrite 2.8. Appwrite 2.7 хранил его, но отдавал пустым, и там оно
+  `None`.
 - **Подписка с сервера и из приложения — одна.** `subscribe` делает
   подписчика с тем же id, что `MessagingClient` приложения
   (`SubscriberId.of(тема, цель)`), так что отписать цель можно с любой
@@ -7205,7 +7209,7 @@ final posts = PostsClient(
 
 ## Проверка на сервере
 
-Тестовый сервер — Appwrite 2.7.3 (до 18.11.2026 — 2.7.1; после обновления все живые тесты прогнаны заново), таблицы `users` и `posts`, пример
+Тестовый сервер — Appwrite 2.8.0 (с 17.12.2026; до того 2.7.3, а до 18.11.2026 — 2.7.1; после каждого обновления все живые тесты прогнаны заново, так что «проверено на 2.7.3» ниже верно и для 2.8.0, если не сказано иначе), таблицы `users` и `posts`, пример
 [`examples/blog`](../../examples/blog). Живые тесты лежат в каталогах `test/live`
 обоих пакетов и пропускаются, если не задан `APPWRITE_API_KEY`.
 
@@ -7924,8 +7928,8 @@ Appwrite 2.7.3, SDK `dart_appwrite 31.3.0`, сгенерированный
 | `subscribe` снова; цели нет | `UpdateProjectTopicAlreadyExists`; `UpdateProjectTopicNotFound` |
 | `sendPush` черновиком с `PromoPush`; `updatePush` с текстом; `getMessage`, `getMessages` | статус `draft`; заголовок и данные остались; `PushData.fromData` даёт тот же `PromoPush` |
 | `sendEmail` черновиком пользователю и его цели; `getMessageTargets`; `updateEmail` с темой и `MessageDelivery.now()` | цель в списке; письмо ушло, статус `failed`, `deliveryErrors` не пусты |
-| `sendSms` теме на 30 дней вперёд; снова с тем же id; без получателей; чужой id | `scheduled`, `scheduledAt` — `None`; `SendProjectMessageAlreadyExists`; `SendProjectMessageRejected`; `GetProjectMessageNotFound` |
-| `deleteMessage` отложенного; `updateSms` с `draft()`; снова `deleteMessage`; `getMessage`; ещё раз `deleteMessage` | `DeleteProjectMessageScheduled`; `draft`; удалено; `GetProjectMessageNotFound`; `DeleteProjectMessageNotFound` |
+| `sendSms` теме на 30 дней вперёд; снова с тем же id; без получателей; чужой id | `scheduled`, `scheduledAt` — то же время (на 2.7.3 было `None`); `SendProjectMessageAlreadyExists`; `SendProjectMessageRejected`; `GetProjectMessageNotFound` |
+| `deleteMessage` отложенного, время которого не пришло; `getMessage`; ещё раз `deleteMessage` | удалено (на 2.7.3 — `DeleteProjectMessageScheduled`, сначала делали черновиком); `GetProjectMessageNotFound`; `DeleteProjectMessageNotFound` |
 | `unsubscribe`; `getSubscriber`; снова `unsubscribe` | `GetProjectTopicNotFound`; `DeleteProjectTopicNotFound` |
 | SMS цели почты (запрос к API) | `400`: цель — не SMS |
 | `updatePush` и `updateTopic` только с одним полем (запросы к API) | остальное остаётся; `null` у `qos` и `expiry` темы их стирает, но SDK `null` не шлёт |

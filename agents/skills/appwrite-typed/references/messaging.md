@@ -273,11 +273,13 @@ await messaging.deleteMessage(messageId).run();
 - `updateEmail` / `updateSms` / `updatePush` are partial: each argument is an
   `Option`, and what is `None` stays. A value can be replaced but not cleared
   (the SDK does not send empty fields).
-- A scheduled message cannot be deleted: `DeleteProjectMessageScheduled`.
-  First make it a draft with `update…(delivery: const Some(MessageDelivery.draft()))`,
-  then delete. Deleting a message that is being sent does not stop it.
-- `scheduledAt` is always `None` on Appwrite 2.7.3: the server stores the time
-  but returns it empty.
+- A scheduled message whose time has not come is deleted and does not go
+  out (Appwrite 2.8). Once its time has come: `DeleteProjectMessageScheduled`.
+  On 2.7 every scheduled message was refused so (make it a draft first with
+  `update…(delivery: const Some(MessageDelivery.draft()))`). Deleting a
+  message that is being sent does not stop it.
+- `scheduledAt` is read from Appwrite 2.8; 2.7 stored the time but returned
+  it empty, so it was `None` there.
 - `MessageTarget`: `id`, `userId`, `kind` (`email`, `sms`, `push`), `address`,
   `providerId`, `isExpired`. The address (device token, email) is left out of
   `toString`.

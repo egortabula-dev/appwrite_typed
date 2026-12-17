@@ -2935,6 +2935,11 @@ void main() {
         (401, 'user_invalid_token', isA<MfaAuthenticatorInvalidCode>()),
         (404, 'user_authenticator_not_found', isA<MfaAuthenticatorNotFound>()),
         (
+          400,
+          'user_authenticator_last_factor',
+          isA<MfaAuthenticatorLastFactor>(),
+        ),
+        (
           401,
           'user_challenge_required',
           isA<MfaAuthenticatorChallengeRequired>(),

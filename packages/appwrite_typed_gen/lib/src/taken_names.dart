@@ -556,6 +556,7 @@ const Set<String> clientRuntimeNames = {
   'MetadataText',
   'MetadataValue',
   'MfaAuthenticatorChallengeRequired',
+  'MfaAuthenticatorLastFactor',
   'MfaAuthenticatorException',
   'MfaAuthenticatorInvalidCode',
   'MfaAuthenticatorMfaRequired',
