@@ -2201,7 +2201,7 @@
           },
           "uses": {
             "type": "object",
-            "description": "What the function reaches with the key of each execution, through server clients the generator puts into the package of the function: tables and buckets with the operations it lists, and the users, messaging and teams of the project. One holder, `<Name>Clients`, gives them to the routes. Needs `package`; tables and buckets need a snapshot, tables also `database`. The scopes of the key of the function come from what is listed here.",
+            "description": "What the function reaches with the key of each execution, through server clients the generator puts into the package of the function: tables and buckets with the operations it lists, the users, messaging and teams of the project, the functions it calls and the schema of its database. One holder, `<Name>Clients`, gives them to the routes. Needs `package`; tables and buckets need a snapshot, tables also `database`. The scopes of the key of the function come from what is listed here.",
             "additionalProperties": false,
             "properties": {
               "tables": {
@@ -2586,6 +2586,21 @@
                     "description": "Only read teams and their members, in a package with `target: server` or in `uses` of a function: the client has no method that changes a team or a member, and a function that uses it asks its key for `teams.read` alone."
                   }
                 }
+              },
+              "functions": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "description": "Ids of functions of the spec the function calls with its key, itself included: the same typed client a package with `target: server` has (`<Name>FunctionClient`), with every route, `async: true` ones too. Its field in the holder is the camel-case name of the function, and `self` for the function itself. The structs of their routes are the models of the function package. The key gets `execution.read` and `execution.write`.",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "maxProperties": 0,
+                "description": "`schema: {}`: `DatabaseSchemaClient` of appwrite_typed_server over the database of the tables, as the field `schema`: it lists the tables with their columns and reads and deletes rows of tables known only at run time. Needs `database`. The key gets `tables.read`, `rows.read` and `rows.write`."
               }
             },
             "minProperties": 1

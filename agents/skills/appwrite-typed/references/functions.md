@@ -462,7 +462,7 @@ functions:
 | `logRequests` | router logs a line per execution (route pattern, status, time; never the concrete path) | `false` |
 | `cors` | `{origins: [https://example.com], headers: [x-key]}` or `{origins: ['*']}`: CORS headers on every answer, and a 204 to `OPTIONS` on every path of a route | no CORS |
 | `env` | environment variables the function reads | none |
-| `uses` | tables, buckets, users, messaging, teams the function reaches with its key | none |
+| `uses` | tables, buckets, users, messaging, teams, functions and the database schema the function reaches with its key | none |
 | `deploy` | settings for `awgen deploy`, or `false` | see "Deploy" |
 
 `env`, `logRequests`, `uses` and `deploy` need `package`.
@@ -664,11 +664,25 @@ server.md) into the package, only for what is listed.
 | `users` | `users`: `ProjectUsersClient`; and `caller` | `users.read`; without `readOnly` also `users.write` (targets of a user too) |
 | `messaging` | `messaging`: `ProjectMessagingClient` | `messages.*`; with `topics` also `topics.*`, `subscribers.*` |
 | `teams` | `teams`: `ProjectTeamsClient` | `teams.read`; without `readOnly` also `teams.write` |
+| `functions` | one per function by camel-case name (`notification-dispatcher` -> `notificationDispatcher`); the function itself -> `self` | `execution.read`, `execution.write` |
+| `schema` | `schema`: `DatabaseSchemaClient` (server.md) over the clients' database | `tables.read`, `rows.read`, `rows.write` |
 
 - `users: {readOnly: true}` and `teams: {readOnly: true}` generate clients
   with the reading methods only, and the key asks for the read scopes only.
 - `messaging: {}` with no `topics`: the client sends emails, SMS and pushes
   to users and targets; it has no topic methods and no `topics` parameter.
+- `functions: [id, ...]`: ids of functions the spec describes (any package),
+  the function itself included. Each gets the `target: server` function
+  client (route methods, `async: true`, executions). A function that queues
+  its next portion calls `clients(request).self.<route>(input: ...)` instead
+  of building path and JSON by hand. Route structs are the function's own
+  models (`lib/src/generated/models/`), so what it sends itself is what it
+  reads. The client keeps `defaultExecutionTimeout`, not the holder's
+  `timeout`.
+- `schema: {}`: `DatabaseSchemaClient` for tables known only at run time
+  (`listTables`, `listRowsWhere`, `deleteRowsWhere`), in the database of the
+  clients (`APPWRITE_TYPED_DATABASE_ID` or `database`). Needs `database`.
+  Takes no settings.
 - The package's export file re-exports the fpdart types the generated code
   answers with (`Option`, `Some`, `None`, `Either`, `TaskEither`, `Unit`,
   `unit`, ...), the fpdart extensions (`getOrElse` on `Option`,
@@ -766,11 +780,13 @@ Future<void> grantReader(RouteRequest request, {required String userId}) async {
 - Naming: table and bucket models and function structs are exported from one
   barrel; a clash stops the generator (rename the struct or set `model`). A
   table or bucket field cannot be `users`, `messaging`, `teams`,
-  `transactions` or `databaseId`.
+  `transactions`, `databaseId`, `schema`, `self` or the field of a used
+  function.
 - The `ReportsClients` constructor takes only the SDK services its clients
-  need (`tablesDB`, `storage`, `tokens`, `users`, `messaging`, `teams`) and
-  `databaseId` only with tables; plus `callerAccount`, `observer`, `timeout`,
-  `retry`.
+  need (`tablesDB`, `storage`, `tokens`, `users`, `messaging`, `teams`,
+  `functions`) and `databaseId` only with tables or `schema`; plus
+  `callerAccount`, `observer`, `timeout`, `retry`. Tests fake those services;
+  no hand-made `AppwriteServer.forExecution` or SDK holder is needed.
 
 ## Row events: `events`
 

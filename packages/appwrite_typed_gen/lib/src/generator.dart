@@ -992,6 +992,7 @@ Map<String, GeneratedPackage> generateProject(
             () => _functionPackage(
               spec,
               function,
+              functions: _servedFunctions(project),
               root: root,
               output: p.normalize(p.join(root, served.directory)),
               snapshot: snapshot,
@@ -1012,6 +1013,7 @@ Map<String, GeneratedPackage> generateProject(
 GeneratedPackage _functionPackage(
   Spec spec,
   FunctionSpec function, {
+  required Map<String, FunctionSpec> functions,
   required String root,
   required String output,
   required Snapshot snapshot,
@@ -1019,7 +1021,7 @@ GeneratedPackage _functionPackage(
 }) {
   final served = function.package!;
   final clients = function.hasClients
-      ? _usedClients(spec, function, snapshot, database)
+      ? _usedClients(spec, function, snapshot, database, functions)
       : null;
   final emitted = emitFunctionPackage(
     function,
@@ -1077,26 +1079,84 @@ GeneratedPackage _functionPackage(
   );
 }
 
+/// The functions of [project] by id, for `uses.functions`: the one that has
+/// a package where a function is described more than once.
+Map<String, FunctionSpec> _servedFunctions(ProjectSpec project) {
+  final functions = <String, FunctionSpec>{};
+  for (final spec in project.packages) {
+    for (final function in spec.functions) {
+      final other = functions[function.id];
+      if (other == null ||
+          (other.package == null && function.package != null)) {
+        functions[function.id] = function;
+      }
+    }
+  }
+  return functions;
+}
+
 /// The clients of what [function] of [spec] uses, as a package with
 /// `target: server` has them, moved under `lib/src/generated/clients` of the
 /// package of the function. [database] is the id the clients of the tables
-/// default to.
+/// default to. [functions] are the functions of the project by id, which
+/// `uses.functions` names.
 UsedClients _usedClients(
   Spec spec,
   FunctionSpec function,
   Snapshot snapshot,
   String? database,
+  Map<String, FunctionSpec> functions,
 ) {
   final at = 'Function `${function.id}`';
-  if (database == null && function.uses.isNotEmpty) {
+  if (database == null && function.usesDatabase) {
     throw GenerationException(
-      '$at uses tables, and the spec names no `database`: the clients need '
-      'the id of the database of the tables.',
+      function.uses.isNotEmpty
+          ? '$at uses tables, and the spec names no `database`: the clients '
+                'need the id of the database of the tables.'
+          : '$at uses the schema of a database, and the spec names no '
+                '`database`: the client needs its id.',
       span: function.span,
     );
   }
   final package = function.package!.name;
+  final called = [
+    for (final id in function.usedFunctions)
+      functions[id.value] ??
+          (throw GenerationException(
+            '$at, `uses.functions`: the spec describes no function `$id`. '
+            'Describe its routes under `functions`.',
+            span: id.span ?? function.span,
+          )),
+  ];
   final tables = Spec.ofUses(spec, function, database ?? '');
+  final ofTables = reachableStructs([
+    for (final table in function.uses)
+      for (final json in table.json.values) ?json.struct,
+  ], spec.structs);
+  for (final other in called) {
+    for (final value in other.values) {
+      final name = value.struct;
+      if (name == null) continue;
+      if (!spec.structs.any((struct) => struct.name == name)) {
+        throw GenerationException(
+          '$at, `uses.functions`: function `${other.id}` takes or answers '
+          'struct `$name`, which the spec of the package does not describe.',
+          span: function.span,
+        );
+      }
+    }
+    final ofCalled = reachableStructs([
+      for (final value in other.values) ?value.struct,
+    ], spec.structs);
+    for (final name in ofCalled.intersection(ofTables)) {
+      throw GenerationException(
+        '$at: struct `$name` is used by a route of function `${other.id}` '
+        'and by a table of `uses`, which the function would take in two '
+        'forms. Describe the column with a struct of its own.',
+        span: function.span,
+      );
+    }
+  }
   final List<TableIR> resolved;
   final Map<String, String> generated;
   try {
@@ -1129,12 +1189,67 @@ UsedClients _usedClients(
           "'package:$package/src/generated/clients/",
         ),
   };
+  // The clients of the functions it calls take their structs from the
+  // models of the function itself, where its own routes find them: a
+  // function that calls itself sends what it reads.
+  final formatter = DartFormatter(languageVersion: Version(3, 8, 0));
+  for (final other in called) {
+    for (final MapEntry(key: path, value: source) in emitFunction(
+      other,
+      package,
+      server: true,
+    ).entries) {
+      final moved = '$to${path.substring(from.length)}';
+      if (files.containsKey(moved)) {
+        throw GenerationException(
+          '$at: the client of function `${other.id}` would write '
+          '${moved.substring('lib/'.length)}, which another client of '
+          '`uses` writes. Rename the route, or give the function another '
+          '`name`.',
+          span: function.span,
+        );
+      }
+      files[moved] =
+          _generatedHeader +
+          _format(
+            formatter,
+            moved,
+            _onServer(source)
+                .replaceAll(
+                  "'package:$package/src/models/",
+                  "'package:$package/src/generated/models/",
+                )
+                .replaceAll(
+                  "'package:$package/src/exceptions/",
+                  "'package:$package/src/generated/clients/exceptions/",
+                ),
+          );
+    }
+  }
+  if (called.isNotEmpty) {
+    const exceptions = '${to}exceptions/';
+    const barrel = '${exceptions}exceptions.dart';
+    files[barrel] =
+        _generatedHeader +
+        _format(
+          formatter,
+          barrel,
+          ([
+            for (final path in files.keys)
+              if (path.startsWith(exceptions) &&
+                  path != barrel &&
+                  !path.substring(exceptions.length).contains('/'))
+                path.substring(exceptions.length),
+          ]..sort()).map((file) => "export '$file';").join('\n'),
+        );
+  }
   UsedClient client(
     String what,
     String field,
     String name,
-    List<String> services,
-  ) {
+    List<String> services, {
+    bool timeout = true,
+  }) {
     final path = '$to${snake(name)}.dart';
     final source = files[path]!;
     return (
@@ -1145,6 +1260,7 @@ UsedClients _usedClients(
       services: services,
       retries: RegExp(r'Option<RetryPolicy>\s+retry').hasMatch(source),
       transfers: RegExp(r'Option<Duration>\s+transferTimeout').hasMatch(source),
+      timeout: timeout,
     );
   }
 
@@ -1187,8 +1303,32 @@ UsedClients _usedClients(
         client('the teams of the project', 'teams', 'ProjectTeamsClient', [
           'teams',
         ]),
+      // An execution waits as long as the function may run, not as long as
+      // a call of the other clients.
+      for (final other in called)
+        client(
+          other.id == function.id
+              ? 'the function itself, `${other.id}`'
+              : 'the function `${other.id}`',
+          other.id == function.id ? 'self' : camel(other.name),
+          other.client,
+          ['functions'],
+          timeout: false,
+        ),
+      if (function.usesSchema)
+        (
+          what: 'the schema of the database',
+          field: 'schema',
+          client: 'DatabaseSchemaClient',
+          path: null,
+          services: const ['tablesDB'],
+          retries: false,
+          transfers: false,
+          timeout: true,
+        ),
     ],
-    database: function.uses.isEmpty ? null : database,
+    database: function.usesDatabase ? database : null,
+    functions: called,
     eventRows: {
       for (final table in resolved)
         if (function.events.any((events) => events.table == table.id))

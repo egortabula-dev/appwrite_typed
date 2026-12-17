@@ -17,17 +17,19 @@ const scaffoldHeader =
     'not write it again.\n';
 
 /// A client of what a function uses: what it is the client of, as a phrase,
-/// the field of the holder, its class, its file, the services of the SDK
-/// it is made over, and whether it takes a policy of repeats and a time
-/// limit of transfers.
+/// the field of the holder, its class, its file (null for a client of
+/// appwrite_typed_server), the services of the SDK it is made over, whether
+/// it takes a policy of repeats and a time limit of transfers, and whether
+/// it takes the time limit of the holder.
 typedef UsedClient = ({
   String what,
   String field,
   String client,
-  String path,
+  String? path,
   List<String> services,
   bool retries,
   bool transfers,
+  bool timeout,
 });
 
 /// The clients of what a function uses, generated as for a package with
@@ -39,8 +41,13 @@ final class UsedClients {
     required this.clients,
     required this.database,
     required this.dependencies,
+    this.functions = const [],
     this.eventRows = const {},
   });
+
+  /// The functions of `uses.functions`: their routes take and answer
+  /// structs of the models of the function package.
+  final List<FunctionSpec> functions;
 
   /// The tables of `events` of the function by id: the name of their row
   /// in the names of the methods, as `LinkClick`, and the model an event
@@ -139,7 +146,11 @@ const databaseVariable = 'APPWRITE_TYPED_DATABASE_ID';
   final models = structsOf(
     const [],
     roots: [
-      for (final value in function.values)
+      for (final value in [
+        ...function.values,
+        for (final called in clients?.functions ?? const <FunctionSpec>[])
+          ...called.values,
+      ])
         if (value.struct case final name?) structs[name]!,
     ],
   );
@@ -1090,7 +1101,8 @@ String _emitClients(
       throw GenerationException(
         'Function `${function.id}`: the client of ${client.what} would be '
         'the field `${client.field}` of $name, which $holds. '
-        'Give the table or the bucket another `model` or `plural`.',
+        'Give the table or the bucket another `model` or `plural`, or the '
+        'function another `name`.',
         span: function.span,
       );
     }
@@ -1114,7 +1126,8 @@ String _emitClients(
     'package:dart_appwrite/enums.dart',
     'package:fpdart/fpdart.dart',
     for (final client in clients)
-      'package:$package/${client.path.substring('lib/'.length)}',
+      if (client.path case final path?)
+        'package:$package/${path.substring('lib/'.length)}',
     if (hasCaller)
       'package:$package/src/generated/clients/caller_account_client.dart',
   };
@@ -1122,7 +1135,7 @@ String _emitClients(
     for (final service in client.services) '$service: _$service,',
     if (client.services.contains('tablesDB')) 'databaseId: databaseId,',
     'observer: _observer,',
-    'timeout: _timeout,',
+    if (client.timeout) 'timeout: _timeout,',
     if (client.transfers) 'transferTimeout: _transferTimeout,',
     if (client.retries) 'retry: _retry,',
   ].join('\n    ');

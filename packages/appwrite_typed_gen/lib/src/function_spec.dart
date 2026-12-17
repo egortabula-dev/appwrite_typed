@@ -24,6 +24,8 @@ class FunctionSpec {
     this.usedUsers,
     this.usedMessaging,
     this.usedTeams,
+    this.usedFunctions = const [],
+    this.usesSchema = false,
     this.events = const [],
     this.cors,
     this.deploy,
@@ -145,14 +147,17 @@ class FunctionSpec {
     UsersSpec? usedUsers;
     MessagingSpec? usedMessaging;
     TeamsSpec? usedTeams;
+    var usedFunctions = <SpecText>[];
+    var usesSchema = false;
     if (yaml['uses'] case final usesNode? when packageNode != null) {
       final usesMap = usesNode.map('$at, `uses`')..keys(usesSections);
       if (usesSections.every((key) => usesMap[key] == null)) {
         problems.add(
           Problem(
             '$at, `uses` names nothing: list the `tables` and `buckets` the '
-            'function reads and writes, or the `users`, `messaging` and '
-            '`teams` it manages.',
+            'function reads and writes, the `users`, `messaging` and '
+            '`teams` it manages, the `functions` it calls, or the `schema` '
+            'of its database.',
             span: usesNode.span,
           ),
         );
@@ -221,6 +226,45 @@ class FunctionSpec {
           () => TeamsSpec.read(teams.mapOrEmpty('$at, `uses.teams`')),
         );
       }
+      if (usesMap['functions'] case final functions?) {
+        final ids =
+            problems.guard(() => functions.list().names()) ??
+            const <SpecText>[];
+        if (ids.isEmpty) {
+          problems.add(
+            Problem(
+              '$at, `uses.functions` names no function.',
+              span: functions.span,
+            ),
+          );
+        }
+        final seen = <String>{};
+        for (final used in ids) {
+          if (!seen.add(used.value)) {
+            problems.add(
+              Problem(
+                '$at, `uses.functions` names `$used` twice.',
+                span: used.span,
+              ),
+            );
+          }
+        }
+        usedFunctions = ids;
+      }
+      if (usesMap['schema'] case final schema?) {
+        final settings = problems.guard(
+          () => schema.mapOrEmpty('$at, `uses.schema`'),
+        );
+        if (settings != null && settings.entries().isNotEmpty) {
+          problems.add(
+            Problem(
+              '$at, `uses.schema` takes no settings: write `schema: {}`.',
+              span: schema.span,
+            ),
+          );
+        }
+        usesSchema = true;
+      }
       checkServerTables(at, uses, problems, files: usedBuckets.isNotEmpty);
     }
     final events = <TableEventsSpec>[];
@@ -288,7 +332,9 @@ class FunctionSpec {
                 usedBuckets.isNotEmpty ||
                 usedUsers != null ||
                 usedMessaging != null ||
-                usedTeams != null,
+                usedTeams != null ||
+                usedFunctions.isNotEmpty ||
+                usesSchema,
           ),
         );
       }
@@ -327,6 +373,8 @@ class FunctionSpec {
       usedUsers: usedUsers,
       usedMessaging: usedMessaging,
       usedTeams: usedTeams,
+      usedFunctions: usedFunctions,
+      usesSchema: usesSchema,
       events: events,
       cors: switch (yaml['cors']) {
         final node? when packageNode != null => problems.guard(
@@ -347,6 +395,8 @@ class FunctionSpec {
     'users',
     'messaging',
     'teams',
+    'functions',
+    'schema',
   };
 
   /// The id of the sign-in function, which no function of the spec may take.
@@ -402,6 +452,14 @@ class FunctionSpec {
   /// The teams the function manages: `uses.teams`, or null.
   final TeamsSpec? usedTeams;
 
+  /// The functions the function calls with its key: `uses.functions`, by
+  /// id. The function itself may be one of them.
+  final List<SpecText> usedFunctions;
+
+  /// Whether the function reads the tables of its database and deletes rows
+  /// of tables it knows only at run time: `uses.schema`.
+  final bool usesSchema;
+
   /// Whether `uses` gives the function any client: the holder of its
   /// clients is generated only then.
   bool get hasClients =>
@@ -409,7 +467,13 @@ class FunctionSpec {
       usedBuckets.isNotEmpty ||
       usedUsers != null ||
       usedMessaging != null ||
-      usedTeams != null;
+      usedTeams != null ||
+      usedFunctions.isNotEmpty ||
+      usesSchema;
+
+  /// Whether the clients of the function work in a database: the clients
+  /// of its tables, or the schema of the database.
+  bool get usesDatabase => uses.isNotEmpty || usesSchema;
 
   /// The scopes of the key of the function, from `uses`: what every
   /// operation of its tables and buckets needs, and what the clients of the
@@ -445,6 +509,17 @@ class FunctionSpec {
       if (usedTeams case final teams?) ...[
         KeyScope.teamsRead,
         if (!teams.readOnly) KeyScope.teamsWrite,
+      ],
+      // Starts executions, and reads and deletes them.
+      if (usedFunctions.isNotEmpty) ...[
+        KeyScope.executionRead,
+        KeyScope.executionWrite,
+      ],
+      // Lists the tables with their columns, reads rows and deletes them.
+      if (usesSchema) ...[
+        KeyScope.tablesRead,
+        KeyScope.rowsRead,
+        KeyScope.rowsWrite,
       ],
     };
     return [

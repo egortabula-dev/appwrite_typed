@@ -43,6 +43,7 @@ export 'src/generated/clients/exceptions/exceptions.dart';
 export 'src/generated/clients/models/models.dart';
 export 'src/generated/clients/project_users_client.dart';
 export 'src/generated/clients/report_views_client.dart';
+export 'src/generated/clients/reports_function_client.dart';
 export 'src/generated/env.dart';
 export 'src/generated/errors.dart';
 export 'src/generated/models/models.dart';

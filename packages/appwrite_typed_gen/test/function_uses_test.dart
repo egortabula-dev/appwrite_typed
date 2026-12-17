@@ -1054,4 +1054,195 @@ functions:
       );
     });
   });
+
+  group('`uses.functions`', () {
+    /// The function `reports`, whose route `purge` takes the struct
+    /// `PurgeInput`, calling [called].
+    String calling(String called, {String others = ''}) =>
+        '''
+appwrite: "2.8"
+package: {name: reports_client}
+structs:
+  PurgeInput:
+    tenantId: string!
+functions:
+  reports:
+    package: {}
+    uses:
+      functions: [$called]
+    routes:
+      purge:
+        path: /
+        input: PurgeInput
+        async: true
+$others''';
+
+    test('gives the function a typed client of itself, which starts its own '
+        'routes', () {
+      // Act
+      final files = functionPackage(calling('reports')).files;
+
+      // Assert
+      expect(
+        files.keys,
+        containsAll([
+          'lib/src/generated/clients/reports_function_client.dart',
+          'lib/src/generated/clients/exceptions/purge_exception.dart',
+          'lib/src/generated/clients/exceptions/exceptions.dart',
+          'lib/src/generated/models/purge_input.dart',
+        ]),
+      );
+      // One struct for the route and the client: what the function reads
+      // is what it sends.
+      expect(
+        files.keys.where((path) => path.endsWith('/purge_input.dart')),
+        hasLength(1),
+      );
+      final client =
+          files['lib/src/generated/clients/reports_function_client.dart']!;
+      expect(
+        client,
+        allOf([
+          contains("import 'package:dart_appwrite/dart_appwrite.dart';"),
+          contains(
+            "import 'package:reports_function/src/generated/models/models.dart';",
+          ),
+          contains(
+            'import '
+            "'package:reports_function/src/generated/clients/exceptions/exceptions.dart';",
+          ),
+          isNot(contains("'package:appwrite/")),
+        ]),
+      );
+      final clients = _squashed(files['lib/src/generated/clients.dart']!);
+      expect(
+        clients,
+        allOf([
+          contains('ReportsClients({requiredFunctionsfunctions,'),
+          contains('functions:Functions(server.client),'),
+          // An execution keeps the time limit of an execution.
+          contains(
+            'latefinalReportsFunctionClientself=ReportsFunctionClient('
+            'functions:_functions,observer:_observer,);',
+          ),
+          contains(
+            'constreportsScopes=[ProjectKeyScopes.executionRead,'
+            'ProjectKeyScopes.executionWrite,];',
+          ),
+          isNot(contains('databaseId')),
+        ]),
+      );
+      expect(
+        files['lib/reports_function.dart'],
+        allOf(
+          contains(
+            "export 'src/generated/clients/reports_function_client.dart';",
+          ),
+          contains(
+            "export 'src/generated/clients/exceptions/exceptions.dart';",
+          ),
+        ),
+      );
+    });
+
+    test('gives a client of another function of the spec, by its name', () {
+      // Act
+      final files = functionPackage(
+        calling(
+          'notifications',
+          others:
+              '  notifications:\n'
+              '    routes:\n'
+              '      notify:\n'
+              '        path: /\n'
+              '        input: PurgeInput\n',
+        ),
+      ).files;
+
+      // Assert
+      expect(
+        files.keys,
+        contains(
+          'lib/src/generated/clients/notifications_function_client.dart',
+        ),
+      );
+      expect(
+        _squashed(files['lib/src/generated/clients.dart']!),
+        contains(
+          'latefinalNotificationsFunctionClientnotifications='
+          'NotificationsFunctionClient(',
+        ),
+      );
+    });
+
+    test('refuses a function the spec does not describe', () {
+      expect(
+        () => functionPackage(calling('mailer')),
+        _fails('`uses.functions`: the spec describes no function `mailer`'),
+      );
+    });
+
+    test('refuses a function named twice', () {
+      expect(
+        () => functionPackage(calling('reports, reports')),
+        _fails('`uses.functions` names `reports` twice'),
+      );
+    });
+  });
+
+  group('`uses.schema`', () {
+    test('gives the function the schema of its database, with the scopes '
+        'it reads and deletes with', () {
+      // Act
+      final files = functionPackage(
+        _spec('    uses:\n      schema: {}\n'),
+      ).files;
+
+      // Assert
+      final clients = _squashed(files['lib/src/generated/clients.dart']!);
+      expect(
+        clients,
+        allOf([
+          contains('ReportsClients({requiredTablesDBtablesDB,'),
+          contains(
+            'latefinalDatabaseSchemaClientschema=DatabaseSchemaClient('
+            'tablesDB:_tablesDB,databaseId:databaseId,observer:_observer,'
+            'timeout:_timeout,);',
+          ),
+          contains(
+            "context.env.variable('APPWRITE_TYPED_DATABASE_ID')??"
+            'reportsDatabaseId',
+          ),
+          contains(
+            'constreportsScopes=[ProjectKeyScopes.tablesRead,'
+            'ProjectKeyScopes.rowsRead,ProjectKeyScopes.rowsWrite,];',
+          ),
+        ]),
+      );
+    });
+
+    test('needs the database', () {
+      expect(
+        () => functionPackage(
+          _spec('    uses:\n      schema: {}\n', database: null),
+        ),
+        _fails('uses the schema of a database, and the spec names no '),
+      );
+    });
+
+    test('takes no settings', () {
+      expect(
+        () => functionPackage(
+          _spec('    uses:\n      schema: {readOnly: true}\n'),
+        ),
+        throwsA(
+          isA<GenerationException>().having(
+            (error) => error.toString(),
+            'message',
+            contains('`uses.schema` takes no settings'),
+          ),
+        ),
+      );
+    });
+  });
 }
