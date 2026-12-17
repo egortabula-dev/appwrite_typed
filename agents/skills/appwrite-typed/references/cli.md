@@ -471,7 +471,7 @@ details in
 | `pub get` fails to find `appwrite_typed` | still a pub.dev version | switch to `git:` or `path:` |
 | `Warning: the snapshot has no index for some queries ...` | missing indexes | `indexes`, then `sync`; or leave it for tiny tables |
 | `The spec has several environments: say which one with --env <name>` | `indexes`/`deploy` without `--env` | pass `--env` |
-| `awgen 2.7.0: internal error. This is a bug in awgen` | generator bug | report the command and spec |
+| `awgen 2.7.1: internal error. This is a bug in awgen` | generator bug | report the command and spec |
 
 ## Not supported / limits
 
