@@ -1,0 +1,64 @@
+name: release
+
+# release-please keeps a release pull request open with the next versions
+# and changelogs, read from the Conventional Commits on main. Merging it
+# tags the release and publishes it on GitHub.
+#
+# The typed cores and the generator are the root package: tags `vX.Y.Z`,
+# CHANGELOG.md at the root. Their version follows the Appwrite line, so every
+# release bumps the patch only; a new line is started with a commit footer
+# `Release-As: 2.8.0`. The packages for functions are tagged
+# `<package>-vX.Y.Z` and keep their CHANGELOG.md.
+#
+# Run by hand with a tag to publish a release that already has its version
+# and changelog on main but no GitHub release yet.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Publish this tag (v2.7.1, appwrite_functions_router-v0.4.2) from its changelog"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  release-please:
+    if: github.event_name == 'push' || inputs.tag == ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: googleapis/release-please-action@v5
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish the release from its changelog
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          case "$TAG" in
+            v*) changelog=CHANGELOG.md; version="${TAG#v}" ;;
+            *-v*) changelog="packages/${TAG%-v*}/CHANGELOG.md"; version="${TAG##*-v}" ;;
+            *) echo "Not a tag of a release: $TAG"; exit 1 ;;
+          esac
+          awk -v v="$version" '
+            /^## / { if (found) exit; if (index($0, "## " v " ") == 1 || index($0, "## [" v "]") == 1) { found = 1; next } }
+            found { print }
+          ' "$changelog" > notes.md
+          if [ ! -s notes.md ]; then
+            echo "$changelog has no section for $version"
+            exit 1
+          fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$TAG" --notes-file notes.md

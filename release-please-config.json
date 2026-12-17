@@ -1,0 +1,53 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "d180a5de41f64f9f021e4ca16a025752d3e28480",
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "appwrite_typed",
+      "component": "appwrite_typed",
+      "include-component-in-tag": false,
+      "versioning": "always-bump-patch",
+      "exclude-paths": [
+        "packages/appwrite_functions_context",
+        "packages/appwrite_functions_router"
+      ],
+      "extra-files": [
+        {
+          "type": "yaml",
+          "path": "packages/appwrite_typed_core/pubspec.yaml",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "yaml",
+          "path": "packages/appwrite_typed/pubspec.yaml",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "yaml",
+          "path": "packages/appwrite_typed_server/pubspec.yaml",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "yaml",
+          "path": "packages/appwrite_typed_gen/pubspec.yaml",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "generic",
+          "path": "packages/appwrite_typed_gen/lib/src/generator.dart"
+        }
+      ]
+    },
+    "packages/appwrite_functions_router": {
+      "release-type": "dart",
+      "component": "appwrite_functions_router",
+      "bump-minor-pre-major": true
+    },
+    "packages/appwrite_functions_context": {
+      "release-type": "dart",
+      "component": "appwrite_functions_context",
+      "bump-minor-pre-major": true
+    }
+  }
+}
