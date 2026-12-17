@@ -101,7 +101,7 @@ Route keys:
 | `path` | path the function receives; a whole segment `$name` is a required `String` parameter; a last segment `$name?` can be left out: `Option<String>` on the client, `String?` in the function, both paths served | `/` |
 | `input` | struct or `{list: ...}`, sent as JSON; method parameter `input`. Or `raw`: the client takes `String input` and `String contentType`, the function reads `request.form` / `request.text` / `request.bytes` | no input |
 | `output` | struct or `{list: ...}` that a 2xx carries, or `redirect` | method returns `Unit`, body not read |
-| `status` | status of success: 200-299 except 204 with a struct or list; 301, 302, 303, 307, 308 with `output: redirect` | 200; 302 for a redirect |
+| `status` | status of success: 200-299 except 204 with a struct or list; 301, 302, 303, 307, 308 with `output: redirect`; a list (`[200, 201]`) with `output` lets the handler pick | 200; 302 for a redirect |
 | `errors` | status (100-599, not 2xx) -> `Name` or `{name, body, doc}` | none |
 | `headers` | header name -> `$param` or `$?param` | none |
 | `async` | start without waiting; see below | `false` |
@@ -123,6 +123,10 @@ Rules the generator enforces (it stops with a message otherwise):
   `Unexpected`.
 - An `async` route has no `output`, no `status` and no `errors`: the server
   keeps no answer for it.
+- `status: [200, 201]` (two or more, with `output` only, not redirect or
+  `async`): the route method returns `WithStatus<T>`, e.g.
+  `WithStatus(201, lead)`. A status not in the list is a handler error (500).
+  The client accepts any 2xx and returns the body.
 - `output: redirect`: the route method in the function package returns `Uri`
   and the router answers `RouteResponse.redirect` with `status` (302 by
   default). The client method returns `TaskEither<..., Uri>`, read from the
@@ -667,7 +671,8 @@ server.md) into the package, only for what is listed.
   to users and targets; it has no topic methods and no `topics` parameter.
 - The package's export file re-exports the fpdart types the generated code
   answers with (`Option`, `Some`, `None`, `Either`, `TaskEither`, `Unit`,
-  `unit`, ...) and, with `uses`, `ID`, `Permission` and `Role` of
+  `unit`, ...), the fpdart extensions (`getOrElse` on `Option`,
+  `traverseOption` on lists...) and, with `uses`, `ID`, `Permission` and `Role` of
   `dart_appwrite`: a file of the function needs no import of its own for
   them.
 
@@ -788,12 +793,18 @@ functions:
   `FutureOr<void> onLinkClickCreated(RouteRequest request, LinkClickDocument row)`
   (`on` + row model + `Created` / `Updated` / `Deleted`). With relationships
   the row model is `...EventDocument`, without them: events carry none.
-- The router registers it under `tablesdb.*.tables.<t>.rows.*.<event>` and
-  the legacy `databases.*.collections.<t>.documents.*.<event>`. Do not loop
+- The event name follows the database type, not the API used: a TablesDB
+  database gives `tablesdb.<db>.tables.<t>.rows.<row>.<event>`, a legacy one
+  (Databases API, or made before Appwrite 1.8)
+  `databases.<db>.collections.<t>.documents.<row>.<event>`. The router
+  registers both and `databases.*.tables.<t>.rows.*.<event>`. Do not loop
   over prefixes in `configure`. A body that does not decode is 400.
-- `awgen deploy` adds `tablesdb.<database>.tables.<t>.rows.*.<event>` to
-  `deploy.events`. A function subscribed to `databases.*` before gets the
-  `tablesdb.*` subscription instead: check on a dev server first.
+- `awgen deploy` subscribes with `databases.<database>.tables.<t>.rows.*.<event>`,
+  which events of both database types carry. `tablesdb.*` never fires for a
+  legacy database (checked live).
+- An event handler refuses like a route: `throw RouteError(422, ...)` is
+  answered 422; any other exception is 500. Nobody reads the answer of an
+  event: the status shows in the execution log.
 - `lib/routes.dart` is never rewritten: add the override of a new event by
   hand.
 

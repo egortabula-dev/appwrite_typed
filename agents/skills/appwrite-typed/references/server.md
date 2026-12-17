@@ -634,8 +634,10 @@ for (final table in tables.getOrElse((_) => const [])) {
   `indexes`, `column(key)` -> `Option<SchemaColumn>`.
 - `SchemaColumn`: `key`, `type` (server name: `varchar`, `integer`,
   `relationship`...), `format` (`Option`, `None` when empty), `required`,
-  `array`, `status` (`available` once usable). `SchemaIndex`: `key`, `type`,
-  `columns`.
+  `array`, `status` (`available` once usable), `relationship`
+  (`Option<SchemaRelationship>`: `relatedTable`, `relationType`, `twoWay`,
+  `twoWayKey`, `onDelete`, `side` `parent`/`child`; `None` unless the type is
+  `relationship`). `SchemaIndex`: `key`, `type`, `columns`.
 - `deleteRowsWhere` is one `deleteRows` request on one table; no queries
   deletes every row. A timeout does not mean nothing was deleted.
 - Scopes: `tables.read` (list), `rows.write` (delete); `uses` does not add
