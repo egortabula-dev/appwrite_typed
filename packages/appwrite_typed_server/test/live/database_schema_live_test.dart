@@ -1,9 +1,10 @@
-// Reads the tables of the test database and deletes rows by a query through
-// DatabaseSchemaClient, as a function that cleans up a tenant would.
+// Reads the tables of the test database, and reads and deletes rows by a
+// query through DatabaseSchemaClient, as a function that cleans up a tenant
+// would.
 //
 // Skipped unless APPWRITE_API_KEY is set. The test makes a table of its own,
 // `frl775_<random>` with five rows, and two more linked by a relationship,
-// and deletes all three at the end.
+// one partner with three leads, and deletes all three tables at the end.
 @Timeout(Duration(minutes: 3))
 library;
 
@@ -93,6 +94,20 @@ void main() {
     );
     await _waitForColumns(tables, _table, count: 2);
     await _waitForColumns(tables, leads, count: 1);
+    await tables.createRow(
+      databaseId: _database,
+      tableId: partners,
+      rowId: 'p1',
+      data: const {'leads': <String>[]},
+    );
+    for (final lead in ['l1', 'l2', 'l3']) {
+      await tables.createRow(
+        databaseId: _database,
+        tableId: leads,
+        rowId: lead,
+        data: const {'partner': 'p1'},
+      );
+    }
     for (final tenant in ['a', 'a', 'a', 'b', 'b']) {
       await tables.createRow(
         databaseId: _database,
@@ -168,12 +183,41 @@ void main() {
       expect(left.total, 2);
     });
 
-    test('a table with a relationship column refuses a bulk delete', () async {
-      final result = await schema
-          .deleteRowsWhere(tableId: leads, queries: const [])
-          .run();
+    test('reads the rows of a tenant with the columns it selects', () async {
+      final rows = await _value(
+        schema.listRowsWhere(
+          tableId: _table,
+          queries: [
+            Query.equal('tenantId', 'b'),
+            Query.select([r'$id', 'tenantId']),
+          ],
+        ),
+      );
 
-      expect(result.getLeft().toNullable(), isA<DeleteRowsWhereRejected>());
+      expect(rows, hasLength(2));
+      expect(rows.map((row) => row['tenantId']), ['b', 'b']);
+      expect(rows.every((row) => row[r'$id'] is String), isTrue);
+    });
+
+    test('deletes the rows of a table with a relationship column one by one, '
+        'which the server refuses to delete at once', () async {
+      // Appwrite 2.8.0 still refuses a bulk delete on both sides of a
+      // relationship: 400 general_bad_request.
+      final deleted = await _value(
+        schema.deleteRowsWhere(tableId: leads, queries: [Query.limit(2)]),
+      );
+      final rest = await _value(
+        schema.deleteRowsWhere(tableId: leads, queries: const []),
+      );
+      final partnersDeleted = await _value(
+        schema.deleteRowsWhere(tableId: partners, queries: const []),
+      );
+      final left = await tables.listRows(databaseId: _database, tableId: leads);
+
+      expect(deleted, 2);
+      expect(rest, 1);
+      expect(partnersDeleted, 1);
+      expect(left.total, 0);
     });
 
     test('a table that is not there is not found', () async {

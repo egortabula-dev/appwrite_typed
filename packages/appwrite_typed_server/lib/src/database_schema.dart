@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:appwrite_typed_server/src/connection.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
@@ -146,16 +148,19 @@ final class SchemaIndex {
   String toString() => 'SchemaIndex($key: $type on ${columns.join(', ')})';
 }
 
-/// The tables of a database as the server has them, and rows deleted by the
-/// id of a table: for work over tables that the spec does not list, such as
-/// deleting every row of a tenant in whatever tables have its column.
+/// The tables of a database as the server has them, and rows read and
+/// deleted by the id of a table: for work over tables that the spec does
+/// not list, such as deleting every row of a tenant in whatever tables have
+/// its column.
 ///
 /// Nothing here is typed by the spec: a table is named by its id, rows are
 /// chosen by queries of `dart_appwrite` (`Query.equal('tenantId', id)`).
 /// For the tables of the spec use their generated clients.
 ///
-/// The key needs `tables.read` for [listTables] and `rows.write` for
-/// [deleteRowsWhere].
+/// The key needs `tables.read` for [listTables], `rows.read` for
+/// [listRowsWhere], and `rows.write` for [deleteRowsWhere] (with
+/// `tables.read` and `rows.read` too on a table with relationships). In a
+/// function, `uses.schema` of the spec gives it with those scopes.
 class DatabaseSchemaClient {
   /// Creates a [DatabaseSchemaClient] over the database [databaseId].
   ///
@@ -177,7 +182,8 @@ class DatabaseSchemaClient {
   final Option<ClientObserver> _observer;
   final Option<Duration> _timeout;
 
-  /// How many tables a page of [listTables] asks for.
+  /// How many tables a page of [listTables] asks for, and how many rows a
+  /// page of [deleteRowsWhere] reads when it deletes them one by one.
   static const pageSize = 100;
 
   /// Reads every table of the database with its columns and indexes,
@@ -226,38 +232,173 @@ class DatabaseSchemaClient {
         ),
       );
 
-  /// Deletes every row of the table [tableId] that matches every query in
-  /// [queries], in one request, and returns how many were deleted.
+  /// Reads the rows of the table [tableId] that match every query in
+  /// [queries], as the server sends them: the values of the columns by
+  /// key, with `\$id` and the other attributes of a row.
   ///
+  /// For a table known only at run time, such as one [listTables] found.
   /// Queries are those of `dart_appwrite`: `Query.equal('tenantId', id)`,
-  /// and `Query.limit(500)` to delete in portions. Without queries every
-  /// row of the table is deleted. The server answers once it has deleted
-  /// the rows, so a large table may need a longer `timeout`;
-  /// [DeleteRowsWhereTimedOut] does not mean nothing was deleted. A table
-  /// with relationship columns refuses it: [DeleteRowsWhereRejected].
-  TaskEither<DeleteRowsWhereException, int> deleteRowsWhere({
+  /// `Query.select([r'\$id', 'logo'])` for some columns, and
+  /// `Query.limit`, `Query.cursorAfter` to read page by page. Without a
+  /// limit the server sends its default page of 25 rows.
+  TaskEither<ListRowsWhereException, List<Map<String, dynamic>>> listRowsWhere({
     required String tableId,
     required List<String> queries,
   }) =>
       TaskEither.tryCatch(
-            () => _tablesDB.deleteRows(
+            () => _tablesDB.listRows(
               databaseId: _databaseId,
               tableId: tableId,
               queries: queries,
+              total: false,
             ),
-            deleteRowsWhereExceptionOf,
+            listRowsWhereExceptionOf,
           )
-          .map((list) => list.total)
-          .timedOut(_timeout, DeleteRowsWhereTimedOut.new)
+          .map((list) => [for (final row in list.rows) row.data])
+          .timedOut(_timeout, ListRowsWhereTimedOut.new)
           .observed(
             _observer,
             ClientCall(
               client: 'DatabaseSchemaClient',
-              method: 'deleteRowsWhere',
+              method: 'listRowsWhere',
               targetKind: CallTargetKind.table,
               target: tableId,
             ),
           );
+
+  /// Deletes every row of the table [tableId] that matches every query in
+  /// [queries], and returns how many were deleted.
+  ///
+  /// Queries are those of `dart_appwrite`: `Query.equal('tenantId', id)`,
+  /// and `Query.limit(500)` to delete in portions. Without queries every
+  /// row of the table is deleted.
+  ///
+  /// The rows go in one request. A table with relationship columns refuses
+  /// that (checked on Appwrite 2.8.0): its rows are then read by [pageSize]
+  /// and deleted one by one, so that the server applies what each
+  /// relationship does on delete. A row that is gone by the time it is
+  /// deleted is not counted. The time limit of the client applies to each
+  /// request; [DeleteRowsWhereTimedOut] does not mean nothing was deleted.
+  TaskEither<DeleteRowsWhereException, int> deleteRowsWhere({
+    required String tableId,
+    required List<String> queries,
+  }) =>
+      TaskEither<DeleteRowsWhereException, int>(() async {
+        final bulk = await _deleteRows(
+          () => _tablesDB.deleteRows(
+            databaseId: _databaseId,
+            tableId: tableId,
+            queries: queries,
+          ),
+        ).map((list) => list.total).run();
+        if (bulk is! Left<DeleteRowsWhereException, int> ||
+            bulk.value is! DeleteRowsWhereRejected ||
+            !await _hasRelationships(tableId)) {
+          return bulk;
+        }
+        return _deleteOneByOne(tableId, queries);
+      }).observed(
+        _observer,
+        ClientCall(
+          client: 'DatabaseSchemaClient',
+          method: 'deleteRowsWhere',
+          targetKind: CallTargetKind.table,
+          target: tableId,
+        ),
+      );
+
+  /// [request] of [deleteRowsWhere], with its failures and time limit.
+  TaskEither<DeleteRowsWhereException, T> _deleteRows<T>(
+    Future<T> Function() request,
+  ) => TaskEither.tryCatch(
+    request,
+    deleteRowsWhereExceptionOf,
+  ).timedOut(_timeout, DeleteRowsWhereTimedOut.new);
+
+  /// Whether the table [tableId] has a relationship column. False when it
+  /// cannot be read: the refusal of the server then stands.
+  Future<bool> _hasRelationships(String tableId) async {
+    try {
+      final table = await _tablesDB.getTable(
+        databaseId: _databaseId,
+        tableId: tableId,
+      );
+      return table.columns.any(
+        (column) => _columnOf(column).relationship.isSome(),
+      );
+    } on Object {
+      return false;
+    }
+  }
+
+  /// Deletes the rows of [tableId] that match [queries] one request each.
+  /// With a `limit` among [queries] one page is read, as the server would
+  /// have deleted; without one, pages are read until a page comes short.
+  Future<Either<DeleteRowsWhereException, int>> _deleteOneByOne(
+    String tableId,
+    List<String> queries,
+  ) async {
+    final methods = {for (final query in queries) _methodOf(query)};
+    final limited = methods.contains('limit');
+    var deleted = 0;
+    while (true) {
+      final page = await _deleteRows(
+        () => _tablesDB.listRows(
+          databaseId: _databaseId,
+          tableId: tableId,
+          queries: [
+            ...queries,
+            if (!methods.contains('select')) Query.select([r'$id']),
+            if (!limited) Query.limit(pageSize),
+          ],
+          total: false,
+        ),
+      ).run();
+      final List<models.Row> rows;
+      switch (page) {
+        case Left(:final value):
+          return Left(value);
+        case Right(:final value):
+          rows = value.rows;
+      }
+      for (final row in rows) {
+        final done = await _deleteRows(() async {
+          try {
+            await _tablesDB.deleteRow(
+              databaseId: _databaseId,
+              tableId: tableId,
+              rowId: row.$id,
+            );
+            return true;
+          } on AppwriteException catch (error) {
+            // Deleted meanwhile, by another call or a cascade.
+            if (error.type == 'row_not_found') return false;
+            rethrow;
+          }
+        }).run();
+        switch (done) {
+          case Left(:final value):
+            return Left(value);
+          case Right(:final value):
+            if (value) deleted++;
+        }
+      }
+      if (limited || rows.length < pageSize) return Right(deleted);
+    }
+  }
+
+  /// The method of the query [query], as `limit`; empty when it does not
+  /// read as a query.
+  static String _methodOf(String query) {
+    try {
+      return switch (jsonDecode(query)) {
+        {'method': final String method} => method,
+        _ => '',
+      };
+    } on FormatException {
+      return '';
+    }
+  }
 
   static Either<MappingFailure, SchemaTable> _tableOf(
     models.Table table,
@@ -538,4 +679,121 @@ DeleteRowsWhereException deleteRowsWhereExceptionOf(
     code,
   ),
   _ => DeleteRowsWhereUnexpected(error, stackTrace),
+};
+
+/// The ways reading the rows of a table by queries can fail.
+sealed class ListRowsWhereException implements Exception {
+  const ListRowsWhereException();
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
+final class ListRowsWhereNoConnection extends ListRowsWhereException
+    implements NoConnectionFailure {
+  /// Creates a [ListRowsWhereNoConnection].
+  const ListRowsWhereNoConnection();
+
+  @override
+  String toString() => 'ListRowsWhereNoConnection()';
+}
+
+/// No answer came within the time limit of the client.
+final class ListRowsWhereTimedOut extends ListRowsWhereException
+    implements TimedOutFailure {
+  /// Creates a [ListRowsWhereTimedOut].
+  const ListRowsWhereTimedOut();
+
+  @override
+  String toString() => 'ListRowsWhereTimedOut()';
+}
+
+/// There is no such table, or no such database.
+final class ListRowsWhereNotFound extends ListRowsWhereException {
+  /// Creates a [ListRowsWhereNotFound].
+  const ListRowsWhereNotFound();
+
+  @override
+  String toString() => 'ListRowsWhereNotFound()';
+}
+
+/// The server refused the request as wrong: a query it does not take, or a
+/// column the table does not have.
+final class ListRowsWhereRejected extends ListRowsWhereException {
+  /// Creates a [ListRowsWhereRejected].
+  const ListRowsWhereRejected(this.message);
+
+  /// What the server said, when it said something.
+  final Option<String> message;
+
+  @override
+  String toString() => 'ListRowsWhereRejected($message)';
+}
+
+/// The API key has no scope for this: it needs `rows.read`.
+final class ListRowsWhereForbidden extends ListRowsWhereException
+    implements ForbiddenFailure {
+  /// Creates a [ListRowsWhereForbidden].
+  const ListRowsWhereForbidden();
+
+  @override
+  String toString() => 'ListRowsWhereForbidden()';
+}
+
+/// Too many requests: the server asks to wait before the next one.
+final class ListRowsWhereRateLimited extends ListRowsWhereException
+    implements RateLimitedFailure {
+  /// Creates a [ListRowsWhereRateLimited].
+  const ListRowsWhereRateLimited();
+
+  @override
+  String toString() => 'ListRowsWhereRateLimited()';
+}
+
+/// The server failed with a status of 500 or more.
+final class ListRowsWhereServerError extends ListRowsWhereException
+    implements ServerErrorFailure {
+  /// Creates a [ListRowsWhereServerError].
+  const ListRowsWhereServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() => 'ListRowsWhereServerError(statusCode: $statusCode)';
+}
+
+/// An error no other variant describes.
+final class ListRowsWhereUnexpected extends ListRowsWhereException
+    implements UnexpectedFailure {
+  /// Creates a [ListRowsWhereUnexpected].
+  const ListRowsWhereUnexpected(this.error, this.stackTrace);
+
+  @override
+  final Object error;
+
+  @override
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'ListRowsWhereUnexpected($error)';
+}
+
+/// What an error thrown by reading rows by queries means.
+ListRowsWhereException listRowsWhereExceptionOf(
+  Object error,
+  StackTrace stackTrace,
+) => switch (error) {
+  _ when isNoConnection(error) => const ListRowsWhereNoConnection(),
+  AppwriteException(type: 'table_not_found' || 'database_not_found') =>
+    const ListRowsWhereNotFound(),
+  AppwriteException(code: 401 || 403) => const ListRowsWhereForbidden(),
+  AppwriteException(code: 429) => const ListRowsWhereRateLimited(),
+  AppwriteException(code: 400, :final message) => ListRowsWhereRejected(
+    Option.fromNullable(message),
+  ),
+  AppwriteException(serverErrorCode: final code?) => ListRowsWhereServerError(
+    code,
+  ),
+  _ => ListRowsWhereUnexpected(error, stackTrace),
 };
