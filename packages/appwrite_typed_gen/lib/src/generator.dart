@@ -159,7 +159,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       for (final operation in operations) (operation.method(table), null),
       if (operations.contains(Operation.list)) ('getAll${table.plural}', null),
       if (table.watches) ...[
-        ('watch${table.plural}', null),
+        if (table.spec.row == null) ('watch${table.plural}', null),
         ('watch${table.model}', null),
       ],
       for (final query in table.spec.queries) (query.name, query.span),
@@ -270,14 +270,17 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       dart[path] = aggregate.emitModel(package);
     }
     dart['lib/src/${snake(table.client)}.dart'] = observe(
-      emitClient(
+      _withRowDefault(
         table,
-        package,
-        queries: queries[table]!,
-        aggregates: aggregates[table]!,
-        streams: streams[table]!,
-        filter: filters[table],
-        target: spec.target,
+        emitClient(
+          table,
+          package,
+          queries: queries[table]!,
+          aggregates: aggregates[table]!,
+          streams: streams[table]!,
+          filter: filters[table],
+          target: spec.target,
+        ),
       ),
       publicNamed: spec.target.isServer,
       clients: {
@@ -1342,4 +1345,24 @@ void _write(
       ..createSync(recursive: true)
       ..writeAsStringSync(content);
   }
+}
+
+/// [source], the client of [table], with the id of the one row of the table
+/// (`row`) as the default of every id it takes: `getAppSettings()` reads
+/// that row.
+String _withRowDefault(TableIR table, String source) {
+  final row = table.spec.row;
+  if (row == null) return source;
+  final type = table.idType;
+  final name = '${camel(table.model)}Id';
+  final value = 'const $type(${literal(row)})';
+  return source
+      .replaceAll(
+        RegExp('required\\s+$type\\s+$name\\b'),
+        '$type $name = $value',
+      )
+      .replaceAll(
+        RegExp('Option<$type>\\s+$name\\s*=\\s*const\\s+Option\\.none\\(\\)'),
+        'Option<$type> $name = const Some($type(${literal(row)}))',
+      );
 }

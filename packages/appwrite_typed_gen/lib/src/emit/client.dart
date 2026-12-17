@@ -673,7 +673,9 @@ $listDoc
         _namedQuery(query, t, listMethod, tableId, filter),
     for (final aggregate in aggregates) aggregate.emitMethod(tableId),
     if (t.eventView case final events? when t.watches) ...[
-      '''
+      // A table of one row is watched through its row alone.
+      if (t.spec.row == null)
+        '''
   /// Watches the ${t.nouns}: emits an event every time one is created,
   /// changed, upserted or deleted.
   ///

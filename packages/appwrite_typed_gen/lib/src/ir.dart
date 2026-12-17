@@ -686,7 +686,10 @@ class ViewIR {
 class TableIR {
   /// Creates a [TableIR].
   TableIR({required this.spec, required this.schema})
-    : model = spec.model ?? pascal(singular(spec.id)),
+    : model =
+          spec.model ??
+          // A table of one row is named as that row: `app_settings`.
+          (spec.row != null ? pascal(spec.id) : pascal(singular(spec.id))),
       plural = spec.plural ?? pascal(spec.id);
 
   /// The table part of the spec.
