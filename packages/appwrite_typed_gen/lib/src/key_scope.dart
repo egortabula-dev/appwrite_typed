@@ -2,7 +2,8 @@
 /// a function may do.
 ///
 /// The names and the values are those of `ProjectKeyScopes` of
-/// `dart_appwrite` 31.3.0, which the generated code uses.
+/// `dart_appwrite` 32.0.0, which the generated code uses. A test of
+/// `appwrite_typed_server` keeps the two the same.
 enum KeyScope {
   /// `project.read`.
   projectRead('project.read'),
@@ -345,9 +346,6 @@ enum KeyScope {
 
   /// `presences.write`.
   presencesWrite('presences.write'),
-
-  /// `videos.play`.
-  videosPlay('videos.play'),
 
   /// `videos.read`.
   videosRead('videos.read'),
