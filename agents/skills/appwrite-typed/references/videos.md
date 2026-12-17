@@ -43,7 +43,7 @@ final made = await videos
     .create(
       source: VideoSource(bucketId: 'images', fileId: file.id.value),
       videoId: Some(VideoId('intro')),   // default ID.unique()
-      name: Some('Intro'),               // default: the file name
+      name: Some('intro.mp4'),               // default: the file name
       permissions: Some([Permission.read(Role.any())]), // default: creator only
     )
     .run();
