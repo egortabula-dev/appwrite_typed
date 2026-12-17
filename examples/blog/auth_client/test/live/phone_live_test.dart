@@ -160,6 +160,12 @@ void main() {
     }
   });
 
+  // The mock number has one code for every token, and a server of 2.8
+  // checks a code against the tokens of the account oldest first: while an
+  // older token of the number lives, a newer one is not redeemed. So the
+  // scenarios keep using the first challenge until it signs in.
+  PhoneSignInChallenge<AuthUserId>? first;
+
   _scenario('a server without an SMS provider says so, and a server with one '
       'sends the code', () async {
     final result = await auth.sendPhoneSignInCode(phone: _mockPhone).run();
@@ -172,6 +178,7 @@ void main() {
         markTestSkipped('the server has no SMS provider');
       },
       (challenge) {
+        first = challenge;
         expect(challenge.expiresAt.isAfter(DateTime.now()), isTrue);
       },
     );
@@ -185,7 +192,7 @@ void main() {
   });
 
   phoneScenario('a wrong code signs nobody in', () async {
-    final challenge = await send();
+    final challenge = first ??= await send();
 
     expect(
       _left(await auth.signInWithPhoneCode(challenge, code: '000000').run()),
@@ -196,7 +203,7 @@ void main() {
 
   phoneScenario('the code signs in, and the account has the phone, '
       'confirmed', () async {
-    final challenge = await send();
+    final challenge = first ?? await send();
 
     final user = _right(
       await auth.signInWithPhoneCode(challenge, code: _mockCode).run(),

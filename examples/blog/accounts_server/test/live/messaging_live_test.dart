@@ -68,12 +68,10 @@ void main() {
   });
 
   tearDownAll(() async {
+    // A failed test may leave a message, or may have deleted it already;
+    // either way the topics and the user are still removed.
     for (final id in messagesMade) {
-      // A scheduled message is deleted only as a draft.
-      await messaging
-          .updateSms(id, delivery: const Some(MessageDelivery.draft()))
-          .run();
-      await sdk.delete(messageId: id.value);
+      await messaging.deleteMessage(id).run();
     }
     for (final topic in topicsMade) {
       await sdk.deleteTopic(topicId: topic.id);
@@ -282,32 +280,26 @@ void main() {
 
         // Assert
         expect(sent.status, MessageStatus.scheduled);
-        // Appwrite 2.7.3 keeps the time but reads it back empty.
-        expect(sent.scheduledAt, const None());
+        // Appwrite 2.7 kept the time but read it back empty; 2.8 reads it.
+        expect(
+          sent.scheduledAt.toNullable()?.difference(at).inSeconds.abs(),
+          lessThanOrEqualTo(1),
+        );
         expect(again, isA<SendProjectMessageAlreadyExists>());
         expect(nobody, isA<SendProjectMessageRejected>());
         expect(missing, isA<GetProjectMessageNotFound>());
       },
     );
 
-    test('a scheduled message is deleted once it is a draft again, and '
-        'then it is gone', () async {
+    test('a scheduled message whose time has not come is deleted, and then '
+        'it is gone', () async {
       // Act
-      final scheduled = await _failure(messaging.deleteMessage(_message(3)));
-      final draft = await _value(
-        messaging.updateSms(
-          _message(3),
-          delivery: const Some(MessageDelivery.draft()),
-        ),
-      );
       await _value(messaging.deleteMessage(_message(3)));
       messagesMade.remove(_message(3));
       final read = await _failure(messaging.getMessage(_message(3)));
       final again = await _failure(messaging.deleteMessage(_message(3)));
 
       // Assert
-      expect(scheduled, isA<DeleteProjectMessageScheduled>());
-      expect(draft.status, MessageStatus.draft);
       expect(read, isA<GetProjectMessageNotFound>());
       expect(again, isA<DeleteProjectMessageNotFound>());
     });

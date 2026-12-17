@@ -30,8 +30,6 @@ const _byStatus = {
   'user_email_not_corporate', 'user_email_not_found', 'user_phone_not_verified',
   // Embeddings of VectorsDB: a text too long for the model.
   'general_embedding_text_too_long',
-  // Removing the last second factor of an account.
-  'user_authenticator_last_factor',
   // 401 and 403 are `Forbidden`. An account has `NotSignedIn` for a 401; a 403
   // there says the project is set up wrong, and is `Unexpected`.
   'general_access_forbidden', 'general_api_disabled',

@@ -365,10 +365,13 @@ void main() {
     expect(_right(result).id, userId);
   });
 
-  _scenario('the authenticator is removed and the second factor turned '
-      'off', () async {
-    _right(await phone.removeMfaAuthenticator().run());
+  _scenario('the authenticator stays while the second factor is on; it is '
+      'removed once the second factor is turned off', () async {
+    final kept = _left(await phone.removeMfaAuthenticator().run());
     final user = _right(await phone.disableMfa().run());
+    _right(await phone.removeMfaAuthenticator().run());
+
+    expect(kept, isA<MfaAuthenticatorLastFactor>());
 
     expect(user.hasMfa, isFalse);
     expect(
