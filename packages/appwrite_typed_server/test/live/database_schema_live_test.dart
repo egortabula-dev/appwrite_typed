@@ -2,7 +2,8 @@
 // DatabaseSchemaClient, as a function that cleans up a tenant would.
 //
 // Skipped unless APPWRITE_API_KEY is set. The test makes a table of its own,
-// `frl775_<random>`, with five rows, and deletes the table at the end.
+// `frl775_<random>`, with five rows, and a second one it links to, and
+// deletes both at the end.
 @Timeout(Duration(minutes: 3))
 library;
 
@@ -11,6 +12,7 @@ import 'dart:math';
 
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:dart_appwrite/enums.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';
 
@@ -32,6 +34,8 @@ void main() {
   late TablesDB tables;
   late DatabaseSchemaClient schema;
   var tableMade = false;
+  var partnersMade = false;
+  final partners = '${_table}_p';
 
   setUpAll(() async {
     if (_key == null) return;
@@ -63,7 +67,23 @@ void main() {
       xrequired: false,
       array: true,
     );
-    await _waitForColumns(tables);
+    await tables.createTable(
+      databaseId: _database,
+      tableId: partners,
+      name: 'FRL-784 live test',
+    );
+    partnersMade = true;
+    await tables.createRelationshipColumn(
+      databaseId: _database,
+      tableId: _table,
+      relatedTableId: partners,
+      type: RelationshipType.manyToOne,
+      key: 'partner',
+      twoWay: true,
+      twoWayKey: 'leads',
+      onDelete: RelationMutate.setNull,
+    );
+    await _waitForColumns(tables, count: 3);
     for (final tenant in ['a', 'a', 'a', 'b', 'b']) {
       await tables.createRow(
         databaseId: _database,
@@ -77,6 +97,9 @@ void main() {
   tearDownAll(() async {
     if (tableMade) {
       await tables.deleteTable(databaseId: _database, tableId: _table);
+    }
+    if (partnersMade) {
+      await tables.deleteTable(databaseId: _database, tableId: partners);
     }
   });
 
@@ -94,6 +117,26 @@ void main() {
       final emails = table.column('emails').toNullable()!;
       expect(emails.format, const Some('email'));
       expect(emails.array, isTrue);
+      expect(tenant.relationship, const None());
+      final link = table
+          .column('partner')
+          .toNullable()!
+          .relationship
+          .toNullable()!;
+      expect(link.relatedTable, partners);
+      expect(link.relationType, 'manyToOne');
+      expect(link.twoWay, isTrue);
+      expect(link.twoWayKey, 'leads');
+      expect(link.onDelete, 'setNull');
+      expect(link.side, 'parent');
+      final back = all
+          .firstWhere((table) => table.id == partners)
+          .column('leads')
+          .toNullable()!
+          .relationship
+          .toNullable()!;
+      expect(back.relatedTable, _table);
+      expect(back.side, 'child');
     });
 
     test('deletes the rows of one tenant and keeps the rest', () async {
@@ -123,7 +166,7 @@ void main() {
 }
 
 /// Waits until the columns of the test table can be written.
-Future<void> _waitForColumns(TablesDB tables) async {
+Future<void> _waitForColumns(TablesDB tables, {required int count}) async {
   for (var i = 0; i < 60; i++) {
     final list = await tables.listColumns(
       databaseId: _database,
@@ -133,7 +176,7 @@ Future<void> _waitForColumns(TablesDB tables) async {
       for (final column in list.columns)
         (column as Map<String, dynamic>)['status'],
     ];
-    if (statuses.length == 2 &&
+    if (statuses.length == count &&
         statuses.every((status) => status == 'available')) {
       return;
     }

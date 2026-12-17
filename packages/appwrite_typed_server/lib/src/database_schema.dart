@@ -54,6 +54,7 @@ final class SchemaColumn {
     required this.required,
     required this.array,
     required this.status,
+    this.relationship = const None(),
   });
 
   /// The key of the column.
@@ -77,8 +78,50 @@ final class SchemaColumn {
   /// `processing`, `failed` and so on.
   final String status;
 
+  /// What a column of type `relationship` links to; `None` for the others.
+  final Option<SchemaRelationship> relationship;
+
   @override
   String toString() => 'SchemaColumn($key: $type)';
+}
+
+/// The link of a relationship column: what [DatabaseSchemaClient.listTables]
+/// reads of it, for work such as deleting rows in the order of their links.
+final class SchemaRelationship {
+  /// Creates a [SchemaRelationship].
+  const SchemaRelationship({
+    required this.relatedTable,
+    required this.relationType,
+    required this.twoWay,
+    required this.twoWayKey,
+    required this.onDelete,
+    required this.side,
+  });
+
+  /// The id of the table the column links to.
+  final String relatedTable;
+
+  /// `oneToOne`, `oneToMany`, `manyToOne` or `manyToMany`.
+  final String relationType;
+
+  /// Whether the related table has a column back to this one.
+  final bool twoWay;
+
+  /// The key of that column in the related table, when [twoWay].
+  final String twoWayKey;
+
+  /// What deleting a row does to the rows it links to: `restrict`,
+  /// `cascade` or `setNull`.
+  final String onDelete;
+
+  /// `parent` on the table the relationship was created on, `child` on the
+  /// related table.
+  final String side;
+
+  @override
+  String toString() =>
+      'SchemaRelationship($relationType to $relatedTable, $side, '
+      'onDelete: $onDelete)';
 }
 
 /// An index of a [SchemaTable].
@@ -249,6 +292,18 @@ class DatabaseSchemaClient {
       required: map['required'] as bool? ?? false,
       array: map['array'] as bool? ?? false,
       status: map['status'] as String? ?? '',
+      relationship: map['type'] == 'relationship'
+          ? Some(
+              SchemaRelationship(
+                relatedTable: map['relatedTable'] as String,
+                relationType: map['relationType'] as String,
+                twoWay: map['twoWay'] as bool? ?? false,
+                twoWayKey: map['twoWayKey'] as String? ?? '',
+                onDelete: map['onDelete'] as String? ?? 'restrict',
+                side: map['side'] as String? ?? '',
+              ),
+            )
+          : const None(),
     );
   }
 }
