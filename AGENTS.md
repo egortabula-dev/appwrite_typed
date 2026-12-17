@@ -105,7 +105,28 @@ and `lib/routes.dart`, `analysis_options.yaml` and `test/` of
   the issue's branch name (`egor/frl-123-…`).
 - The first line of a pull request body is `Closes FRL-123`, in English.
   Commits mention the issue: `Refs FRL-123`.
-- Commit messages and pull request titles are plain English sentences that
-  say what the change does, e.g. "Watch rows through named streams of the
-  spec".
+- Commit messages and pull request titles follow
+  [Conventional Commits](https://www.conventionalcommits.org): a type, an
+  optional scope, then a plain English sentence that says what the change
+  does, e.g. "feat(gen): watch rows through named streams of the spec".
+  Types: `feat`, `fix`, `perf`, `docs`, `refactor`, `test`, `ci`, `chore`.
+  A breaking change is marked `!` or with a `BREAKING CHANGE:` footer.
+  Releases are made from these messages, so every commit that reaches main
+  says honestly what it is.
 - Pull requests are merged by rebase, and the branch is deleted.
+
+## Releases
+
+- `release-please` (`.github/workflows/release.yml`) keeps a release pull
+  request open on main with the next versions and changelogs. Merging that
+  pull request tags the release and publishes it on GitHub. Do not edit
+  versions or changelogs by hand otherwise.
+- The cores and the generator are one release: tag `vX.Y.Z`,
+  `CHANGELOG.md` at the root, versions in their four `pubspec.yaml` and
+  `generatorVersion`. Every release bumps the patch only, `feat` included;
+  a new Appwrite line is started by a commit with the footer
+  `Release-As: 2.8.0`.
+- The packages for functions are released on their own, semver, tags
+  `<package>-vX.Y.Z`, their own `CHANGELOG.md`.
+- A version already on main without a GitHub release is published by
+  running the workflow by hand with its tag.

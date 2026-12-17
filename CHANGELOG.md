@@ -1,0 +1,23 @@
+# Changelog
+
+## 2.7.1 (2026-12-17)
+
+### Generator and spec
+- Function routes: `output: redirect` with `status`, `input: raw` (any body with its content type), an optional last path segment `$name?`, and `cors` for the function.
+- Function `events:` for tables in `uses.tables`: typed handlers `on<Model>Created/Updated/Deleted`, both event prefixes, subscriptions set on deploy.
+- A table of one row: `row: global`.
+- `generate --only`, `readOnly` for users and teams, messaging without topics on the server, snake_case push kinds, a `// dart format off` header in generated files, and other generator fixes.
+
+### Runtime
+- An id no row can have is now `NotFound`, not `Unexpected`.
+- `AuthAccount.passwordUpdatedAt` and `accessedAt`.
+- `FunctionResponse.headers` and `location`.
+- Function packages re-export fpdart, `ID`, `Permission` and `Role`.
+- New in appwrite_typed_server: `DatabaseSchemaClient` lists the tables of a database with their columns and deletes the rows of any table by queries.
+- Router 0.4.2: `RouteRequest.form`.
+
+All checked with unit tests and, where the server decides, live on Appwrite 2.7.3. Details: [#73](https://github.com/egortabula-dev/appwrite_typed/pull/73).
+
+## 2.7.0
+
+First release of the 2.7 line.
