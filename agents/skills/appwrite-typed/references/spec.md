@@ -591,7 +591,8 @@ users:
 ```
 
 - `select` functions: `count`, `countDistinct`, `sum`, `avg`, `min`, `max`,
-  `stddev`, `variance`. `having`: `<result> <operator> <number or $param>`.
+  `stddev`, `stddevPop`, `stddevSamp`, `variance`, `varPop`, `varSamp`,
+  `bitAnd`, `bitOr`, `bitXor`. `joins` as in named queries (tables.md). `having`: `<result> <operator> <number or $param>`.
   Failures: `Aggregate<Plural>Exception`. JSON columns are refused,
   `convert` columns too; geometry only in `count`. Dart: [tables.md](tables.md).
 - `streams` (Flutter, needs `watch`): `{doc, where}` with `$params`; Realtime

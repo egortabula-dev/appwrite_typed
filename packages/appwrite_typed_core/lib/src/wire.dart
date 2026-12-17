@@ -137,6 +137,20 @@ abstract final class WireQuery {
   /// `orderDesc`.
   static String orderDesc(String attribute) => _wire('orderDesc', attribute);
 
+  /// `on`: the column [left] of the rows read equals [right], a column of
+  /// a joined table.
+  static String on(String left, String right) =>
+      _wire('on', null, [left, '=', right]);
+
+  /// A join of [table] under [alias], by [method] (`join`, `leftJoin`),
+  /// matching rows by [on], each a query of [WireQuery.on].
+  static String join(
+    String method,
+    String table,
+    String alias,
+    List<String> on,
+  ) => _wire(method, table, [alias, ...on.map(jsonDecode)]);
+
   /// `orderRandom`.
   static String orderRandom() => _wire('orderRandom');
 

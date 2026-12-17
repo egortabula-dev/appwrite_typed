@@ -22,6 +22,7 @@ class UserStats with UserStatsMappable {
     this.oldest = const Option.none(),
     this.totalHeight = const Option.none(),
     this.firstCreatedAt = const Option.none(),
+    this.ageSpread = const Option.none(),
   });
 
   /// Deserialization factory from [Map].
@@ -48,4 +49,7 @@ class UserStats with UserStatsMappable {
 
   /// The smallest `$createdAt`.
   final Option<DateTime> firstCreatedAt;
+
+  /// The standard deviation of `age`, the rows taken as a sample.
+  final Option<double> ageSpread;
 }

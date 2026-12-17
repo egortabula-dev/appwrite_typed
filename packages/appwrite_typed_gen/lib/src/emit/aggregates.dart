@@ -15,14 +15,53 @@ enum _Function {
   min,
   max,
   stddev,
-  variance;
+  stddevPop,
+  stddevSamp,
+  variance,
+  varPop,
+  varSamp,
+  bitAnd,
+  bitOr,
+  bitXor;
 
   /// Whether the function gives a number of rows, which is never missing.
   bool get counts => this == count || this == countDistinct;
 
+  /// Whether the function gives a spread of the values, a double.
+  bool get spreads => const {
+    stddev, stddevPop, stddevSamp, variance, varPop, varSamp, //
+  }.contains(this);
+
+  /// Whether the function works on the bits of integers.
+  bool get isBitwise => this == bitAnd || this == bitOr || this == bitXor;
+
   /// Whether the function only works on numbers.
-  bool get needsNumber =>
-      this == sum || this == avg || this == stddev || this == variance;
+  bool get needsNumber => this == sum || this == avg || spreads;
+}
+
+/// A column an aggregate uses: of the table itself, or of a joined one.
+class _Column {
+  const _Column(this.column, {this.join});
+
+  final ColumnIR column;
+
+  /// The join the column comes through, or null for one of the table.
+  final JoinIR? join;
+
+  /// The key the server knows it by: `age`, or `author.age`.
+  String get key => join == null ? column.key : '${join!.alias}.${column.key}';
+
+  /// The name of the field of the result: `age`, or `authorAge`.
+  String get name =>
+      join == null ? column.name : '${join!.alias}${pascal(column.name)}';
+
+  /// The table the column is of.
+  String get tableId => column.owner.id;
+
+  /// Whether every row has a value: a column of a row a left join may not
+  /// find has none.
+  bool get isPresent =>
+      column.isPresent && join?.spec.kind != JoinSpecKind.left;
 }
 
 /// One value an aggregate query computes: `averageAge: avg(age)`.
@@ -33,10 +72,14 @@ class _Value {
     required this.column,
     required this.type,
     this.enumName,
+    this.tableId = '',
   });
 
   final String alias;
   final _Function function;
+
+  /// The table the column is of.
+  final String tableId;
 
   /// The column key the function is applied to, or `*`.
   final String column;
@@ -64,7 +107,17 @@ class _Value {
     _Function.min => 'The smallest `$column`.',
     _Function.max => 'The largest `$column`.',
     _Function.stddev => 'The standard deviation of `$column`.',
+    _Function.stddevPop =>
+      'The standard deviation of `$column` over all the rows.',
+    _Function.stddevSamp =>
+      'The standard deviation of `$column`, the rows taken as a sample.',
     _Function.variance => 'The variance of `$column`.',
+    _Function.varPop => 'The variance of `$column` over all the rows.',
+    _Function.varSamp =>
+      'The variance of `$column`, the rows taken as a sample.',
+    _Function.bitAnd => 'The bitwise AND of `$column`.',
+    _Function.bitOr => 'The bitwise OR of `$column`.',
+    _Function.bitXor => 'The bitwise XOR of `$column`.',
   };
 }
 
@@ -79,6 +132,18 @@ class AggregateIR {
         span: at.span,
       );
     }
+    final filters = QueryIR(
+      QuerySpec(
+        name: spec.name,
+        doc: '',
+        where: spec.where,
+        orderBy: const [],
+        joins: spec.joins,
+        span: spec.span,
+      ),
+      table,
+    );
+    joins = filters.joins;
     _groups = [
       for (final key in spec.groupBy) _groupColumn(key.value, at.at(key.span)),
     ];
@@ -86,16 +151,6 @@ class AggregateIR {
       for (final MapEntry(key: alias, value: expression) in spec.select.entries)
         _value(alias, expression.value, at.at(expression.span)),
     ];
-    final filters = QueryIR(
-      QuerySpec(
-        name: spec.name,
-        doc: '',
-        where: spec.where,
-        orderBy: const [],
-        span: spec.span,
-      ),
-      table,
-    );
     _where = filters.where;
     parameters.addAll(filters.parameters);
     optional.addAll(filters.optional);
@@ -117,7 +172,10 @@ class AggregateIR {
   /// The parameters the filters take as optional, `$?name`.
   final Set<String> optional = {};
 
-  late final List<ColumnIR> _groups;
+  /// The tables joined to the rows computed over, in order.
+  late final List<JoinIR> joins;
+
+  late final List<_Column> _groups;
   late final List<_Value> _values;
   late final List<String> _where;
   late final List<String> _having;
@@ -129,14 +187,45 @@ class AggregateIR {
   /// Whether the query returns one result per group, not one in total.
   bool get isGrouped => _groups.isNotEmpty;
 
-  ColumnIR _groupColumn(String key, At at) {
-    final column = table.columns.where((c) => c.key == key).firstOrNull;
+  /// The column [key] names: `age` of the table, or `author.age` of the
+  /// table joined as `author`. Null when there is none.
+  _Column? _find(String key, At at) {
+    final dot = key.indexOf('.');
+    if (dot < 0) {
+      final column = table.columns.where((c) => c.key == key).firstOrNull;
+      return column == null ? null : _Column(column);
+    }
+    final join = joins
+        .where((j) => j.alias == key.substring(0, dot))
+        .firstOrNull;
+    if (join == null) {
+      throw GenerationException(
+        '$at: `${key.substring(0, dot)}` is not a join of this aggregate. '
+        'Join a table under `joins` to use its columns.',
+        span: at.span,
+      );
+    }
+    final rest = key.substring(dot + 1);
+    final column = join.joined.columns.where((c) => c.key == rest).firstOrNull;
     if (column == null) {
+      throw GenerationException(
+        '$at: table `${join.joined.id}`, joined as `${join.alias}`, has no '
+        'column `$rest`.',
+        span: at.span,
+      );
+    }
+    return _Column(column, join: join);
+  }
+
+  _Column _groupColumn(String key, At at) {
+    final found = _find(key, at);
+    if (found == null) {
       throw GenerationException(
         '$at: table `${table.id}` has no column `$key` to group by.',
         span: at.span,
       );
     }
+    final column = found.column;
     if (column.kind == Kind.relation ||
         column.kind == Kind.geometry ||
         column.isArray) {
@@ -147,7 +236,7 @@ class AggregateIR {
       );
     }
     _refuseConverted(column, at);
-    return column;
+    return found;
   }
 
   _Value _value(String alias, String expression, At at) {
@@ -200,7 +289,8 @@ class AggregateIR {
       );
     }
     final system = {r'$createdAt': 'DateTime', r'$updatedAt': 'DateTime'};
-    final column = table.columns.where((c) => c.key == key).firstOrNull;
+    final found = _find(key, at);
+    final column = found?.column;
     if (column == null && !system.containsKey(key)) {
       throw GenerationException(
         '$at: table `${table.id}` has no column `$key`.',
@@ -230,6 +320,13 @@ class AggregateIR {
         span: at.span,
       );
     }
+    if (function.isBitwise && column?.kind != Kind.integer) {
+      throw GenerationException(
+        '$at: `${function.name}` works on the bits of integers, and `$key` '
+        'is not an integer column.',
+        span: at.span,
+      );
+    }
     if ((function == _Function.min || function == _Function.max) &&
         column?.kind == Kind.boolean) {
       throw GenerationException(
@@ -241,9 +338,17 @@ class AggregateIR {
       alias: alias,
       function: function,
       column: key,
+      tableId: found?.tableId ?? table.id,
       type: switch (function) {
         _Function.count || _Function.countDistinct => 'int',
-        _Function.avg || _Function.stddev || _Function.variance => 'double',
+        _Function.avg ||
+        _Function.stddev ||
+        _Function.stddevPop ||
+        _Function.stddevSamp ||
+        _Function.variance ||
+        _Function.varPop ||
+        _Function.varSamp => 'double',
+        _Function.bitAnd || _Function.bitOr || _Function.bitXor => 'int',
         _Function.sum => column!.writeType,
         _Function.min || _Function.max => column?.readType ?? system[key]!,
       },
@@ -335,8 +440,9 @@ class AggregateIR {
     return 'Query.$method(${literal(tokens.first)})';
   }
 
-  String _groupType(ColumnIR column) =>
-      column.isPresent ? column.readType : 'Option<${column.readType}>';
+  String _groupType(_Column group) => group.isPresent
+      ? group.column.readType
+      : 'Option<${group.column.readType}>';
 
   /// `user_stats.dart`: the model of one result.
   String emitModel(String package) {
@@ -345,24 +451,26 @@ class AggregateIR {
     // The enums the result reads: the columns it is grouped by, and the
     // columns it takes the smallest or the largest value of.
     final enums = {
-      for (final column in _groups)
-        if (column.kind == Kind.enumeration) column.enumName,
+      for (final group in _groups)
+        if (group.column.kind == Kind.enumeration) group.column.enumName,
       for (final value in _values) ?value.enumName,
     };
     final unknowns = [
-      for (final column in _groups)
-        if (column.kind == Kind.enumeration)
+      for (final group in _groups)
+        if (group.column.kind == Kind.enumeration)
           unknownElement(
-            column.name,
-            optional: !column.isPresent,
-            one: unknownEnum('${table.id}.${column.key}'),
+            group.name,
+            optional: !group.isPresent,
+            one: unknownEnum('${group.tableId}.${group.column.key}'),
           ),
       for (final value in _values)
         if (value.enumName != null)
           unknownElement(
             value.alias,
             optional: value.isOptional,
-            one: unknownEnum('${table.id}.${value.column}'),
+            one: unknownEnum(
+              '${value.tableId}.${value.column.split('.').last}',
+            ),
           ),
     ];
     final uris = {
@@ -415,6 +523,7 @@ ${unknownValuesGetter(unknowns, 'this result')}}
       for (final filter in _where) '$filter,',
     ].join();
     final queries = [
+      for (final join in joins) '${join.field}.toQuery(),',
       if (_where.isEmpty && table.spec.where.isNotEmpty)
         '...filterQueries(_where),'
       else if (filters.isNotEmpty)
@@ -452,8 +561,11 @@ ${unknownValuesGetter(unknowns, 'this result')}}
     ];
     // A method without parameters has no braces at all: `{}` is not valid.
     final signature = named.isEmpty ? '' : '{${named.join('\n')}}';
+    final declarations = [
+      for (final join in joins) '${join.declaration(table)}\n',
+    ].join();
     return '''
-  ${docComment(doc, indent: 2)}
+$declarations  ${docComment(doc, indent: 2)}
   TaskEither<${failure}Exception, ${isGrouped ? 'List<$model>' : model}>
   ${spec.name}($signature) =>
       TaskEither.tryCatch(

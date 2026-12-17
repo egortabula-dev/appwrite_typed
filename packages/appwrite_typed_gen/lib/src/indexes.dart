@@ -203,9 +203,13 @@ List<IndexNeed> needsOfQuery(QuerySpec query, TableIR table) {
     ];
   }
   return [
-    ...reader.read(query.where, table, [
-      for (final sort in query.orderBy) sort.value,
-    ]),
+    ...reader.read(
+      query.where,
+      table,
+      [for (final sort in query.orderBy) sort.value],
+      joins: _joinedTables(query.joins, table),
+    ),
+    ...reader.joinNeeds(query.joins, table),
     // The related rows a relationship loads are found by filters of their
     // own, in the related table.
     for (final MapEntry(:key, value: load) in query.relations.entries)
@@ -222,11 +226,24 @@ List<IndexNeed> needsOfQuery(QuerySpec query, TableIR table) {
 
 /// What [aggregate] of [table] needs: the rows it counts are found by its
 /// `where`.
-List<IndexNeed> needsOfAggregate(AggregateSpec aggregate, TableIR table) =>
-    _Reader(
-      '${table.id}.${aggregate.name}',
-      aggregate.span,
-    ).read(aggregate.where, table, const []);
+List<IndexNeed> needsOfAggregate(AggregateSpec aggregate, TableIR table) {
+  final reader = _Reader('${table.id}.${aggregate.name}', aggregate.span);
+  return [
+    ...reader.read(
+      aggregate.where,
+      table,
+      const [],
+      joins: _joinedTables(aggregate.joins, table),
+    ),
+    ...reader.joinNeeds(aggregate.joins, table),
+  ];
+}
+
+/// The tables [joins] join to [table], by alias. The joins are known to fit
+/// the schema.
+Map<String, TableIR> _joinedTables(List<JoinSpec> joins, TableIR table) => {
+  for (final join in joins) join.alias: table.peers[join.table.value]!,
+};
 
 /// The filters that all have to match.
 final class _Filters {
@@ -253,11 +270,36 @@ final class _Reader {
   /// the rows only when nothing else does.
   final _loose = <List<_Filters>>[];
 
+  /// The tables joined to the rows read, by alias: a filter by one of
+  /// their columns is found by an index of that table.
+  Map<String, TableIR> _joins = const {};
+
+  /// What the joins need: the rows of a joined table are found by the
+  /// column [JoinSpec.on] matches. The id and a relationship have an index
+  /// of the server's already.
+  List<IndexNeed> joinNeeds(List<JoinSpec> joins, TableIR table) => [
+    for (final join in joins)
+      for (final (_, right) in join.on)
+        if (table.peers[join.table.value] case final joined?)
+          if (_lengthOf(right.value, joined) != null &&
+              right.value != r'$id' &&
+              !right.value.startsWith(r'$'))
+            IndexNeed._(
+              tableId: joined.id,
+              query: query,
+              span: right.span ?? span,
+              ideal: IndexSchema([right.value]),
+              equal: {right.value},
+            ),
+  ];
+
   List<IndexNeed> read(
     List<Condition> where,
     TableIR table,
-    List<String> orderBy,
-  ) {
+    List<String> orderBy, {
+    Map<String, TableIR> joins = const {},
+  }) {
+    _joins = joins;
     final filters = _Filters();
     for (final condition in where) {
       _condition(condition, table, filters, isLoose: false);
@@ -268,7 +310,10 @@ final class _Reader {
           final column,
           final direction,
         ])
-          column: direction == 'desc',
+          // A sort by a column of a joined row is no help to an index of
+          // this table.
+          if (!_joins.containsKey(column.split('.').first))
+            column: direction == 'desc',
     };
     if (filters.isEmpty && sorted.isEmpty) {
       for (final branches in _loose) {
@@ -329,6 +374,21 @@ final class _Reader {
       RegExp(r'\s+'),
     );
     final dot = path.indexOf('.');
+    final joined = dot > 0 ? _joins[path.substring(0, dot)] : null;
+    if (joined != null) {
+      // The joined rows are found by an index of their own table.
+      final inner = _Filters();
+      final joins = _joins;
+      _joins = const {};
+      _comparison(
+        [path.substring(dot + 1), operator, ...values].join(' '),
+        joined,
+        inner,
+      );
+      _joins = joins;
+      if (_needOf(inner, const {}, joined) case final need?) _needs.add(need);
+      return;
+    }
     if (dot > 0) {
       final related = table.columns
           .firstWhere((column) => column.key == path.substring(0, dot))

@@ -707,6 +707,9 @@ class TableIR {
   /// The columns, in server order.
   late final List<ColumnIR> columns;
 
+  /// Every table of the package, by id: what a join of a query can reach.
+  late final Map<String, TableIR> peers;
+
   /// The table id.
   String get id => schema.id;
 
@@ -846,6 +849,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
   }
   problems.throwIfAny();
   for (final table in tables.values) {
+    table.peers = tables;
     final chosen = table.spec.columns?.map((column) => column.value).toSet();
     problems.guard(
       () => table.columns = [

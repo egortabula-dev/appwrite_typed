@@ -25,8 +25,78 @@ const _dates = ListColumn<_Post, DateTime>('dates');
 const _roles = ListColumn<_Post, _Role>('roles');
 const _author = RelationColumn<_Post, _Author>('author');
 const _name = StringColumn<_Author>('name');
+const _age = NumColumn<_Author, int>('age');
+const _byAuthor = Join<_Post, _Author>(
+  table: 'users',
+  alias: 'author',
+  on: [('author', r'$id')],
+);
 
 void main() {
+  group('a join', () {
+    test('is sent as the join of the table under its alias', () {
+      expect(
+        _byAuthor.toQuery(),
+        WireQuery.join('join', 'users', 'author', [
+          WireQuery.on('author', r'author.$id'),
+        ]),
+      );
+      expect(
+        const Join<_Post, _Author>(
+          table: 'users',
+          alias: 'a',
+          on: [('author', r'$id'), ('team', 'team')],
+          kind: JoinKind.left,
+        ).toQuery(),
+        WireQuery.join('leftJoin', 'users', 'a', [
+          WireQuery.on('author', r'a.$id'),
+          WireQuery.on('team', 'a.team'),
+        ]),
+      );
+    });
+
+    test('filters and sorts by the columns of the joined row', () {
+      expect(
+        _byAuthor.where(_name.equal('Ann')).toQuery(),
+        Some(WireQuery.equal('author.name', 'Ann')),
+      );
+      expect(
+        Filter.or([
+          _byAuthor.where(_age.greaterThan(1)),
+          _title.isNull(),
+        ]).toQuery(),
+        Some(
+          WireQuery.or([
+            WireQuery.greaterThan('author.age', 1),
+            WireQuery.isNull('title'),
+          ]),
+        ),
+      );
+      expect(_byAuthor.where(Filter.or<_Author>([])).toQuery(), const None());
+      expect(
+        _byAuthor.sort(_age.desc).toQuery(),
+        WireQuery.orderDesc('author.age'),
+      );
+    });
+
+    test('goes after the select of the read', () {
+      expect(
+        rowQueries<_Post, String>(
+          select: ['*'],
+          joins: [_byAuthor],
+          where: [_byAuthor.where(_name.equal('Ann'))],
+          orderBy: [_byAuthor.sort(_age.asc)],
+        ),
+        [
+          WireQuery.select(['*']),
+          _byAuthor.toQuery(),
+          WireQuery.equal('author.name', 'Ann'),
+          WireQuery.orderAsc('author.age'),
+        ],
+      );
+    });
+  });
+
   group('a group', () {
     test('of two filters or more is sent as it is', () {
       expect(

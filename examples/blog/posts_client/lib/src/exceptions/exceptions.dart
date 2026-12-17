@@ -2,6 +2,7 @@
 // Do not edit by hand: the next run overwrites this file.
 // dart format off
 
+export 'aggregate_posts_exception.dart';
 export 'create_comment_exception.dart';
 export 'create_post_exception.dart';
 export 'decrement_post_exception.dart';

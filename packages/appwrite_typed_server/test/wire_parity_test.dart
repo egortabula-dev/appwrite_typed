@@ -261,6 +261,29 @@ final _queries = <(String, String Function(), String Function())>[
   ('orderDesc', () => WireQuery.orderDesc('a'), () => Query.orderDesc('a')),
   ('orderRandom', WireQuery.orderRandom, Query.orderRandom),
   (
+    'on',
+    () => WireQuery.on('user', r'u.$id'),
+    () => Query.on('user', r'u.$id'),
+  ),
+  (
+    'join',
+    () => WireQuery.join('join', 'users', 'u', [
+      WireQuery.on('user', r'u.$id'),
+      WireQuery.on('team', 'u.team'),
+    ]),
+    () => Query.join('users', 'u', [
+      Query.on('user', r'u.$id'),
+      Query.on('team', 'u.team'),
+    ]),
+  ),
+  (
+    'leftJoin',
+    () => WireQuery.join('leftJoin', 'users', 'u', [
+      WireQuery.on('user', r'u.$id'),
+    ]),
+    () => Query.leftJoin('users', 'u', [Query.on('user', r'u.$id')]),
+  ),
+  (
     'cursorBefore',
     () => WireQuery.cursorBefore('x'),
     () => Query.cursorBefore('x'),

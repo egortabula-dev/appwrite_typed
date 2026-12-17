@@ -344,6 +344,45 @@ posts.getPostsByUser(userId: authorId);  // AuthorId
   ceiling: only for tables known to be small. Not with `limit` or `by`.
 - Example: `authors.getEveryAuthor()` in `posts_client`.
 
+### Joins (Appwrite 2.8)
+
+`joins` adds rows of another table, matched on equal columns, and lets
+`where` and `orderBy` use their columns as `<alias>.<column>`:
+
+```yaml
+posts:
+  queries:
+    getPostsByAuthorAge:
+      joins:
+        author: {table: users, on: user == $id}       # kind: inner (default)
+      where: [author.age >= $minAge]
+      orderBy: [{author.age: desc}]
+    getPostsWithoutAuthor:
+      joins:
+        author: {table: users, on: user == $id, kind: left}
+      where: [author.$id isNull]
+```
+
+- The method still returns the table's own rows (`PartialList<PostDocument>`):
+  the join only picks and orders them. To read the related row use
+  `relations`.
+- `on`: `<own column> == <joined column>`, or a list of pairs; a relationship
+  holds an id, so compare it with `$id`. The left side may be a column of an
+  earlier join (`author.team == $id`). The joined table must be in the
+  package's spec (`client: false` is fine).
+- `inner` drops rows without a match; `left` keeps them with empty joined
+  columns.
+- The joined table's permissions apply: rows whose match the reader cannot
+  see are dropped (inner) or unmatched (left).
+- A join on a non-unique column can return a row once per match.
+- Refused: an alias equal to an own column, a table outside the spec, pairs
+  that can never match, `search` on a joined column, paths deeper than one
+  dot, joins with `by`/`orCreate`. `rightJoin`, `fullOuterJoin`, `crossJoin`
+  are not supported.
+- In Dart the client keeps a `static const Join<PostDocument, AuthorDocument>` and filters
+  with `join.where(AuthorFields.age.greaterThan(30))`, `join.sort(...)`;
+  `rowQueries(joins: [...])` sends it.
+
 ## One row by a unique column: `by`
 
 ```yaml
@@ -710,15 +749,20 @@ users.countUsersByGender(minCount: 5, limit: 25);
 ```
 
 - Functions: `count(*)`, `count(col)`, `countDistinct(col)` → `int`; `sum` →
-  `Option<int|double>`; `avg`, `stddev`, `variance` → `Option<double>`; `min`,
-  `max` (number, date, string, enum) → `Option` of the column type. Everything
-  but counts is `Option`: with no matching rows the server sends them empty.
+  `Option<int|double>`; `avg`, `stddev`, `stddevPop`, `stddevSamp`,
+  `variance`, `varPop`, `varSamp` → `Option<double>`; `bitAnd`, `bitOr`,
+  `bitXor` (integer columns) → `Option<int>`; `min`, `max` (number, date,
+  string, enum) → `Option` of the column type. Everything but counts is
+  `Option`: with no matching rows the server sends them empty.
+- `joins` works as in named queries; joined columns go into `where`,
+  `groupBy`, functions and `orderBy`. `groupBy: [author.gender]` gives the
+  field `authorGender`; with `kind: left` it is an `Option`.
 - Without `groupBy` one object; with it a list and a `limit` parameter
   (default 25).
 - `AggregateUsersException`: `NoConnection`, `TimedOut`, `Forbidden`,
   `Rejected`, `MalformedRow`, `RateLimited`, `ServerError`, `Unexpected`.
 - Sent with `createQuery` (body, not URL). The table's `where` applies.
-- Not supported: `stddevPop`, `varPop`, bitwise, `distinct`, joins.
+- Not supported: `distinct`.
 
 ## Transactions
 
@@ -1015,7 +1059,7 @@ only reads; writes never. Details: [errors.md](errors.md).
 - Reads inside a transaction (`getRow`/`listRows` with `transactionId`); bulk
   operations inside a transaction; bulk operations on tables with
   relationships. Use `commit`/`staged` row by row.
-- Joins, `exists`, `elemMatch`, `stddevPop`/`varPop`/bitwise aggregates, `distinct`.
+- `rightJoin`, `fullOuterJoin`, `crossJoin`, `exists`, `elemMatch`, `distinct`.
 - Sorting by array, relation, JSON or geometry; geometry arrays.
 - Lists use `listRows` (query in the URL); a very long `isIn`/`isNotIn` can hit
   the 4096-character query limit → `Rejected`.

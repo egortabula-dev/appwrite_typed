@@ -87,7 +87,8 @@ errors.md). Do not edit generated files: the next `generate` overwrites them.
 | Load related rows | Yes, up to **two levels**; to-many with `where`/`orderBy`/`limit` only inside a named query (tables.md) |
 | Third level of relations, a relation back to the row being read | **No**: rejected by the generator. Read in a second call |
 | Full-text `search` on a column of a related row | **No**: the server refuses it (400). Search in the related table's client |
-| Aggregates (count, sum, avg, min, max, stddev, variance, groupBy, having) | Yes: `aggregates` in the spec (tables.md) |
+| Aggregates (count, sum, avg, min, max, stddev, variance and their Pop/Samp forms, bitwise, groupBy, having) | Yes: `aggregates` in the spec (tables.md) |
+| Joins (`join`, `leftJoin`; Appwrite 2.8) | Yes: `joins` in named queries and aggregates (tables.md) |
 | Row permissions | Flutter: through `permissions:` of create/update/upsert. Server: also the `permissions` operation (get/replace) |
 | Bulk `createRows`, `upsertRows`, `updateRows`, `deleteRows` | Server packages only (`target: server`), and **not** on tables with relationship columns (server refuses). Flutter: loop or a transaction |
 | JSON in a text column, `Uri`, `Duration` columns | Yes: `json`, `structs`, `convert` (spec.md) |
@@ -113,7 +114,8 @@ server):
 | Sort | `orderAsc`, `orderDesc`, `orderRandom` |
 | Pages | `limit`, `offset`, `cursorAfter`, `cursorBefore` |
 | Relations | `relation.where(...)`; `relation.rows(...)` with `where`/`orderBy`/`limit` in named queries |
-| Aggregates | `count`, `countDistinct`, `sum`, `avg`, `min`, `max`, `stddev`, `variance`, `groupBy`, `having` via spec `aggregates` |
+| Aggregates | `count`, `countDistinct`, `sum`, `avg`, `min`, `max`, `stddev`, `stddevPop`, `stddevSamp`, `variance`, `varPop`, `varSamp`, `bitAnd`, `bitOr`, `bitXor`, `groupBy`, `having` via spec `aggregates` |
+| Joins | `join`, `leftJoin`, `on` via spec `joins` |
 | Vectors | `vectorCosine`, `vectorDot`, `vectorEuclidean` via `nearest` and `VectorMeasure` |
 
 `createdBefore/After/Between`, `updatedBefore/After/Between`: no own methods;
@@ -124,8 +126,8 @@ Not supported:
 | Methods | Why / instead |
 |---|---|
 | `select` as a call argument | Declare columns in the spec |
-| `stddevPop`, `stddevSamp`, `varPop`, `varSamp`, `bitAnd`, `bitOr`, `bitXor`, `distinct` | Not needed so far; `stddev`/`variance` cover the main case. Raw SDK `createQuery` if you must |
-| `join`, `leftJoin`, `rightJoin`, `fullOuterJoin`, `crossJoin`, `on` | Use relationships, or two reads |
+| `distinct` | Not needed so far. Raw SDK `createQuery` if you must |
+| `rightJoin`, `fullOuterJoin`, `crossJoin` | Rows without a row of the table itself do not fit its model. Use `join`/`leftJoin` from the other table |
 | `exists`, `notExists`, `elemMatch` | For schemaless tables and arrays of objects; not applicable |
 | Filtering or sorting by JSON column content | Only `isNull`/`isNotNull` on JSON columns |
 | Filter through two relations | Rejected; restructure the query |

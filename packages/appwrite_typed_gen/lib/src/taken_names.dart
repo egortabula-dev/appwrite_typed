@@ -598,6 +598,8 @@ const Set<String> clientRuntimeNames = {
   'InviteToTeamUserLimitReached',
   'InviteToTeamUserNotFound',
   'IpLocation',
+  'Join',
+  'JoinKind',
   'JsonColumn',
   'JsonTextHook',
   'KnownValue',
@@ -1210,6 +1212,8 @@ const Set<String> clientRuntimeNames = {
 /// `appwrite_typed_server`: the package exports all of it. A test keeps the
 /// list equal to their sources.
 const Set<String> serverRuntimeNames = {
+  'Join',
+  'JoinKind',
   'SchemaRelationship',
   'DatabaseSchemaClient',
   'DeleteRowsWhereException',

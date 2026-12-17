@@ -62,6 +62,13 @@ class UserStatsMapper extends ClassMapperBase<UserStats> {
     opt: true,
     def: const Option.none(),
   );
+  static Option<double> _$ageSpread(UserStats v) => v.ageSpread;
+  static const Field<UserStats, Option<double>> _f$ageSpread = Field(
+    'ageSpread',
+    _$ageSpread,
+    opt: true,
+    def: const Option.none(),
+  );
 
   @override
   final MappableFields<UserStats> fields = const {
@@ -72,6 +79,7 @@ class UserStatsMapper extends ClassMapperBase<UserStats> {
     #oldest: _f$oldest,
     #totalHeight: _f$totalHeight,
     #firstCreatedAt: _f$firstCreatedAt,
+    #ageSpread: _f$ageSpread,
   };
 
   @override
@@ -85,6 +93,7 @@ class UserStatsMapper extends ClassMapperBase<UserStats> {
       oldest: data.dec(_f$oldest),
       totalHeight: data.dec(_f$totalHeight),
       firstCreatedAt: data.dec(_f$firstCreatedAt),
+      ageSpread: data.dec(_f$ageSpread),
     );
   }
 
@@ -155,6 +164,7 @@ abstract class UserStatsCopyWith<$R, $In extends UserStats, $Out>
     Option<int>? oldest,
     Option<double>? totalHeight,
     Option<DateTime>? firstCreatedAt,
+    Option<double>? ageSpread,
   });
   UserStatsCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(Then<$Out2, $R2> t);
 }
@@ -176,6 +186,7 @@ class _UserStatsCopyWithImpl<$R, $Out>
     Option<int>? oldest,
     Option<double>? totalHeight,
     Option<DateTime>? firstCreatedAt,
+    Option<double>? ageSpread,
   }) => $apply(
     FieldCopyWithData({
       if (count != null) #count: count,
@@ -185,6 +196,7 @@ class _UserStatsCopyWithImpl<$R, $Out>
       if (oldest != null) #oldest: oldest,
       if (totalHeight != null) #totalHeight: totalHeight,
       if (firstCreatedAt != null) #firstCreatedAt: firstCreatedAt,
+      if (ageSpread != null) #ageSpread: ageSpread,
     }),
   );
   @override
@@ -196,6 +208,7 @@ class _UserStatsCopyWithImpl<$R, $Out>
     oldest: data.get(#oldest, or: $value.oldest),
     totalHeight: data.get(#totalHeight, or: $value.totalHeight),
     firstCreatedAt: data.get(#firstCreatedAt, or: $value.firstCreatedAt),
+    ageSpread: data.get(#ageSpread, or: $value.ageSpread),
   );
 
   @override

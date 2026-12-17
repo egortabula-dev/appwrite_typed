@@ -122,11 +122,157 @@ class _Target {
   };
 }
 
+/// What a column holds, as far as `on` of a join compares it: two columns
+/// match when they hold the same kind of value. A relationship holds the id
+/// of the related row, and the id of a row is text.
+String? _joinable(String key, TableIR table) {
+  switch (key) {
+    case r'$id':
+      return 'text';
+    case r'$createdAt' || r'$updatedAt':
+      return 'date';
+  }
+  final column = table.columns.where((c) => c.key == key).firstOrNull;
+  if (column == null || column.isArray) return null;
+  return switch (column.kind) {
+    Kind.string || Kind.enumeration || Kind.relation => 'text',
+    Kind.integer || Kind.float => 'number',
+    Kind.datetime => 'date',
+    Kind.boolean => 'boolean',
+    Kind.geometry => null,
+  };
+}
+
+/// A table joined to the rows of a query or an aggregate.
+class JoinIR {
+  /// Translates [spec], joined to [table] after [before], for the method
+  /// [method].
+  JoinIR(this.spec, TableIR table, List<JoinIR> before, String method)
+    : field = '_$method${pascal(spec.alias)}Join' {
+    final at = At(
+      'Join `${spec.alias}` of `${table.id}.$method`',
+      spec.span,
+    );
+    if (table.columns.any((c) => c.key == spec.alias)) {
+      throw GenerationException(
+        '$at: table `${table.id}` has a column `${spec.alias}`, and a filter '
+        'by `${spec.alias}.<column>` would mean both. Choose another alias.',
+        span: at.span,
+      );
+    }
+    final found = table.peers[spec.table.value];
+    if (found == null) {
+      throw GenerationException(
+        '$at: table `${spec.table.value}` is not in the spec of this '
+        'package. Add it under `tables`, with `client: false` if it needs no '
+        'client of its own.',
+        span: spec.table.span ?? at.span,
+      );
+    }
+    joined = found;
+    on = [
+      for (final (left, right) in spec.on)
+        _pair(left.value, right.value, table, before, at.at(left.span)),
+    ];
+  }
+
+  /// The declaration in the spec.
+  final JoinSpec spec;
+
+  /// The name of the constant of the client that holds the join.
+  final String field;
+
+  /// The table joined.
+  late final TableIR joined;
+
+  /// The pairs of columns that must be equal.
+  late final List<(String, String)> on;
+
+  /// The alias the columns of the joined row go under.
+  String get alias => spec.alias;
+
+  (String, String) _pair(
+    String left,
+    String right,
+    TableIR table,
+    List<JoinIR> before,
+    At at,
+  ) {
+    final dot = left.indexOf('.');
+    final earlier = dot > 0
+        ? before.where((j) => j.alias == left.substring(0, dot)).firstOrNull
+        : null;
+    if (dot > 0 && earlier == null) {
+      throw GenerationException(
+        '$at: `$left` is not a column of `${table.id}`, nor of a table joined '
+        'before this one.',
+        span: at.span,
+      );
+    }
+    final leftKey = dot > 0 ? left.substring(dot + 1) : left;
+    final leftTable = earlier?.joined ?? table;
+    final leftKind = _joinable(leftKey, leftTable);
+    if (leftKind == null) {
+      throw GenerationException(
+        '$at: `$left` cannot match a joined row: table `${leftTable.id}` has '
+        'no such column, or it holds an array or a geometry.',
+        span: at.span,
+        hint: didYouMean(leftKey, leftTable.columns.map((c) => c.key)),
+      );
+    }
+    final rightKind = _joinable(right, joined);
+    if (rightKind == null) {
+      throw GenerationException(
+        '$at: `$right` cannot match: table `${joined.id}` has no such '
+        'column, or it holds an array or a geometry.',
+        span: at.span,
+        hint: didYouMean(right, joined.columns.map((c) => c.key)),
+      );
+    }
+    if (leftKind != rightKind) {
+      throw GenerationException(
+        '$at: `$left` holds a $leftKind value and `${joined.id}.$right` a '
+        '$rightKind one: they never match.',
+        span: at.span,
+      );
+    }
+    final relation = leftTable.columns
+        .where((c) => c.key == leftKey && c.kind == Kind.relation)
+        .firstOrNull;
+    if (relation != null && (relation.related != joined || right != r'$id')) {
+      throw GenerationException(
+        '$at: the relationship `$left` holds the id of a row of '
+        '`${relation.related!.id}`: match it with `\$id` of that table.',
+        span: at.span,
+      );
+    }
+    return (left, right);
+  }
+
+  /// The constant of the client: `static const _x = Join<…>(…);`.
+  String declaration(TableIR table) {
+    final pairs = [for (final (l, r) in on) '(${literal(l)}, ${literal(r)}),'];
+    final kind = spec.kind == JoinSpecKind.left ? 'kind: JoinKind.left,' : '';
+    return '''
+/// Joins `${joined.id}` as `$alias`.
+static const $field = Join<${table.rowType}, ${joined.rowType}>(
+  table: ${literal(joined.id)},
+  alias: ${literal(alias)},
+  on: [${pairs.join()}],
+  $kind
+);
+''';
+  }
+}
+
 /// A named query translated to Dart.
 class QueryIR {
   /// Translates [spec] for [table].
   QueryIR(this.spec, TableIR table) : _isOfTable = false, _isStream = false {
     final at = At('Query `${table.id}.${spec.name}`', spec.span);
+    for (final join in spec.joins) {
+      joins.add(JoinIR(join, table, joins, spec.name));
+    }
     where = spec.by.isEmpty
         ? [for (final e in spec.where) _condition(e, table, at)]
         : _byUnique(table, at);
@@ -209,6 +355,13 @@ class QueryIR {
     orderBy = const [];
     related = const [];
   }
+
+  /// The tables joined to the rows read, in order.
+  final List<JoinIR> joins = [];
+
+  /// The join under [alias], or null.
+  JoinIR? _join(String alias) =>
+      joins.where((join) => join.alias == alias).firstOrNull;
 
   /// Whether these are the filters of the table itself, not of one query.
   final bool _isOfTable;
@@ -427,7 +580,9 @@ class QueryIR {
     Comparison(:final expression, :final span)
         when group != null &&
             !_isStream &&
-            expression.trim().split(' ').first.contains('.') =>
+            expression.trim().split(' ').first.contains('.') &&
+            _join(expression.trim().split(' ').first.split('.').first) ==
+                null =>
       throw GenerationException(
         span: span ?? at.span,
         '$at: `$expression` filters by a column of a related row, which the '
@@ -590,6 +745,36 @@ class QueryIR {
     if (_isStream) _checkOfStream(tokens, table, at);
     final path = tokens.first;
     final dot = path.indexOf('.');
+    final join = dot > 0 ? _join(path.substring(0, dot)) : null;
+    if (join != null) {
+      final rest = path.substring(dot + 1);
+      if (rest.contains('.')) {
+        throw GenerationException(
+          '$at: `$path` goes through a relationship of the joined row. A '
+          'filter takes the columns of the joined row itself.',
+          span: at.span,
+        );
+      }
+      if (tokens[1] case 'search' || 'notSearch') {
+        throw GenerationException(
+          '$at: `${tokens[1]}` does not work on `$path`: the server searches '
+          'only in columns of the table itself.',
+          span: at.span,
+        );
+      }
+      final joins = [...this.joins];
+      this.joins.clear();
+      try {
+        final inner = _filter(
+          [rest, ...tokens.skip(1)].join(' '),
+          join.joined,
+          at,
+        );
+        return '${join.field}.where($inner)';
+      } finally {
+        this.joins.addAll(joins);
+      }
+    }
     if (dot > 0) {
       final relation = _target(path.substring(0, dot), table, at).column;
       if (relation?.kind != Kind.relation) {
@@ -857,6 +1042,17 @@ class QueryIR {
         '`random`.',
         span: at.span,
       );
+    }
+    final path = tokens.first;
+    final dot = path.indexOf('.');
+    final join = dot > 0 ? _join(path.substring(0, dot)) : null;
+    if (join != null) {
+      final inner = _sort(
+        '${path.substring(dot + 1)} $direction',
+        join.joined,
+        at,
+      );
+      return '${join.field}.sort($inner)';
     }
     final target = _target(tokens.first, table, at);
     if (target.column?.conversion is JsonConversion) {
