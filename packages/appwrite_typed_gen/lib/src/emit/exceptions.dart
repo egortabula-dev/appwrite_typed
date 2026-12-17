@@ -67,12 +67,16 @@ const _noConnection = _Variant(
 
 /// [isHidden] is whether the client answers so for a row that does not match
 /// the `where` of the table.
+///
+/// An id no row can have, too long or with a character an id may not hold,
+/// is answered with `general_argument_invalid`: it is this variant as well.
 _Variant _notFound(TableIR t, {bool isHidden = false}) => _Variant(
   'NotFound',
   'No ${t.noun} with the requested id exists, or it is not '
       'readable${isHidden ? ', or it does not match the `where` of the table '
-                'in the spec' : ''}.',
-  match: _type('not_found'),
+                'in the spec' : ''}. An id no row can have, too long or with '
+      'a character an id may not hold, is not found either.',
+  match: 'AppwriteException(isNoSuchRow: true)',
 );
 
 _Variant _malformed(String row) => _Variant(

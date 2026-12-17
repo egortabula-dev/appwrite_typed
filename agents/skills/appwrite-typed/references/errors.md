@@ -545,7 +545,7 @@ both `row_*` and legacy `document_*` names are accepted):
 
 | Server answer | Variant | In |
 |---|---|---|
-| 404 `row_not_found` | `NotFound` | read, update, delete, row permissions |
+| 404 `row_not_found`; 400 `general_argument_invalid` about `rowId`, an id no row can have (over 36 characters, a character an id may not hold) | `NotFound` | read, update, delete, row permissions |
 | 401, 403 | `Forbidden` | all |
 | 403 `row_delete_restricted` | `Restricted` | delete, bulk delete |
 | 409 `row_already_exists` and other 409 | `AlreadyExists` | create, bulk create and upsert |

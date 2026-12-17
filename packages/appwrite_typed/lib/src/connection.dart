@@ -44,4 +44,26 @@ extension ServerAnswer on AppwriteException {
       code,
     _ => null,
   };
+
+  /// Whether the server answers that the row the request names is not
+  /// there: it has no row with the id, or the id is not one a row can have.
+  ///
+  /// An id of the wrong format comes back as a 400 with
+  /// `general_argument_invalid`, not as `row_not_found`. No row can have
+  /// it, so a read or a change of a row by such an id finds nothing, as
+  /// with any other id the table does not have: a token that is sometimes
+  /// an id and sometimes not is told apart from a failure without reading
+  /// the status code.
+  ///
+  /// To be read in a pattern: `AppwriteException(isNoSuchRow: true)`.
+  bool get isNoSuchRow => switch (this) {
+    AppwriteException(type: 'row_not_found' || 'document_not_found') => true,
+    AppwriteException(
+      code: 400,
+      type: 'general_argument_invalid',
+      :final message?,
+    ) =>
+      isInvalidRowIdMessage(message),
+    _ => false,
+  };
 }

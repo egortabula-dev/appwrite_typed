@@ -645,9 +645,19 @@ server.md) into the package, only for what is listed.
 |---|---|---|
 | `tables` | one per table (`report_views` -> `reportViews`), plus `transactions` | `rows.read` / `rows.write` by operation |
 | `buckets` | one per bucket (`images` -> `images`, the bucket's plural) | `files.read` / `files.write`; `tokens` -> `tokens.read`, `tokens.write` |
-| `users` | `users`: `ProjectUsersClient`; and `caller` | `users.read`, `users.write` |
-| `messaging` | `messaging`: `ProjectMessagingClient` | `messages.*`, `topics.*`, `subscribers.*` |
-| `teams` | `teams`: `ProjectTeamsClient` | `teams.read`, `teams.write` |
+| `users` | `users`: `ProjectUsersClient`; and `caller` | `users.read`, `targets.read`; without `readOnly` also `users.write`, `targets.write` |
+| `messaging` | `messaging`: `ProjectMessagingClient` | `messages.*`; with `topics` also `topics.*`, `subscribers.*` |
+| `teams` | `teams`: `ProjectTeamsClient` | `teams.read`; without `readOnly` also `teams.write` |
+
+- `users: {readOnly: true}` and `teams: {readOnly: true}` generate clients
+  with the reading methods only, and the key asks for the read scopes only.
+- `messaging: {}` with no `topics`: the client sends emails, SMS and pushes
+  to users and targets; it has no topic methods and no `topics` parameter.
+- The package's export file re-exports the fpdart types the generated code
+  answers with (`Option`, `Some`, `None`, `Either`, `TaskEither`, `Unit`,
+  `unit`, ...) and, with `uses`, `ID`, `Permission` and `Role` of
+  `dart_appwrite`: a file of the function needs no import of its own for
+  them.
 
 ```yaml
 database: production             # needed with tables

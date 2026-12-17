@@ -403,13 +403,15 @@ void main() {
     });
   });
 
-  test('the key of the function needs to read and write users and rows, '
-      'and no more', () {
+  test('the key of the function needs to read and write users, their '
+      'targets and rows, and no more', () {
     expect(reportsScopes, [
       ProjectKeyScopes.usersRead,
       ProjectKeyScopes.usersWrite,
       ProjectKeyScopes.rowsRead,
       ProjectKeyScopes.rowsWrite,
+      ProjectKeyScopes.targetsRead,
+      ProjectKeyScopes.targetsWrite,
     ]);
   });
 

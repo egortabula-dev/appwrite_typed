@@ -1,3 +1,4 @@
+import 'package:appwrite_typed_gen/src/emit/read_only.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -18,11 +19,14 @@ Map<String, String> emitMessaging(
   bool server = false,
   String userId = 'String',
 }) => {
-  'lib/src/models/messaging_topic.dart': _emitTopics(spec),
+  if (spec.topics.isNotEmpty)
+    'lib/src/models/messaging_topic.dart': _emitTopics(spec),
   if (spec.push.isNotEmpty) 'lib/src/models/push_data.dart': _emitPush(spec),
   if (server)
     'lib/src/project_messaging_client.dart': observe(
-      _emitServerClient(spec, package, userId),
+      spec.topics.isEmpty
+          ? _withoutTopics(_emitServerClient(spec, package, userId))
+          : _emitServerClient(spec, package, userId),
       clients: const {
         'ProjectMessagingClient': ObservedTarget(
           kind: 'messaging',
@@ -367,9 +371,21 @@ String _emitServerClient(MessagingSpec spec, String package, String userId) {
   final dataUpdateArg = typed
       ? 'data: data.map((data) => data.toData()),'
       : 'data: data,';
-  const topicsArg = '[for (final topic in topics) topic.id]';
-  const topicsUpdate =
-      'topics.map((topics) => [for (final topic in topics) topic.id])';
+  // Without topics in the spec the messages go to users and targets alone.
+  final hasTopics = spec.topics.isNotEmpty;
+  final topicsParam = hasTopics
+      ? 'List<MessagingTopic> topics = const [],'
+      : '';
+  final topicsUpdateParam = hasTopics
+      ? 'Option<List<MessagingTopic>> topics = const Option.none(),'
+      : '';
+  final topicsArg = hasTopics
+      ? '[for (final topic in topics) topic.id]'
+      : 'const []';
+  final topicsUpdate = hasTopics
+      ? 'topics.map((topics) => [for (final topic in topics) topic.id])'
+      : 'const Option.none()';
+  final toTopics = hasTopics ? '[topics], ' : '';
   return '''
 ${imports([
     'package:appwrite/appwrite.dart',
@@ -379,25 +395,24 @@ ${imports([
   ])}
 
 /// Client for messaging on the server: sends emails, text messages and
-/// pushes, and manages the topics of the spec and their subscribers.
+/// pushes${hasTopics ? ', and manages the topics of the spec and their subscribers' : ''}.
 ///
-/// A message goes to topics, to users (to each of their targets of its
+/// A message goes to ${hasTopics ? 'topics, to ' : ''}users (to each of their targets of its
 /// kind) and to targets at once. The project needs an enabled provider of
 /// the kind, or the message ends `failed`. ${typed ? 'The data of a push is a [PushData] of the spec.' : ''}
 ///
-/// The key needs the `messages`, `topics`, `subscribers` and `targets`
+/// The key needs the ${hasTopics ? '`messages`, `topics`, `subscribers` and `targets`' : '`messages` and `targets`'}
 /// scopes it uses, `.read` to read and `.write` to change.
 class ProjectMessagingClient {
   /// Creates a [ProjectMessagingClient].
   ProjectMessagingClient({required Messaging messaging})
-    : _messages = ProjectMessages(messaging: messaging),
-      _topics = ProjectTopics(messaging: messaging);
+    : _messages = ProjectMessages(messaging: messaging)${hasTopics ? ',\n_topics = ProjectTopics(messaging: messaging)' : ''};
 
   final ProjectMessages _messages;
 
-  final ProjectTopics _topics;
+  ${hasTopics ? 'final ProjectTopics _topics;' : ''}
 
-  /// Sends an email with [subject] and [content] to [topics], [users],
+  /// Sends an email with [subject] and [content] to $toTopics[users],
   /// [targets] and the addresses [emails].
   ///
   /// [cc] and [bcc] are targets that get copies. Without [id] the server
@@ -406,7 +421,7 @@ class ProjectMessagingClient {
     required String subject,
     required String content,
     bool html = false,
-    List<MessagingTopic> topics = const [],
+    $topicsParam
     List<$userId> users = const [],
     List<TargetId> targets = const [],
     List<String> emails = const [],
@@ -434,11 +449,11 @@ class ProjectMessagingClient {
     delivery: delivery,
   );
 
-  /// Sends a text message with [content] to [topics], [users] and
+  /// Sends a text message with [content] to $toTopics[users] and
   /// [targets].
   TaskEither<SendProjectMessageException, ProjectMessage> sendSms({
     required String content,
-    List<MessagingTopic> topics = const [],
+    $topicsParam
     List<$userId> users = const [],
     List<TargetId> targets = const [],
     Option<MessageId> id = const Option.none(),
@@ -452,7 +467,7 @@ class ProjectMessagingClient {
     delivery: delivery,
   );
 
-  /// Sends a push to [topics], [users] and [targets].
+  /// Sends a push to $toTopics[users] and [targets].
   ///
   /// [data] is what the application gets with the push. A push with
   /// neither [title] nor [body] is silent: only [data] arrives.
@@ -460,7 +475,7 @@ class ProjectMessagingClient {
     Option<String> title = const Option.none(),
     Option<String> body = const Option.none(),
     $dataParam
-    List<MessagingTopic> topics = const [],
+    $topicsParam
     List<$userId> users = const [],
     List<TargetId> targets = const [],
     Option<String> action = const Option.none(),
@@ -505,7 +520,7 @@ class ProjectMessagingClient {
     Option<String> subject = const Option.none(),
     Option<String> content = const Option.none(),
     Option<bool> html = const Option.none(),
-    Option<List<MessagingTopic>> topics = const Option.none(),
+    $topicsUpdateParam
     Option<List<$userId>> users = const Option.none(),
     Option<List<TargetId>> targets = const Option.none(),
     Option<List<String>> emails = const Option.none(),
@@ -537,7 +552,7 @@ class ProjectMessagingClient {
   TaskEither<UpdateProjectMessageException, ProjectMessage> updateSms(
     MessageId messageId, {
     Option<String> content = const Option.none(),
-    Option<List<MessagingTopic>> topics = const Option.none(),
+    $topicsUpdateParam
     Option<List<$userId>> users = const Option.none(),
     Option<List<TargetId>> targets = const Option.none(),
     Option<MessageDelivery> delivery = const Option.none(),
@@ -557,7 +572,7 @@ class ProjectMessagingClient {
     Option<String> title = const Option.none(),
     Option<String> body = const Option.none(),
     $dataUpdateParam
-    Option<List<MessagingTopic>> topics = const Option.none(),
+    $topicsUpdateParam
     Option<List<$userId>> users = const Option.none(),
     Option<List<TargetId>> targets = const Option.none(),
     Option<String> action = const Option.none(),
@@ -730,3 +745,12 @@ class ProjectMessagingClient {
 }
 ''';
 }
+
+/// [client], the client of messaging on the server, without the methods on
+/// topics: for a spec that lists none.
+String _withoutTopics(String client) => withoutMethods(
+  client,
+  client: 'ProjectMessagingClient',
+  where: (method) =>
+      method.contains('MessagingTopic') || method.contains('_topics'),
+);

@@ -306,7 +306,7 @@ the generated API already offers starts at step 5.
 | Keeping function clients or `AppwriteServer` in a global | the execution key lives one execution | build them per execution (`clients(request)`) |
 | Language features newer than Dart 3.8 in a function or `target: server` package | an Appwrite runtime on Dart 3.8 cannot build it | keep to 3.8 there |
 | Editing a file under a generated `lib/`, or the snapshot | the next `generate` / `pull` deletes the edit | change the spec, or the server and `pull` |
-| `generate --no-build` and stopping there | no `*.mapper.dart`: the package does not compile | run the build, commit the mapper files |
+| `generate --no-build` and stopping there after a change of models | the mapper of each changed model is gone: the package does not compile | run the build (`--only <package>` for one), commit the mapper files |
 | Unquoted `appwrite: 2.7`, or a numeric id unquoted | YAML reads a number (`2.10` becomes `2.1`) | quote it: `"2.7"` |
 
 ## Rules that protect the user

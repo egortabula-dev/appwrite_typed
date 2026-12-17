@@ -743,11 +743,17 @@ class PrefSpec {
 /// the users of the project, managed with an API key.
 class UsersSpec {
   /// Creates a [UsersSpec].
-  const UsersSpec({required this.labels, required this.prefs, this.span});
+  const UsersSpec({
+    required this.labels,
+    required this.prefs,
+    this.readOnly = false,
+    this.span,
+  });
 
   /// Reads the `users` section.
   factory UsersSpec.read(SpecMap yaml) {
-    yaml.keys(const {'labels', 'prefs'});
+    yaml.keys(const {'labels', 'prefs', 'readOnly'});
+    final readOnly = yaml.problems.guard(() => yaml['readOnly']?.boolean());
     final problems = yaml.problems;
     final labels = problems.guard(() => readLabels(yaml, 'users'));
     final prefs = [
@@ -758,8 +764,18 @@ class UsersSpec {
               const <(SpecText, SpecNode)>[])
         ?problems.guard(() => PrefSpec.read(name, node)),
     ];
-    return UsersSpec(labels: labels ?? const [], prefs: prefs, span: yaml.span);
+    return UsersSpec(
+      labels: labels ?? const [],
+      prefs: prefs,
+      readOnly: readOnly ?? false,
+      span: yaml.span,
+    );
   }
+
+  /// Whether the client only reads: `readOnly: true`. It has no method that
+  /// changes a user, and a function that uses it asks its key for the
+  /// scopes that read and no others.
+  final bool readOnly;
 
   /// The labels of a user that the spec knows, as the server stores them.
   final List<String> labels;
@@ -1157,19 +1173,28 @@ class MessagingSpec {
   });
 
   /// Reads the `messaging` section.
-  factory MessagingSpec.read(SpecMap yaml) {
+  ///
+  /// Without [server] the section needs `topics`: what the application
+  /// does with messaging is subscribing to them. A server sends messages to
+  /// users and targets as well, so it may list none.
+  factory MessagingSpec.read(SpecMap yaml, {bool server = false}) {
     yaml.keys(const {'topics', 'push'});
     final listed = yaml['topics'];
-    if (listed is! SpecList || listed.isEmpty) {
+    if (listed is SpecList && listed.isEmpty ||
+        listed is! SpecList && (listed != null || !server)) {
       (listed ?? yaml).fail(
-        '`messaging` needs `topics`: the list of the ids of the topics the '
-        'application subscribes to.',
+        server
+            ? '`messaging.topics` lists the ids of the topics; leave it out '
+                  'when there are none.'
+            : '`messaging` needs `topics`: the list of the ids of the topics '
+                  'the application subscribes to.',
       );
     }
     // An id is text: a number YAML reads is not what the schema of the spec
     // allows here.
     final topics = [
-      for (final item in listed.items) SpecText(item.text(), item.span),
+      for (final item in (listed as SpecList?)?.items ?? const <SpecNode>[])
+        SpecText(item.text(), item.span),
     ];
     final constants = <String, SpecText>{};
     for (final topic in topics) {
@@ -1207,6 +1232,16 @@ class MessagingSpec {
               const <(SpecText, SpecNode)>[])
         PushKindSpec.read(name, node),
     ];
+    final classes = <String, String>{};
+    for (final kind in push) {
+      final other = classes.putIfAbsent(pascal(kind.name), () => kind.name);
+      if (other != kind.name) {
+        yaml['push']!.fail(
+          '`messaging.push`: `$other` and `${kind.name}` come to one class '
+          'in Dart, `${pascal(kind.name)}Push`.',
+        );
+      }
+    }
     if (yaml['push'] case final SpecMap node when push.isEmpty) {
       node.fail('`messaging.push` lists the kinds of push; it is empty.');
     }
@@ -1221,7 +1256,8 @@ class MessagingSpec {
   /// no constant can take such a name.
   static const enumMembers = {'id', 'of'};
 
-  /// The ids of the topics.
+  /// The ids of the topics. Empty only on a server: there is then no enum of
+  /// the topics, and the client sends to users and targets alone.
   final List<SpecText> topics;
 
   /// Where the section is in the spec file.
@@ -1237,10 +1273,15 @@ class PushKindSpec {
   /// Reads the kind [name].
   factory PushKindSpec.read(SpecText name, SpecNode node) {
     final at = '`messaging.push.$name`';
-    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name.value)) {
+    // The name is the value of `type` in the data, as the application
+    // reads it: snake_case is kept as it is, and only the class is named
+    // in PascalCase.
+    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name.value) &&
+        !RegExp(r'^[a-z][a-z0-9]*(_[a-z0-9]+)+$').hasMatch(name.value)) {
       throw GenerationException(
         '$at: a kind of push is named in lowerCamelCase, for example '
-        '`newComment`.',
+        '`newComment`, or in snake_case, `new_comment`. The name is the '
+        'value of `type` in the data of the push.',
         span: name.span,
       );
     }
@@ -1357,13 +1398,15 @@ class TeamsSpec {
   const TeamsSpec({
     this.roles = const ['owner'],
     this.prefs = const [],
+    this.readOnly = false,
     this.span,
   });
 
   /// Reads the `teams` section.
   factory TeamsSpec.read(SpecMap yaml) {
-    yaml.keys(const {'roles', 'prefs'});
+    yaml.keys(const {'roles', 'prefs', 'readOnly'});
     final problems = yaml.problems;
+    final readOnly = problems.guard(() => yaml['readOnly']?.boolean());
     final roles = problems.guard(() {
       final listed = yaml['roles']?.list().items ?? const <SpecNode>[];
       final roles = ['owner'];
@@ -1417,9 +1460,16 @@ class TeamsSpec {
     return TeamsSpec(
       roles: roles ?? const ['owner'],
       prefs: prefs,
+      readOnly: readOnly ?? false,
       span: yaml.span,
     );
   }
+
+  /// Whether the client of the teams of the project only reads:
+  /// `readOnly: true`, for a package with `target: server`. It has no method
+  /// that changes a team or a member, and a function that uses it asks its
+  /// key for `teams.read` alone.
+  final bool readOnly;
 
   /// What the generated enum of the roles declares besides its constants.
   static const enumMembers = {'value'};
@@ -1907,12 +1957,27 @@ class ProjectSpec {
                   span: teamsNode.span,
                 );
               }
-              return TeamsSpec.read(teamsNode);
+              final teams = TeamsSpec.read(teamsNode);
+              if (teams.readOnly && target != Target.server) {
+                throw GenerationException(
+                  '$at: `teams.readOnly` is for the teams of the project, '
+                  'managed with an API key in a package with `target: '
+                  'server`. The client of the teams of the signed-in user '
+                  'changes only what that user may change.',
+                  span: teamsNode['readOnly']?.span ?? teamsNode.span,
+                );
+              }
+              return teams;
             });
       final messagingNode = holder['messaging']?.map('`messaging`');
       final messaging = messagingNode == null
           ? null
-          : problems.guard(() => MessagingSpec.read(messagingNode));
+          : problems.guard(
+              () => MessagingSpec.read(
+                messagingNode,
+                server: target == Target.server,
+              ),
+            );
       final usersNode = holder['users']?.mapOrEmpty('`users`');
       final users = usersNode == null
           ? null

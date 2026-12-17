@@ -210,6 +210,63 @@ packages:
     });
   });
 
+  group('on a server', () {
+    Map<String, String> server(String messaging) => generate(
+      Spec.fromYaml(
+        'appwrite: "2.7"\n'
+        'package: {name: push_server, target: server}\n'
+        'messaging:\n$messaging',
+      ),
+      _empty,
+    );
+
+    test('needs no topics: messages go to users and targets', () {
+      // Act
+      final files = server('  push:\n    new_lead: {leadId: string}\n');
+
+      // Assert
+      expect(
+        files.keys,
+        isNot(contains('lib/src/models/messaging_topic.dart')),
+      );
+      final client = _squashed(files['lib/src/project_messaging_client.dart']!);
+      expect(client, isNot(contains('MessagingTopic')));
+      expect(client, isNot(contains('_topics')));
+      expect(client, isNot(contains('getTopics(')));
+      expect(client, contains('sendPush({'));
+      expect(client, contains('topics:const[],'));
+    });
+
+    test('still refuses an empty list of topics', () {
+      expect(() => server('  topics: []\n'), _fails('leave it out'));
+    });
+  });
+
+  group('a kind of push in snake_case', () {
+    test('keeps its name as the type of the data', () {
+      // Act
+      final push = _squashed(
+        _generate(
+          '  topics: [n]\n  push:\n    new_lead: {leadId: string}\n',
+        )['lib/src/models/push_data.dart']!,
+      );
+
+      // Assert
+      expect(push, contains('finalclassNewLeadPushextendsPushData'));
+      expect(push, contains("'type':'new_lead'"));
+      expect(push, contains("'new_lead'=>NewLeadPush._from(data),"));
+    });
+
+    test('is refused next to the same kind in lowerCamelCase', () {
+      expect(
+        () => _generate(
+          '  topics: [n]\n  push:\n    new_lead: {}\n    newLead: {}\n',
+        ),
+        _fails('come to one class in Dart, `NewLeadPush`'),
+      );
+    });
+  });
+
   group('a `messaging` section is rejected when', () {
     test('a kind of push is not lowerCamelCase', () {
       expect(

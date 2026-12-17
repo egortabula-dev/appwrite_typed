@@ -237,6 +237,49 @@ void main() {
     });
   });
 
+  group('isNoSuchRow', () {
+    test('is the answer that the row is not there', () {
+      expect(
+        AppwriteException('no', 404, 'row_not_found', '{}').isNoSuchRow,
+        isTrue,
+      );
+      expect(
+        AppwriteException('no', 404, 'document_not_found', '{}').isNoSuchRow,
+        isTrue,
+      );
+    });
+
+    test('is an id of the row no row can have', () {
+      expect(
+        AppwriteException(
+          'Invalid `rowId` param: UID must contain at most 36 chars. Valid '
+              "chars are a-z, A-Z, 0-9, and underscore. Can't start with a "
+              'leading underscore',
+          400,
+          'general_argument_invalid',
+          '{}',
+        ).isNoSuchRow,
+        isTrue,
+      );
+    });
+
+    test('is not another invalid argument, or another answer', () {
+      for (final error in [
+        AppwriteException(
+          'Invalid `queries` param: Invalid query',
+          400,
+          'general_argument_invalid',
+          '{}',
+        ),
+        AppwriteException('no', 404, 'table_not_found', '{}'),
+        AppwriteException('Invalid `rowId` param', 500, 'general_unknown'),
+        AppwriteException(),
+      ]) {
+        expect(error.isNoSuchRow, isFalse, reason: '$error');
+      }
+    });
+  });
+
   group('serverErrorCode', () {
     test('is the code of an answer of 500 and above', () {
       expect(

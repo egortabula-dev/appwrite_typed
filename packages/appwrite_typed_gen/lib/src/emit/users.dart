@@ -1,5 +1,6 @@
 import 'package:appwrite_typed_gen/src/emit/auth.dart';
 import 'package:appwrite_typed_gen/src/emit/prefs.dart';
+import 'package:appwrite_typed_gen/src/emit/read_only.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -58,17 +59,26 @@ extension type const AuthUserId(String value) implements Object {}
     'lib/src/models/auth_user.dart': _emitUser(package),
     'lib/src/caller_account_client.dart': _emitCaller(package),
     'lib/src/project_users_client.dart': observe(
-      _emitClient(package),
+      spec.readOnly
+          ? withoutWrites(
+              _emitClient(package),
+              client: 'ProjectUsersClient',
+              reads: _reads,
+            )
+          : _emitClient(package),
       clients: const {
         'ProjectUsersClient': ObservedTarget(
           kind: 'users',
           id: 'users',
-          reads: {'GetProjectUser', 'ListProjectUsers'},
+          reads: _reads,
         ),
       },
       publicNamed: true,
     ),
   };
+
+  /// The failures of the methods that only read.
+  static const _reads = {'GetProjectUser', 'ListProjectUsers'};
 
   String get _prefsType => _prefs.type;
 
@@ -149,7 +159,7 @@ final class CallerAccountClient
     const user = 'TaskEither<UpdateProjectUserException, AuthUser>';
     return '''
 import 'package:appwrite/appwrite.dart';
-import 'package:appwrite/enums.dart';
+${spec.readOnly ? '' : "import 'package:appwrite/enums.dart';"}
 import '$_core';
 import '$_fpdart';
 import 'package:$package/src/models/models.dart';
@@ -170,7 +180,7 @@ class ProjectUsersClient {
           toLabel: ${_hasLabels ? 'AuthLabel.fromValue' : '(_) => const Option.none()'},
         ),
         fromPrefs: ${_hasPrefs ? '(prefs) => prefs.toMap()' : '(_) => const {}'},
-        labelOf: ${_hasLabels ? '(label) => label.value' : '(label) => label'},
+        labelOf: ${_hasLabels ? '(label) => label.value' : '(Never label) => label'},
       );
 
   final ProjectUsers<AuthUserId, $_prefsType, $_labelType> _users;

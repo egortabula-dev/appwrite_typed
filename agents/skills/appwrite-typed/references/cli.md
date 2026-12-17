@@ -99,6 +99,7 @@ awgen generate --check                 # exit 1 if packages differ from the spec
 
 | Flag | Meaning |
 |---|---|
+| `--only <package>` | write and build only these packages, by directory name |
 | `--build` / `--no-build` | default on: after writing, run `flutter pub get` and `dart run build_runner build` in a Flutter package, `dart pub get` and `build_runner` in a `target: server` or function package. A failing step's exit code is passed on |
 | `--strict` | a query without a suitable index in the snapshot is an error (nothing written), not a warning |
 | `--dry-run` | list `added` / `changed` / `removed` files per package; exit 0 |
@@ -116,10 +117,17 @@ What a run owns and does:
   (or `--dry-run --diff`) for a quick check of a spec edit, then one full
   `generate` before analyzing and committing.
 - **`lib/` of a client package is deleted and rewritten** whole, so anything
-  hand-written there is lost, and so are the `*.mapper.dart` files until
-  `build_runner` runs again. `--no-build` therefore leaves a package that
-  does not compile; run the build later. `analysis_options.yaml` is written
-  each time.
+  hand-written there is lost. With `--no-build` a `*.mapper.dart` is kept
+  when the file it was built from came out the same, so a package the spec
+  edit did not touch still compiles; the mapper of a changed file is removed
+  and needs `build_runner` again. `analysis_options.yaml` is written each
+  time.
+- **`--only <package>`** (repeatable) writes and builds only the named
+  packages, by directory name; the others are left as they are. An unknown
+  name fails with the list of the spec's packages.
+- **Every generated `.dart` file starts with `// dart format off`**, as the
+  `*.mapper.dart` files do: `dart format --set-exit-if-changed` of the app,
+  on another Dart version, leaves them alone.
 - **Of a function package** the generator owns only `lib/main.dart`, the
   package's export file and `lib/src/generated/`; `lib/routes.dart` and
   `test/` are yours. See [functions.md](functions.md).

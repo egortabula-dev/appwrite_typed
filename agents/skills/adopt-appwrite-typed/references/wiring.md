@@ -63,9 +63,12 @@ Read a generated `pubspec.yaml` first: it is the truth for versions.
 - **Root-level `dart format .` / `flutter analyze`** also walk generated
   packages. Never let a formatter rewrite them: if the app's formatter
   settings differ from theirs, exclude those directories.
-- **`generate --no-build`** leaves the package uncompilable until `dart run
-  build_runner build` runs in it (`*.mapper.dart` went with `lib/`). `dart
-  analyze` of a *dependent* package stays green; only tests or a build show it.
+- **`generate --no-build`** keeps the `*.mapper.dart` of the models that came
+  out the same and removes the others: a package whose models changed does
+  not compile until `dart run build_runner build` runs in it. `dart analyze`
+  of a *dependent* package stays green; only tests or a build show it.
+- **Generated files carry `// dart format off`**, so the app's format check
+  passes on them whatever its Dart version.
 
 ## 2. Migration order
 

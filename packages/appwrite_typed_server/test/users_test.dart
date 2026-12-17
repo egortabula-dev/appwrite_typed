@@ -482,6 +482,31 @@ void main() {
     );
   });
 
+  test('the times of the password and of the last visit are read when '
+      'set', () async {
+    // Arrange: an invited user who never set a password, and one who did.
+    final invited = _FakeUsers(stored: _user());
+    final member = _FakeUsers(
+      stored: {
+        ..._user(),
+        'passwordUpdate': '2026-12-10T08:00:00.000+00:00',
+        'accessedAt': '2026-12-11T09:30:00.000+00:00',
+      },
+    );
+
+    // Act
+    final none = await _client(invited).get(const _UserId('u1')).run();
+    final some = await _client(member).get(const _UserId('u1')).run();
+
+    // Assert
+    final noPassword = none.getOrElse((failure) => fail('$failure'));
+    expect(noPassword.passwordUpdatedAt, const Option<DateTime>.none());
+    expect(noPassword.accessedAt, const Option<DateTime>.none());
+    final withPassword = some.getOrElse((failure) => fail('$failure'));
+    expect(withPassword.passwordUpdatedAt, Some(DateTime.utc(2026, 12, 10, 8)));
+    expect(withPassword.accessedAt, Some(DateTime.utc(2026, 12, 11, 9, 30)));
+  });
+
   test('a user that does not decode is malformed, not a crash', () async {
     // Arrange
     final users = _FakeUsers(stored: {..._user(), 'registration': 'never'});

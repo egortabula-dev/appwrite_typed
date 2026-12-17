@@ -1363,12 +1363,9 @@ const ${t.client}({
   final uris = {
     'package:appwrite/appwrite.dart',
     if (decodes) 'package:appwrite/models.dart',
-    if (decodes ||
-        writes.isNotEmpty ||
-        t.watches ||
-        offered.contains(Operation.updateRows) ||
-        offered.contains(Operation.deleteRows))
-      'package:appwrite_typed/appwrite_typed.dart',
+    // Every method is observed and retried through the core, whatever it
+    // does, so a client of `permissions` alone needs it too.
+    'package:appwrite_typed/appwrite_typed.dart',
     'package:fpdart/fpdart.dart',
     'package:$package/src/exceptions/exceptions.dart',
     'package:$package/src/models/models.dart',

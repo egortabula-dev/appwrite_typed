@@ -390,7 +390,12 @@ Pitfalls:
 - Names carry `Project` because a table called `users` generates its own
   `UsersClient` and `GetUserException`; they do not clash.
 - Calls are observed with `CallTargetKind.users`; reads retry with `retry`.
-- Key scopes: `users.read`, `users.write`.
+- Key scopes: `users.read`, `users.write`, and `targets.read` /
+  `targets.write` for the targets of a user.
+- `users: {readOnly: true}` generates only the reading methods.
+- `AuthUser.passwordUpdatedAt` is `None` for an account that never had a
+  password (an invited user who has not signed in); `accessedAt` is the last
+  activity the server recorded.
 - A function gets this client through `uses.users` (functions.md).
 
 Verified live on 2.7.3 for every method group above, including unknown labels

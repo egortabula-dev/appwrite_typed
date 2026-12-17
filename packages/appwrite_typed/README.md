@@ -178,6 +178,15 @@ dart pub global activate --source path packages/appwrite_typed_gen
 `generate` пишет каждый пакет в его каталог, затем запускает в нём
 `flutter pub get` и `build_runner` (в пакете функции и в пакете с
 `target: server` — `dart pub get` и `build_runner`). С флагом `--no-build` только пишет файлы.
+Тогда `*.mapper.dart`, которые build_runner написал раньше, остаются у тех
+файлов, что вышли такими же, и пакет, который правка спеки не задела, дальше
+собирается. Mapper изменившегося файла удаляется: его build_runner пишет
+заново. `--only <пакет>` (можно несколько раз) пишет и собирает только
+названные пакеты, по имени их каталога; остальные не трогаются.
+
+Каждый сгенерированный `.dart` начинается со строки `// dart format off`, как
+`*.mapper.dart`: код отформатирован форматтером генератора, и `dart format
+--set-exit-if-changed` проекта другой версией Dart его не трогает.
 Каталог `lib` клиентского пакета перезаписывается целиком, `test` не
 трогается. У пакета функции генератору принадлежат только `lib/main.dart`,
 экспорт пакета и `lib/src/generated/`, см.
@@ -1715,6 +1724,10 @@ switch (AuthCallback.parse(incomingUri)) {
 **Модель.** `AuthUser`: типизированный id, `Option` имени, почты и телефона
 (сервер шлёт пустую строку, когда значения нет), подтверждены ли почта и
 телефон, включён ли второй фактор, метки, настройки, дата регистрации.
+`passwordUpdatedAt` — когда задан пароль, `None`, если его не было ни разу:
+так приглашённый в команду, который ещё не входил, отличается от того, кто
+завёл аккаунт. `accessedAt` — когда пользователь был активен последний раз
+(сервер обновляет её не чаще раза в сутки).
 `AuthUserSession`: id, чья, как начата (`SessionKind`), текущая ли, срок,
 пройденные факторы, устройство и страна, когда сервер их распознал.
 
@@ -2314,7 +2327,11 @@ switch (PushData.fromData(message.data)) {
 - **`fromData` отдаёт `None`,** когда вида нет в спеке (пуш от новой версии
   сервера), обязательного значения нет или оно не того типа. Пуш
   приложения это не ломает.
-- Имена `type` и `toData` заняты; вид и значение пишутся в lowerCamelCase.
+- Имена `type` и `toData` заняты. Значение пишется в lowerCamelCase, вид —
+  в lowerCamelCase или в snake_case: имя вида и есть значение `type` в
+  данных, поэтому `new_lead:` даёт класс `NewLeadPush` и `type: new_lead`,
+  который уже читает приложение. Два вида, дающие один класс (`new_lead` и
+  `newLead`), — ошибка спеки.
 
 Получение пуша на устройстве — дело `firebase_messaging` и не входит в
 пакет (см. WDG-63).
@@ -2645,7 +2662,7 @@ functions:
 |---|---|---|
 | `lib/src/generated/` | генератора | класс маршрутов, роутер, модели, отказы, переменные; папка переписывается целиком |
 | `lib/main.dart` | генератора | точка входа для Appwrite |
-| `lib/reports_function.dart` | генератора | экспорт всего, что нужно реализации |
+| `lib/reports_function.dart` | генератора | экспорт всего, что нужно реализации: роутер, модели, клиенты `uses`, типы `fpdart`, которыми отвечает код (`Option`, `Some`, `None`, `Either`, `TaskEither`, `Unit` и `unit`), а с `uses` ещё `Permission`, `Role` и `ID` из `dart_appwrite` для `permissions` |
 | `lib/routes.dart` | ваш | `ReportsRoutesImpl`: что делает каждый маршрут. Создаётся один раз |
 | `pubspec.yaml`, `analysis_options.yaml` | ваши | создаются один раз |
 | `test/` и всё остальное | ваше | генератор не трогает |
@@ -2782,13 +2799,24 @@ final reports = ReportsFunctionClient(functions: functions);
 |---|---|---|
 | `tables` | клиент каждой таблицы и `transactions` | `rows.read`, `rows.write` — по операциям |
 | `buckets` | клиент каждого бакета (`images` → `images`) | `files.read`, `files.write`, `tokens.*` — по операциям |
-| `users` | `users`: `ProjectUsersClient` | `users.read`, `users.write` |
-| `messaging` | `messaging`: `ProjectMessagingClient` | `messages.*`, `topics.*`, `subscribers.*` |
-| `teams` | `teams`: `ProjectTeamsClient` | `teams.read`, `teams.write` |
+| `users` | `users`: `ProjectUsersClient` | `users.read`, `targets.read`; без `readOnly` ещё `users.write`, `targets.write` |
+| `messaging` | `messaging`: `ProjectMessagingClient` | `messages.*`; с `topics` ещё `topics.*`, `subscribers.*` |
+| `teams` | `teams`: `ProjectTeamsClient` | `teams.read`; без `readOnly` ещё `teams.write` |
 
 Секции `users`, `messaging` и `teams` — те же, что у пакета с
 `target: server`: метки и настройки пользователей, темы и виды пушей, роли
-и настройки команд. Бакет — список операций или настройки бакета, где
+и настройки команд.
+
+- **`readOnly: true` у `users` и `teams`** — клиент только читает: в нём нет
+  методов, которые что-то меняют, а ключ функции просит только права на
+  чтение (`users.read` и `targets.read`, `teams.read`). То же в пакете с
+  `target: server`, без прав ключа.
+- **`messaging: {}` без `topics`** — функция шлёт письма, SMS и пуши
+  пользователям и целям: у клиента нет методов тем и параметра `topics`, а
+  ключ просит только `messages.*`. Так же в пакете с `target: server`.
+  Пакету для Flutter темы нужны: на них подписывается приложение.
+- Цели пользователя (`getUserTargets` и прочие) у Appwrite под своими правами
+  `targets.*`: они добавляются вместе с `users`. Бакет — список операций или настройки бакета, где
 `operations` обязательны; `watch` в функции нет.
 
 ```yaml
@@ -6954,7 +6982,7 @@ final posts = PostsClient(
 
 | Ответ сервера | Вариант | В каких методах |
 |---|---|---|
-| 404 `row_not_found` | `NotFound` | чтение, обновление, удаление, чтение и замена прав строки |
+| 404 `row_not_found`; 400 `general_argument_invalid` про `rowId` — id, которого у строки быть не может (длиннее 36 символов, недопустимые символы) | `NotFound` | чтение, обновление, удаление, чтение и замена прав строки |
 | 401, 403 | `Forbidden` | все |
 | 403 `row_delete_restricted` | `Restricted` | удаление, удаление многих строк |
 | 409 `row_already_exists` и прочие 409 | `AlreadyExists` | создание, создание и upsert многих строк |
