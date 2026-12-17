@@ -152,7 +152,7 @@ void main() {
     test('the core has the version of this package', () {
       // Arrange
       String version(String path) => RegExp(
-        r'^version: (\S+)$',
+        r'^version: (\S+)',
         multiLine: true,
       ).firstMatch(File(path).readAsStringSync())!.group(1)!;
 
@@ -169,7 +169,7 @@ void main() {
 
       // Act
       final version = RegExp(
-        r'^version: (\S+)$',
+        r'^version: (\S+)',
         multiLine: true,
       ).firstMatch(pubspec)!.group(1)!;
 
