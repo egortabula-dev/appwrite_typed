@@ -1,7 +1,6 @@
 // Created by appwrite_typed_gen. This file is yours: the generator does not write it again.
 import 'dart:async';
 
-import 'package:fpdart/fpdart.dart';
 import 'package:reports_function/reports_function.dart';
 
 /// The routes of the function `reports`: what each route does.
