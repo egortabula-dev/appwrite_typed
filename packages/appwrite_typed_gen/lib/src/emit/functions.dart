@@ -303,7 +303,11 @@ String _emitFamily(FunctionSpec function, RouteSpec route, String package) {
     ?route.output,
     for (final error in route.errors) ?error.body,
   ].any((value) => value.struct != null);
-  final output = route.output == null ? 'Unit' : dartType(route.output!);
+  final output = route.redirect
+      ? 'Uri'
+      : route.output == null
+      ? 'Unit'
+      : dartType(route.output!);
 
   String decoder(String name, JsonSpec value) =>
       '  static ${dartType(value)} $name(Object? json) => ${_decode(value)};';
@@ -336,6 +340,12 @@ String _emitFamily(FunctionSpec function, RouteSpec route, String package) {
           '    ',
         ].join('\n')
       : '';
+  // A redirect is read from where it sends the caller; one without a
+  // `location` is a status the client cannot read.
+  final successCase = route.redirect
+      ? 'FunctionResponse(statusCode: >= 300 && < 400, :final location?) => '
+            'Right(location)'
+      : 'FunctionResponse(statusCode: >= 200 && < 300) => $success';
   final fromResponse = route.isAsync
       ? ''
       : '''
@@ -348,7 +358,7 @@ String _emitFamily(FunctionSpec function, RouteSpec route, String package) {
     FunctionResponse(finished: false) => Left(
       ${family}DidNotFinish(response.executionId),
     ),
-    ${routeMissing}FunctionResponse(statusCode: >= 200 && < 300) => $success,
+    $routeMissing$successCase,
     ${refusals.join('\n    ')}
     FunctionResponse(:final statusCode) => Left(
       ${family}UnknownStatus(statusCode, response.body),
@@ -555,7 +565,14 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
       '`${header.header}` from [${header.parameter}]',
   ];
   final headerNote = sent.isEmpty ? null : 'Sends ${sent.join(', ')}.';
-  final notes = [?headerNote, if (route.isAsync) asyncNote];
+  const redirectNote =
+      'The function answers with a redirect: this is where it sends the '
+      'caller, read from `location`.';
+  final notes = [
+    ?headerNote,
+    if (route.isAsync) asyncNote,
+    if (route.redirect) redirectNote,
+  ];
   final signature = parameters.isEmpty ? '()' : '({${parameters.join(' ')}})';
   final body = route.isAsync
       ? '_executions.start($arguments).mapLeft($family.fromFailure)'
@@ -563,6 +580,8 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
             '.chainEither($family.fromResponse)';
   final returns = route.isAsync
       ? 'ExecutionId'
+      : route.redirect
+      ? 'Uri'
       : route.output == null
       ? 'Unit'
       : dartType(route.output!);

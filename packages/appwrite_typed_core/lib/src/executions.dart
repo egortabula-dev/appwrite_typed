@@ -44,6 +44,7 @@ final class FunctionResponse {
     required this.statusCode,
     required this.body,
     this.finished = true,
+    this.headers = const {},
   });
 
   /// The execution that gave the answer.
@@ -70,6 +71,17 @@ final class FunctionResponse {
 
   /// The body of the answer as it came.
   final String body;
+
+  /// The headers of the answer that the server kept, by their names in
+  /// lower case.
+  final Map<String, String> headers;
+
+  /// Where a redirect sends the caller: the `location` header read as a
+  /// [Uri], or null when there is none or it does not read.
+  Uri? get location => switch (headers['location']) {
+    final value? => Uri.tryParse(value),
+    null => null,
+  };
 
   /// The body read as JSON by [read]. What does not read is a
   /// [MappingFailure] named by the execution.

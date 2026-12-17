@@ -140,6 +140,67 @@ void main() {
       expect(router, isNot(contains('_header(')));
     });
 
+    test('serves a redirect: the route returns a Uri and answers with '
+        'its status', () {
+      // Act
+      final files = functionPackage(r'''
+  reports:
+    package: {}
+    routes:
+      follow:
+        method: GET
+        path: /$alias/$code
+        output: redirect
+        status: 301
+      open:
+        method: GET
+        path: /open
+        output: redirect
+''').files;
+
+      // Assert
+      final routes = _squashed(files['lib/src/generated/routes.dart']!);
+      expect(
+        routes,
+        contains(
+          'FutureOr<Uri>follow(RouteRequestrequest,{'
+          'requiredStringalias,requiredStringcode,});',
+        ),
+      );
+      expect(routes, contains('Answers301,aredirecttowhatitreturns.'));
+      final router = _squashed(files['lib/src/generated/router.dart']!);
+      expect(
+        router,
+        contains(
+          'returnRouteResponse.redirect(location.toString(),status:301);',
+        ),
+      );
+      expect(
+        router,
+        contains('returnRouteResponse.redirect(location.toString());'),
+      );
+    });
+
+    test('answers an object with the status of the spec', () {
+      // Act
+      final router = _squashed(
+        functionPackage('''
+  reports:
+    package: {}
+    routes:
+      createReport:
+        output: Report
+        status: 201
+''').files['lib/src/generated/router.dart']!,
+      );
+
+      // Assert
+      expect(
+        router,
+        contains('returnRouteResponse.json(output.toMap(),status:201);'),
+      );
+    });
+
     test('gets an error class for the refusals of a route', () {
       // Act
       final errors = _squashed(

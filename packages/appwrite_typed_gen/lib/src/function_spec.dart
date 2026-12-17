@@ -466,6 +466,8 @@ class RouteSpec {
     this.errors = const [],
     this.isAsync = false,
     this.headers = const [],
+    this.redirect = false,
+    this.status,
     this.span,
   });
 
@@ -489,7 +491,7 @@ class RouteSpec {
     }
     yaml.keys(const {
       'doc', 'method', 'path', 'input', 'output', 'errors', 'async',
-      'headers', //
+      'headers', 'status', //
     });
     final methodNode = yaml['method'];
     final method = methodNode?.name() ?? 'POST';
@@ -568,11 +570,26 @@ class RouteSpec {
         '$at: a `$method` request carries no body, so it takes no `input`.',
       );
     }
+    final redirect = switch (yaml['output']) {
+      SpecScalar(value: 'redirect') => true,
+      _ => false,
+    };
     final output = switch (yaml['output']) {
       null => null,
+      _ when redirect => null,
       final node => value('$at, `output`', node),
     };
+    final status = switch (yaml['status']) {
+      null => null,
+      final node => _status(at, node, redirect: redirect, output: output),
+    };
     final errorsNode = yaml['errors'];
+    if (isAsync && (redirect || status != null)) {
+      (yaml['output'] ?? yaml['status'])!.fail(
+        '$at: an `async` route returns before the function answers, so it '
+        'has no `output` and no `status`.',
+      );
+    }
     if (isAsync && (output != null || errorsNode != null)) {
       (yaml['output'] ?? errorsNode)!.fail(
         '$at: an `async` route returns before the function answers, so it '
@@ -605,9 +622,50 @@ class RouteSpec {
       errors: errors,
       isAsync: isAsync,
       headers: headers,
+      redirect: redirect,
+      status: status,
       span: name.span,
     );
   }
+
+  /// Reads the `status` of the route at [at]: a redirect answers with one
+  /// of [redirectStatuses], an object with a status of success.
+  static int _status(
+    String at,
+    SpecNode node, {
+    required bool redirect,
+    required JsonSpec? output,
+  }) {
+    final code = switch (node) {
+      SpecScalar(value: final int code) => code,
+      _ => null,
+    };
+    if (redirect) {
+      if (code == null || !redirectStatuses.contains(code)) {
+        node.fail(
+          '$at: a redirect answers with ${redirectStatuses.join(', ')}. '
+          'Leave `status` out for 302.',
+        );
+      }
+      return code;
+    }
+    if (output == null) {
+      node.fail(
+        '$at: a route with no `output` answers 204 with no body, so it takes '
+        'no `status`. A redirect is `output: redirect`.',
+      );
+    }
+    if (code == null || code < 200 || code > 299 || code == 204) {
+      node.fail(
+        '$at: an `output` goes with a status of success, 200 to 299 other '
+        'than 204, which has no body. Leave `status` out for 200.',
+      );
+    }
+    return code;
+  }
+
+  /// The statuses a redirect can answer with.
+  static const redirectStatuses = [301, 302, 303, 307, 308];
 
   /// Reads what a route takes or answers at [at]: the name of a struct, or
   /// `{list: ...}` of structs or plain values.
@@ -678,6 +736,14 @@ class RouteSpec {
 
   /// Whether the route only starts the function and returns at once.
   final bool isAsync;
+
+  /// Whether the route answers with a redirect (`output: redirect`): the
+  /// function returns where to, the client reads it from `location`.
+  final bool redirect;
+
+  /// The status the route answers with when it succeeds, or null for the
+  /// default: 302 for a redirect, 200 for an object, 204 for nothing.
+  final int? status;
 
   /// Where the route is declared in the spec file.
   final SourceSpan? span;

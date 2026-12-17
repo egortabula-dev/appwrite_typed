@@ -280,6 +280,36 @@ structs:
 
       expect(files, contains('lib/src/models/report.dart'));
     });
+
+    test('with a redirect returns where it sends the caller', () {
+      final files = _generate(r'''
+  links:
+    routes:
+      follow:
+        method: GET
+        path: /$alias
+        output: redirect
+''');
+
+      final client = _squashed(files['lib/src/links_function_client.dart']!);
+      expect(
+        client,
+        contains(
+          'TaskEither<FollowException,Uri>follow({requiredStringalias})',
+        ),
+      );
+      final family = _squashed(
+        files['lib/src/exceptions/follow_exception.dart']!,
+      );
+      expect(
+        family,
+        contains(
+          'FunctionResponse(statusCode:>=300&&<400,:finallocation?)=>'
+          'Right(location),',
+        ),
+      );
+      expect(family, isNot(contains('>=200&&<300')));
+    });
   });
 
   test('a function goes into the package of a table, as a client of its '
@@ -471,6 +501,47 @@ packages:
           201: Created
 '''),
         _fails('`201` is not a status of a refusal'),
+      );
+    });
+
+    test('when a redirect has a status that is not one', () {
+      expect(
+        () => _generate('''
+  links:
+    routes:
+      follow: {method: GET, output: redirect, status: 200}
+'''),
+        _fails('a redirect answers with 301, 302, 303, 307, 308'),
+      );
+    });
+
+    test('when a status goes with no output, or is not a success', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      deleteReport: {method: DELETE, status: 202}
+'''),
+        _fails('a route with no `output` answers 204'),
+      );
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      createReport: {output: Report, status: 302}
+''', structs: _structs),
+        _fails('an `output` goes with a status of success'),
+      );
+    });
+
+    test('when an async route has a redirect', () {
+      expect(
+        () => _generate('''
+  links:
+    routes:
+      follow: {async: true, output: redirect}
+'''),
+        _fails('so it has no `output` and no `status`'),
       );
     });
 

@@ -1925,8 +1925,19 @@
                   "description": "What the route takes, sent as JSON. Not for GET and HEAD."
                 },
                 "output": {
-                  "$ref": "#/$defs/functionValue",
-                  "description": "What a 2xx answer carries. Without it the method answers with `unit` and reads nothing."
+                  "description": "What a 2xx answer carries, or `redirect`: the function returns a `Uri` and answers with a redirect to it, which the method returns. Without it the method answers with `unit` and reads nothing.",
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/functionValue"
+                    },
+                    {
+                      "const": "redirect"
+                    }
+                  ]
+                },
+                "status": {
+                  "type": "integer",
+                  "description": "The status of success: 301, 302 (default), 303, 307 or 308 for `output: redirect`; 200 (default) to 299, other than 204, for an object or a list."
                 },
                 "async": {
                   "type": "boolean",

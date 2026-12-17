@@ -99,7 +99,8 @@ Route keys:
 | `method` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `HEAD` | `POST` |
 | `path` | path the function receives; a whole segment `$name` is a required `String` parameter | `/` |
 | `input` | struct or `{list: ...}`, sent as JSON; method parameter `input` | no input |
-| `output` | struct or `{list: ...}` that a 2xx carries | method returns `Unit`, body not read |
+| `output` | struct or `{list: ...}` that a 2xx carries, or `redirect` | method returns `Unit`, body not read |
+| `status` | status of success: 200-299 except 204 with a struct or list; 301, 302, 303, 307, 308 with `output: redirect` | 200; 302 for a redirect |
 | `errors` | status (100-599, not 2xx) -> `Name` or `{name, body, doc}` | none |
 | `headers` | header name -> `$param` or `$?param` | none |
 | `async` | start without waiting; see below | `false` |
@@ -119,8 +120,16 @@ Rules the generator enforces (it stops with a message otherwise):
   `NoConnection`, `TimedOut`, `Unavailable`, `Forbidden`, `RateLimited`,
   `Rejected`, `ServerError`, `DidNotFinish`, `UnknownStatus`, `Malformed`,
   `Unexpected`.
-- An `async` route has no `output` and no `errors`: the server keeps no answer
-  for it.
+- An `async` route has no `output`, no `status` and no `errors`: the server
+  keeps no answer for it.
+- `output: redirect`: the route method in the function package returns `Uri`
+  and the router answers `RouteResponse.redirect` with `status` (302 by
+  default). The client method returns `TaskEither<..., Uri>`, read from the
+  `location` header of the answer; a 3xx without it is `...UnknownStatus`.
+  Use it for short links and payment or OAuth returns opened in a browser on
+  the function's domain. `FunctionResponse.headers` (lower-case names) and
+  `FunctionResponse.location` expose what the server kept of the answer's
+  headers.
 - With `package` (the function package), more rules apply: see "Refuse from a
   route" and "Implement the routes".
 
@@ -536,8 +545,9 @@ class ReportsRoutesImpl extends ReportsRoutes {
   `AppwriteContext`), `userId` (signed-in caller or null), `trigger`, `event`,
   `header(name)`, `param(name)`, `query`, `text`, `bytes`, `json`, `jsonMap`,
   `jsonList`, `attributes`, `log(...)`, `error(...)`.
-- Return type: the output model, `List<...>` for list outputs, `void` for routes
-  without output (answered 204) and for `async` routes.
+- Return type: the output model, `List<...>` for list outputs, `Uri` for
+  `output: redirect`, `void` for routes without output (answered 204) and for
+  `async` routes.
 - Log with `request.log` / `request.error`: lines stay with their execution
   even when the runtime runs several executions at once. Do not use `print`.
 - The router answers 400 `{"type":"bad_request"}` before your method runs when

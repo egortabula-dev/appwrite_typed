@@ -277,7 +277,11 @@ List<String> _parameters(RouteSpec route) => [
 ];
 
 String _signature(RouteSpec route) {
-  final output = route.output == null ? 'void' : _type(route.output!);
+  final output = route.redirect
+      ? 'Uri'
+      : route.output == null
+      ? 'void'
+      : _type(route.output!);
   final named = _parameters(route);
   return 'FutureOr<$output> ${route.name}(RouteRequest request'
       '${named.isEmpty ? '' : ', {${named.join(', ')},}'})';
@@ -289,6 +293,9 @@ String _routeDoc(RouteSpec route) {
     if (route.isAsync)
       '${_call(route)}. Started without waiting: the caller does not read the '
           'answer.'
+    else if (route.redirect)
+      '${_call(route)}. Answers ${route.status ?? 302}, a redirect to what it '
+          'returns.'
     else
       '${_call(route)}.',
     if (route.errors.isNotEmpty) 'Refuses by throwing [${_errorClass(route)}].',
@@ -468,12 +475,16 @@ String _emitRouter(
     final call = arguments.isEmpty
         ? 'routes.${route.name}(request)'
         : 'routes.${route.name}(request, ${arguments.join(', ')})';
+    final status = route.status == null ? '' : ', status: ${route.status}';
     final body = [
       if (route.input case final input?)
         'final input = _read(() => ${_read(input)});',
-      if (route.output case final output?) ...[
+      if (route.redirect) ...[
+        'final location = await $call;',
+        'return RouteResponse.redirect(location.toString()$status);',
+      ] else if (route.output case final output?) ...[
         'final output = await $call;',
-        'return RouteResponse.json(${_write(output, 'output')});',
+        'return RouteResponse.json(${_write(output, 'output')}$status);',
       ] else ...[
         'await $call;',
         'return const RouteResponse.empty();',
