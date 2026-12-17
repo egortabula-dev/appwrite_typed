@@ -192,7 +192,10 @@ class FunctionSpec {
       }
       if (usesMap['messaging'] case final messaging?) {
         usedMessaging = problems.guard(
-          () => MessagingSpec.read(messaging.map('$at, `uses.messaging`')),
+          () => MessagingSpec.read(
+            messaging.mapOrEmpty('$at, `uses.messaging`'),
+            server: true,
+          ),
         );
       }
       if (usesMap['teams'] case final teams?) {
@@ -358,16 +361,27 @@ class FunctionSpec {
       for (final bucket in usedBuckets)
         for (final operation in bucket.operations)
           ...bucketOperationScopes[operation]!,
-      if (usedUsers != null) ...[KeyScope.usersRead, KeyScope.usersWrite],
-      if (usedMessaging != null) ...[
+      // The targets of a user are their own scopes.
+      if (usedUsers case final users?) ...[
+        KeyScope.usersRead,
+        KeyScope.targetsRead,
+        if (!users.readOnly) ...[KeyScope.usersWrite, KeyScope.targetsWrite],
+      ],
+      if (usedMessaging case final messaging?) ...[
         KeyScope.messagesRead,
         KeyScope.messagesWrite,
-        KeyScope.topicsRead,
-        KeyScope.topicsWrite,
-        KeyScope.subscribersRead,
-        KeyScope.subscribersWrite,
+        // Without topics the client has no method on them.
+        if (messaging.topics.isNotEmpty) ...[
+          KeyScope.topicsRead,
+          KeyScope.topicsWrite,
+          KeyScope.subscribersRead,
+          KeyScope.subscribersWrite,
+        ],
       ],
-      if (usedTeams != null) ...[KeyScope.teamsRead, KeyScope.teamsWrite],
+      if (usedTeams case final teams?) ...[
+        KeyScope.teamsRead,
+        if (!teams.readOnly) KeyScope.teamsWrite,
+      ],
     };
     return [
       for (final scope in KeyScope.values)

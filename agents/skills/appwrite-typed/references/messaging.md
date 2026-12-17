@@ -54,7 +54,12 @@ packages:
   the snapshot and the generator does not check that they exist (that would
   need the `topics.read` scope). A missing topic shows up at call time as
   `…TopicNotFound` / `…NotFound`.
-- `push` kinds and value names are lowerCamelCase. Value types: `string`,
+- `topics` may be left out in a `target: server` package or in `uses` of a
+  function: the client then sends to users and targets only.
+- Value names are lowerCamelCase. A `push` kind is lowerCamelCase or
+  snake_case; its name is the value of `type` in the data (`new_lead:` gives
+  `NewLeadPush` with `type: new_lead`). Two kinds giving one class are an
+  error. Value types: `string`,
   `int`, `double`, `bool`, `enum` (with `values`). A value is required unless
   `optional: true`. The names `type` and `toData` are taken.
 - Writing the same `push` in the app package and in the server package gives

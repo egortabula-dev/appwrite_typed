@@ -15,7 +15,9 @@ const _byStatus = {
   'attribute_type_invalid', 'database_query_order_null',
   'database_query_out_of_range', 'document_invalid_structure',
   'document_missing_data', 'document_missing_payload', 'execution_in_progress',
-  'general_argument_invalid', 'general_bad_request', 'general_invalid_email',
+  // `general_argument_invalid` is read by name too: for an id of a row no
+  // row can have it is `NotFound` (`isNoSuchRow`), and 400 elsewhere.
+  'general_bad_request', 'general_invalid_email',
   'general_invalid_phone', 'general_query_invalid',
   'project_invalid_failure_url', 'project_invalid_success_url',
   'project_provider_unsupported', 'relationship_value_invalid',

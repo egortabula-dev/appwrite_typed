@@ -382,6 +382,65 @@ void main() {
       );
     });
 
+    test('without a build, keeps the models build_runner wrote for files '
+        'that did not change', () {
+      // Arrange
+      final spec = specFile(_reports);
+      final output = p.join(directory.path, 'reports_function');
+      final package = generateToDisk(spec)[output]!;
+      // What build_runner would write next to each model.
+      final models = [
+        for (final path in package.files.keys)
+          if (package.files[path]!.contains(".mapper.dart';"))
+            File(
+              p.join(
+                output,
+                path.replaceFirst(RegExp(r'\.dart$'), '.mapper.dart'),
+              ),
+            )..writeAsStringSync('// built from $path\n'),
+      ];
+      final report = models.singleWhere(
+        (file) => file.path.endsWith('report.mapper.dart'),
+      );
+      final line = models.singleWhere(
+        (file) => file.path.endsWith('line.mapper.dart'),
+      );
+      // A new field of `Line` changes its file, and not the one of the
+      // report, which only names it.
+      File(spec).writeAsStringSync(
+        _spec(_reports).replaceFirst(
+          '    title: string!\n',
+          '    title: string!\n    amount: int\n',
+        ),
+      );
+
+      // Act
+      generateToDisk(spec, keepModels: true);
+
+      // Assert
+      expect(report.readAsStringSync(), contains('// built from'));
+      expect(line.existsSync(), isFalse);
+    });
+
+    test('with `only`, writes only the packages it names', () {
+      // Arrange
+      final spec = specFile(_reports);
+
+      // Act
+      final written = generateToDisk(spec, only: {'reports_function'});
+
+      // Assert
+      expect(written.keys.map(p.basename), ['reports_function']);
+      expect(
+        Directory(p.join(directory.path, 'reports_client')).existsSync(),
+        isFalse,
+      );
+      expect(
+        () => generateToDisk(spec, only: {'nope'}),
+        _fails('the spec has no package `nope`'),
+      );
+    });
+
     test('is previewed without the files of the user', () {
       // Arrange
       final spec = specFile(_reports);
@@ -854,6 +913,7 @@ packages:
     // Assert
     expect(
       functionRuntimeNames.difference(const {
+        'ID', 'Permission', 'Role', //
         'FutureOr', 'MappableClass', 'MappableEnum', 'MappableField', //
         'MappableValue', 'MapperContainer', 'MapperException', //
       }),

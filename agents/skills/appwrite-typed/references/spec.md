@@ -876,7 +876,7 @@ Each has its own reference; the spec shape lives there.
 | `auth` | Flutter package | `methods`, `features`, `labels`, `prefs`; nothing pulled from the server. [auth.md](auth.md) |
 | `users` | server package | `labels`, `prefs` → `ProjectUsersClient`. [server.md](server.md) |
 | `teams` | package | `roles`, `prefs`; Flutter needs `auth` in the same package. [teams.md](teams.md) |
-| `messaging` | package | `topics` (ids as text, required), `push` kinds → `PushData`. [messaging.md](messaging.md) |
+| `messaging` | package | `topics` (ids as text; required for Flutter, optional on a server), `push` kinds → `PushData`. [messaging.md](messaging.md) |
 | `functions` | package | `{<function id>: {name, routes, package, env, logRequests, uses, deploy}}`; nothing pulled. [functions.md](functions.md) |
 | `structs` | top level | see [custom types](#custom-column-types-structs-json-convert) |
 

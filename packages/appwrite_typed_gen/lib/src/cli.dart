@@ -305,12 +305,18 @@ abstract class _SpecCommand extends Command<int> {
   /// Writes the packages and, with `--build`, builds each. Returns the exit
   /// code.
   Future<int> generatePackages() async {
+    final build = argResults!.flag('build');
+    final only = argResults!.options.contains('only')
+        ? argResults!.multiOption('only')
+        : const <String>[];
     for (final MapEntry(key: output, value: package) in generateToDisk(
       specPath,
       onMissingIndexes: tellMissingIndexes,
+      keepModels: !build,
+      only: only.isEmpty ? null : only.toSet(),
     ).entries) {
       io.out.writeln('Generated $output');
-      if (!argResults!.flag('build')) continue;
+      if (!build) continue;
       for (final command in package.build) {
         io.out.writeln('Running ${command.join(' ')}');
         final ProcessResult result;
@@ -972,6 +978,13 @@ final class _Generate extends _SpecCommand {
     addBuildFlag();
     addStrictFlag();
     argParser
+      ..addMultiOption(
+        'only',
+        valueHelp: 'package',
+        help:
+            'Write and build only these packages, by the name of their '
+            'directory. The others are left as they are.',
+      )
       ..addFlag(
         'dry-run',
         negatable: false,

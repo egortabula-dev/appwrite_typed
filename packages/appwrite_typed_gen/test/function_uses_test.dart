@@ -683,7 +683,8 @@ void main() {
           'ProjectKeyScopes.filesWrite,ProjectKeyScopes.tokensRead,'
           'ProjectKeyScopes.tokensWrite,ProjectKeyScopes.topicsRead,'
           'ProjectKeyScopes.topicsWrite,ProjectKeyScopes.subscribersRead,'
-          'ProjectKeyScopes.subscribersWrite,ProjectKeyScopes.messagesRead,'
+          'ProjectKeyScopes.subscribersWrite,ProjectKeyScopes.targetsRead,'
+          'ProjectKeyScopes.targetsWrite,ProjectKeyScopes.messagesRead,'
           'ProjectKeyScopes.messagesWrite,];',
         ),
       );
@@ -704,6 +705,112 @@ void main() {
         files['lib/src/generated/clients.dart'],
         isNot(contains('Tokens')),
       );
+    });
+
+    test('a bucket that sends no content takes no limit for it', () {
+      // Act
+      final files = functionPackage(
+        _spec('    uses:\n      buckets:\n        images: [get, update]\n'),
+      ).files;
+
+      // Assert: the links of the bucket request nothing, so nothing reads
+      // the limit, and an unused field fails `dart analyze`.
+      expect(
+        files['lib/src/generated/clients/images_client.dart'],
+        isNot(contains('transferTimeout')),
+      );
+      expect(
+        files['lib/src/generated/clients.dart'],
+        isNot(contains('transferTimeout')),
+      );
+    });
+
+    test('users without labels type the label as Never', () {
+      // Act
+      final files = functionPackage(
+        _spec('    uses:\n      users: {}\n', database: null),
+      ).files;
+
+      // Assert: inferred, the parameter of `labelOf` would be `Object?`,
+      // which is no `String`.
+      final users = _squashed(
+        files['lib/src/generated/clients/project_users_client.dart']!,
+      );
+      expect(users, contains('labelOf:(Neverlabel)=>label,'));
+      expect(users, contains('ProjectUsers<AuthUserId,Unit,Never>_users;'));
+    });
+
+    test('users and teams that only read get the scopes that read, and no '
+        'method that changes', () {
+      // Act
+      final files = functionPackage(
+        _spec(
+          '    uses:\n'
+          '      users: {readOnly: true}\n'
+          '      teams: {readOnly: true}\n'
+          '      messaging: {}\n',
+          database: null,
+        ),
+      ).files;
+
+      // Assert
+      expect(
+        _squashed(files['lib/src/generated/clients.dart']!),
+        contains(
+          'constreportsScopes=[ProjectKeyScopes.usersRead,'
+          'ProjectKeyScopes.teamsRead,ProjectKeyScopes.targetsRead,'
+          'ProjectKeyScopes.messagesRead,ProjectKeyScopes.messagesWrite,];',
+        ),
+      );
+      final users =
+          files['lib/src/generated/clients/project_users_client.dart']!;
+      expect(users, contains('getUserTargets('));
+      expect(users, isNot(contains('createUser(')));
+      expect(users, isNot(contains('deleteUser(')));
+      expect(users, isNot(contains('enums.dart')));
+      final teams =
+          files['lib/src/generated/clients/project_teams_client.dart']!;
+      expect(teams, contains('getMembers('));
+      expect(teams, isNot(contains('addMember(')));
+      expect(teams, isNot(contains('confirmMembership(')));
+    });
+
+    test('users that change ask for the scopes of their targets too', () {
+      // Act
+      final files = functionPackage(
+        _spec('    uses:\n      users: {}\n', database: null),
+      ).files;
+
+      // Assert
+      expect(
+        _squashed(files['lib/src/generated/clients.dart']!),
+        contains(
+          'constreportsScopes=[ProjectKeyScopes.usersRead,'
+          'ProjectKeyScopes.usersWrite,ProjectKeyScopes.targetsRead,'
+          'ProjectKeyScopes.targetsWrite,];',
+        ),
+      );
+    });
+
+    test('the package exports fpdart and what permissions are built with', () {
+      // Act
+      final barrel = functionPackage(
+        _spec(orders),
+      ).files['lib/reports_function.dart']!;
+
+      // Assert
+      expect(
+        barrel,
+        contains(
+          "export 'package:dart_appwrite/dart_appwrite.dart' "
+          'show ID, Permission, Role;',
+        ),
+      );
+      expect(
+        _squashed(barrel),
+        contains("export'package:fpdart/fpdart.dart'show"),
+      );
+      expect(_squashed(barrel), contains('TaskEither,'));
     });
 
     test('types the files of a table by a bucket of `uses`', () {
@@ -765,9 +872,9 @@ void main() {
         'functions',
       ),
       (
-        'messaging without topics',
-        '    uses:\n      messaging: {}\n',
-        '`messaging` needs `topics`',
+        'messaging with an empty list of topics',
+        '    uses:\n      messaging: {topics: []}\n',
+        'leave it out when there are none',
       ),
       (
         'a table whose client would be `users`',

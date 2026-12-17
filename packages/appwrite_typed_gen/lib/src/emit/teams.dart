@@ -1,4 +1,5 @@
 import 'package:appwrite_typed_gen/src/emit/prefs.dart';
+import 'package:appwrite_typed_gen/src/emit/read_only.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -55,6 +56,9 @@ class TeamsIR {
     'inviteByPhone',
   ];
 
+  /// The failures of the methods of the client of a server that only read.
+  static const _serverReads = {'GetProjectTeam', 'ListProjectTeams'};
+
   /// The generated files, path to source.
   Map<String, String> emit(String package) => {
     'lib/src/models/team_role.dart': _emitRoles(),
@@ -67,12 +71,18 @@ extension type const AuthUserId(String value) implements Object {}
 ''',
     if (server)
       'lib/src/project_teams_client.dart': observe(
-        _emitServerClient(package),
+        spec.readOnly
+            ? withoutWrites(
+                _emitServerClient(package),
+                client: 'ProjectTeamsClient',
+                reads: _serverReads,
+              )
+            : _emitServerClient(package),
         clients: const {
           'ProjectTeamsClient': ObservedTarget(
             kind: 'team',
             id: 'teams',
-            reads: {'GetProjectTeam', 'ListProjectTeams'},
+            reads: _serverReads,
           ),
         },
         publicNamed: true,

@@ -1851,6 +1851,8 @@ const Set<String> functionRuntimeNames = {
   'HttpScheme', 'HttpSchemeExtension', 'Middleware', 'PathPattern', //
   'PathSegment', 'PrettyToStringMixin', 'ResponseHook', 'RouteError', //
   'RouteHandler', 'RouteRequest', 'RouteResponse', 'RouteResponseType', //
+  // What the package re-exports of `dart_appwrite`, for permissions.
+  'ID', 'Permission', 'Role', //
   // What every generated file of a function package imports besides.
   'FutureOr', 'MappableClass', 'MappableEnum', 'MappableField', //
   'MappableValue', 'MapperContainer', 'MapperException', //

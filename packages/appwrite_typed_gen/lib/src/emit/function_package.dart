@@ -137,8 +137,14 @@ const databaseVariable = 'APPWRITE_TYPED_DATABASE_ID';
     'library;',
     '',
     "export 'package:appwrite_functions_router/appwrite_functions_router.dart';",
-    if (clients != null)
+    if (clients != null) ...[
       "export 'package:appwrite_typed_server/appwrite_typed_server.dart';",
+      // What the `permissions` of a create or an update are built with.
+      "export 'package:dart_appwrite/dart_appwrite.dart' show ID, Permission, Role;",
+    ],
+    // The generated code answers with these: a file of the function needs
+    // no import of its own for them.
+    "export 'package:fpdart/fpdart.dart' show $_fpdartShown;",
     for (final path in [
       for (final path in [...files.keys, ...?clients?.files.keys])
         if (!path.startsWith(clientsDir)
@@ -984,3 +990,9 @@ ${hasCaller ? '''
 }
 ''';
 }
+
+/// What the package of a function re-exports of fpdart: what the generated
+/// code answers with. A class of the spec cannot take one of these names.
+const _fpdartShown =
+    'Either, IO, Left, None, Option, Right, Some, Task, TaskEither, '
+    'TaskOption, Unit, unit';

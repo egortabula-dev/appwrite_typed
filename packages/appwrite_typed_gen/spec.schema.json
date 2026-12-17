@@ -519,6 +519,11 @@
                     }
                   ]
                 }
+              },
+              "readOnly": {
+                "type": "boolean",
+                "default": false,
+                "description": "Only read users: the client has no method that changes a user, and a function that uses it asks its key for `users.read` and `targets.read` alone, instead of the write scopes too."
               }
             }
           },
@@ -582,6 +587,11 @@
                     }
                   ]
                 }
+              },
+              "readOnly": {
+                "type": "boolean",
+                "default": false,
+                "description": "Only read teams and their members, in a package with `target: server` or in `uses` of a function: the client has no method that changes a team or a member, and a function that uses it asks its key for `teams.read` alone."
               }
             }
           },
@@ -1081,6 +1091,11 @@
               }
             ]
           }
+        },
+        "readOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "Only read users: the client has no method that changes a user, and a function that uses it asks its key for `users.read` and `targets.read` alone, instead of the write scopes too."
         }
       }
     },
@@ -1144,6 +1159,11 @@
               }
             ]
           }
+        },
+        "readOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "Only read teams and their members, in a package with `target: server` or in `uses` of a function: the client has no method that changes a team or a member, and a function that uses it asks its key for `teams.read` alone."
         }
       }
     },
@@ -2325,6 +2345,11 @@
                         }
                       ]
                     }
+                  },
+                  "readOnly": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only read users: the client has no method that changes a user, and a function that uses it asks its key for `users.read` and `targets.read` alone, instead of the write scopes too."
                   }
                 }
               },
@@ -2479,6 +2504,11 @@
                         }
                       ]
                     }
+                  },
+                  "readOnly": {
+                    "type": "boolean",
+                    "default": false,
+                    "description": "Only read teams and their members, in a package with `target: server` or in `uses` of a function: the client has no method that changes a team or a member, and a function that uses it asks its key for `teams.read` alone."
                   }
                 }
               }

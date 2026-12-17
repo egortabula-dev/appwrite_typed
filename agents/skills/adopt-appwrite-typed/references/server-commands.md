@@ -402,8 +402,8 @@ git diff --exit-code -- <output directories>
 
 `generate` gave byte-identical output on a repeated run *(seen)*. This step
 needs Flutter on the runner, because `generate` runs `flutter pub get` and
-`build_runner`. Do not use `--no-build` here: it deletes the `*.mapper.dart`
-files and the diff would always fail.
+`build_runner`. Do not use `--no-build` here: it removes the `*.mapper.dart`
+of every model that changed, and the diff would fail.
 
 ## indexes
 

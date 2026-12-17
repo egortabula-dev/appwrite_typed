@@ -60,6 +60,22 @@ void main() {
       );
     });
 
+    test('alone, imports the core every method is observed with', () {
+      // Act
+      final client = _generate(
+        '    operations: [permissions]\n',
+      )['lib/src/users_client.dart']!;
+
+      // Assert
+      expect(
+        client,
+        contains(
+          "import 'package:appwrite_typed_server/appwrite_typed_server.dart';",
+        ),
+      );
+      expect(client, contains('ClientCall('));
+    });
+
     test('reads and replaces the permissions by the id of the row', () {
       // Act
       final files = _generate('    operations: [permissions]\n');

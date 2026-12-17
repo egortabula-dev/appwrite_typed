@@ -27,6 +27,8 @@ final class AuthAccount<I, P, L> implements ReportsUnknownValues {
     required this.prefs,
     required this.targets,
     required this.registeredAt,
+    this.passwordUpdatedAt = const Option.none(),
+    this.accessedAt = const Option.none(),
     this.canImpersonate = false,
   });
 
@@ -86,6 +88,18 @@ final class AuthAccount<I, P, L> implements ReportsUnknownValues {
 
   /// When the account was created.
   final DateTime registeredAt;
+
+  /// When the password was last set, or `None` when the account has never
+  /// had one.
+  ///
+  /// A user invited to a team by email, or one who only signs in with a
+  /// magic link, an OTP or OAuth2, has no password: this tells such an
+  /// account from one a person has signed up with.
+  final Option<DateTime> passwordUpdatedAt;
+
+  /// When the user was last active, or `None` when the server has not
+  /// recorded it. The server updates it at most once a day.
+  final Option<DateTime> accessedAt;
 
   /// The values of enum preferences that this build does not know.
   ///
@@ -294,6 +308,8 @@ final class AccountReader<I, P, L> {
             this.target(Map<String, dynamic>.from(target as Map)),
         ]),
         registeredAt: DateTime.parse(user['registration'] as String),
+        passwordUpdatedAt: _dateOf(user['passwordUpdate']),
+        accessedAt: _dateOf(user['accessedAt']),
         canImpersonate: user['impersonator'] as bool? ?? false,
       );
     },
@@ -539,6 +555,12 @@ Map<String, dynamic> _prefsOf(Object? prefs) => switch (prefs) {
 };
 
 /// The server sends an empty string for what is not set.
+/// The time in [value], or `None` for an empty string: the server writes
+/// one for a time that has not come yet.
+Option<DateTime> _dateOf(Object? value) => _present(
+  value,
+).flatMap((text) => Option.fromNullable(DateTime.tryParse(text)));
+
 Option<String> _present(Object? value) => switch (value) {
   final String value when value.isNotEmpty => Option.of(value),
   _ => const Option.none(),

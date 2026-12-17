@@ -5,6 +5,7 @@
 /// The names here may change in any release.
 library;
 
+export 'src/invalid_id.dart';
 export 'src/no_connection.dart';
 export 'src/observer.dart' show observeStream, safely;
 export 'src/transaction_engine.dart';
