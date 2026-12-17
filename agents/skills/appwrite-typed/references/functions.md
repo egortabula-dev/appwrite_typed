@@ -769,6 +769,8 @@ Future<void> grantReader(RouteRequest request, {required String userId}) async {
 
 ## Row events: `events`
 
+<!-- app-names: LinkClickDocument onLinkClickCreated -->
+
 ```yaml
 functions:
   link-click-counter:
