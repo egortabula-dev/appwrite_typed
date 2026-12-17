@@ -1,5 +1,5 @@
 {
-  "appwrite": "2.7",
+  "appwrite": "2.8",
   "tables": [
     {
       "$id": "users",

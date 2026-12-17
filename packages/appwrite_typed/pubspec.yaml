@@ -1,7 +1,7 @@
 name: appwrite_typed
 description: >-
   Shared runtime for generated Appwrite data clients: typed queries, partial
-  lists, mapping failures and the fpdart Option mapper.
+  lists, mapping failures and the fpdart Option mapper. For Appwrite 2.8.x.
 version: 2.7.2 # x-release-please-version
 publish_to: none
 
@@ -9,7 +9,7 @@ environment:
   sdk: ^3.12.0
 
 dependencies:
-  appwrite: 28.4.0
+  appwrite: 29.0.0
   appwrite_typed_core:
     path: ../appwrite_typed_core
   clock: ^1.1.2

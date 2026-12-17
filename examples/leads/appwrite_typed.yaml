@@ -5,7 +5,7 @@
 # как адрес, `callLength` как число секунд. Какой Dart-тип у каждой из них,
 # сказано здесь: в схеме сервера этого нет.
 
-appwrite: "2.7"
+appwrite: "2.8"
 snapshot: schema.snapshot.json
 
 package:

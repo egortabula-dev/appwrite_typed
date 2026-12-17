@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [
   {"$id": "users", "columns": [
     {"key": "name", "type": "varchar", "size": 255, "required": true}
@@ -20,7 +20,7 @@ const _all = '[createRows, upsertRows, updateRows, deleteRows]';
 /// added to its settings.
 String _spec(String users, {String target = 'server'}) =>
     '''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: users_server, target: $target}
 tables:
   users:
@@ -67,7 +67,7 @@ void main() {
       expect(
         () => generate(
           Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: posts_server, target: server}
 tables:
   users: {client: false}
@@ -252,7 +252,7 @@ tables:
       final client = _squashed(
         generate(
           Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: posts_server, target: server}
 tables:
   posts:
@@ -322,7 +322,7 @@ tables:
       expect(
         () => generate(
           Spec.fromYaml(
-            'appwrite: "2.7"\n'
+            'appwrite: "2.8"\n'
             'package: {name: posts_server, target: server}\n'
             'tables:\n'
             '  posts:\n'

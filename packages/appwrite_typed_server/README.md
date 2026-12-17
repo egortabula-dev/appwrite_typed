@@ -3,7 +3,7 @@
 > The typed Appwrite core on the server, over `dart_appwrite`.
 
 The core the typed clients share, [`appwrite_typed_core`](../appwrite_typed_core),
-put on the Dart server SDK, `dart_appwrite 31.3.0`, for Appwrite functions
+put on the Dart server SDK, `dart_appwrite 32.0.0`, for Appwrite functions
 and backends. Dart `^3.8`, so Appwrite's older function runtimes load it.
 
 - Everything of the core: typed filters and column operators, geometries

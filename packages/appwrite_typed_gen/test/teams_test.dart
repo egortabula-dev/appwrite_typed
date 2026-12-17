@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:test/test.dart';
 
-const _empty = Snapshot(appwrite: '2.7', tables: []);
+const _empty = Snapshot(appwrite: '2.8', tables: []);
 
 const _auth = '''
 auth:
@@ -11,7 +11,7 @@ auth:
 
 Map<String, String> _generate(String rest, {bool testing = false}) => generate(
   Spec.fromYaml(
-    'appwrite: "2.7"\n'
+    'appwrite: "2.8"\n'
     'package: {name: team_client${testing ? ', testing: true' : ''}}\n'
     '$rest',
   ),
@@ -226,7 +226,7 @@ ${_auth}teams:
       expect(
         () => generate(
           Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: team_client}
 ${_auth}teams:
   roles: [agent]
@@ -236,7 +236,7 @@ tables:
       read: [team:support/agnet]
 '''),
           Snapshot.fromJson(
-            r'{"appwrite": "2.7", "tables": [{"$id": "posts", "columns": '
+            r'{"appwrite": "2.8", "tables": [{"$id": "posts", "columns": '
             '[{"key": "title", "type": "varchar", "size": 9, '
             '"required": true}]}]}',
           ),
@@ -247,7 +247,7 @@ tables:
 
     test('refuses classes that take the names of the teams', () {
       final snapshot = Snapshot.fromJson(
-        r'{"appwrite": "2.7", "tables": [{"$id": "posts", "columns": '
+        r'{"appwrite": "2.8", "tables": [{"$id": "posts", "columns": '
         '[{"key": "title", "type": "varchar", "size": 9, '
         '"required": true}]}]}',
       );
@@ -257,7 +257,7 @@ tables:
         String table = '',
       }) => generate(
         Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: team_client}
 ${rest}tables:
   posts:
@@ -285,7 +285,7 @@ $table'''),
     test('refuses one parameter used as two kinds of id', () {
       expect(
         () => Spec.fromYaml(r'''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: team_client}
 tables:
   posts:

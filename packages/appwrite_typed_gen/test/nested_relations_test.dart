@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 /// -country-> countries; `posts.comments` is the other side of
 /// `comments.post`.
 const _snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [
   {"$id": "countries", "columns": [
     {"key": "name", "type": "varchar", "size": 64, "required": true}
@@ -56,7 +56,7 @@ const _others = '''
 Map<String, String> _generate(String posts, {String others = _others}) =>
     generate(
       Spec.fromYaml(
-        'appwrite: "2.7"\npackage: {name: blog_client}\ntesting: true\n'
+        'appwrite: "2.8"\npackage: {name: blog_client}\ntesting: true\n'
         'tables:\n'
         '  posts:\n$posts\n$others',
       ),

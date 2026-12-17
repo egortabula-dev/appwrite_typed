@@ -24,7 +24,7 @@ final class _Server {
 
   final HttpServer _http;
 
-  String version = '2.7.3';
+  String version = '2.8.0';
 
   List<String> databases = ['main'];
 
@@ -358,10 +358,10 @@ void main() {
     });
 
     test('refuses a server of another release line', () async {
-      server.version = '2.8.0';
+      server.version = '2.9.0';
 
       expect(await init(), 2);
-      expect('$err', contains('The server runs Appwrite 2.8.0'));
+      expect('$err', contains('The server runs Appwrite 2.9.0'));
     });
 
     test('a key without buckets.read gives a spec without buckets, and one '

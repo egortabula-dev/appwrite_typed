@@ -149,7 +149,7 @@ void main() {
         );
         final plain = _right(await auth.sendRecoveryCode(email: email).run());
 
-        expect(challenge.userId, userId);
+        expect(challenge.tokenId, isNot(userId.value));
         expect(challenge.phrase.isSome(), isTrue);
         expect(_minutesUntil(challenge.expiresAt), inInclusiveRange(10, 15));
         expect(plain.phrase, const Option<String>.none());
@@ -170,7 +170,7 @@ void main() {
             .run(),
       );
 
-      expect(challenge.userId, isNot(userId));
+      expect(challenge.tokenId, isNot(userId.value));
       expect(_minutesUntil(challenge.expiresAt), inInclusiveRange(10, 15));
       expect(confirmed, isA<ConfirmRecoveryInvalidToken>());
     });

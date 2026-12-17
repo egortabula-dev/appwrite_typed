@@ -11,7 +11,7 @@ workspace:
   - packages/auth_repository
 
 dependencies:
-  appwrite: 28.4.0
+  appwrite: 29.0.0
   auth_api_client:
     path: packages/auth_api_client
   auth_repository:

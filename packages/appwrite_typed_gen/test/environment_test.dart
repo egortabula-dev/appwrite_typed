@@ -7,7 +7,7 @@ tables: {notes: {}}
 ''';
 
 ProjectSpec _spec(String server) =>
-    ProjectSpec.fromYaml('appwrite: "2.7"\n$server$_body');
+    ProjectSpec.fromYaml('appwrite: "2.8"\n$server$_body');
 
 final ProjectSpec _several = _spec('''
 environments:
@@ -142,7 +142,7 @@ pullFrom: dev
       // A spec that reads no table needs none.
       expect(
         ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 environments:
   dev: {endpoint: https://e/v1, project: p}
 pullFrom: dev

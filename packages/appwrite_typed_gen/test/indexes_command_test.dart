@@ -74,7 +74,7 @@ final class _Server {
     const table = '/v1/tablesdb/main/tables/notes';
     final path = request.uri.path;
     final (status, body) = switch (path) {
-      '/v1/health/version' => (200, {'version': '2.7.0'}),
+      '/v1/health/version' => (200, {'version': '2.8.0'}),
       '$table/columns' => (
         200,
         {
@@ -139,7 +139,7 @@ void main() {
     server = await _Server.start();
     specPath = p.join(directory.path, 'appwrite_typed.yaml');
     File(specPath).writeAsStringSync('''
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: ${server.endpoint}
 project: demo
 database: main

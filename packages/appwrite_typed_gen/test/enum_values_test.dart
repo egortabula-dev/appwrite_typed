@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 String _snapshot(String elements, {String more = ''}) =>
     '''
 {
-  "appwrite": "2.7",
+  "appwrite": "2.8",
   "databaseId": "main",
   "tables": [
     {
@@ -53,7 +53,7 @@ Map<String, String> _generate({
   String elements = '["draft", "live"]',
   String more = '',
 }) => generate(
-  Spec.fromYaml('appwrite: "2.7"\npackage: {name: blog_client}\n$_tables'),
+  Spec.fromYaml('appwrite: "2.8"\npackage: {name: blog_client}\n$_tables'),
   Snapshot.fromJson(_snapshot(elements, more: more)),
 );
 
@@ -205,11 +205,11 @@ void main() {
       // The default of a text column is written as it is, whatever it holds.
       final files = generate(
         Spec.fromYaml(
-          'appwrite: "2.7"\npackage: {name: blog_client}\n'
+          'appwrite: "2.8"\npackage: {name: blog_client}\n'
           'tables: {notes: {operations: [get]}}\n',
         ),
         Snapshot.fromJson(r'''
-{"appwrite": "2.7", "databaseId": "main", "tables": [{"$id": "notes",
+{"appwrite": "2.8", "databaseId": "main", "tables": [{"$id": "notes",
   "columns": [{"key": "note", "type": "varchar", "size": 64,
     "required": false, "default": "n/a (none)"}]}]}
 '''),
@@ -225,14 +225,14 @@ void main() {
   group('an enum preference', () {
     Map<String, String> generateWith(String theme) => generate(
       Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: auth_client}
 auth:
   methods: [anonymous]
   prefs:
     theme: $theme
 '''),
-      const Snapshot(appwrite: '2.7', tables: []),
+      const Snapshot(appwrite: '2.8', tables: []),
     );
 
     test('is read and written as a value the build may not know', () {

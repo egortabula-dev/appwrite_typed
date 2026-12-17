@@ -319,7 +319,7 @@ class ProjectUsersClient {
   ) => _users.deleteSessions(userId);
 
   /// Makes a token that signs the user with [userId] in once: the client
-  /// gives its `userId` and `secret` to `signInWithCustomToken`. For a
+  /// gives its `tokenId` and `secret` to `signInWithCustomToken`. For a
   /// sign-in of the application's own, after the server has checked who the
   /// user is.
   ///

@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
 const _spec = '''
-appwrite: "2.7"
+appwrite: "2.8"
 package:
   name: shop_client
   testing: true
@@ -36,7 +36,7 @@ Map<String, dynamic> _column(
 ]) => {'key': key, 'type': type, 'required': true, ...more};
 
 Snapshot _snapshot([List<Map<String, dynamic>>? columns]) => Snapshot(
-  appwrite: '2.7',
+  appwrite: '2.8',
   tables: [
     TableSchema(
       id: 'items',
@@ -141,7 +141,7 @@ void main() {
   test('names a row with `Document` when a struct has its short name', () {
     final source = _testing(
       '''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: shop_client, testing: true}
 structs:
   Item:
@@ -163,7 +163,7 @@ tables:
   test('is left out of a package that has no models', () {
     expect(
       _testing('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: topics_client, testing: true}
 messaging:
   topics: [news]
@@ -174,7 +174,7 @@ messaging:
 
   test('is set for every package, and for one apart', () {
     final project = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 testing: true
 packages:
   a_client:
@@ -189,13 +189,13 @@ packages:
 
   test('makes an account with and without labels and preferences', () {
     final plain = _testing('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: auth_client, testing: true}
 auth:
   methods: [emailPassword]
 ''')!;
     final full = _testing('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: auth_client, testing: true}
 auth:
   methods: [emailPassword]

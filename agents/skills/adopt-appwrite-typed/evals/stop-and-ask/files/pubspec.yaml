@@ -11,7 +11,7 @@ workspace:
   - packages/planner_repository
 
 dependencies:
-  appwrite: 28.4.0
+  appwrite: 29.0.0
   bloc: ^9.0.0
   equatable: ^2.0.7
   flutter:

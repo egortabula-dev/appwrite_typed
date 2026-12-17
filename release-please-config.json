@@ -5,7 +5,6 @@
     ".": {
       "release-type": "simple",
       "include-component-in-tag": false,
-      "versioning": "always-bump-patch",
       "exclude-paths": [
         "packages/appwrite_functions_context",
         "packages/appwrite_functions_router"

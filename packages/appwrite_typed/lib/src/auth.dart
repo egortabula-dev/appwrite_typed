@@ -87,17 +87,7 @@ final class MfaRequired<U> extends AuthState<U> {
 /// Returned by the method that sends the code and accepted only by the
 /// method that confirms it, so the two calls cannot be mismatched.
 sealed class EmailCodeChallenge<I> {
-  const EmailCodeChallenge._({
-    required this.userId,
-    required this.expiresAt,
-    required this.phrase,
-  });
-
-  /// The account the code was sent for.
-  ///
-  /// When a recovery code was asked for an email nobody registered, this is
-  /// an id the server made up: the challenge looks the same either way.
-  final I userId;
+  const EmailCodeChallenge._({required this.expiresAt, required this.phrase});
 
   /// When the code stops working.
   final DateTime expiresAt;
@@ -112,10 +102,13 @@ sealed class EmailCodeChallenge<I> {
 final class EmailVerificationChallenge<I> extends EmailCodeChallenge<I> {
   /// Creates an [EmailVerificationChallenge].
   const EmailVerificationChallenge({
-    required super.userId,
+    required this.userId,
     required super.expiresAt,
     required super.phrase,
   }) : super._();
+
+  /// The account the code was sent for: the signed-in one.
+  final I userId;
 
   @override
   String toString() => 'EmailVerificationChallenge(expiresAt: $expiresAt)';
@@ -125,10 +118,15 @@ final class EmailVerificationChallenge<I> extends EmailCodeChallenge<I> {
 final class RecoveryChallenge<I> extends EmailCodeChallenge<I> {
   /// Creates a [RecoveryChallenge].
   const RecoveryChallenge({
-    required super.userId,
+    required this.tokenId,
     required super.expiresAt,
     required super.phrase,
   }) : super._();
+
+  /// The id of the token the server made for the code. The code is
+  /// confirmed with it, not with the id of an account: the server does not
+  /// say whether the email has an account.
+  final String tokenId;
 
   @override
   String toString() => 'RecoveryChallenge(expiresAt: $expiresAt)';
@@ -138,10 +136,15 @@ final class RecoveryChallenge<I> extends EmailCodeChallenge<I> {
 final class EmailSignInChallenge<I> extends EmailCodeChallenge<I> {
   /// Creates an [EmailSignInChallenge].
   const EmailSignInChallenge({
-    required super.userId,
+    required this.tokenId,
     required super.expiresAt,
     required super.phrase,
   }) : super._();
+
+  /// The id of the token the server made for the code. The code is
+  /// confirmed with it, not with the id of an account: the server does not
+  /// say whether the email has an account.
+  final String tokenId;
 
   @override
   String toString() => 'EmailSignInChallenge(expiresAt: $expiresAt)';
@@ -153,10 +156,12 @@ final class EmailSignInChallenge<I> extends EmailCodeChallenge<I> {
 /// method that confirms it, so the two calls cannot be mismatched.
 final class PhoneSignInChallenge<I> {
   /// Creates a [PhoneSignInChallenge].
-  const PhoneSignInChallenge({required this.userId, required this.expiresAt});
+  const PhoneSignInChallenge({required this.tokenId, required this.expiresAt});
 
-  /// The account the code was sent for.
-  final I userId;
+  /// The id of the token the server made for the code. The code is
+  /// confirmed with it, not with the id of an account: the server does not
+  /// say whether the phone has an account.
+  final String tokenId;
 
   /// When the code stops working.
   final DateTime expiresAt;
@@ -239,6 +244,10 @@ sealed class AuthCallback {
         (MagicLinkCallback._action, final expiresAt) => Option.of(
           MagicLinkCallback._(
             userId: userId,
+            tokenId: switch (uri.queryParameters['tokenId']) {
+              final String tokenId when tokenId.isNotEmpty => tokenId,
+              _ => userId,
+            },
             secret: secret,
             expiresAt: expiresAt,
           ),
@@ -297,9 +306,15 @@ final class RecoveryCallback extends AuthCallback {
 final class MagicLinkCallback extends AuthCallback {
   const MagicLinkCallback._({
     required super.userId,
+    required this.tokenId,
     required super.secret,
     required super.expiresAt,
   }) : super._();
+
+  /// The id of the token the link signs in with. A link sent by a server
+  /// older than 2.8 carries no token id: then it is [userId], which the
+  /// server takes in its place.
+  final String tokenId;
 
   static const _action = 'magicLink';
 
@@ -613,7 +628,7 @@ final class AccountAuth<I extends Object, P, L> {
         RequestSignInException.fromError,
       ).map(
         (token) => EmailSignInChallenge(
-          userId: _toId(token.userId),
+          tokenId: token.$id,
           expiresAt: _expiry(token),
           phrase: _present(token.phrase),
         ),
@@ -625,10 +640,7 @@ final class AccountAuth<I extends Object, P, L> {
     EmailSignInChallenge<I> challenge, {
     required String code,
   }) => _signIn(
-    () => _account.createSession(
-      userId: challenge.userId as String,
-      secret: code,
-    ),
+    () => _account.createSession(tokenId: challenge.tokenId, secret: code),
   );
 
   /// Sends a code that signs in to [phone] by SMS.
@@ -652,7 +664,7 @@ final class AccountAuth<I extends Object, P, L> {
         RequestSignInException.fromError,
       ).map(
         (token) => PhoneSignInChallenge(
-          userId: _toId(token.userId),
+          tokenId: token.$id,
           expiresAt: _expiry(token),
         ),
       );
@@ -663,10 +675,7 @@ final class AccountAuth<I extends Object, P, L> {
     PhoneSignInChallenge<I> challenge, {
     required String code,
   }) => _signIn(
-    () => _account.createSession(
-      userId: challenge.userId as String,
-      secret: code,
-    ),
+    () => _account.createSession(tokenId: challenge.tokenId, secret: code),
   );
 
   /// Sends a link that signs in to [email].
@@ -702,7 +711,7 @@ final class AccountAuth<I extends Object, P, L> {
     MagicLinkCallback callback,
   ) => _signIn(
     () => _account.createSession(
-      userId: callback.userId,
+      tokenId: callback.tokenId,
       secret: callback.secret,
     ),
   );
@@ -827,7 +836,11 @@ final class AccountAuth<I extends Object, P, L> {
         ),
       ),
     );
-    return OAuthToken(userId: _toId(token.userId), secret: token.secret);
+    return OAuthToken(
+      userId: _toId(token.userId),
+      tokenId: token.tokenId,
+      secret: token.secret,
+    );
   }, SignInException.fromError);
 
   /// Signs in with a passkey of the device and announces it on [state].
@@ -852,7 +865,7 @@ final class AccountAuth<I extends Object, P, L> {
         () => throw const PasskeyCeremonyCancelled(),
       ),
     );
-    return _account.createSession(userId: token.userId, secret: token.secret);
+    return _account.createSession(tokenId: token.$id, secret: token.secret);
   });
 
   /// Signs in with an ID token the application got from Google natively,
@@ -907,8 +920,12 @@ final class AccountAuth<I extends Object, P, L> {
     ),
   );
 
-  /// Signs in with a secret a server of the application issued for the
-  /// account with [userId], and announces it on [state].
+  /// Signs in with the token [tokenId] and its [secret], which a server of
+  /// the application issued, and announces it on [state].
+  ///
+  /// [tokenId] is the id of the token (`AuthToken.tokenId` of the server
+  /// package, `$id` of the token of the server SDK). The server of Appwrite
+  /// also takes the id of the account the token is for in its place.
   ///
   /// This is the way in for a provider the server of Appwrite does not take
   /// tokens of, such as Yandex: the application signs in with the native SDK
@@ -916,11 +933,9 @@ final class AccountAuth<I extends Object, P, L> {
   /// for the account with the server API, and the client trades it here for
   /// a session.
   TaskEither<SignInException, AuthAccount<I, P, L>> signInWithCustomToken({
-    required I userId,
+    required String tokenId,
     required String secret,
-  }) => _signIn(
-    () => _account.createSession(userId: userId as String, secret: secret),
-  );
+  }) => _signIn(() => _account.createSession(tokenId: tokenId, secret: secret));
 
   /// Signs in with [token], which the application got from the SDK of
   /// [provider], through the function [functionId] deployed to the project,
@@ -955,7 +970,7 @@ final class AccountAuth<I extends Object, P, L> {
           .flatMap(
             (issued) => _signIn(
               () => _account.createSession(
-                userId: issued.userId,
+                tokenId: issued.tokenId,
                 secret: issued.secret,
               ),
             ),
@@ -969,11 +984,19 @@ final class AccountAuth<I extends Object, P, L> {
 
   /// Reads the answer of the sign-in function: the secret it issued, or why
   /// it refused.
-  static Either<SignInException, ({String userId, String secret})>
+  ///
+  /// The answer names the token by `tokenId`; a function written before 2.8
+  /// names the account by `userId`, which the server takes in its place.
+  static Either<SignInException, ({String tokenId, String secret})>
   _toIssuedSecret(models.Execution execution) =>
       switch ((execution.responseStatusCode, _answerOf(execution))) {
+        (
+          200,
+          {'tokenId': final String tokenId, 'secret': final String secret},
+        ) =>
+          Right((tokenId: tokenId, secret: secret)),
         (200, {'userId': final String userId, 'secret': final String secret}) =>
-          Right((userId: userId, secret: secret)),
+          Right((tokenId: userId, secret: secret)),
         (401, _) => const Left(SignInInvalidToken()),
         (403, _) => const Left(SignInBlocked()),
         (409, _) => const Left(SignInAccountExists()),
@@ -1737,7 +1760,7 @@ final class AccountAuth<I extends Object, P, L> {
         RequestRecoveryException.fromError,
       ).map(
         (token) => RecoveryChallenge(
-          userId: _toId(token.userId),
+          tokenId: token.$id,
           expiresAt: _expiry(token),
           phrase: _present(token.phrase),
         ),
@@ -1754,7 +1777,7 @@ final class AccountAuth<I extends Object, P, L> {
   }) => _recover(
     newPassword,
     (password) => _account.updateRecoveryOTP(
-      userId: challenge.userId as String,
+      tokenId: challenge.tokenId,
       secret: code,
       password: password,
     ),

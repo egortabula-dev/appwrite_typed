@@ -1,11 +1,11 @@
 import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
-const _empty = Snapshot(appwrite: '2.7', tables: []);
+const _empty = Snapshot(appwrite: '2.8', tables: []);
 
 Map<String, String> _generate(String messaging) => generate(
   Spec.fromYaml(
-    'appwrite: "2.7"\npackage: {name: push_client}\nmessaging:\n$messaging',
+    'appwrite: "2.8"\npackage: {name: push_client}\nmessaging:\n$messaging',
   ),
   _empty,
 );
@@ -133,7 +133,7 @@ void main() {
     test('live next to tables, buckets and auth in one package', () {
       final files = generate(
         Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 packages:
   app_client:
     auth:
@@ -213,7 +213,7 @@ packages:
   group('on a server', () {
     Map<String, String> server(String messaging) => generate(
       Spec.fromYaml(
-        'appwrite: "2.7"\n'
+        'appwrite: "2.8"\n'
         'package: {name: push_server, target: server}\n'
         'messaging:\n$messaging',
       ),
@@ -370,7 +370,7 @@ packages:
     test('it stands next to `packages`', () {
       expect(
         () => Spec.fromYaml(
-          'appwrite: "2.7"\npackages:\n  a: {messaging: {topics: [n]}}\n'
+          'appwrite: "2.8"\npackages:\n  a: {messaging: {topics: [n]}}\n'
           'messaging: {topics: [n]}\n',
         ),
         _fails('unknown key `messaging`'),

@@ -145,8 +145,17 @@ void main() {
         "'X-Appwrite-Response-Format': '([^']+)'",
       ).firstMatch(source)!.group(1)!;
 
-      // Assert
-      expect(responseFormat, startsWith('$appwriteServerVersion.'));
+      // Assert: the SDK may still ask for the format of an older line, when
+      // the responses have not changed since, but not of a newer one.
+      int line(String version) {
+        final [major, minor, ...] = version.split('.').map(int.parse).toList();
+        return major * 1000 + minor;
+      }
+
+      expect(
+        line(responseFormat),
+        lessThanOrEqualTo(line(appwriteServerVersion)),
+      );
     });
 
     test('the core has the version of this package', () {
@@ -161,20 +170,6 @@ void main() {
 
       // Assert
       expect(core, version('pubspec.yaml'));
-    });
-
-    test('the package version repeats the Appwrite release line', () {
-      // Arrange
-      final pubspec = File('pubspec.yaml').readAsStringSync();
-
-      // Act
-      final version = RegExp(
-        r'^version: (\S+)',
-        multiLine: true,
-      ).firstMatch(pubspec)!.group(1)!;
-
-      // Assert
-      expect(version, startsWith('$appwriteServerVersion.'));
     });
   });
 

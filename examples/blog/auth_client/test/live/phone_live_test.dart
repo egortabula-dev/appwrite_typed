@@ -80,6 +80,38 @@ Future<int> _asServer(
   }
 }
 
+/// The ids of the accounts that have [phone], as the server lists them.
+Future<List<String>> _accountsWithPhone(String phone, String apiKey) async {
+  final query = jsonEncode({
+    'method': 'equal',
+    'attribute': 'phone',
+    'values': [phone],
+  });
+  final client = HttpClient();
+  try {
+    final request = await client.openUrl(
+      'GET',
+      Uri.parse('$_endpoint/users').replace(
+        queryParameters: {
+          'queries[]': [query],
+        },
+      ),
+    );
+    request.headers
+      ..set('X-Appwrite-Project', 'testproject')
+      ..set('X-Appwrite-Key', apiKey);
+    final response = await request.close();
+    final page =
+        jsonDecode(await utf8.decodeStream(response)) as Map<String, dynamic>;
+    return [
+      for (final user in page['users'] as List<dynamic>)
+        (user as Map<String, dynamic>)[r'$id'] as String,
+    ];
+  } finally {
+    client.close();
+  }
+}
+
 /// The mock number of the test project and its code. No SMS is sent.
 const _mockPhone = '+16665552791';
 const _mockCode = '233217';
@@ -110,16 +142,19 @@ void main() {
         await body();
       });
 
+  // A code asked for a number nobody has creates its account, and the
+  // challenge does not say which: the accounts are found by the number.
   Future<PhoneSignInChallenge<AuthUserId>> send() async {
     final challenge = _right(
       await auth.sendPhoneSignInCode(phone: _mockPhone).run(),
     );
-    created.add(challenge.userId.value);
+    created.addAll(await _accountsWithPhone(_mockPhone, apiKey));
     return challenge;
   }
 
   tearDownAll(() async {
     await auth.close();
+    created.addAll(await _accountsWithPhone(_mockPhone, apiKey));
     for (final id in created) {
       await _asServer('DELETE', '/users/$id', apiKey);
     }
@@ -137,7 +172,6 @@ void main() {
         markTestSkipped('the server has no SMS provider');
       },
       (challenge) {
-        created.add(challenge.userId.value);
         expect(challenge.expiresAt.isAfter(DateTime.now()), isTrue);
       },
     );
@@ -168,7 +202,7 @@ void main() {
       await auth.signInWithPhoneCode(challenge, code: _mockCode).run(),
     );
 
-    expect(user.id, challenge.userId);
+    expect(challenge.tokenId, isNot(user.id.value));
     expect(user.phone, const Some(_mockPhone));
     expect(user.isPhoneVerified, isTrue);
     expect(user.email, const Option<String>.none());
@@ -178,8 +212,8 @@ void main() {
     printOnFailure('session provider: ${session.provider}');
   });
 
-  phoneScenario('a code asked again for the same number is for the same '
-      'account', () async {
+  phoneScenario('a code asked again for the same number signs in to the '
+      'same account', () async {
     final state = auth.state.value;
     if (state is! SignedIn<AuthUser>) {
       markTestSkipped('the scenario before did not sign in');
@@ -189,8 +223,12 @@ void main() {
     _right(await auth.signOut().run());
 
     final challenge = await send();
+    final user = _right(
+      await auth.signInWithPhoneCode(challenge, code: _mockCode).run(),
+    );
+    _right(await auth.signOut().run());
 
-    expect(challenge.userId, signedIn);
+    expect(user.id, signedIn);
   });
 
   // The phone of an account that signed in another way. The mock number can

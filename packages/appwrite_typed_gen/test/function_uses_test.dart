@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [
   {"$id": "orders", "columns": [
     {"key": "title", "type": "varchar", "size": 255, "required": true},
@@ -35,7 +35,7 @@ String _spec(
   String structs = '',
 }) =>
     '''
-appwrite: "2.7"
+appwrite: "2.8"
 ${database == null ? '' : 'database: $database\n'}package: {name: reports_client}
 ${structs.isEmpty ? '' : 'structs:\n$structs'}functions:
   reports:
@@ -967,7 +967,7 @@ void main() {
       // Act
       final package = generateProject(
         specFile('''
-appwrite: "2.7"
+appwrite: "2.8"
 database: production
 package: {name: reports_client}
 functions:

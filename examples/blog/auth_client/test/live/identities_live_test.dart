@@ -208,7 +208,7 @@ void main() {
     _right(
       await linked
           .signInWithCustomToken(
-            userId: AuthUserId(linkedId),
+            tokenId: linkedId,
             secret: await _secretFor(linkedId, apiKey),
           )
           .run(),

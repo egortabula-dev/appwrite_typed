@@ -71,7 +71,6 @@ void main() {
     expect(await awgen(['--version']), 0);
     final manifest = loadYaml(File('pubspec.yaml').readAsStringSync()) as Map;
     expect(generatorVersion, manifest['version']);
-    expect(generatorVersion, startsWith('$appwriteServerVersion.'));
     expect('$out', startsWith('awgen $generatorVersion '));
   });
 
@@ -86,7 +85,7 @@ void main() {
   });
 
   test('a wrong spec is reported with the file and the line', () async {
-    final path = spec('appwrite: "2.7"\npackage: {name: a}\ntables: [a]\n');
+    final path = spec('appwrite: "2.8"\npackage: {name: a}\ntables: [a]\n');
     expect(await awgen(['generate', '--no-build', '--spec', path]), 2);
     expect('$err', matches(RegExp(r'appwrite_typed\.yaml:3:9: The spec: ')));
     expect('$err', contains('`tables` must be a mapping, but is a list.'));
@@ -103,7 +102,7 @@ void main() {
 
   test('a damaged snapshot is a problem of the files, not of the '
       'generator', () async {
-    final path = spec('appwrite: "2.7"\npackage: {name: a}\ntables: {t: }\n');
+    final path = spec('appwrite: "2.8"\npackage: {name: a}\ntables: {t: }\n');
     final snapshot = File(p.join(directory.path, 'schema.snapshot.json'));
     for (final content in ['<<<<<<< HEAD\n{', '{"appwrite": 5, "tables": 1}']) {
       snapshot.writeAsStringSync(content);
@@ -150,7 +149,7 @@ void main() {
 
   group('deploy', () {
     String functions(String settings) => spec('''
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: https://example.com/v1
 project: demo
 package: {name: reports_client}

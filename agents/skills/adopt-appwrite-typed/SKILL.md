@@ -155,7 +155,7 @@ The top-level keys:
 
 | Key | Default | Notes |
 |---|---|---|
-| `appwrite` | none, required | the release line of the generator, quoted: `"2.7"` at the time of writing. Take it from the examples |
+| `appwrite` | none, required | the release line of the generator, quoted: `"2.8"` at the time of writing. Take it from the examples |
 | `endpoint`, `project`, `database`, or `environments` with the three per server | none | needed only by the commands that contact the server. Several servers go under `environments`, by name. Take them from the app code when it holds the real values. Placeholder defaults (`String.fromEnvironment` with `example.com`, a demo project) are not the server: leave the keys out or mark them, and ask for the real ones |
 | `snapshot` | `schema.snapshot.json` | relative to the spec |
 | `directory` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
@@ -178,7 +178,7 @@ on every machine.
 package depends on `appwrite_typed`, and that package is not on pub.dev. The
 spec does not say where it comes from: `pubspec.yaml` of each generated
 package does. `generate` writes that file only when it is absent, with
-`appwrite_typed: ">=2.7.0 <2.8.0"` from pub.dev, so the first `flutter pub
+`appwrite_typed: "^<generator version>"` from pub.dev, so the first `flutter pub
 get` fails until the dependency is changed by hand. Read README section «Как
 пользоваться» for the rules; in short, after the first `generate`:
 

@@ -2,7 +2,7 @@ name: appwrite_typed_core
 description: >-
   What the typed Appwrite clients share on the device and on the server:
   typed queries and column operators, partial lists, mapping failures,
-  observers and retries. Depends on no Appwrite SDK.
+  observers and retries. Depends on no Appwrite SDK. For Appwrite 2.8.x.
 version: 2.7.2 # x-release-please-version
 publish_to: none
 

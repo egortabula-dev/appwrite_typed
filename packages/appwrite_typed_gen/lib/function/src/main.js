@@ -8,10 +8,14 @@
 //   { "provider": "yandex", "token": "<token of the provider>" }
 //
 // The function asks the provider whose token it is, finds or creates the
-// account of that person and answers with a one-time secret the client
+// account of that person and answers with a one-time token the client
 // trades for a session:
 //
-//   { "userId": "...", "secret": "..." }
+//   { "userId": "...", "tokenId": "...", "secret": "..." }
+//
+// From Appwrite 2.8 the client redeems the token by `tokenId`; `userId` stays
+// for clients built before it, which the server still lets redeem by the id
+// of the account.
 //
 // The account is found the way the Appwrite server finds it for the
 // providers it takes by itself (`resolveUser` of its Account module):
@@ -383,7 +387,11 @@ export async function signIn(input, { settings, appwrite, fetch, log }) {
     body: { length: 64, expire: SECRET_LIFETIME },
   });
   say(`secret: issued for ${user.$id}, lives ${SECRET_LIFETIME} seconds`);
-  return { userId: user.$id, secret: issued.body.secret };
+  return {
+    userId: user.$id,
+    tokenId: issued.body.$id,
+    secret: issued.body.secret,
+  };
 }
 
 export default async ({ req, res, log, error }) => {

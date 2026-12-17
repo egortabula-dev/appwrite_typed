@@ -10,7 +10,7 @@ import 'package:test/test.dart';
 
 ProjectSpec _project(String native, {String second = ''}) =>
     ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: https://example.com/v1
 project: shop
 packages:

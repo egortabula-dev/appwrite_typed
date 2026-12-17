@@ -159,7 +159,7 @@ dependencies:
   fpdart: ^1.2.0            # TaskEither, Option: the API speaks them
   posts_client:
     path: ../posts_client   # the generated package; it re-exports its core
-  # appwrite: 28.4.0        # only for SDK names (ID, Client): the same pin as the generated pubspec
+  # appwrite: 29.0.0        # only for SDK names (ID, Client): the same pin as the generated pubspec
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -307,7 +307,7 @@ the generated API already offers starts at step 5.
 | Language features newer than Dart 3.8 in a function or `target: server` package | an Appwrite runtime on Dart 3.8 cannot build it | keep to 3.8 there |
 | Editing a file under a generated `lib/`, or the snapshot | the next `generate` / `pull` deletes the edit | change the spec, or the server and `pull` |
 | `generate --no-build` and stopping there after a change of models | the mapper of each changed model is gone: the package does not compile | run the build (`--only <package>` for one), commit the mapper files |
-| Unquoted `appwrite: 2.7`, or a numeric id unquoted | YAML reads a number (`2.10` becomes `2.1`) | quote it: `"2.7"` |
+| Unquoted `appwrite: 2.8`, or a numeric id unquoted | YAML reads a number (`2.10` becomes `2.1`) | quote it: `"2.8"` |
 
 ## Rules that protect the user
 

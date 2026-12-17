@@ -28,6 +28,10 @@ const _byStatus = {
   'transaction_failed', 'transaction_invalid', 'transaction_not_ready',
   'user_email_disposable', 'user_email_free', 'user_email_not_canonical',
   'user_email_not_corporate', 'user_email_not_found', 'user_phone_not_verified',
+  // Embeddings of VectorsDB: a text too long for the model.
+  'general_embedding_text_too_long',
+  // Removing the last second factor of an account.
+  'user_authenticator_last_factor',
   // 401 and 403 are `Forbidden`. An account has `NotSignedIn` for a 401; a 403
   // there says the project is set up wrong, and is `Unexpected`.
   'general_access_forbidden', 'general_api_disabled',
@@ -45,7 +49,8 @@ const _byStatus = {
   // 429 is `RateLimited`.
   'general_rate_limit_exceeded',
   // 500 and above are `ServerError`.
-  'general_cache_unavailable', 'general_pwned_passwords_unavailable',
+  'general_cache_unavailable', 'general_embedding_unavailable',
+  'general_pwned_passwords_unavailable',
   'general_server_error', 'general_unknown', //
 };
 
@@ -72,7 +77,7 @@ const _unmet = {
   'attribute_not_available', 'attribute_not_found', 'attribute_unknown',
   'attribute_value_invalid', 'build_already_completed', 'build_canceled',
   'build_failed', 'build_timeout', 'collection_already_exists',
-  'collection_limit_exceeded', 'column_already_exists',
+  'column_already_exists',
   'column_default_unsupported', 'column_format_unsupported',
   'column_invalid_resize', 'column_not_available', 'column_not_found',
   'column_type_invalid', 'column_unknown', 'column_value_invalid',
@@ -81,7 +86,7 @@ const _unmet = {
   'function_entrypoint_missing', 'function_runtime_not_detected',
   'function_template_not_found', 'general_feature_unsupported',
   'storage_bucket_already_exists', 'table_already_exists',
-  'table_limit_exceeded', 'topic_already_exists', //
+  'topic_already_exists', //
   // The address of a function is opened past the clients.
   'function_execute_permission_missing',
   // Keys, the console and the settings of the server.
@@ -97,6 +102,8 @@ const _unmet = {
   'user_ip_not_whitelisted', //
   // Signing in with an id token of OAuth2 has no method.
   'user_oauth2_token_invalid', //
+  // Devices of account switching have no method yet (FRL-750).
+  'user_device_not_found', 'user_device_session_not_found', //
   // The other pictures of Avatars have no method.
   'avatar_icon_not_found', 'avatar_image_not_found',
   'avatar_remote_url_failed', 'avatar_set_not_found',
@@ -115,17 +122,26 @@ const _unmet = {
 /// Whole services no client here has to do with: a new type of one of them
 /// needs no look. The services of the clients are not here on purpose.
 const _unmetServices = {
-  'alert', 'column_index', 'graphql', 'health', 'index', 'insight',
+  'alert',
+  'column_index',
+  'escalation',
+  'graphql',
+  'health',
+  'index',
+  'insight',
   'installation', 'key', 'log', 'message', 'migration',
   'mock_number', 'monitor', 'organization', 'platform',
   'provider', 'report', 'repository', 'review', 'rule', 'schedule', 'site',
   'transfer', 'variable', 'webhook', //
+  // Videos have no client yet (FRL-749, FRL-753): their errors are looked at
+  // with them.
+  'video', //
 };
 
 /// What ends a subscription: any refusal of one is `WatchRejected`.
 const _realtime = {
   'realtime_message_format_invalid', 'realtime_policy_violation',
-  'realtime_too_many_messages', //
+  'realtime_too_many_connections', 'realtime_too_many_messages', //
 };
 
 /// The types the failures of the core and of the generated clients name.

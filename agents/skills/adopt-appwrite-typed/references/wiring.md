@@ -41,7 +41,7 @@ Read a generated `pubspec.yaml` first: it is the truth for versions.
   (`Client`, `InputFile`, `Permission`). `dart_mappable`: only if the package
   uses it itself.
 - **`appwrite` is pinned to one exact version.** An app constraint that
-  excludes it fails `pub get` ("…depends on appwrite 28.4.0 and <app> depends
+  excludes it fails `pub get` ("…depends on appwrite 29.0.0 and <app> depends
   on appwrite …, version solving failed"). Set the app's constraint to the
   pinned version. No `dependency_overrides`: the pin ties the SDK to the
   server line (README «Версии и совместимость»). If the app needs another SDK
