@@ -20,7 +20,7 @@ const _report = '''
 /// route names it.
 String _spec(String functions, {String structs = ''}) {
   final all = [if (functions.contains('Report')) _report, structs].join();
-  return 'appwrite: "2.7"\n'
+  return 'appwrite: "2.8"\n'
       'package: {name: calls_client}\n'
       '${all.isEmpty ? '' : 'structs:\n$all'}'
       'functions:\n$functions';
@@ -938,7 +938,7 @@ void main() {
     test('for one function given `package` in two clients', () {
       // Arrange
       const source = '''
-appwrite: "2.7"
+appwrite: "2.8"
 packages:
   a_client:
     functions:

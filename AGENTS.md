@@ -43,11 +43,12 @@ create empty folders for them ahead of time.
   `^3.8` (Appwrite's older runtimes load them); `appwrite_typed` and the
   generator need `^3.12`. Each package resolves on its own; one package
   uses another through `path:`.
-- **Versions.** `appwrite_typed_core`, `appwrite_typed`,
-  `appwrite_typed_server` and `appwrite_typed_gen` follow the Appwrite server
-  line, `<major>.<minor>.<our release>` (`2.7.x` works with Appwrite
-  `2.7.x`), and the three cores share one version; tests check it.
-  Packages for functions use semver.
+- **Versions.** Every package follows semver. `appwrite_typed_core`,
+  `appwrite_typed`, `appwrite_typed_server` and `appwrite_typed_gen` share
+  one version; tests check it. The number does not name the Appwrite line
+  (it did up to `2.7.x`): `appwriteServerVersion` in the core and the
+  generator does, and the package descriptions and the README table
+  «Версии и совместимость» say which versions work with which Appwrite.
 - Nothing is on pub.dev yet: every package has `publish_to: none`.
 
 ## Documentation
@@ -123,9 +124,9 @@ and `lib/routes.dart`, `analysis_options.yaml` and `test/` of
   versions or changelogs by hand otherwise.
 - The cores and the generator are one release: tag `vX.Y.Z`,
   `CHANGELOG.md` at the root, versions in their four `pubspec.yaml` and
-  `generatorVersion`. Every release bumps the patch only, `feat` included;
-  a new Appwrite line is started by a commit with the footer
-  `Release-As: 2.8.0`.
+  `generatorVersion`. Semver from the messages: `fix` bumps the patch,
+  `feat` the minor, a breaking change (`!` or `BREAKING CHANGE:`) the major.
+  A version can be forced with the footer `Release-As: X.Y.Z`.
 - The packages for functions are released on their own, semver, tags
   `<package>-vX.Y.Z`, their own `CHANGELOG.md`.
 - A version already on main without a GitHub release is published by

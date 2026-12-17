@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 String _snapshot(String postIndexes, {String userIndexes = ''}) =>
     '''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [
   {"\$id": "users", "columns": [
     {"key": "name", "type": "varchar", "size": 255, "required": true},
@@ -26,7 +26,7 @@ String _snapshot(String postIndexes, {String userIndexes = ''}) =>
  ]}''';
 
 Spec _spec(String methods) => Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: blog_client}
 tables:
   users: {client: false}

@@ -4,7 +4,7 @@
 # Модели, типы и стандартные методы выводятся из схемы сервера
 # (schema.snapshot.json). Здесь только то, чего в схеме нет.
 
-appwrite: "2.7"
+appwrite: "2.8"
 snapshot: schema.snapshot.json
 
 package:

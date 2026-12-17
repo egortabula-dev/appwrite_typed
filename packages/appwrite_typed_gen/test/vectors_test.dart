@@ -6,7 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [],
  "vectors": [
   {"$id": "notes", "databaseId": "memory", "dimension": 3,
@@ -30,7 +30,7 @@ String _spec({
   String structs = _structs,
 }) =>
     '''
-appwrite: "2.7"
+appwrite: "2.8"
 database: production
 $structs
 package: {name: memory_client, target: $target}
@@ -211,7 +211,7 @@ structs:
     test('refuses a collection without a dimension', () {
       expect(
         () => Snapshot.fromJson(
-          '{"appwrite": "2.7", "tables": [], '
+          '{"appwrite": "2.8", "tables": [], '
           r'"vectors": [{"$id": "notes", "databaseId": "memory"}]}',
         ),
         throwsA(isA<GenerationException>()),

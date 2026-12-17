@@ -34,21 +34,22 @@ the reference file with the details.
 
 | Packages | Appwrite server | `appwrite` (Flutter SDK) | `dart_appwrite` (server SDK) |
 |---|---|---|---|
+| `3.x` | `2.8.x` | `29.0.0` | `32.0.0` |
 | `2.7.x` | `2.7.x` | `28.4.0` | `31.3.0` |
 
-- **Version rule:** `<Appwrite major>.<Appwrite minor>.<our release>`.
-  `appwrite_typed_core`, `appwrite_typed`, `appwrite_typed_server` and
-  `appwrite_typed_gen` share one version. The third number is not semver:
-  breaking changes bump only it. Depend on the core with the range of its
-  line, `">=2.7.0 <2.8.0"`, as the generator writes it, never `^2.7.0`
-  (which would allow `2.8.x`, made for another server). After updating the
-  generator, regenerate the packages with `generate`.
+- **Version rule:** semver. `appwrite_typed_core`, `appwrite_typed`,
+  `appwrite_typed_server` and `appwrite_typed_gen` share one version; a
+  breaking change bumps the major. Up to `2.7.x` the number repeated the
+  Appwrite line; from Appwrite 2.8 it does not, the table above says which
+  versions fit which server. The generator writes the core as
+  `^<generator version>` (`^3.0.0`). After updating the generator,
+  regenerate the packages with `generate`.
 - **SDKs are pinned exactly** by the cores; do not add a different `appwrite`
   or `dart_appwrite` version to the app, pub will refuse to resolve.
 - **Match your own server**, not the latest SDK: self-hosted can lag behind
   Appwrite Cloud. The generator asks `/health/version` on `pull`, `check`,
   `sync` and refuses another line; it also rejects a spec or snapshot of
-  another line (`appwrite: "2.7"` in the spec). The core constant is
+  another line (`appwrite: "2.8"` in the spec). The core constant is
   `appwriteServerVersion`.
 - **Dart SDK floors:** `appwrite_typed` (Flutter) and the generator need Dart
   `^3.12`; `appwrite_typed_core`, `appwrite_typed_server` and the function
@@ -57,9 +58,9 @@ the reference file with the details.
 - **Not on pub.dev yet:** every package has `publish_to: none`. Generated
   packages take the cores through `path:` or git dependencies in their
   `pubspec.yaml` (written once, then kept by hand).
-- **Moving to Appwrite 2.8** means new package versions `2.8.y`, regenerated
-  packages and possibly new failure variants; nothing to do in app code until
-  then.
+- **Moving from 2.7 to 2.8** means packages `3.x`, regenerated packages, an
+  updated `appwrite:` in the spec, and the passwordless changes in auth.md
+  (`tokenId` in place of `userId`).
 
 ## Escape hatch: the raw SDK
 

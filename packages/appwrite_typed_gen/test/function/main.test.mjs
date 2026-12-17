@@ -60,7 +60,10 @@ const users = ({ byLabel = [], byEmail = [] }) => (queries) => {
 
 const noIdentities = [200, { total: 0, identities: [] }];
 const token = (id) => ({
-  [`POST /users/${id}/tokens`]: [201, { secret: `secret-of-${id}` }],
+  [`POST /users/${id}/tokens`]: [
+    201,
+    { $id: `token-of-${id}`, secret: `secret-of-${id}` },
+  ],
 });
 const labelled = (id) => ({ [`PUT /users/${id}/labels`]: [200, {}] });
 
@@ -89,7 +92,11 @@ test('a person linked before is signed into the same account', async () => {
     ...token('u1'),
   });
 
-  assert.deepEqual(result, { userId: 'u1', secret: 'secret-of-u1' });
+  assert.deepEqual(result, {
+    userId: 'u1',
+    tokenId: 'token-of-u1',
+    secret: 'secret-of-u1',
+  });
   assert.deepEqual(names(), [yandex, 'GET /users', 'POST /users/u1/tokens']);
   assert.deepEqual(calls[1].queries, [
     { method: 'contains', attribute: 'labels', values: ['yandex42'] },

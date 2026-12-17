@@ -47,7 +47,7 @@ final class _Server {
     ).firstMatch(request.uri.path);
     final (status, body) = switch (request.uri.path) {
       _ when garbage != null => (200, garbage),
-      '/v1/health/version' => (200, jsonEncode({'version': '2.7.0'})),
+      '/v1/health/version' => (200, jsonEncode({'version': '2.8.0'})),
       _ when table != null && !tables.containsKey(table[1]) => (
         404,
         jsonEncode({
@@ -109,7 +109,7 @@ void main() {
 
   void writeSpec({String tables = 'tables: {notes: {}}'}) =>
       File(specPath).writeAsStringSync('''
-appwrite: "2.7"
+appwrite: "2.8"
 environments:
   dev: {endpoint: ${dev.endpoint}, project: demo-dev, database: main}
   prod: {endpoint: ${prod.endpoint}, project: demo, database: main}
@@ -430,7 +430,7 @@ $tables
       'no `--env`', () async {
     // Arrange
     File(specPath).writeAsStringSync('''
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: ${dev.endpoint}
 project: demo-dev
 package: {name: notes_client, directory: notes_client}

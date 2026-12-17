@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [
   {"$id": "stores", "columns": [
     {"key": "name", "type": "varchar", "size": 100, "required": true},
@@ -17,7 +17,7 @@ const _snapshot = r'''
 
 Map<String, String> _generate(String table) => generate(
   Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package:
   name: stores_client
 tables:

@@ -5,6 +5,7 @@ import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 // The generated packages import the SDK next to this package: no name of
 // one may hide a name of the other.
 import 'package:dart_appwrite/dart_appwrite.dart';
+import 'package:dart_appwrite/enums.dart';
 import 'package:dart_appwrite/models.dart' as models;
 import 'package:test/test.dart';
 
@@ -34,16 +35,17 @@ void main() {
         "'X-Appwrite-Response-Format': '([^']+)'",
       ).firstMatch(source)!.group(1)!;
 
-      // Assert
-      expect(responseFormat, startsWith('$appwriteServerVersion.'));
-    });
+      // Assert: the SDK may still ask for the format of an older line, when
+      // the responses have not changed since, but not of a newer one.
+      int line(String version) {
+        final [major, minor, ...] = version.split('.').map(int.parse).toList();
+        return major * 1000 + minor;
+      }
 
-    test('the package version repeats the Appwrite release line', () {
-      // Act
-      final version = _version(File('pubspec.yaml').readAsStringSync());
-
-      // Assert
-      expect(version, startsWith('$appwriteServerVersion.'));
+      expect(
+        line(responseFormat),
+        lessThanOrEqualTo(line(appwriteServerVersion)),
+      );
     });
 
     test('the core has the version of this package', () {
@@ -80,6 +82,27 @@ void main() {
       // Assert
       expect(row.toModelMap()[r'$id'], 'a');
       expect(queries, [Query.limit(1), Query.equal('title', 'x')]);
+    });
+
+    test('the generator knows exactly the key scopes of the SDK', () {
+      // Arrange
+      final source = File(
+        '../appwrite_typed_gen/lib/src/key_scope.dart',
+      ).readAsStringSync();
+
+      // Act
+      final known = {
+        for (final match in RegExp(
+          r"^  (\w+)\('([^']+)'\)[,;]$",
+          multiLine: true,
+        ).allMatches(source))
+          match[1]!: match[2]!,
+      };
+
+      // Assert
+      expect(known, {
+        for (final scope in ProjectKeyScopes.values) scope.name: scope.value,
+      });
     });
   });
 }

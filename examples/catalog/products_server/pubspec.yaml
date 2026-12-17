@@ -10,7 +10,7 @@ environment:
 dependencies:
   appwrite_typed_server:
     path: ../../../packages/appwrite_typed_server
-  dart_appwrite: 31.3.0
+  dart_appwrite: 32.0.0
   dart_mappable: ^4.10.0
   fpdart: ^1.2.0
 

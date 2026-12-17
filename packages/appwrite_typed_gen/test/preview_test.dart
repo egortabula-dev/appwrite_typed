@@ -95,7 +95,7 @@ void main() {
     });
 
     test('a wrong spec is not a difference', () async {
-      File(specPath).writeAsStringSync('appwrite: "2.7"\nnope: 1\n');
+      File(specPath).writeAsStringSync('appwrite: "2.8"\nnope: 1\n');
       expect(await generate(['--check']), 2);
     });
   });
@@ -118,8 +118,8 @@ void main() {
       final pubspec = file('orders_client/pubspec.yaml');
       pubspec.writeAsStringSync(
         pubspec.readAsStringSync().replaceFirst(
-          'version: 2.7.0',
-          'version: 2.7.5',
+          'version: 0.1.0',
+          'version: 0.1.5',
         ),
       );
       expect(await generate(['--dry-run']), 0);
@@ -131,7 +131,7 @@ void main() {
       );
       await generate(['--no-build']);
       expect(await generate(['--check']), 0);
-      expect(pubspec.readAsStringSync(), contains('version: 2.7.5\n'));
+      expect(pubspec.readAsStringSync(), contains('version: 0.1.5\n'));
     });
   });
 

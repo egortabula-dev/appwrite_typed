@@ -138,14 +138,20 @@ void main() {
   final toDelete = <String>{userId.value};
 
   /// A secret the server issues for the account: what the email would carry.
-  Future<String> issuedSecret() async =>
-      (await _serverJson(
-            'POST',
-            '/users/${userId.value}/tokens',
-            apiKey,
-            body: {'length': 6, 'expire': 300},
-          ))['secret']
-          as String;
+  Future<({String tokenId, String secret})> issuedToken() async {
+    final token = await _serverJson(
+      'POST',
+      '/users/${userId.value}/tokens',
+      apiKey,
+      body: {'length': 6, 'expire': 300},
+    );
+    return (
+      tokenId: token[r'$id'] as String,
+      secret: token['secret'] as String,
+    );
+  }
+
+  Future<String> issuedSecret() async => (await issuedToken()).secret;
 
   setUpAll(() async {
     final created = await _asServer(
@@ -169,8 +175,11 @@ void main() {
     // What sending a code for the account answers. Built here as well, so
     // that the scenarios that confirm a code run even when the server
     // refuses to send another one for its rate limit.
+    // The code the email carries cannot be read here: the scenarios sign in
+    // with a secret the server issues for the account, and name the account
+    // in place of the token, which the server takes.
     final challenge = EmailSignInChallenge<AuthUserId>(
-      userId: userId,
+      tokenId: userId.value,
       expiresAt: DateTime.now().add(const Duration(minutes: 15)),
       phrase: const Option.none(),
     );
@@ -187,7 +196,14 @@ void main() {
             .run(),
       );
 
-      expect(sent.userId, userId);
+      final offered = await _asServer(
+        'GET',
+        '/users/offered-$run',
+        apiKey,
+      );
+
+      expect(sent.tokenId, isNot(userId.value));
+      expect(offered, 404);
       expect(sent.phrase.isSome(), isTrue);
       expect(_minutesUntil(sent.expiresAt), inInclusiveRange(10, 15));
     });
@@ -211,7 +227,7 @@ void main() {
         apiKey,
       );
 
-      expect(fresh.userId, wanted);
+      expect(fresh.tokenId, isNot(wanted.value));
       expect(onServer['email'], 'new-$email');
       expect(onServer['emailVerification'], isFalse);
     });
@@ -292,15 +308,31 @@ void main() {
 
   group('a token issued by a server of the application', () {
     _scenario('signs in, and a wrong one does not', () async {
+      final issued = await issuedToken();
       final wrong = _left(
-        await auth.signInWithCustomToken(userId: userId, secret: 'wrong').run(),
+        await auth
+            .signInWithCustomToken(tokenId: issued.tokenId, secret: 'wrong')
+            .run(),
       );
       final right = await auth
-          .signInWithCustomToken(userId: userId, secret: await issuedSecret())
+          .signInWithCustomToken(tokenId: issued.tokenId, secret: issued.secret)
           .run();
       await auth.signOut().run();
 
       expect(wrong, isA<SignInInvalidToken>());
+      expect(_right(right).id, userId);
+    });
+
+    _scenario('signs in with the id of the account in place of the id of '
+        'the token, as before 2.8', () async {
+      final right = await auth
+          .signInWithCustomToken(
+            tokenId: userId.value,
+            secret: await issuedSecret(),
+          )
+          .run();
+      await auth.signOut().run();
+
       expect(_right(right).id, userId);
     });
   });
@@ -338,7 +370,7 @@ void main() {
       final sent = await auth.sendSignInCode(email: email).run();
       await setActive(active: true);
 
-      expect(_right(sent).userId, userId);
+      expect(sent.isRight(), isTrue);
     });
 
     _scenario('is not signed in by a right code', () async {
@@ -348,7 +380,7 @@ void main() {
       final signedIn = await auth
           .signInWithEmailCode(
             EmailSignInChallenge(
-              userId: userId,
+              tokenId: userId.value,
               expiresAt: DateTime.now().add(const Duration(minutes: 5)),
               phrase: const Option.none(),
             ),

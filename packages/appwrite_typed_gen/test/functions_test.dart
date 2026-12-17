@@ -1,7 +1,7 @@
 import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
-const _empty = Snapshot(appwrite: '2.7', tables: []);
+const _empty = Snapshot(appwrite: '2.8', tables: []);
 
 const _structs = '''
 structs:
@@ -14,7 +14,7 @@ structs:
 /// The spec of a package with [functions] under `functions`, and the
 /// structs above.
 String _spec(String functions, {String structs = ''}) =>
-    'appwrite: "2.7"\npackage: {name: calls_client}\n$structs'
+    'appwrite: "2.8"\npackage: {name: calls_client}\n$structs'
     'functions:\n$functions';
 
 Map<String, String> _generate(String functions, {String structs = ''}) =>
@@ -345,7 +345,7 @@ structs:
   test('a function goes into the package of a table, as a client of its '
       'own next to the client of the table', () {
     final project = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 packages:
   chat_client:
     tables:
@@ -360,7 +360,7 @@ packages:
     final files = generate(
       project.packages.single,
       Snapshot.fromJson(r'''
-{"appwrite": "2.7", "databaseId": "main", "tables": [{"$id": "messages",
+{"appwrite": "2.8", "databaseId": "main", "tables": [{"$id": "messages",
  "columns": [{"key": "text", "type": "varchar", "size": 64,
  "required": true}]}]}
 '''),
@@ -687,13 +687,13 @@ packages:
       expect(
         () => generate(
           Spec.fromYaml(
-            'appwrite: "2.7"\npackage: {name: calls_client}\n'
+            'appwrite: "2.8"\npackage: {name: calls_client}\n'
             'tables:\n  posts: {}\n'
             'functions:\n  posts:\n    routes:\n'
             '      getPost: {method: GET}\n',
           ),
           Snapshot.fromJson(r'''
-{"appwrite": "2.7", "databaseId": "main", "tables": [{"$id": "posts",
+{"appwrite": "2.8", "databaseId": "main", "tables": [{"$id": "posts",
  "columns": [{"key": "title", "type": "varchar", "size": 64,
  "required": true}]}]}
 '''),

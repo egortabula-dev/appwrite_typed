@@ -30,21 +30,22 @@ import 'package:yaml/yaml.dart';
 
 /// The Appwrite release line this generator emits code for, as `major.minor`.
 ///
-/// The generator version repeats it.
-const appwriteServerVersion = '2.7';
+/// A spec names it, and `awgen` warns of a server of another line. The
+/// generator version does not repeat it: it follows semver.
+const appwriteServerVersion = '2.8';
 
 /// The version of the generator, the one in its `pubspec.yaml`: a test keeps
-/// the two the same.
+/// the two the same. The cores the generated code runs on share it.
 const generatorVersion = '2.7.2'; // x-release-please-version
 
 /// The exact version of the Flutter SDK, `appwrite`, that generated Flutter
 /// packages depend on.
-const appwriteSdkVersion = '28.4.0';
+const appwriteSdkVersion = '29.0.0';
 
 /// The exact version of the server SDK, `dart_appwrite`, that generated
 /// server packages depend on. A test keeps it the one `appwrite_typed_server`
 /// depends on.
-const dartAppwriteSdkVersion = '31.3.0';
+const dartAppwriteSdkVersion = '32.0.0';
 
 /// Fails when [spec] is written for another Appwrite release line than the
 /// one this generator emits code for.
@@ -748,16 +749,19 @@ analyzer:
     - "**/*.mapper.dart"
 ''';
 
-/// The line of appwrite_typed the generated code is written for.
-final _coreLine = VersionConstraint.parse(
-  '>=$appwriteServerVersion.0 <${_nextLine(appwriteServerVersion)}.0',
+/// The versions of appwrite_typed the generated code is written for: the
+/// version of this generator, up to the next major one.
+const _coreLine = '^$generatorVersion';
+
+/// The versions of the cores a package may depend on: [_coreLine], and its
+/// prereleases too.
+final _coreVersions = VersionConstraint.parse(
+  '>=$generatorVersion-0 <${Version.parse(generatorVersion).nextBreaking}',
 );
 
-/// The release line after [line]: `2.8` after `2.7`.
-String _nextLine(String line) {
-  final [major, minor] = line.split('.');
-  return '$major.${int.parse(minor) + 1}';
-}
+/// The version a generated package starts with. It is the user's from then
+/// on.
+const _packageVersion = '0.1.0';
 
 /// The pubspec a Flutter package starts with.
 ///
@@ -768,7 +772,7 @@ String _pubspec(Spec spec) =>
     '''
 name: ${spec.packageName}
 description: ${spec.packageDescription}
-version: $appwriteServerVersion.0
+version: $_packageVersion
 publish_to: none
 
 environment:
@@ -797,7 +801,7 @@ String _serverPubspec(Spec spec) =>
     '''
 name: ${spec.packageName}
 description: ${spec.packageDescription}
-version: $appwriteServerVersion.0
+version: $_packageVersion
 publish_to: none
 
 # Appwrite's Dart runtimes are older than the SDK of Flutter.
@@ -950,11 +954,7 @@ Map<String, GeneratedPackage> generateProject(
         final output = p.normalize(p.join(root, spec.directory));
         final files = generate(spec, snapshot);
         final pubspec = files.remove('pubspec.yaml')!;
-        // A prerelease of the line is of the line too.
-        final line = VersionConstraint.parse(
-          '>=$appwriteServerVersion.0-0 '
-          '<${_nextLine(appwriteServerVersion)}.0',
-        );
+        final line = _coreVersions;
         _checkPubspec(
           'Package `${spec.packageName}`',
           File(p.join(output, 'pubspec.yaml')),
@@ -1034,10 +1034,7 @@ GeneratedPackage _functionPackage(
       'appwrite_functions_router': VersionConstraint.parse(routerConstraint),
       'dart_mappable': null,
       if (clients != null) ...{
-        'appwrite_typed_server': VersionConstraint.parse(
-          '>=$appwriteServerVersion.0-0 '
-          '<${_nextLine(appwriteServerVersion)}.0',
-        ),
+        'appwrite_typed_server': _coreVersions,
         'dart_appwrite': Version.parse(dartAppwriteSdkVersion),
         'fpdart': null,
       },

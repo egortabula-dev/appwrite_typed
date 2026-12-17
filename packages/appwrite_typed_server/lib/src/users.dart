@@ -483,7 +483,7 @@ final class ProjectUsers<I extends Object, P, L> {
   ).map((_) => unit);
 
   /// Makes a token that signs the user with [id] in once: the client gives
-  /// its user id and secret to `signInWithCustomToken`. For a sign-in of
+  /// its `tokenId` and `secret` to `signInWithCustomToken`. For a sign-in of
   /// the application's own, after the server has checked who the user is.
   ///
   /// [length] is the length of the secret, 6 unless set; [expire] is how

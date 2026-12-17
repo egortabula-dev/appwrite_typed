@@ -4,7 +4,7 @@ import 'package:test/test.dart';
 class _FakeSource implements SchemaSource {
   _FakeSource(
     this.schema, {
-    this.serverVersion = '2.7.1',
+    this.serverVersion = '2.8.1',
     this.emptyIn = const {},
   });
 
@@ -68,7 +68,7 @@ class _FakeSource implements SchemaSource {
 }
 
 final _spec = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: https://example.com/v1
 project: demo
 database: main
@@ -103,7 +103,7 @@ void main() {
 
       // Assert
       expect(result.warnings, isEmpty);
-      expect(result.snapshot.appwrite, '2.7');
+      expect(result.snapshot.appwrite, '2.8');
       expect(result.snapshot.table('notes').columns.single.raw, {
         'key': 'title',
         'type': 'varchar',
@@ -130,7 +130,7 @@ void main() {
 
     test('refuses a server of another Appwrite release line', () {
       // Arrange
-      final source = _FakeSource({'notes': []}, serverVersion: '2.8.0');
+      final source = _FakeSource({'notes': []}, serverVersion: '2.9.0');
 
       // Act and assert
       expect(
@@ -139,7 +139,7 @@ void main() {
           isA<GenerationException>().having(
             (e) => e.message,
             'message',
-            contains('The server runs Appwrite 2.8.0'),
+            contains('The server runs Appwrite 2.9.0'),
           ),
         ),
       );
@@ -313,7 +313,7 @@ void main() {
 
   group('vector collections', () {
     final spec = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: https://example.com/v1
 project: demo
 database: main
@@ -401,7 +401,7 @@ vectors:
 
   group('buckets', () {
     final spec = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: https://example.com/v1
 project: demo
 database: main
@@ -655,7 +655,7 @@ buckets:
 
   group('a permission policy', () {
     final withPolicy = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: https://example.com/v1
 project: demo
 database: main
@@ -865,7 +865,7 @@ tables:
         'the rest of the schema is still compared', () async {
       // Arrange
       final spec = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: https://example.com/v1
 project: demo
 database: main
@@ -922,7 +922,7 @@ tables: {notes: {}, tags: {}, drafts: {}}
     test('takes the endpoint and the project from the environment', () {
       // Arrange
       final spec = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 database: main
 package: {name: a, directory: a}
 tables: {notes: {}}
@@ -949,7 +949,7 @@ tables: {notes: {}}
     test('names the server settings missing from the spec', () {
       // Arrange
       final spec = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: a, directory: a}
 tables: {notes: {}}
 ''');

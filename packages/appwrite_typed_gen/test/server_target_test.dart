@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [
   {"$id": "posts", "columns": [
     {"key": "title", "type": "varchar", "size": 255, "required": true},
@@ -24,7 +24,7 @@ const _snapshot = r'''
 /// added to its settings.
 String _spec({String target = 'server', String rest = ''}) =>
     '''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: posts_server, target: $target}
 tables:
   posts:
@@ -379,7 +379,7 @@ void main() {
       // Act
       final error = _error(
         () => Spec.fromYaml(
-          'appwrite: "2.7"\n'
+          'appwrite: "2.8"\n'
           'package: {name: posts_server, target: server}\n'
           'functions: {}\n',
         ),

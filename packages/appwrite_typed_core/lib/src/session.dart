@@ -165,12 +165,13 @@ final class AuthJwt<I> {
   String toString() => 'AuthJwt(userId: $userId, expiresAt: $expiresAt)';
 }
 
-/// A token that signs a user in once: the client exchanges [userId] and
+/// A token that signs a user in once: the client exchanges [tokenId] and
 /// [secret] for a session with `signInWithCustomToken`. Made on the server for a
 /// sign-in of its own. [I] is the type of the account id.
 final class AuthToken<I> {
   /// Creates an [AuthToken].
   const AuthToken({
+    required this.tokenId,
     required this.userId,
     required this.secret,
     required this.createdAt,
@@ -178,10 +179,13 @@ final class AuthToken<I> {
     this.phrase = const Option.none(),
   });
 
+  /// The id of the token, which the client gives with [secret].
+  final String tokenId;
+
   /// The account the token signs in.
   final I userId;
 
-  /// The secret the client gives with [userId].
+  /// The secret the client gives with [tokenId].
   final String secret;
 
   /// When the token was made.
@@ -195,5 +199,6 @@ final class AuthToken<I> {
 
   // The secret is left out on purpose: this text ends up in logs.
   @override
-  String toString() => 'AuthToken(userId: $userId, expiresAt: $expiresAt)';
+  String toString() =>
+      'AuthToken(tokenId: $tokenId, userId: $userId, expiresAt: $expiresAt)';
 }

@@ -423,7 +423,14 @@ if (AuthCallback.parse(incomingUri) case Some(value: final MagicLinkCallback cal
 
 - **A code or link is sign-up too.** If the email/phone has no account, the
   server creates one when the code is requested, with `userId` if given. If
-  it has one, the challenge carries that id whatever `userId` you pass.
+  it has one, the account keeps its own id whatever `userId` you pass.
+- **Codes are redeemed by the token, not the account** (Appwrite 2.8, SDK
+  `appwrite 29`). `EmailSignInChallenge`, `PhoneSignInChallenge` and
+  `RecoveryChallenge` carry `tokenId`, not `userId`: the server no longer
+  tells a client whether an email or phone has an account. A magic link
+  carries `tokenId`; one sent by a server older than 2.8 does not, and then
+  `MagicLinkCallback.tokenId` is the account id, which the server accepts in
+  its place.
 - `withPhrase: true` (email code, magic link) makes the email show a phrase,
   returned in `challenge.phrase` / `MagicLinkSent.phrase`; show it in the app
   so the user can tell a real email from a forged one.
@@ -492,14 +499,14 @@ provider name (`github`); the account gets an identity.
 
 **Token instead of session: `createOAuthToken`.** Same browser flow, but no
 session on this device and `state` does not change. Returns
-`OAuthToken<AuthUserId>(userId, secret)`; hand it to your server, which
-trades it with `createSession` of its SDK, or trade it here with
-`signInWithCustomToken`. The secret lives 60 seconds. Return address: iOS,
+`OAuthToken<AuthUserId>(userId, tokenId, secret)`; hand `tokenId` and
+`secret` to your server, which trades them with `createSession(tokenId:,
+secret:)` of its SDK, or trade them here with `signInWithCustomToken`. The secret lives 60 seconds. Return address: iOS,
 Android, macOS — `appwrite-callback-<project id>://oauth`; Windows/Linux — a
 free `localhost` port; web — the app's `auth.html` page (required by
 `flutter_web_auth_2`), and the site must be a project platform. Errors are
 the same `SignInException` variants as `signInWithOAuth`. The client opens
-the browser itself because `Account.createOAuth2Token` of `appwrite 28.4.0`
+the browser itself because `Account.createOAuth2Token` of `appwrite 29.0.0`
 does not return the token.
 
 ## Native sign-in: Google and Apple
@@ -573,13 +580,14 @@ it for a session (`kind` is `SessionKind.token`).
 Needs `customToken`. For providers Appwrite does not accept: the app signs in
 with the provider's SDK, your server verifies it and issues a token with the
 server API (`ProjectUsersClient.createUserToken`, server.md), the client
-trades it:
+trades it by the token's `$id` (`AuthUserToken.tokenId`) and secret:
 
 ```dart
-await auth
-    .signInWithCustomToken(userId: AuthUserId(userId), secret: secret)
-    .run();
+await auth.signInWithCustomToken(tokenId: tokenId, secret: secret).run();
 ```
+
+The server also accepts the account id in place of `tokenId`, so tokens
+handed over by code written before 2.8 still work.
 
 Wrong secret: `SignInInvalidToken`. The generator does not make that server
 part (except the Yandex function above).
@@ -1154,7 +1162,7 @@ shape as `auth`) to get:
 - Changing one pref atomically: the server replaces the object; concurrent
   writes from two devices can overwrite each other.
 - Changing a pref's type: not supported; add a new pref.
-- `createOAuth2Token` of the SDK: not used (broken in `appwrite 28.4.0`); use
+- `createOAuth2Token` of the SDK: not used (broken in `appwrite 29.0.0`); use
   `createOAuthToken`.
 - Recovery-code MFA challenges fail on server 2.7.3 (server bug).
 - `watchAccount` on a `Realtime` connection opened before sign-in does not

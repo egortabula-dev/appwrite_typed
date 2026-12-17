@@ -2,7 +2,7 @@
 # Один проект — одна спека. Настройки сервера и снимок схемы общие, а на
 # пакеты клиенты разложены по смыслу. Команда sync обновляет все пакеты.
 
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: https://appwrite.egortabula.dev/v1
 project: testproject
 database: production

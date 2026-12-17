@@ -274,7 +274,7 @@ abstract interface class OrderStore {
 
 ### A fake `TablesDB`
 
-The signatures are those of `dart_appwrite` 31.3.0; copy them from the SDK
+The signatures are those of `dart_appwrite` 32.0.0; copy them from the SDK
 version the function depends on (`TablesDB` in
 `lib/services/tables_db.dart` of the package), because an override whose
 parameters differ does not compile.

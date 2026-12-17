@@ -31,11 +31,11 @@ buckets, messaging, teams, locale, avatars, presences, vectors and embeddings.
 | Package | SDK | Dart | What |
 |---|---|---|---|
 | `appwrite_typed_core` | none | `^3.8` | filters, sorts, column operators, `PartialList`, `MappingFailure`, the `Option` mapper, enum values, shared failure interfaces, `ClientObserver`, `LineObserver`, `RetryPolicy`, `defaultCallTimeout`, `onlyRow`, `readOrCreate`, `RowPermissions`, `TeamId`, `MembershipId`, `TransactionId`, `RowOperation`, account models (`AuthAccount`, `AuthTarget`, `AccountSession`, ...), user failure families, execution models |
-| `appwrite_typed` | `appwrite 28.4.0` | `^3.12` | Flutter: core re-exported, auth, Realtime, files, transactions, teams, presence, locale, avatars |
-| `appwrite_typed_server` | `dart_appwrite 31.3.0` | `^3.8` | server: core re-exported, `AppwriteServer`, `ServerSetupFailure`, `TransactionsClient`, `defaultBulkBatchSize`, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone`, and services: users, caller account, buckets and files, file tokens, messaging, teams, function executions, presences, locale, avatars, VectorsDB, embeddings |
+| `appwrite_typed` | `appwrite 29.0.0` | `^3.12` | Flutter: core re-exported, auth, Realtime, files, transactions, teams, presence, locale, avatars |
+| `appwrite_typed_server` | `dart_appwrite 32.0.0` | `^3.8` | server: core re-exported, `AppwriteServer`, `ServerSetupFailure`, `TransactionsClient`, `defaultBulkBatchSize`, `isNoConnection`, `serverErrorCode`, `RowX`, `rowOrNone`, and services: users, caller account, buckets and files, file tokens, messaging, teams, function executions, presences, locale, avatars, VectorsDB, embeddings |
 
 - A function or backend depends on `appwrite_typed_server` and `dart_appwrite`
-  (exactly `31.3.0`), plus `fpdart` and `dart_mappable` for generated packages.
+  (exactly `32.0.0`), plus `fpdart` and `dart_mappable` for generated packages.
   Never `appwrite_typed` or `package:appwrite`: they are Flutter, Dart 3.12.
 - Generated server packages import only
   `package:appwrite_typed_server/appwrite_typed_server.dart` from the core, and
@@ -53,7 +53,7 @@ buckets, messaging, teams, locale, avatars, presences, vectors and embeddings.
   `appwrite_typed_server` from pub.dev, where it does not exist: take it by
   `path:` or `git:` as in `examples/catalog/products_server/pubspec.yaml`.
   The generator checks the pubspec has `appwrite_typed_server`,
-  `dart_appwrite 31.3.0`, `dart_mappable` and `fpdart`.
+  `dart_appwrite 32.0.0`, `dart_mappable` and `fpdart`.
 
 A package with `target: server` may describe `tables`, `buckets`, `users`,
 `messaging`, `teams`, `functions` and `vectors`. `auth` (the signed-in
@@ -320,7 +320,7 @@ Methods (ids are typed: `AuthUserId`, `SessionId`, `TargetId`, `IdentityId`,
 | Sessions | `getUserSessions(userId)` | `List<AuthUserSession>` | `GetProjectUserException` |
 | | `createUserSession(userId)`: a working session with its `secret`, for a backend that holds the client's session (cookie) | `AuthUserSession` | `UpdateProjectUserException` |
 | | `deleteUserSession(userId, sessionId)`, `deleteUserSessions(userId)`: sign out one device / everywhere | `Unit` | `UpdateProjectUserException` |
-| Tokens | `createUserToken(userId, {length, expire})`: one-time sign-in; client passes `userId` and `secret` to `signInWithCustomToken`; `length` 6, `expire` 15 min by default | `AuthUserToken` | `UpdateProjectUserException` |
+| Tokens | `createUserToken(userId, {length, expire})`: one-time sign-in; client passes `tokenId` (`AuthUserToken.tokenId`) and `secret` to `signInWithCustomToken`; `length` 6, `expire` 15 min by default | `AuthUserToken` | `UpdateProjectUserException` |
 | JWT | `createUserJwt(userId, {sessionId, duration})`: JWT of that session or the latest; `duration` at most 1 h, 15 min by default | `AuthUserJwt` | `UpdateProjectUserException` |
 | Impersonation | `setImpersonator(userId, {allowed = true})`; shows as `canImpersonate` | `AuthUser` | `UpdateProjectUserException` |
 | MFA | `getUserMfaFactors(userId)` | `Set<MfaFactor>` | `GetProjectUserException` |
@@ -659,7 +659,7 @@ for (final table in tables.getOrElse((_) => const [])) {
   Use single-row operations or a transaction.
 - More than `bulkBatchSize` rows per create/upsert call: split the list.
 - Atomic "grant one permission": not possible; replace the whole list.
-- User activity logs (`listLogs`): not in `dart_appwrite` 31.3.0.
+- User activity logs (`listLogs`): not in `dart_appwrite` 32.0.0.
 - `CallerAccountClient`: no sign-in, JWT creation, push targets, passkeys,
   recovery codes, verification or recovery flows (see the list above).
 - Table and bucket clients acting as the caller are not generated inside a

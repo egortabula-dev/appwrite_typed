@@ -524,17 +524,19 @@ $_browserHint
 ''',
       if (_has('customToken'))
         '''
-  /// Signs in with a secret a server of the application issued for the
-  /// account with [userId], and announces it on [state].
+  /// Signs in with the token [tokenId] and its [secret], which a server of
+  /// the application issued, and announces it on [state].
   ///
   /// This is the way in for a provider the server of Appwrite does not take
   /// tokens of, such as Yandex: the application signs in with the native SDK
   /// of the provider, its own server checks the result and issues a token
-  /// for the account, and the client trades it here for a session.
+  /// for the account, and the client trades it here for a session. The
+  /// server of Appwrite also takes the id of the account in place of
+  /// [tokenId].
   TaskEither<SignInException, AuthUser> signInWithCustomToken({
-    required AuthUserId userId,
+    required String tokenId,
     required String secret,
-  }) => _auth.signInWithCustomToken(userId: userId, secret: secret);
+  }) => _auth.signInWithCustomToken(tokenId: tokenId, secret: secret);
 ''',
       if (_has('passkey'))
         '''

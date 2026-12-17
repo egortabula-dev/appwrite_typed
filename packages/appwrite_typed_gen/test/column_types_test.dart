@@ -5,7 +5,7 @@ import 'package:appwrite_typed_gen/src/taken_names.dart';
 import 'package:test/test.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [
   {"$id": "leads", "columns": [
     {"key": "name", "type": "varchar", "size": 255, "required": true},
@@ -29,7 +29,7 @@ structs:
 Map<String, String> _generate(String table, {String structs = _contact}) =>
     generate(
       Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package:
   name: leads_client
 $structs

@@ -16,7 +16,7 @@ Map<String, String> _generate({
   ];
   return generate(
     Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: members_client}
 tables:
   members:
@@ -25,7 +25,7 @@ tables:
         where: ['$where']
 '''),
     Snapshot.fromJson(
-      r'{"appwrite": "2.7", "tables": [{"$id": "members", '
+      r'{"appwrite": "2.8", "tables": [{"$id": "members", '
       '"columns": [${columns.join(', ')}]}]}',
     ),
   );

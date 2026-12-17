@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7", "databaseId": "main", "tables": [{"$id": "books",
+{"appwrite": "2.8", "databaseId": "main", "tables": [{"$id": "books",
   "columns": [
     {"key": "title", "type": "varchar", "size": 64, "required": true},
     {"key": "pages", "type": "integer", "required": true}
@@ -11,7 +11,7 @@ const _snapshot = r'''
 
 String _client(String table) => generate(
   Spec.fromYaml(
-    'appwrite: "2.7"\npackage: {name: blog_client}\ntables:\n  books:\n$table',
+    'appwrite: "2.8"\npackage: {name: blog_client}\ntables:\n  books:\n$table',
   ),
   Snapshot.fromJson(_snapshot),
 )['lib/src/books_client.dart']!;

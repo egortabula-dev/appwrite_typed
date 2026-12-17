@@ -5,24 +5,24 @@ packages:
     dependency: "direct main"
     description:
       name: appwrite
-      sha256: d144932af4e528fae27021c00cae03165dfdae2bdaed31f57c9a11a52d540906
+      sha256: "34d609db1bf4f8dac537bf3becc3209643482640969b4d98738cf0b9b56d66a8"
       url: "https://pub.dev"
     source: hosted
-    version: "28.4.0"
+    version: "29.0.0"
   appwrite_typed:
     dependency: transitive
     description:
       path: "../../../packages/appwrite_typed"
       relative: true
     source: path
-    version: "2.7.0"
+    version: "2.7.2"
   appwrite_typed_core:
     dependency: transitive
     description:
       path: "../../../packages/appwrite_typed_core"
       relative: true
     source: path
-    version: "2.7.0"
+    version: "2.7.2"
   args:
     dependency: transitive
     description:

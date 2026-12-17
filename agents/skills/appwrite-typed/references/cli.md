@@ -175,8 +175,8 @@ when it is missing, with pub.dev versions:
 
 | Package kind | Dependencies written |
 |---|---|
-| Flutter (`target: flutter`) | `appwrite: 28.4.0` (exact), `appwrite_typed: ">=2.7.0 <2.8.0"`, `dart_mappable`, `fpdart`, `flutter`; dev `build_runner`, `dart_mappable_builder` |
-| `target: server` | `dart_appwrite: 31.3.0` (exact), `appwrite_typed_server: ">=2.7.0 <2.8.0"`, `dart_mappable`, `fpdart` |
+| Flutter (`target: flutter`) | `appwrite: 29.0.0` (exact), `appwrite_typed: "^<generator version>"`, `dart_mappable`, `fpdart`, `flutter`; dev `build_runner`, `dart_mappable_builder` |
+| `target: server` | `dart_appwrite: 32.0.0` (exact), `appwrite_typed_server: "^<generator version>"`, `dart_mappable`, `fpdart` |
 | function package | `appwrite_functions_router` (constraint `^0.4.0` in the generator source), `dart_mappable` |
 
 Nothing is on pub.dev yet, so after the first `generate` replace the version
@@ -214,8 +214,9 @@ Every run checks the existing `pubspec.yaml` and stops (exit 2) when:
   function: `appwrite_functions_router`, `dart_mappable`), or the model
   builders `build_runner`, `dart_mappable_builder`;
 - a pub.dev version cannot fit: `appwrite` must allow the pinned SDK,
-  `dart_appwrite` its pin, `appwrite_typed`/`appwrite_typed_server` the 2.7
-  line, the router its constraint. A `path:`/`git:` dependency, one overridden
+  `dart_appwrite` its pin, `appwrite_typed`/`appwrite_typed_server` a
+  version of the generator's major from its own on, the router its
+  constraint. A `path:`/`git:` dependency, one overridden
   in `dependency_overrides` or `pubspec_overrides.yaml`, and any dependency of
   a workspace member are not version-checked;
 - `workspace: true` and `resolution: workspace` disagree.
@@ -471,7 +472,7 @@ details in
 | `pub get` fails to find `appwrite_typed` | still a pub.dev version | switch to `git:` or `path:` |
 | `Warning: the snapshot has no index for some queries ...` | missing indexes | `indexes`, then `sync`; or leave it for tiny tables |
 | `The spec has several environments: say which one with --env <name>` | `indexes`/`deploy` without `--env` | pass `--env` |
-| `awgen 2.7.1: internal error. This is a bug in awgen` | generator bug | report the command and spec |
+| `awgen 3.0.0: internal error. This is a bug in awgen` | generator bug | report the command and spec |
 
 ## Not supported / limits
 

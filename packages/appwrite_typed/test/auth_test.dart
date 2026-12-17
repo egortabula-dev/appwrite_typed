@@ -1058,7 +1058,7 @@ void main() {
       phrase: '',
     );
     final challenge = RecoveryChallenge<_UserId>(
-      userId: const _UserId('u1'),
+      tokenId: 'u1',
       expiresAt: DateTime.utc(2026),
       phrase: const Option.none(),
     );
@@ -1072,7 +1072,7 @@ void main() {
       ).thenAnswer((_) async => token());
       when(
         () => account.updateRecoveryOTP(
-          userId: 'u1',
+          tokenId: 't1',
           secret: '123456',
           password: 'new-password',
         ),
@@ -1091,7 +1091,7 @@ void main() {
           .run();
 
       // Assert
-      expect(sent.userId, const _UserId('u1'));
+      expect(sent.tokenId, 't1');
       expect(result, const Right<ConfirmRecoveryException, Unit>(unit));
       expect(auth.state.value, isA<AuthUnknown<_User>>());
     });
@@ -1160,7 +1160,7 @@ void main() {
         // Arrange
         when(
           () => account.updateRecoveryOTP(
-            userId: any(named: 'userId'),
+            tokenId: any(named: 'tokenId'),
             secret: any(named: 'secret'),
             password: any(named: 'password'),
           ),
@@ -1240,7 +1240,7 @@ void main() {
       );
 
       // Assert
-      expect(challenge.userId, const _UserId('u1'));
+      expect(challenge.tokenId, 't1');
       expect(challenge.phrase, const Option.of('Honest quiver'));
     });
 
@@ -1248,7 +1248,7 @@ void main() {
         'account', () async {
       // Arrange
       when(
-        () => account.createSession(userId: 'u1', secret: '123456'),
+        () => account.createSession(tokenId: 'u1', secret: '123456'),
       ).thenAnswer((_) async => _session(provider: 'token'));
       when(() => account.get()).thenAnswer((_) async => _user());
 
@@ -1257,7 +1257,7 @@ void main() {
         await auth
             .signInWithEmailCode(
               EmailSignInChallenge(
-                userId: const _UserId('u1'),
+                tokenId: 'u1',
                 expiresAt: DateTime.utc(2026),
                 phrase: const Option.none(),
               ),
@@ -1276,7 +1276,7 @@ void main() {
       // Arrange
       when(
         () => account.createSession(
-          userId: any(named: 'userId'),
+          tokenId: any(named: 'tokenId'),
           secret: any(named: 'secret'),
         ),
       ).thenThrow(AppwriteException('no', 401, 'user_invalid_token'));
@@ -1286,7 +1286,7 @@ void main() {
         await auth
             .signInWithEmailCode(
               EmailSignInChallenge(
-                userId: const _UserId('u1'),
+                tokenId: 'u1',
                 expiresAt: DateTime.utc(2026),
                 phrase: const Option.none(),
               ),
@@ -1312,7 +1312,7 @@ void main() {
         ),
       ).thenAnswer((_) async => token());
       when(
-        () => account.createSession(userId: 'u1', secret: 's'),
+        () => account.createSession(tokenId: 'u1', secret: 's'),
       ).thenAnswer((_) async => _session(provider: 'magic-url'));
       when(() => account.get()).thenAnswer((_) async => _user());
       final callback =
@@ -1337,6 +1337,30 @@ void main() {
       // Assert
       expect(sent.expiresAt, DateTime.utc(2026, 1, 2, 3, 19, 5));
       expect(sent.phrase, const Option<String>.none());
+      expect(user.id, const _UserId('u1'));
+    });
+
+    test('a link of a server of 2.8 signs in with its token id', () async {
+      // Arrange
+      when(
+        () => account.createSession(tokenId: 't1', secret: 's'),
+      ).thenAnswer((_) async => _session(provider: 'magic-url'));
+      when(() => account.get()).thenAnswer((_) async => _user());
+      final callback =
+          AuthCallback.parse(
+                Uri.parse(
+                  'myapp://back?authAction=magicLink&userId=u1&tokenId=t1'
+                  '&secret=s',
+                ),
+              ).toNullable()!
+              as MagicLinkCallback;
+
+      // Act
+      final user = _right(await auth.signInWithMagicLink(callback).run());
+
+      // Assert
+      expect(callback.tokenId, 't1');
+      expect(callback.userId, 'u1');
       expect(user.id, const _UserId('u1'));
     });
 
@@ -1551,7 +1575,8 @@ void main() {
       when(() => client.endPoint).thenReturn('https://aw.example.com/v1');
       when(() => account.client).thenReturn(client);
       opened = [];
-      browser = (_) => 'appwrite-callback-p1://oauth?userId=u1&secret=s1';
+      browser = (_) =>
+          'appwrite-callback-p1://oauth?userId=u1&tokenId=t1&secret=s1';
       tokens = AccountAuth(
         account: account,
         toId: _UserId.new,
@@ -1586,6 +1611,7 @@ void main() {
 
         // Assert
         expect(token.userId, const _UserId('u1'));
+        expect(token.tokenId, 't1');
         expect(token.secret, 's1');
         final url = Uri.parse(opened.single.url);
         expect(url.host, 'aw.example.com');
@@ -1601,6 +1627,20 @@ void main() {
         verifyNever(() => account.get());
       },
     );
+
+    test('takes the account id for the token id of a server older than '
+        '2.8', () async {
+      // Arrange
+      browser = (_) => 'appwrite-callback-p1://oauth?userId=u1&secret=s1';
+
+      // Act
+      final token = _right(
+        await tokens.createOAuthToken(provider: OAuthProvider.github).run(),
+      );
+
+      // Assert
+      expect(token.tokenId, 'u1');
+    });
 
     for (final (name, back, matcher) in [
       (
@@ -1855,7 +1895,7 @@ void main() {
           ),
         );
         when(
-          () => account.createSession(userId: 'u1', secret: 's1'),
+          () => account.createSession(tokenId: 't1', secret: 's1'),
         ).thenAnswer((_) async => _session(provider: 'passkey'));
         when(() => account.get()).thenAnswer((_) async => _user());
 
@@ -1903,7 +1943,7 @@ void main() {
         expect(failure, matcher);
         verifyNever(
           () => account.createSession(
-            userId: any(named: 'userId'),
+            tokenId: any(named: 'tokenId'),
             secret: any(named: 'secret'),
           ),
         );
@@ -1986,7 +2026,7 @@ void main() {
         'session', () async {
       // Arrange
       when(
-        () => account.createSession(userId: 'u1', secret: 'issued'),
+        () => account.createSession(tokenId: 'u1', secret: 'issued'),
       ).thenAnswer((_) async => _session(provider: 'token'));
       when(() => account.get()).thenAnswer((_) async => _user());
 
@@ -1994,7 +2034,7 @@ void main() {
       final user = _right(
         await auth
             .signInWithCustomToken(
-              userId: const _UserId('u1'),
+              tokenId: 'u1',
               secret: 'issued',
             )
             .run(),
@@ -2341,7 +2381,7 @@ void main() {
       );
 
       // Assert
-      expect(challenge.userId, const _UserId('u1'));
+      expect(challenge.tokenId, 't1');
       expect(challenge.expiresAt, DateTime.utc(2026, 1, 2, 3, 19, 5));
       final sentId =
           verify(
@@ -2378,7 +2418,7 @@ void main() {
         'account', () async {
       // Arrange
       when(
-        () => account.createSession(userId: 'u1', secret: '233217'),
+        () => account.createSession(tokenId: 'u1', secret: '233217'),
       ).thenAnswer((_) async => _session(provider: 'phone'));
       when(() => account.get()).thenAnswer((_) async => _user());
 
@@ -2387,7 +2427,7 @@ void main() {
         await auth
             .signInWithPhoneCode(
               PhoneSignInChallenge(
-                userId: const _UserId('u1'),
+                tokenId: 'u1',
                 expiresAt: DateTime.utc(2026),
               ),
               code: '233217',
@@ -2404,7 +2444,7 @@ void main() {
       // Arrange
       when(
         () => account.createSession(
-          userId: any(named: 'userId'),
+          tokenId: any(named: 'tokenId'),
           secret: any(named: 'secret'),
         ),
       ).thenThrow(AppwriteException('no', 401, 'user_invalid_token'));
@@ -2414,7 +2454,7 @@ void main() {
         await auth
             .signInWithPhoneCode(
               PhoneSignInChallenge(
-                userId: const _UserId('u1'),
+                tokenId: 'u1',
                 expiresAt: DateTime.utc(2026),
               ),
               code: '000000',

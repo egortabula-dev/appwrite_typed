@@ -1,13 +1,13 @@
 import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
-const _snapshot = '{"appwrite": "2.7", "tables": []}';
+const _snapshot = '{"appwrite": "2.8", "tables": []}';
 
 /// A spec of one package named `accounts_server` with [target] and the
 /// `users` section [users].
 String _spec({String target = 'server', String users = '{}'}) =>
     '''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: accounts_server, target: $target}
 users: $users
 ''';

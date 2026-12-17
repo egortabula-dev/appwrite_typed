@@ -5,7 +5,7 @@ import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
 const _head = '''
-appwrite: "2.7"
+appwrite: "2.8"
 package:
   name: orders_client
 ''';
@@ -129,7 +129,7 @@ void main() {
       // The name of the package is wrong, which ends the package before
       // `tables` is read; `tables` is still a key of the spec.
       final problems = _problemsOf(
-        'appwrite: "2.7"\npackage:\n  name: Orders-Client\n'
+        'appwrite: "2.8"\npackage:\n  name: Orders-Client\n'
         'tables:\n  orders:\nbuckets: [a]\n',
       );
       expect(problems.single.message, contains('the name of a package'));
@@ -138,7 +138,7 @@ void main() {
     test('are named with a misspelled one, also when the right one is then '
         'missing', () {
       final problems = _problemsOf(
-        'appwrite: "2.7"\npackages:\n  a:\n    tabels:\n      orders:\n',
+        'appwrite: "2.8"\npackages:\n  a:\n    tabels:\n      orders:\n',
       );
       expect(problems.map((problem) => problem.message), [
         contains('needs a `tables` mapping'),
@@ -233,7 +233,7 @@ tables:
   group('a misspelled name', () {
     test('of a key is answered with the key people mean by it', () {
       final problems = _problemsOf('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: a, output: a}
 shapes: {}
 tables:

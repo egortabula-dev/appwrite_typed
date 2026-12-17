@@ -2,7 +2,7 @@ import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [
   {"$id": "authors", "columns": [
     {"key": "name", "type": "varchar", "size": 64, "required": true},
@@ -60,7 +60,7 @@ tables:
 ''';
 
 Map<String, String> _generate({String tables = _tables}) => generate(
-  Spec.fromYaml('appwrite: "2.7"\npackage: {name: blog_client}\n$tables'),
+  Spec.fromYaml('appwrite: "2.8"\npackage: {name: blog_client}\n$tables'),
   Snapshot.fromJson(_snapshot),
 );
 
@@ -148,7 +148,7 @@ void main() {
 
   group('tables that load each other whole', () {
     const snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "tables": [
   {"$id": "plain", "columns": [
     {"key": "name", "type": "varchar", "size": 64, "required": true},
@@ -166,7 +166,7 @@ void main() {
  ]}''';
     Map<String, String> generateWith(String rich) => generate(
       Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: x}
 tables:
   plain:
@@ -272,7 +272,7 @@ $rich
   test('the preferences report an enum as unchecked', () {
     final prefs = generate(
       Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: auth_client}
 auth:
   methods: [anonymous]
@@ -280,7 +280,7 @@ auth:
     theme: {type: enum, values: [light, dark]}
     onboarded: bool
 '''),
-      const Snapshot(appwrite: '2.7', tables: []),
+      const Snapshot(appwrite: '2.8', tables: []),
     )['lib/src/models/auth_prefs.dart']!;
 
     expect(
@@ -299,7 +299,7 @@ auth:
       expect(
         () => generate(
           Spec.fromYaml(
-            'appwrite: "2.7"\npackage: {name: x}\ntables:\n  notes: {}\n',
+            'appwrite: "2.8"\npackage: {name: x}\ntables:\n  notes: {}\n',
           ),
           Snapshot.fromJson(
             _snapshot.replaceFirst('"key": "text"', '"key": "unknownValues"'),
@@ -337,14 +337,14 @@ auth:
       expect(
         () => generate(
           Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: auth_client}
 auth:
   methods: [anonymous]
   prefs:
     unknownValues: bool
 '''),
-          const Snapshot(appwrite: '2.7', tables: []),
+          const Snapshot(appwrite: '2.8', tables: []),
         ),
         _fails('report the values of enums this build does not know'),
       );

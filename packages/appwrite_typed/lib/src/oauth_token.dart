@@ -6,18 +6,27 @@ import 'package:appwrite_typed/src/oauth_port_stub.dart'
 import 'package:flutter/foundation.dart';
 import 'package:flutter_web_auth_2/flutter_web_auth_2.dart';
 
-/// A one-time secret for the account with [userId], which the server gave
+/// A one-time token for the account with [userId], which the server gave
 /// after the user signed in at an OAuth provider, instead of a session.
 ///
-/// Trade it for a session, here with `signInWithCustomToken` or on a server
-/// of the application with `createSession` of the server SDK, within a
-/// minute: the server takes the secret for 60 seconds.
+/// Trade [tokenId] and [secret] for a session, here with
+/// `signInWithCustomToken` or on a server of the application with
+/// `createSession` of the server SDK, within a minute: the server takes the
+/// secret for 60 seconds.
 final class OAuthToken<I> {
   /// Creates an [OAuthToken].
-  const OAuthToken({required this.userId, required this.secret});
+  const OAuthToken({
+    required this.userId,
+    required this.tokenId,
+    required this.secret,
+  });
 
   /// The account the user signed in to.
   final I userId;
+
+  /// The id of the token. A server older than 2.8 does not send it: then it
+  /// is the id of the account, which the server takes in its place.
+  final String tokenId;
 
   /// The secret to trade for a session.
   final String secret;
@@ -70,16 +79,25 @@ Future<OAuthReturn> oauthReturnOf(String project) async {
   return (address: '$scheme://oauth', callbackUrlScheme: scheme);
 }
 
-/// Reads the user id and the secret out of the address the server sent the
-/// browser back to. Throws what the server said went wrong, as the SDK
-/// does, when it sent an error instead.
-({String userId, String secret}) oauthTokenIn(Uri back) {
+/// Reads the user id, the token id and the secret out of the address the
+/// server sent the browser back to. Throws what the server said went wrong,
+/// as the SDK does, when it sent an error instead.
+///
+/// A server older than 2.8 sends no token id: the user id stands in for it.
+({String userId, String tokenId, String secret}) oauthTokenIn(Uri back) {
   final query = back.queryParameters;
   if (query case {
     'userId': final userId,
     'secret': final secret,
   } when userId.isNotEmpty && secret.isNotEmpty) {
-    return (userId: userId, secret: secret);
+    return (
+      userId: userId,
+      tokenId: switch (query['tokenId']) {
+        final String tokenId when tokenId.isNotEmpty => tokenId,
+        _ => userId,
+      },
+      secret: secret,
+    );
   }
   final error = query['error'];
   if (error != null && error.isNotEmpty) {

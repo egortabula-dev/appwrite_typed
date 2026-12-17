@@ -4,7 +4,7 @@ import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:test/test.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7",
+{"appwrite": "2.8",
  "buckets": [{"$id": "images", "maximumFileSize": 1, "allowedFileExtensions": []}],
  "tables": [
   {"$id": "users", "columns": [
@@ -33,7 +33,7 @@ const _snapshot = r'''
 
 Map<String, String> _generate(String methods) => generate(
   Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: blog_client}
 buckets: {images: {}}
 tables:

@@ -8,7 +8,7 @@ import 'package:test/test.dart';
 
 /// The function `reports` of a spec with [settings] added to it.
 FunctionSpec _function([String settings = '']) => ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: reports_client}
 functions:
   reports:
@@ -185,7 +185,7 @@ void main() {
       // Act
       final settings = functionSettings(
         ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 database: main
 package: {name: reports_client}
 functions:
@@ -398,7 +398,7 @@ functions:
         '`uses`', () async {
       // Arrange
       final function = ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 database: main
 package: {name: reports_client}
 functions:
@@ -530,7 +530,7 @@ dependencies:
       expect(_function().deploy?.runtime, 'dart-3.11');
       expect(
         ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: reports_client}
 functions:
   reports:
@@ -618,7 +618,7 @@ functions:
     test('refuses the id of the sign-in function', () {
       expect(
         () => ProjectSpec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package: {name: reports_client}
 functions:
   appwrite-typed-auth:

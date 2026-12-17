@@ -3,7 +3,7 @@ import 'package:test/test.dart';
 
 const _snapshot = r'''
 {
-  "appwrite": "2.7",
+  "appwrite": "2.8",
   "tables": [
     {
       "$id": "authors",
@@ -52,7 +52,7 @@ const _snapshot = r'''
 
 Map<String, String> _generate(String table) => generate(
   Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package:
   name: blog_client
   directory: blog_client

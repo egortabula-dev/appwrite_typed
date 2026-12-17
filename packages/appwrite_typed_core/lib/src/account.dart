@@ -439,6 +439,7 @@ final class AccountReader<I, P, L> {
   Either<MappingFailure, AuthToken<I>> token(Map<String, dynamic> token) =>
       Either.tryCatch(
         () => AuthToken(
+          tokenId: token[r'$id'] as String,
           userId: toId(token['userId'] as String),
           secret: token['secret'] as String,
           createdAt: DateTime.parse(token[r'$createdAt'] as String),

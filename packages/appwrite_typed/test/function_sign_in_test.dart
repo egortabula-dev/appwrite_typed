@@ -104,11 +104,15 @@ void main() {
       'and announces the account', () async {
     // Arrange
     functionAnswers(
-      _execution(200, {'userId': 'yandex-42', 'secret': 's3cret'}),
+      _execution(200, {
+        'userId': 'yandex-42',
+        'tokenId': 't-42',
+        'secret': 's3cret',
+      }),
     );
     when(
       () => account.createSession(
-        userId: any(named: 'userId'),
+        tokenId: any(named: 'tokenId'),
         secret: any(named: 'secret'),
       ),
     ).thenAnswer((_) async => _FakeSession());
@@ -137,7 +141,30 @@ void main() {
     expect(params['async'], isFalse);
     expect(params['method'], 'POST');
     verify(
-      () => account.createSession(userId: 'yandex-42', secret: 's3cret'),
+      () => account.createSession(tokenId: 't-42', secret: 's3cret'),
+    ).called(1);
+  });
+
+  test('trades the account id of a function written before 2.8 in place of '
+      'the token id', () async {
+    // Arrange
+    functionAnswers(
+      _execution(200, {'userId': 'yandex-42', 'secret': 's3cret'}),
+    );
+    when(
+      () => account.createSession(
+        tokenId: any(named: 'tokenId'),
+        secret: any(named: 'secret'),
+      ),
+    ).thenAnswer((_) async => _FakeSession());
+    when(() => account.get()).thenAnswer((_) async => _user());
+
+    // Act
+    await signIn();
+
+    // Assert
+    verify(
+      () => account.createSession(tokenId: 'yandex-42', secret: 's3cret'),
     ).called(1);
   });
 
@@ -199,7 +226,7 @@ void main() {
       expect(result.getLeft().toNullable(), matcher);
       verifyNever(
         () => account.createSession(
-          userId: any(named: 'userId'),
+          tokenId: any(named: 'tokenId'),
           secret: any(named: 'secret'),
         ),
       );
@@ -230,7 +257,7 @@ void main() {
     functionAnswers(_execution(200, {'userId': 'yandex-42', 'secret': 'old'}));
     when(
       () => account.createSession(
-        userId: any(named: 'userId'),
+        tokenId: any(named: 'tokenId'),
         secret: any(named: 'secret'),
       ),
     ).thenThrow(AppwriteException('no', 401, 'user_invalid_token'));

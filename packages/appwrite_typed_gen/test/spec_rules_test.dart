@@ -5,7 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 const _snapshot = r'''
-{"appwrite": "2.7", "databaseId": "main",
+{"appwrite": "2.8", "databaseId": "main",
  "tables": [
   {"$id": "places", "columns": [
     {"key": "title", "type": "text", "required": true},
@@ -16,7 +16,7 @@ const _snapshot = r'''
 Map<String, String> _generate(String table, {bool required = false}) =>
     generate(
       Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 package:
   name: places_client
 tables:
@@ -81,7 +81,7 @@ void main() {
       // Act
       final files = generate(
         Spec.fromYaml('''
-appwrite: "2.7"
+appwrite: "2.8"
 workspace: true
 package:
   name: places_client
@@ -110,7 +110,7 @@ tables:
       // Arrange
       final spec = File(p.join(directory.path, 'appwrite_typed.yaml'))
         ..writeAsStringSync('''
-appwrite: "2.7"
+appwrite: "2.8"
 package:
   name: auth_client
 auth:
@@ -133,7 +133,7 @@ auth:
       // Arrange
       final spec = File(p.join(directory.path, 'appwrite_typed.yaml'))
         ..writeAsStringSync('''
-appwrite: "2.7"
+appwrite: "2.8"
 package:
   name: places_client
 tables:
