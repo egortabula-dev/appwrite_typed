@@ -2,8 +2,8 @@
 // DatabaseSchemaClient, as a function that cleans up a tenant would.
 //
 // Skipped unless APPWRITE_API_KEY is set. The test makes a table of its own,
-// `frl775_<random>`, with five rows, and a second one it links to, and
-// deletes both at the end.
+// `frl775_<random>` with five rows, and two more linked by a relationship,
+// and deletes all three at the end.
 @Timeout(Duration(minutes: 3))
 library;
 
@@ -35,7 +35,9 @@ void main() {
   late DatabaseSchemaClient schema;
   var tableMade = false;
   var partnersMade = false;
+  var leadsMade = false;
   final partners = '${_table}_p';
+  final leads = '${_table}_l';
 
   setUpAll(() async {
     if (_key == null) return;
@@ -73,9 +75,15 @@ void main() {
       name: 'FRL-784 live test',
     );
     partnersMade = true;
+    await tables.createTable(
+      databaseId: _database,
+      tableId: leads,
+      name: 'FRL-784 live test',
+    );
+    leadsMade = true;
     await tables.createRelationshipColumn(
       databaseId: _database,
-      tableId: _table,
+      tableId: leads,
       relatedTableId: partners,
       type: RelationshipType.manyToOne,
       key: 'partner',
@@ -83,7 +91,8 @@ void main() {
       twoWayKey: 'leads',
       onDelete: RelationMutate.setNull,
     );
-    await _waitForColumns(tables, count: 3);
+    await _waitForColumns(tables, _table, count: 2);
+    await _waitForColumns(tables, leads, count: 1);
     for (final tenant in ['a', 'a', 'a', 'b', 'b']) {
       await tables.createRow(
         databaseId: _database,
@@ -97,6 +106,9 @@ void main() {
   tearDownAll(() async {
     if (tableMade) {
       await tables.deleteTable(databaseId: _database, tableId: _table);
+    }
+    if (leadsMade) {
+      await tables.deleteTable(databaseId: _database, tableId: leads);
     }
     if (partnersMade) {
       await tables.deleteTable(databaseId: _database, tableId: partners);
@@ -118,7 +130,8 @@ void main() {
       expect(emails.format, const Some('email'));
       expect(emails.array, isTrue);
       expect(tenant.relationship, const None());
-      final link = table
+      final link = all
+          .firstWhere((table) => table.id == leads)
           .column('partner')
           .toNullable()!
           .relationship
@@ -135,7 +148,7 @@ void main() {
           .toNullable()!
           .relationship
           .toNullable()!;
-      expect(back.relatedTable, _table);
+      expect(back.relatedTable, leads);
       expect(back.side, 'child');
     });
 
@@ -155,6 +168,14 @@ void main() {
       expect(left.total, 2);
     });
 
+    test('a table with a relationship column refuses a bulk delete', () async {
+      final result = await schema
+          .deleteRowsWhere(tableId: leads, queries: const [])
+          .run();
+
+      expect(result.getLeft().toNullable(), isA<DeleteRowsWhereRejected>());
+    });
+
     test('a table that is not there is not found', () async {
       final result = await schema
           .deleteRowsWhere(tableId: '${_table}_missing', queries: const [])
@@ -166,11 +187,15 @@ void main() {
 }
 
 /// Waits until the columns of the test table can be written.
-Future<void> _waitForColumns(TablesDB tables, {required int count}) async {
+Future<void> _waitForColumns(
+  TablesDB tables,
+  String table, {
+  required int count,
+}) async {
   for (var i = 0; i < 60; i++) {
     final list = await tables.listColumns(
       databaseId: _database,
-      tableId: _table,
+      tableId: table,
     );
     final statuses = [
       for (final column in list.columns)
@@ -182,5 +207,5 @@ Future<void> _waitForColumns(TablesDB tables, {required int count}) async {
     }
     await Future<void>.delayed(const Duration(seconds: 1));
   }
-  throw StateError('The columns of $_table did not become available.');
+  throw StateError('The columns of $table did not become available.');
 }

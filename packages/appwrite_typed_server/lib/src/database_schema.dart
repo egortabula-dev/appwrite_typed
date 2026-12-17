@@ -233,7 +233,8 @@ class DatabaseSchemaClient {
   /// and `Query.limit(500)` to delete in portions. Without queries every
   /// row of the table is deleted. The server answers once it has deleted
   /// the rows, so a large table may need a longer `timeout`;
-  /// [DeleteRowsWhereTimedOut] does not mean nothing was deleted.
+  /// [DeleteRowsWhereTimedOut] does not mean nothing was deleted. A table
+  /// with relationship columns refuses it: [DeleteRowsWhereRejected].
   TaskEither<DeleteRowsWhereException, int> deleteRowsWhere({
     required String tableId,
     required List<String> queries,

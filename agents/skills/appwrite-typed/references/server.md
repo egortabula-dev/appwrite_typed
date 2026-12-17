@@ -639,7 +639,9 @@ for (final table in tables.getOrElse((_) => const [])) {
   `twoWayKey`, `onDelete`, `side` `parent`/`child`; `None` unless the type is
   `relationship`). `SchemaIndex`: `key`, `type`, `columns`.
 - `deleteRowsWhere` is one `deleteRows` request on one table; no queries
-  deletes every row. A timeout does not mean nothing was deleted.
+  deletes every row. A table with relationship columns refuses it
+  (`DeleteRowsWhereRejected`, server limit): delete those rows one by one
+  or in a transaction. A timeout does not mean nothing was deleted.
 - Scopes: `tables.read` (list), `rows.write` (delete); `uses` does not add
   them, grant them to the function key by hand.
 - Errors: `ListSchemaTablesException` (`NotFound` = no database, `Malformed`,
