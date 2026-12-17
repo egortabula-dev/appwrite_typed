@@ -14,24 +14,20 @@
       ],
       "extra-files": [
         {
-          "type": "yaml",
-          "path": "packages/appwrite_typed_core/pubspec.yaml",
-          "jsonpath": "$.version"
+          "type": "generic",
+          "path": "packages/appwrite_typed_core/pubspec.yaml"
         },
         {
-          "type": "yaml",
-          "path": "packages/appwrite_typed/pubspec.yaml",
-          "jsonpath": "$.version"
+          "type": "generic",
+          "path": "packages/appwrite_typed/pubspec.yaml"
         },
         {
-          "type": "yaml",
-          "path": "packages/appwrite_typed_server/pubspec.yaml",
-          "jsonpath": "$.version"
+          "type": "generic",
+          "path": "packages/appwrite_typed_server/pubspec.yaml"
         },
         {
-          "type": "yaml",
-          "path": "packages/appwrite_typed_gen/pubspec.yaml",
-          "jsonpath": "$.version"
+          "type": "generic",
+          "path": "packages/appwrite_typed_gen/pubspec.yaml"
         },
         {
           "type": "generic",

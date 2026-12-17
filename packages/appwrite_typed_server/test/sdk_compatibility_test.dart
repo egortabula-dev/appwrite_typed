@@ -21,7 +21,7 @@ String _sdkSource(String path) {
 }
 
 String _version(String pubspec) =>
-    RegExp(r'^version: (\S+)$', multiLine: true).firstMatch(pubspec)!.group(1)!;
+    RegExp(r'^version: (\S+)', multiLine: true).firstMatch(pubspec)!.group(1)!;
 
 void main() {
   group('dart_appwrite compatibility', () {
