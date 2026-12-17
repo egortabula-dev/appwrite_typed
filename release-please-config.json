@@ -5,7 +5,6 @@
     ".": {
       "release-type": "simple",
       "package-name": "appwrite_typed",
-      "component": "appwrite_typed",
       "include-component-in-tag": false,
       "versioning": "always-bump-patch",
       "exclude-paths": [
