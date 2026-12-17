@@ -16,8 +16,13 @@ const _supported = {
   'distanceLessThan', 'intersects', 'notIntersects', 'crosses', 'notCrosses',
   'overlaps', 'notOverlaps', 'touches', 'notTouches', 'covers', 'notCovers',
   'spatialEquals', 'notSpatialEquals', //
-  'vectorDot', 'vectorCosine', 'vectorEuclidean',
+  'vectorDot', 'vectorCosine', 'vectorEuclidean', //
+  'join', 'on',
 };
+
+/// Joins the core sends as a kind of `join`: the method is a value of
+/// `JoinKind`, not a call of its own.
+const _joinKinds = {'join', 'leftJoin'};
 
 /// Shorthands of the SDK for comparisons the typed columns already express.
 const _expressedOtherwise = {
@@ -28,7 +33,8 @@ const _expressedOtherwise = {
 /// Query methods the generator writes into the aggregate methods of the
 /// clients it generates.
 const _aggregates = {
-  'count', 'countDistinct', 'sum', 'avg', 'min', 'max', 'stddev', 'variance',
+  'count', 'countDistinct', 'sum', 'avg', 'min', 'max', 'stddev', 'stddevPop',
+  'stddevSamp', 'variance', 'varPop', 'varSamp', 'bitAnd', 'bitOr', 'bitXor',
   'groupBy', 'having', //
 };
 
@@ -36,10 +42,8 @@ const _aggregates = {
 ///
 /// Every one of them must be listed in the README of the repository.
 const _unsupported = {
-  'exists', 'notExists', 'elemMatch', 'relationship', //
-  'stddevPop', 'stddevSamp', 'varPop', 'varSamp', 'bitAnd', 'bitOr',
-  'bitXor', 'distinct', //
-  'join', 'leftJoin', 'rightJoin', 'fullOuterJoin', 'crossJoin', 'on', //
+  'exists', 'notExists', 'elemMatch', 'relationship', 'distinct', //
+  'rightJoin', 'fullOuterJoin', 'crossJoin', //
 };
 
 /// Reads a library file of the resolved `appwrite` package.
@@ -79,6 +83,7 @@ void main() {
         ..._supported,
         ..._expressedOtherwise,
         ..._aggregates,
+        ..._joinKinds,
         ..._unsupported,
       };
 
@@ -108,6 +113,19 @@ void main() {
 
       // Assert
       expect(unused, isEmpty);
+    });
+
+    test('every kind of join is a value of JoinKind', () {
+      // Arrange
+      final source = File(
+        '../appwrite_typed_core/lib/src/query.dart',
+      ).readAsStringSync();
+
+      // Act
+      final missing = _joinKinds.where((m) => !source.contains("('$m')"));
+
+      // Assert
+      expect(missing, isEmpty);
     });
 
     test('every aggregate Query method is written by the generator', () {

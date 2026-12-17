@@ -678,6 +678,158 @@ class PostsClient {
             ),
           );
 
+  /// Joins `users` as `author`.
+  static const _getPostsByAuthorAgeAuthorJoin =
+      Join<PostDocument, AuthorDocument>(
+        table: 'users',
+        alias: 'author',
+        on: [('user', r'$id')],
+      );
+
+  /// Reads the posts whose author is at least [minAge] years old, the oldest
+  /// authors first.
+  TaskEither<GetPostsException, PartialList<PostDocument>> getPostsByAuthorAge({
+    required int minAge,
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<PostId> cursorAfter = const Option.none(),
+    Option<PostId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              queries: rowQueries<PostDocument, PostId>(
+                select: _select,
+                joins: [_getPostsByAuthorAgeAuthorJoin],
+                where: [
+                  _getPostsByAuthorAgeAuthorJoin.where(
+                    AuthorFields.age.greaterThanEqual(minAge),
+                  ),
+                ],
+                orderBy: [
+                  _getPostsByAuthorAgeAuthorJoin.sort(AuthorFields.age.desc),
+                ],
+                limit: Option.of(limit),
+                offset: offset,
+                cursorAfter: cursorAfter,
+                cursorBefore: cursorBefore,
+              ),
+              total: countTotal,
+              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+            ),
+            GetPostsException.fromError,
+          )
+          .map(
+            (rowList) => rowList.rows
+                .map(_toPostDocument)
+                .toPartialList(
+                  total: countTotal
+                      ? Option.of(rowList.total)
+                      : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
+                ),
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostsByAuthorAge',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
+          )
+          .timedOut(_timeout, GetPostsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostsByAuthorAge',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
+
+  /// Joins `users` as `author`.
+  static const _getPostsWithoutAuthorAuthorJoin =
+      Join<PostDocument, AuthorDocument>(
+        table: 'users',
+        alias: 'author',
+        on: [('user', r'$id')],
+        kind: JoinKind.left,
+      );
+
+  /// Reads the posts that have no author.
+  TaskEither<GetPostsException, PartialList<PostDocument>>
+  getPostsWithoutAuthor({
+    int limit = 25,
+    Option<int> offset = const Option.none(),
+    Option<PostId> cursorAfter = const Option.none(),
+    Option<PostId> cursorBefore = const Option.none(),
+    bool countTotal = true,
+    Option<Duration> cacheFor = const Option.none(),
+  }) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.listRows(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              queries: rowQueries<PostDocument, PostId>(
+                select: _select,
+                joins: [_getPostsWithoutAuthorAuthorJoin],
+                where: [
+                  _getPostsWithoutAuthorAuthorJoin.where(
+                    AuthorFields.id.isNull(),
+                  ),
+                ],
+
+                limit: Option.of(limit),
+                offset: offset,
+                cursorAfter: cursorAfter,
+                cursorBefore: cursorBefore,
+              ),
+              total: countTotal,
+              ttl: cacheFor.map((duration) => duration.inSeconds).toNullable(),
+            ),
+            GetPostsException.fromError,
+          )
+          .map(
+            (rowList) => rowList.rows
+                .map(_toPostDocument)
+                .toPartialList(
+                  total: countTotal
+                      ? Option.of(rowList.total)
+                      : const Option.none(),
+                  ids: [for (final row in rowList.rows) row.$id],
+                  limit: limit,
+                ),
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostsWithoutAuthor',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
+          )
+          .timedOut(_timeout, GetPostsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'getPostsWithoutAuthor',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
+
   /// Reads the posts of the [type] whose title or body contains [query],
   /// leaving out [excludeIds], the most viewed first. A filter not given is not
   /// applied.
@@ -733,6 +885,59 @@ class PostsClient {
             const ClientCall(
               client: 'PostsClient',
               method: 'searchPosts',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+          );
+
+  /// Joins `users` as `author`.
+  static const _countPostsByAuthorGenderAuthorJoin =
+      Join<PostDocument, AuthorDocument>(
+        table: 'users',
+        alias: 'author',
+        on: [('user', r'$id')],
+      );
+
+  /// Counts the posts by the gender of their authors.
+  TaskEither<AggregatePostsException, List<PostsByAuthorGender>>
+  countPostsByAuthorGender({int limit = 25}) =>
+      TaskEither.tryCatch(
+            () => _tablesDB.createQuery(
+              databaseId: _databaseId,
+              tableId: _postsTableId,
+              queries: [
+                _countPostsByAuthorGenderAuthorJoin.toQuery(),
+                Query.groupBy(['author.gender']),
+                Query.count('*', 'count'),
+                Query.avg('author.age', 'averageAuthorAge'),
+                Query.orderDesc('count'),
+                Query.limit(limit),
+              ],
+            ),
+            AggregatePostsException.fromError,
+          )
+          .chainEither(
+            (rowList) => rowList.rows
+                .traverseEither(_toPostsByAuthorGender)
+                .mapLeft(AggregatePostsMalformedRow.new),
+          )
+          .retried(
+            _retry,
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'countPostsByAuthorGender',
+              targetKind: CallTargetKind.table,
+              target: 'posts',
+            ),
+            within: _timeout,
+          )
+          .timedOut(_timeout, AggregatePostsTimedOut.new)
+          .observed(
+            _observer,
+            const ClientCall(
+              client: 'PostsClient',
+              method: 'countPostsByAuthorGender',
               targetKind: CallTargetKind.table,
               target: 'posts',
             ),
@@ -1584,4 +1789,14 @@ Either<MappingFailure, PostFeedDocument> _toPostFeedDocument(Row row) =>
       () => PostFeedDocument.fromMap(row.toModelMap()),
       (error, stackTrace) =>
           MappingFailure(itemId: row.$id, error: error, stackTrace: stackTrace),
+    );
+
+Either<MappingFailure, PostsByAuthorGender> _toPostsByAuthorGender(Row row) =>
+    Either.tryCatch(
+      () => PostsByAuthorGender.fromMap(row.data),
+      (error, stackTrace) => MappingFailure(
+        itemId: 'countPostsByAuthorGender',
+        error: error,
+        stackTrace: stackTrace,
+      ),
     );

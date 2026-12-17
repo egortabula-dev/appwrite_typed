@@ -40,6 +40,9 @@ packages:
               oldest: max(age)
               totalHeight: sum(height)
               firstCreatedAt: min($createdAt)
+              # Разброс: stddev, stddevPop, stddevSamp, variance, varPop,
+              # varSamp; побитовые bitAnd, bitOr, bitXor — у целых колонок.
+              ageSpread: stddevSamp(age)
             where:
               - age >= $minAge
 
@@ -281,6 +284,38 @@ packages:
           # фильтр не отправляется; группа, где остался один фильтр,
           # становится им, а где не осталось ни одного — пропадает.
           # `notIn` исключает список значений.
+          # Соединение таблиц (Appwrite 2.8): `joins` присоединяет к постам
+          # строки другой таблицы под именем (alias). Фильтры и сортировка
+          # берут её колонки как `<alias>.<колонка>`. `on` — какие колонки
+          # равны: своя слева, колонка присоединённой таблицы справа; связь
+          # хранит id, поэтому `user == $id`. Таблица должна быть в спеке
+          # пакета. Без `kind` соединение внутреннее: пост без автора, или с
+          # автором, которого читатель не видит по правам, не попадает.
+          getPostsByAuthorAge:
+            doc: >-
+              Reads the posts whose author is at least [minAge] years old,
+              the oldest authors first.
+            joins:
+              author:
+                table: users
+                on: user == $id
+            where:
+              - author.age >= $minAge
+            orderBy:
+              - author.age: desc
+
+          # `kind: left` оставляет и посты без пары: колонки автора у них
+          # пустые. Так находятся посты, автора которых нет.
+          getPostsWithoutAuthor:
+            doc: Reads the posts that have no author.
+            joins:
+              author:
+                table: users
+                on: user == $id
+                kind: left
+            where:
+              - author.$id isNull
+
           searchPosts:
             doc: >-
               Reads the posts of the [type] whose title or body contains
@@ -295,6 +330,23 @@ packages:
               - user.name == $?authorName
             orderBy:
               - views: desc
+
+        # Агрегации по соединённым таблицам: группы и функции берут колонки
+        # присоединённой таблицы как `<alias>.<колонка>`.
+        aggregates:
+          countPostsByAuthorGender:
+            doc: Counts the posts by the gender of their authors.
+            model: PostsByAuthorGender
+            joins:
+              author:
+                table: users
+                on: user == $id
+            groupBy: [author.gender]
+            select:
+              count: count(*)
+              averageAuthorAge: avg(author.age)
+            orderBy:
+              - count: desc
 
       # Комментарии к постам: связь `post` двусторонняя, у поста она видна
       # как `comments`. Удаление поста удаляет его комментарии.

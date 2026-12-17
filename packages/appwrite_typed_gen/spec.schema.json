@@ -1605,6 +1605,9 @@
                     }
                   }
                 ]
+              },
+              "joins": {
+                "$ref": "#/$defs/joins"
               }
             }
           }
@@ -1712,7 +1715,7 @@
               "select": {
                 "type": "object",
                 "minProperties": 1,
-                "description": "What to compute: the name of each result to a function of a column. Functions: count, countDistinct, sum, avg, min, max, stddev, variance. Example: averageAge: avg(age), count: count(*).",
+                "description": "What to compute: the name of each result to a function of a column. Functions: count, countDistinct, sum, avg, min, max, stddev, stddevPop, stddevSamp, variance, varPop, varSamp, bitAnd, bitOr, bitXor. Example: averageAge: avg(age), count: count(*).",
                 "additionalProperties": {
                   "type": "string"
                 }
@@ -1760,6 +1763,9 @@
                   ]
                 },
                 "description": "A result or a grouped column to sort ascending, or `<name>: desc` (or `asc`)."
+              },
+              "joins": {
+                "$ref": "#/$defs/joins"
               }
             }
           }
@@ -2716,6 +2722,50 @@
             "type": "string",
             "pattern": "^[A-Z][A-Za-z0-9]*$",
             "description": "The singular name of a document: Note gives NoteId, NoteDocument and NoteFields. Defaults to the singular of the collection id."
+          }
+        }
+      }
+    },
+    "joins": {
+      "type": "object",
+      "minProperties": 1,
+      "description": "Tables joined to the rows read, by alias in lowerCamelCase. A filter, a sort, a group or a function then uses `<alias>.<column>`. The joined table must be in the spec of the package.",
+      "propertyNames": {
+        "pattern": "^[a-z][A-Za-z0-9]*$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "required": [
+          "table",
+          "on"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "table": {
+            "type": "string",
+            "description": "The id of the joined table."
+          },
+          "on": {
+            "description": "`<column> == <column of the joined table>`, or a list of such pairs, all of which must hold. The left side may be `<alias>.<column>` of a join before this one. Example: `user == $id`.",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "kind": {
+            "enum": [
+              "inner",
+              "left"
+            ],
+            "description": "inner (default): only rows with a matching row. left: every row; the joined columns are empty where none matched."
           }
         }
       }

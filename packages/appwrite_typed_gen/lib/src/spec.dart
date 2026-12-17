@@ -85,11 +85,15 @@ class QuerySpec {
     this.orCreate = false,
     this.limit,
     this.pageSize,
+    this.joins = const [],
     this.span,
   });
 
   /// The method name.
   final String name;
+
+  /// The tables joined to the rows read, in order.
+  final List<JoinSpec> joins;
 
   /// Where the query is declared in the spec file.
   final SourceSpan? span;
@@ -144,6 +148,43 @@ class QuerySpec {
   bool get isAll => pageSize != null;
 }
 
+/// Whether a join keeps the rows without a matching row.
+enum JoinSpecKind {
+  /// Only the rows with a matching row in the joined table.
+  inner,
+
+  /// Every row; the joined columns are empty where no row matched.
+  left,
+}
+
+/// Another table joined to a query or an aggregate under an alias.
+class JoinSpec {
+  /// Creates a [JoinSpec].
+  const JoinSpec({
+    required this.alias,
+    required this.table,
+    required this.on,
+    this.kind = JoinSpecKind.inner,
+    this.span,
+  });
+
+  /// The name the columns of the joined row go under, `<alias>.<key>`.
+  final String alias;
+
+  /// The id of the joined table.
+  final SpecText table;
+
+  /// The pairs of columns that must be equal: a column of the row read (or
+  /// `<alias>.<key>` of a join before this one) and a column of [table].
+  final List<(SpecText, SpecText)> on;
+
+  /// Whether rows without a matching row are kept.
+  final JoinSpecKind kind;
+
+  /// Where the join is declared in the spec file.
+  final SourceSpan? span;
+}
+
 /// An aggregate query declared in the spec: counts, sums and the like over
 /// the rows of a table, optionally by group.
 class AggregateSpec {
@@ -157,11 +198,15 @@ class AggregateSpec {
     required this.groupBy,
     required this.having,
     required this.orderBy,
+    this.joins = const [],
     this.span,
   });
 
   /// The method name.
   final String name;
+
+  /// The tables joined to the rows computed over, in order.
+  final List<JoinSpec> joins;
 
   /// Where the aggregate is declared in the spec file.
   final SourceSpan? span;
@@ -2923,6 +2968,7 @@ class Spec {
     final yaml = node.map(at)
       ..keys(const {
         'doc', 'model', 'select', 'where', 'groupBy', 'having', 'orderBy', //
+        'joins',
       });
     final modelNode = yaml['model'];
     final model = switch (modelNode) {
@@ -2962,6 +3008,7 @@ class Spec {
       groupBy: groupBy,
       having: having,
       orderBy: orderBy,
+      joins: _joins(yaml, at),
     );
     return aggregate;
   }
@@ -2972,7 +3019,7 @@ class Spec {
       ..keys(
         const {
           'doc', 'by', 'where', 'orderBy', 'model', 'columns', 'relations', //
-          'limit', 'allRows', 'orCreate',
+          'limit', 'allRows', 'orCreate', 'joins',
         },
         hints: const {'all': 'It is called `allRows`.'},
       );
@@ -3064,6 +3111,13 @@ class Spec {
         'another size write `allRows: {pageSize: $limit}`.',
       );
     }
+    final joins = _joins(yaml, at);
+    if (joins.isNotEmpty && (byNode != null || orCreate)) {
+      yaml['joins']!.fail(
+        '$at: `joins` goes with a query that reads a page or every row, not '
+        'with `by` or `orCreate`: a join can return a row more than once.',
+      );
+    }
     final query = QuerySpec(
       name: name.value,
       span: name.span,
@@ -3078,6 +3132,7 @@ class Spec {
       model: model,
       columns: columns,
       relations: relations,
+      joins: joins,
     );
     return query;
   }
@@ -3305,6 +3360,77 @@ class Spec {
 
   static List<SpecText> _names(SpecMap yaml, String key) =>
       yaml[key]?.list().names() ?? const [];
+
+  /// The `joins` of a query or an aggregate: alias to the table, the
+  /// columns that must match, and the kind.
+  static List<JoinSpec> _joins(SpecMap yaml, String at) {
+    final node = yaml['joins'];
+    if (node == null) return const [];
+    if (node is! SpecMap || node.isEmpty) {
+      node.fail(
+        '$at: `joins` maps an alias to a table, as in '
+        r'`author: {table: users, on: user == $id}`.',
+      );
+    }
+    return [
+      for (final (alias, entry) in node.entries())
+        _join(alias, entry, '$at, join `${alias.value}`'),
+    ];
+  }
+
+  static JoinSpec _join(SpecText alias, SpecNode node, String at) {
+    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(alias.value)) {
+      node.fail(
+        '$at: `${alias.value}` is not an alias. Use lowerCamelCase, for '
+        'example author.',
+      );
+    }
+    final yaml = node.map(at)..keys(const {'table', 'on', 'kind'});
+    final table = switch (yaml['table']) {
+      final SpecScalar scalar => scalar.located(),
+      final other => (other ?? yaml).fail(
+        '$at needs `table`: the id of the table to join.',
+      ),
+    };
+    final onNode = yaml['on'];
+    final conditions = switch (onNode) {
+      final SpecScalar scalar => [scalar.located()],
+      final SpecList list when !list.isEmpty => list.names(),
+      _ => (onNode ?? yaml).fail(
+        '$at needs `on`: `<column> == <column of ${table.value}>`, or a list '
+        r'of such pairs, as in `on: user == $id`.',
+      ),
+    };
+    final on = [
+      for (final condition in conditions)
+        switch (condition.value.trim().split(RegExp(r'\s+'))) {
+          [final left, '==', final right] => (
+            SpecText(left, condition.span),
+            SpecText(right, condition.span),
+          ),
+          _ => (onNode!).fail(
+            '$at: cannot read `${condition.value}`. Write `<column> == '
+            '<column of ${table.value}>`, such as `user == \$id`.',
+          ),
+        },
+    ];
+    final kind = switch (yaml['kind']?.name()) {
+      null || 'inner' => JoinSpecKind.inner,
+      'left' => JoinSpecKind.left,
+      final other => yaml['kind']!.fail(
+        '$at: `$other` is not a kind of join. Write `inner` (the default: '
+        'only rows with a matching row) or `left` (every row).',
+        hint: didYouMean(other, const ['inner', 'left']),
+      ),
+    };
+    return JoinSpec(
+      alias: alias.value,
+      table: table,
+      on: on,
+      kind: kind,
+      span: alias.span,
+    );
+  }
 }
 
 /// Reads `operations` of a table or a bucket named [at].

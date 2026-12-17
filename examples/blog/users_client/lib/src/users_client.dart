@@ -488,6 +488,7 @@ class UsersClient {
                 Query.max('age', 'oldest'),
                 Query.sum('height', 'totalHeight'),
                 Query.min(r'$createdAt', 'firstCreatedAt'),
+                Query.stddevSamp('age', 'ageSpread'),
               ],
             ),
             AggregateUsersException.fromError,

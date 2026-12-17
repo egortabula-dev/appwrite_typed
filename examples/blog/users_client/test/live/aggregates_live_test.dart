@@ -6,6 +6,7 @@
 // Skipped unless APPWRITE_API_KEY is set.
 
 import 'dart:io';
+import 'dart:math';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:flutter/services.dart';
@@ -100,6 +101,15 @@ void main() {
               .reduce((a, b) => a.isBefore(b) ? a : b),
         ),
       );
+      // The sample standard deviation: the squares over n - 1.
+      final mean = _sum(expectedAges) / expectedAges.length;
+      final squares = _sum(
+        expectedAges.map((age) => (age - mean) * (age - mean)),
+      );
+      expect(
+        stats.ageSpread.toNullable(),
+        closeTo(sqrt(squares / (expectedAges.length - 1)), 1e-6),
+      );
     });
 
     test('counts are zero and the rest is None when no row matches', () async {
@@ -111,6 +121,7 @@ void main() {
       expect(stats.youngest, const Option<int>.none());
       expect(stats.totalHeight, const Option<double>.none());
       expect(stats.firstCreatedAt, const Option<DateTime>.none());
+      expect(stats.ageSpread, const Option<double>.none());
     });
   });
 

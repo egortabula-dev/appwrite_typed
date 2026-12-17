@@ -30,3 +30,4 @@ export 'post_preview_user_document.dart';
 export 'post_type.dart';
 export 'post_update_payload.dart';
 export 'post_user_document.dart';
+export 'posts_by_author_gender.dart';

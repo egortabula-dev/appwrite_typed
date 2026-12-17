@@ -133,15 +133,16 @@ _Test _hasValue(String key, bool Function(Object value) test) =>
 
 /// A typed sort order over the rows of the table modelled by [R].
 final class Sort<R> {
-  const Sort._(this._query);
+  const Sort._(this._build);
 
   /// Random order.
-  factory Sort.random() => Sort._(WireQuery.orderRandom());
+  factory Sort.random() => Sort._((_) => WireQuery.orderRandom());
 
-  final String _query;
+  /// Builds the query with the column key under a prefix.
+  final _Build _build;
 
   /// The Appwrite query string.
-  String toQuery() => _query;
+  String toQuery() => _build('');
 }
 
 /// A reference to a column of the table modelled by [R] holding values of [V].
@@ -198,10 +199,10 @@ base class Column<R, V extends Object> {
   );
 
   /// Ascending order by this column.
-  Sort<R> get asc => Sort._(WireQuery.orderAsc(key));
+  Sort<R> get asc => Sort._((p) => WireQuery.orderAsc('$p$key'));
 
   /// Descending order by this column.
-  Sort<R> get desc => Sort._(WireQuery.orderDesc(key));
+  Sort<R> get desc => Sort._((p) => WireQuery.orderDesc('$p$key'));
 }
 
 /// A column whose values can be compared: numbers, dates and text.
@@ -625,6 +626,73 @@ final class RelatedRows<R> {
   final String? _query;
 }
 
+/// How a [Join] keeps the rows of the table it reads: only those with a
+/// matching row in the joined table, or all of them.
+enum JoinKind {
+  /// Only the rows with a matching row in the joined table: `join`.
+  inner('join'),
+
+  /// Every row, with the columns of the joined table empty where no row
+  /// matched: `leftJoin`.
+  left('leftJoin');
+
+  const JoinKind(this.method);
+
+  /// The method of the query on the server.
+  final String method;
+}
+
+/// Another table joined to the reads of the table modelled by [R], under
+/// [alias]: the rows of [table], modelled by [T], whose columns match the
+/// columns of the row read, as [on] pairs them.
+///
+/// A read that sends [toQuery] can filter and sort by the columns of the
+/// joined row, through [where] and [sort]. The server applies the
+/// permissions of the joined table too: with [JoinKind.inner] a row whose
+/// joined row the caller cannot read is left out.
+///
+/// When several rows of [table] match one row, the read returns that row
+/// once for each of them.
+final class Join<R, T> {
+  /// Joins [table] under [alias], matching each pair of [on]: the key of a
+  /// column of the row read, or of a table joined before as
+  /// `<alias>.<key>`, and the key of a column of [table].
+  const Join({
+    required this.table,
+    required this.alias,
+    required this.on,
+    this.kind = JoinKind.inner,
+  });
+
+  /// The id of the joined table.
+  final String table;
+
+  /// The name the columns of the joined row go under: `<alias>.<key>`.
+  final String alias;
+
+  /// The pairs of columns that must be equal: a column of the row read and
+  /// a column of the joined table.
+  final List<(String, String)> on;
+
+  /// Whether rows without a matching row are kept.
+  final JoinKind kind;
+
+  /// Rows whose joined row satisfies [filter].
+  ColumnFilter<R> where(Filter<T> filter) =>
+      ColumnFilter._(switch (filter._build) {
+        null => null,
+        final build => (p) => build('$p$alias.'),
+      });
+
+  /// [sort] by the column of the joined row.
+  Sort<R> sort(Sort<T> sort) => Sort._((p) => sort._build('$p$alias.'));
+
+  /// The Appwrite query string of the join.
+  String toQuery() => WireQuery.join(kind.method, table, alias, [
+    for (final (left, right) in on) WireQuery.on(left, '$alias.$right'),
+  ]);
+}
+
 /// Builds the `queries` argument of a read call.
 ///
 /// [select] lists the columns and related rows to load, and [related] which
@@ -639,8 +707,10 @@ List<String> rowQueries<R, I extends Object>({
   Option<I> cursorAfter = const Option.none(),
   Option<I> cursorBefore = const Option.none(),
   List<RelatedRows<R>> related = const [],
+  List<Join<R, Object?>> joins = const [],
 }) => [
   WireQuery.select(select),
+  for (final join in joins) join.toQuery(),
   for (final rows in related) ?rows._query,
   ...filterQueries(where),
   for (final sort in orderBy) sort.toQuery(),

@@ -44,6 +44,17 @@ String _namedQuery(
   String list,
   String tableId,
   QueryIR? filter,
+) => [
+  for (final join in query.joins) join.declaration(t),
+  _namedQueryMethod(query, t, list, tableId, filter),
+].join('\n');
+
+String _namedQueryMethod(
+  QueryIR query,
+  TableIR t,
+  String list,
+  String tableId,
+  QueryIR? filter,
 ) {
   final view = t.viewOf(query.spec);
   if (query.spec.byId) return _rowQuery(query, t, view, tableId, filter);
@@ -59,7 +70,12 @@ String _namedQuery(
   final orderBy = query.orderBy.isEmpty
       ? ''
       : 'orderBy: [${query.orderBy.map((e) => '$e,').join()}],';
-  final isOwn = view != t.view;
+  // A join goes into the queries of the read, which the list method does
+  // not take: such a query asks the server itself, as a shape of its own.
+  final isOwn = view != t.view || query.joins.isNotEmpty;
+  final select = view != t.view ? '_${_stem(view)}Select' : '_select';
+  final fields = query.joins.map((join) => '${join.field},').join();
+  final joins = query.joins.isEmpty ? '' : '\njoins: [$fields],';
   final related = _related(query);
   // A shape of its own cannot go through the list method, which returns the
   // row model of the table: the query asks the server itself.
@@ -74,7 +90,7 @@ String _namedQuery(
           databaseId: _databaseId,
           tableId: $tableId,
           queries: rowQueries<${t.rowType}, ${t.idType}>(
-            select: _${_stem(view)}Select,
+            select: $select,$joins
             $ownWhere
             $orderBy
             limit: ${int.tryParse(limit) == null ? '' : 'const '}Option.of($limit),
