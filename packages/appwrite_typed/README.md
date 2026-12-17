@@ -2822,7 +2822,7 @@ final reports = ReportsFunctionClient(functions: functions);
 |---|---|---|
 | `tables` | клиент каждой таблицы и `transactions` | `rows.read`, `rows.write` — по операциям |
 | `buckets` | клиент каждого бакета (`images` → `images`) | `files.read`, `files.write`, `tokens.*` — по операциям |
-| `users` | `users`: `ProjectUsersClient` | `users.read`, `targets.read`; без `readOnly` ещё `users.write`, `targets.write` |
+| `users` | `users`: `ProjectUsersClient` | `users.read`; без `readOnly` ещё `users.write` (цели пользователя тоже под ними) |
 | `messaging` | `messaging`: `ProjectMessagingClient` | `messages.*`; с `topics` ещё `topics.*`, `subscribers.*` |
 | `teams` | `teams`: `ProjectTeamsClient` | `teams.read`; без `readOnly` ещё `teams.write` |
 
@@ -2832,14 +2832,14 @@ final reports = ReportsFunctionClient(functions: functions);
 
 - **`readOnly: true` у `users` и `teams`** — клиент только читает: в нём нет
   методов, которые что-то меняют, а ключ функции просит только права на
-  чтение (`users.read` и `targets.read`, `teams.read`). То же в пакете с
+  чтение (`users.read`, `teams.read`). То же в пакете с
   `target: server`, без прав ключа.
 - **`messaging: {}` без `topics`** — функция шлёт письма, SMS и пуши
   пользователям и целям: у клиента нет методов тем и параметра `topics`, а
   ключ просит только `messages.*`. Так же в пакете с `target: server`.
   Пакету для Flutter темы нужны: на них подписывается приложение.
-- Цели пользователя (`getUserTargets` и прочие) у Appwrite под своими правами
-  `targets.*`: они добавляются вместе с `users`. Бакет — список операций или настройки бакета, где
+- Цели пользователя (`getUserTargets` и прочие) у Appwrite под теми же
+  `users.*` (проверено на 2.7.3): `targets.*` — права Messaging. Бакет — список операций или настройки бакета, где
 `operations` обязательны; `watch` в функции нет.
 
 ```yaml

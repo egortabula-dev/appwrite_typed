@@ -683,8 +683,7 @@ void main() {
           'ProjectKeyScopes.filesWrite,ProjectKeyScopes.tokensRead,'
           'ProjectKeyScopes.tokensWrite,ProjectKeyScopes.topicsRead,'
           'ProjectKeyScopes.topicsWrite,ProjectKeyScopes.subscribersRead,'
-          'ProjectKeyScopes.subscribersWrite,ProjectKeyScopes.targetsRead,'
-          'ProjectKeyScopes.targetsWrite,ProjectKeyScopes.messagesRead,'
+          'ProjectKeyScopes.subscribersWrite,ProjectKeyScopes.messagesRead,'
           'ProjectKeyScopes.messagesWrite,];',
         ),
       );
@@ -758,8 +757,8 @@ void main() {
         _squashed(files['lib/src/generated/clients.dart']!),
         contains(
           'constreportsScopes=[ProjectKeyScopes.usersRead,'
-          'ProjectKeyScopes.teamsRead,ProjectKeyScopes.targetsRead,'
-          'ProjectKeyScopes.messagesRead,ProjectKeyScopes.messagesWrite,];',
+          'ProjectKeyScopes.teamsRead,ProjectKeyScopes.messagesRead,'
+          'ProjectKeyScopes.messagesWrite,];',
         ),
       );
       final users =
@@ -775,7 +774,7 @@ void main() {
       expect(teams, isNot(contains('confirmMembership(')));
     });
 
-    test('users that change ask for the scopes of their targets too', () {
+    test('users ask for no scopes of targets: those are of Messaging', () {
       // Act
       final files = functionPackage(
         _spec('    uses:\n      users: {}\n', database: null),
@@ -786,8 +785,7 @@ void main() {
         _squashed(files['lib/src/generated/clients.dart']!),
         contains(
           'constreportsScopes=[ProjectKeyScopes.usersRead,'
-          'ProjectKeyScopes.usersWrite,ProjectKeyScopes.targetsRead,'
-          'ProjectKeyScopes.targetsWrite,];',
+          'ProjectKeyScopes.usersWrite];',
         ),
       );
     });
