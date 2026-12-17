@@ -44,3 +44,5 @@ export 'src/user_photo.dart';
 export 'src/users.dart';
 export 'src/vector_exceptions.dart';
 export 'src/vectors.dart' hide vectorOperationMaps;
+export 'src/video_exceptions.dart';
+export 'src/videos.dart';

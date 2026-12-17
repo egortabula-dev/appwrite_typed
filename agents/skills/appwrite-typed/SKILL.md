@@ -214,6 +214,7 @@ table of contents.
 | Teams, memberships, invitations, roles (client and server) | [teams.md](references/teams.md) |
 | Topic subscriptions on the device; sending email, SMS, push from the server | [messaging.md](references/messaging.md) |
 | Buckets and files, upload, download, preview URLs, file ids in rows, file tokens; Avatars; Locale | [storage.md](references/storage.md) |
+| Videos from bucket files (Appwrite 2.8): renditions, captions, thumbnails, player URLs | [videos.md](references/videos.md) |
 | VectorsDB collections, nearest search, metadata filters; text embeddings | [vectors.md](references/vectors.md) |
 | Functions in the spec: calling one from the app; the function's own package, routes, `uses`, `caller`, tests, deploy | [functions.md](references/functions.md) |
 | Code in a function or backend on `dart_appwrite`: `AppwriteServer`, `target: server` clients, `ProjectUsersClient`, `CallerAccountClient` | [server.md](references/server.md) |

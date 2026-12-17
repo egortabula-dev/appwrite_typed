@@ -59,7 +59,7 @@ const _byStatus = {
 const _unexpected = {
   'collection_not_found', 'database_not_found', 'database_timeout',
   'general_resource_locked', 'general_route_not_found', 'project_not_found',
-  'router_host_not_found', 'storage_bucket_not_found', 'table_not_found',
+  'router_host_not_found', 'table_not_found',
   'user_authenticator_already_verified',
   'user_impersonation_read_only', 'user_jwt_creation_denied',
   'user_recovery_codes_not_found', //
@@ -100,6 +100,11 @@ const _unmet = {
   'user_ip_not_whitelisted', //
   // Signing in with an id token of OAuth2 has no method.
   'user_oauth2_token_invalid', //
+  // Renditions and video profiles are made with a key or in the console:
+  // the client of videos only reads and deletes renditions (FRL-753).
+  'video_codec_disabled', 'video_codec_output_unsupported',
+  'video_profile_already_exists', 'video_profile_not_found',
+  'video_rendition_already_exists', //
   // Devices of account switching have no method yet (FRL-750).
   'user_device_not_found', 'user_device_session_not_found', //
   // The other pictures of Avatars have no method.
@@ -131,9 +136,6 @@ const _unmetServices = {
   'mock_number', 'monitor', 'organization', 'platform',
   'provider', 'report', 'repository', 'review', 'rule', 'schedule', 'site',
   'transfer', 'variable', 'webhook', //
-  // Videos have no client yet (FRL-749, FRL-753): their errors are looked at
-  // with them.
-  'video', //
 };
 
 /// What ends a subscription: any refusal of one is `WatchRejected`.
