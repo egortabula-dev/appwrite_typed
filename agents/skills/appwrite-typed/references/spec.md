@@ -158,6 +158,7 @@ Server code: [server.md](server.md).
 | `model` | `Order` | singular of the table id | class names: `OrderDocument`, `OrderId`, `OrderFields` |
 | `plural` | `Orders` | the table id | `OrdersClient`, `getOrders` |
 | `client` | `false` | `true` | models only, no client |
+| `row` | `global` | none | a table of one row: every id parameter defaults to `AppSettingsId('global')` (`getAppSettings()`), the model keeps the table name (`AppSettings`), no `list` and no whole-table watch, operations default to `[get, update]` |
 | `operations` | list | get, list, create, update, delete | [operations](#choose-operations) |
 | `columns` | list of column keys | all | [columns](#choose-columns) |
 | `where` | filters | none | [table where](#rows-the-client-sees-where-of-a-table) |
@@ -883,7 +884,7 @@ Each has its own reference; the spec shape lives there.
 ## How spec errors look
 
 ```text
-appwrite_typed.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, client, columns, convert, files, json, model, operations, permissions, plural, queries, relations, streams, where.
+appwrite_typed.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, client, columns, convert, files, json, model, operations, permissions, plural, queries, relations, row, streams, where.
   ╷
 6 │     querys: {}
   │     ^^^^^^

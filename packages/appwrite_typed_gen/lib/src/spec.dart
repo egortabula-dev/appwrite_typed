@@ -495,8 +495,14 @@ class TableSpec {
     this.files = const {},
     this.json = const {},
     this.conversions = const {},
+    this.row,
     this.span,
   });
+
+  /// The id of the one row the table holds (`row`), or null for a table of
+  /// many rows. The methods of the client take it as the default id, and
+  /// the model keeps the name of the table as it is.
+  final String? row;
 
   /// Where the table is declared in the spec file.
   final SourceSpan? span;
@@ -540,6 +546,9 @@ class TableSpec {
     'update',
     'delete',
   ];
+
+  /// The operations of a table of one row ([row]) that names none.
+  static const defaultRowOperations = ['get', 'update'];
 
   /// The table id on the server.
   final String id;
@@ -2731,7 +2740,7 @@ class Spec {
       const {
         'model', 'plural', 'client', 'operations', 'columns', 'relations',
         'permissions', 'aggregates', 'files', 'json', 'convert', //
-        'queries', 'where', 'streams',
+        'queries', 'where', 'streams', 'row',
       },
       hints: const {
         'filter': 'It is called `where`.',
@@ -2748,14 +2757,29 @@ class Spec {
     final streams = problems.guard(() => yaml['streams']?.map());
     final aggregates = problems.guard(() => yaml['aggregates']?.map());
     final hasClient = problems.guard(() => yaml['client']?.boolean()) ?? true;
+    final row = problems.guard<String?>(
+      () => switch (yaml['row']) {
+        null => null,
+        final node => _rowId(at, node),
+      },
+    );
     final operations = problems.guard(
       () => _operations(
         yaml,
         at,
         all: TableSpec.allOperations,
-        byDefault: TableSpec.defaultOperations,
+        byDefault: row == null
+            ? TableSpec.defaultOperations
+            : TableSpec.defaultRowOperations,
       ),
     );
+    problems.guard(() {
+      if (row == null || !(operations?.contains('list') ?? false)) return;
+      yaml['operations']!.fail(
+        '$at holds the one row `$row`, so it has no `list`: `get` reads the '
+        'row.',
+      );
+    });
     final permissions = yaml['permissions'];
     problems
       ..guard(() {
@@ -2800,6 +2824,7 @@ class Spec {
     final table = TableSpec(
       id: id.value,
       span: id.span,
+      row: row,
       model: problems.guard<String?>(() => yaml['model']?.text()),
       plural: problems.guard<String?>(() => yaml['plural']?.text()),
       operations: hasClient ? operations ?? const {} : const {},
@@ -3308,3 +3333,16 @@ const _sourceHints = {
       'Where appwrite_functions_router is taken from is written in '
       'pubspec.yaml of the package of the function, not in the spec.',
 };
+
+/// The id of the one row of the table at [at], from its `row` key.
+String _rowId(String at, SpecNode node) {
+  final id = node.text();
+  if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$').hasMatch(id)) {
+    node.fail(
+      '$at: `row: $id` is not the id of a row. An id is up to 36 letters, '
+      'digits, dots, hyphens and underscores, and starts with a letter or a '
+      'digit.',
+    );
+  }
+  return id;
+}

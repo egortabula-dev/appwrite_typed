@@ -1444,6 +1444,11 @@
           "pattern": "^[A-Z][A-Za-z0-9]*$",
           "description": "The plural name, such as Orders. Defaults to the table id."
         },
+        "row": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$",
+          "description": "The id of the one row the table holds, as `global` for the settings of a service. Every method takes it as the default id (`getAppSettings()`), the model keeps the name of the table (`AppSettings`, not `AppSetting`), there is no `list` and no watch of the whole table, and `operations` default to `[get, update]`."
+        },
         "client": {
           "type": "boolean",
           "default": true,
