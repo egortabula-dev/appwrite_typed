@@ -13,12 +13,13 @@ import 'scenarios.dart';
 
 const _env = function.ReportsEnv(reportsRegion: 'eu');
 
-/// The clients of the function: its tables in memory, and a project that
-/// has no users.
+/// The clients of the function: its tables in memory, a project that has
+/// no users, and no execution of functions, which its routes do not start.
 function.ReportsClients _clients(function.RouteRequest request) =>
     function.ReportsClients(
       tablesDB: _memory,
       users: _NoUsers(),
+      functions: _NoFunctions(),
       databaseId: 'in-process',
     );
 
@@ -30,6 +31,13 @@ final class _NoUsers implements sdk.Users {
   Future<models.User> get({required String userId}) async =>
       throw sdk.AppwriteException('User not found', 404, 'user_not_found');
 
+  @override
+  Object? noSuchMethod(Invocation invocation) =>
+      throw UnimplementedError('${invocation.memberName}');
+}
+
+/// Functions the routes never call.
+final class _NoFunctions implements sdk.Functions {
   @override
   Object? noSuchMethod(Invocation invocation) =>
       throw UnimplementedError('${invocation.memberName}');
