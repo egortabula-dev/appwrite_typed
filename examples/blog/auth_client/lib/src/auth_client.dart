@@ -1389,6 +1389,78 @@ class AuthClient {
         ),
       );
 
+  /// Opens the device of account switching for this app install, or returns
+  /// the one it already has (Appwrite 2.8 and later). Safe to call on every
+  /// start of the app.
+  ///
+  /// Once the device is open, every sign-in joins it, and the accounts
+  /// signed in on it stay signed in side by side: [switchAccount] makes one
+  /// of them the current one. [signOut] ends the current account's session
+  /// only: the state becomes [SignedOut], the other accounts stay on the
+  /// device. [signOutOnDevice] signs out all of them.
+  TaskEither<GetDeviceException, AuthUserDevice> openDevice() => _auth
+      .openDevice()
+      .timedOut(_timeout, GetDeviceTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'openDevice',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
+  /// Reads the device of account switching: the accounts signed in on it,
+  /// by session, and which one is current. [GetDeviceNotFound] when no
+  /// device is open: see [openDevice].
+  TaskEither<GetDeviceException, AuthUserDevice> getDevice() => _auth
+      .getDevice()
+      .timedOut(_timeout, GetDeviceTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'getDevice',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
+  /// Makes the account of the session [sessionId] of the device the current
+  /// one, reads it and announces it on [state]. An account that still has
+  /// to pass a second factor is announced as [MfaRequired].
+  TaskEither<SwitchAccountException, AuthUser> switchAccount({
+    required SessionId sessionId,
+  }) => _auth
+      .switchAccount(sessionId: sessionId)
+      .timedOut(_timeout, SwitchAccountTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'AuthClient',
+          method: 'switchAccount',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+          itemId: Some(sessionId.value),
+        ),
+      );
+
+  /// Signs out every account of the device, closes the device and announces
+  /// [SignedOut] on [state]. Without a device it is [signOut].
+  TaskEither<SignOutException, Unit> signOutOnDevice() => _auth
+      .signOutOnDevice()
+      .timedOut(_timeout, SignOutTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthClient',
+          method: 'signOutOnDevice',
+          targetKind: CallTargetKind.account,
+          target: 'account',
+        ),
+      );
+
   /// While somebody listens, follows the account on the server through
   /// Realtime and announces on [state] what happens to it elsewhere: the
   /// session is ended on another device, the account is blocked, its name is

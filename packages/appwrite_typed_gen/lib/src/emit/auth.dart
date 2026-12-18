@@ -123,6 +123,12 @@ class AuthIR {
       'removePushTarget',
     ],
     if (_offers('watch')) 'watchAccount',
+    if (_offers('accountSwitching')) ...[
+      'openDevice',
+      'getDevice',
+      'switchAccount',
+      'signOutOnDevice',
+    ],
     'close',
   ];
 
@@ -245,7 +251,11 @@ typedef AuthUser = AuthAccount<AuthUserId, $prefsType, $labelType>;
 
 /// A session of an account.
 typedef AuthUserSession = AuthSession<AuthUserId>;
-
+${_offers('accountSwitching') ? '''
+/// The device of account switching: the accounts signed in on this app
+/// install.
+typedef AuthUserDevice = AuthDevice<AuthUserId>;
+''' : ''}
 /// The link between an account and its account at an OAuth provider.
 typedef AuthUserIdentity = AuthIdentity<AuthUserId>;
 
@@ -972,6 +982,42 @@ $_browserHint
   TaskEither<PushTargetException, Unit> removePushTarget({
     required PushTargetId targetId,
   }) => _auth.removePushTarget(targetId: targetId);
+''',
+      ],
+      if (_offers('accountSwitching')) ...[
+        '''
+  /// Opens the device of account switching for this app install, or returns
+  /// the one it already has (Appwrite 2.8 and later). Safe to call on every
+  /// start of the app.
+  ///
+  /// Once the device is open, every sign-in joins it, and the accounts
+  /// signed in on it stay signed in side by side: [switchAccount] makes one
+  /// of them the current one. [signOut] ends the current account's session
+  /// only: the state becomes [SignedOut], the other accounts stay on the
+  /// device. [signOutOnDevice] signs out all of them.
+  TaskEither<GetDeviceException, AuthUserDevice> openDevice() =>
+      _auth.openDevice();
+''',
+        '''
+  /// Reads the device of account switching: the accounts signed in on it,
+  /// by session, and which one is current. [GetDeviceNotFound] when no
+  /// device is open: see [openDevice].
+  TaskEither<GetDeviceException, AuthUserDevice> getDevice() =>
+      _auth.getDevice();
+''',
+        '''
+  /// Makes the account of the session [sessionId] of the device the current
+  /// one, reads it and announces it on [state]. An account that still has
+  /// to pass a second factor is announced as [MfaRequired].
+  TaskEither<SwitchAccountException, AuthUser> switchAccount({
+    required SessionId sessionId,
+  }) => _auth.switchAccount(sessionId: sessionId);
+''',
+        '''
+  /// Signs out every account of the device, closes the device and announces
+  /// [SignedOut] on [state]. Without a device it is [signOut].
+  TaskEither<SignOutException, Unit> signOutOnDevice() =>
+      _auth.signOutOnDevice();
 ''',
       ],
       if (_offers('watch'))

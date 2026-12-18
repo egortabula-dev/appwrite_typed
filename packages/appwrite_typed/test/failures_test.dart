@@ -34,6 +34,8 @@ const _families =
       'MfaAuthenticator': MfaAuthenticatorException.fromError,
       'MfaRecoveryCodes': MfaRecoveryCodesException.fromError,
       'Passkey': PasskeyException.fromError,
+      'GetDevice': GetDeviceException.fromError,
+      'SwitchAccount': SwitchAccountException.fromError,
       'UploadFile': uploadFileExceptionOf,
       'GetFile': getFileExceptionOf,
       'GetExecution': getExecutionExceptionOf,

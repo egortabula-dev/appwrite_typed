@@ -1020,6 +1020,7 @@ class AuthSpec {
     'passkeys',
     'push',
     'watch',
+    'accountSwitching',
   ];
 
   /// The ways to sign in the client offers.

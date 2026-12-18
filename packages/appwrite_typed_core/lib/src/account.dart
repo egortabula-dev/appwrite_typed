@@ -398,6 +398,7 @@ final class AccountReader<I, P, L> {
             .flatMap((code) => toBrowser(code.toLowerCase())),
         ip: session['ip'] as String,
         secret: _present(session['secret']),
+        userName: _present(session['userName']),
       );
     },
     (error, stackTrace) => MappingFailure(
@@ -406,6 +407,47 @@ final class AccountReader<I, P, L> {
       stackTrace: stackTrace,
     ),
   );
+
+  /// Reads the device of account switching [device] gives, the `toMap()` of
+  /// a `Device` of the SDK, with its sessions.
+  Either<MappingFailure, AccountDevice<I, B>> device<B>(
+    Map<String, dynamic> device, {
+    required Option<B> Function(String code) toBrowser,
+  }) =>
+      Either.tryCatch(
+        () => (
+          id: DeviceId(device[r'$id'] as String),
+          createdAt: DateTime.parse(device[r'$createdAt'] as String),
+          expiresAt: DateTime.parse(device['expire'] as String),
+          activeSessionId: _present(
+            device['activeSessionId'],
+          ).map(SessionId.new),
+        ),
+        (error, stackTrace) => MappingFailure(
+          itemId: '${device[r'$id']}',
+          error: error,
+          stackTrace: stackTrace,
+        ),
+      ).flatMap(
+        (head) =>
+            [
+                  for (final session
+                      in device['sessions'] as List<dynamic>? ?? const [])
+                    (session as Map).cast<String, dynamic>(),
+                ]
+                .traverseEither(
+                  (session) => this.session(session, toBrowser: toBrowser),
+                )
+                .map(
+                  (sessions) => AccountDevice(
+                    id: head.id,
+                    createdAt: head.createdAt,
+                    expiresAt: head.expiresAt,
+                    activeSessionId: head.activeSessionId,
+                    sessions: sessions,
+                  ),
+                ),
+      );
 
   /// Reads who the JWT [jwt] speaks for and until when, out of its middle
   /// part.
