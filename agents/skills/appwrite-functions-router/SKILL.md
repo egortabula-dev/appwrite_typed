@@ -247,7 +247,7 @@ Copy this checklist into your notes and tick it off:
    third party on the function's domain: see
    [recipes.md, Know the caller](references/recipes.md#know-the-caller).
    Once `execute` includes `any` (a webhook needs it), every route is open
-   to domain calls, where `x-appwrite-user-id` is not known to be safe:
+   to domain calls, which Appwrite does not authenticate (`userId` is null):
    guard user routes with a verified JWT (`requireAccount`), not
    `requireUser()`.
 4. **Run the loop**: `dart analyze` → fix → `dart test` → fix → repeat. Do
@@ -296,7 +296,7 @@ Copy this checklist into your notes and tick it off:
 | Overriding only the router in `pubspec_overrides.yaml` | version solving fails once the context is also a git dependency | override both packages |
 | `ref: main` on the git dependency | each build takes whatever `main` is then | a commit SHA or a tag |
 | State for a schedule kept in a top-level list or map | the schedule runs in another process and sees none of it | write rows in a route; query them in `onSchedule` |
-| `requireUser()` on user routes of a function whose `execute` is `any` (for a webhook) | on its domain, `x-appwrite-user-id` was not checked against forgery | `requireAccount` (verify the JWT); see recipes.md, "Guests and users in one function" |
+| `requireUser()` on user routes of a function whose `execute` is `any` (for a webhook) | on its domain nobody is signed in to Appwrite, so it answers 401 to every caller | `requireAccount` (verify the JWT); see recipes.md, "Guests and users in one function" |
 | `sdk: ^3.10.0`, or dot shorthands, in a function for the `dart-3.8` runtime | the build fails | keep the floor and the syntax at the runtime's Dart |
 | `awLog`, `AppwriteContext.initialize` | deprecated: lines land in another execution | `router.handle` / `AppwriteContext.handle`, `req.log` / `ctx.log` |
 
