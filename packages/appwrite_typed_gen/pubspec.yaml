@@ -2,7 +2,7 @@ name: appwrite_typed_gen
 description: >-
   Generates a typed fpdart data client package from an Appwrite table schema
   and a YAML spec. For Appwrite 2.8.x.
-version: 2.7.2 # x-release-please-version
+version: 3.0.0 # x-release-please-version
 publish_to: none
 
 environment:

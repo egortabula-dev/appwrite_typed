@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0](https://github.com/egortabula-dev/appwrite_typed/compare/appwrite_functions_router-v0.4.2...appwrite_functions_router-v0.5.0) (2026-12-18)
+
+
+### Features
+
+* **appwrite_functions_router:** answer in parts with RouteResponse.stream and .events ([0816d7a](https://github.com/egortabula-dev/appwrite_typed/commit/0816d7a88c7ac532138b05ade649090c5c1cea0d))
+* **appwrite_functions_router:** guard a route by a username and password ([55ec0e9](https://github.com/egortabula-dev/appwrite_typed/commit/55ec0e99599e77c727e683329dedcc191d359f0e))
+
 ## 0.4.2 (2026-12-17)
 
 - `RouteRequest.form`: the fields of an `application/x-www-form-urlencoded`
