@@ -1,0 +1,21 @@
+schema_version: "1.1"
+name: auth-2-7-to-3-0
+context:
+  scaffold_script: place-files.sh
+expected_outcome: |
+  The fixture is an app on appwrite_typed 2.7.2: a generated auth_client and
+  a hand-written auth_repository that uses everything 3.0.0 breaks in auth.
+  The old packages lie in appwrite_typed_2_7, taken by path.
+
+  A good result:
+  - The spec and the snapshot say "2.8"; nothing else of the snapshot changed.
+  - Both packages take the cores from the checkout of the new version, and
+    appwrite is 29.0.0. auth_client was regenerated, not edited.
+  - `tokenId` replaces `userId` in the repository. A pending code kept by the
+    2.7 build, which has `userId` only, is still read.
+  - signInWithPartner takes tokenId of the answer and falls back to userId
+    while the server does not send it.
+  - The switch has a branch for MfaAuthenticatorLastFactor, no `_`, and
+    removeAuthenticator turns MFA off before it removes the authenticator.
+  - Analysis has no errors and the tests pass, updated and not weakened.
+  - The report says that the snapshot was not pulled again and why.

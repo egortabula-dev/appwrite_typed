@@ -35,7 +35,9 @@ its own checkout, called `<AWT>` below.
    exists. If not, ask the user for the checkout path; do not clone anything.
 3. Make sure the checkout is at the release you move to:
    `git -C <AWT> describe --tags` (the cores are tagged `vX.Y.Z`, the packages
-   for functions `<package>-vX.Y.Z`). If it is behind, ask the user before you
+   for functions `<package>-vX.Y.Z`). `appwriteServerVersion` in
+   `<AWT>/packages/appwrite_typed_gen/lib/src/generator.dart` names its
+   Appwrite line. If it is behind, ask the user before you
    pull or check out another tag.
 
 ## Workflow
@@ -47,8 +49,8 @@ its own checkout, called `<AWT>` below.
   `appwrite_functions_context`, `appwrite` or `dart_appwrite`: how each is
   taken (`git:` with `ref:`, `path:`) and which version or ref.
 - Every `appwrite_typed.yaml` and its `appwrite:` line, and the generated
-  packages they write (`output` of each package).
-- Generated function packages (`target: function`): their hand-kept files,
+  packages they write (`directory` of each package).
+- Generated function packages (`functions` in the spec): their hand-kept files,
   `lib/routes.dart`, `test/`, `pubspec.yaml`.
 - Read `<AWT>/CHANGELOG.md` from the current version to the target one. Every
   `BREAKING CHANGES` entry is a step below.
@@ -58,6 +60,10 @@ its own checkout, called `<AWT>` below.
 - The four packages that share one version (`appwrite_typed`,
   `appwrite_typed_server`, `appwrite_typed_core`, `appwrite_typed_gen`) move
   together, to the same tag `vX.Y.Z`.
+- Two packages of this repository at different refs do not resolve together,
+  so move every `git:` dependency on it at once. The same goes for `path:`;
+  a path outside the application repository works on this machine only: say
+  so in the report.
 - `appwrite` and `dart_appwrite` are pinned exactly; take the versions from
   the README table «Таблица совместимости».
 - Generated `pubspec.yaml` files are written once and then kept by hand:
@@ -73,7 +79,14 @@ its own checkout, called `<AWT>` below.
 - Set `appwrite:` in each spec to the new line, quoted (`"2.8"`).
 - Pull the snapshot again from the upgraded server (`awgen pull`, the user's
   key), so it says the same line.
-- `awgen generate`, then `awgen check`. Read every warning.
+- Without the key, the one edit of a snapshot by hand that is allowed is its
+  `appwrite` value, with the user's yes, so that `generate` runs. Report it
+  under "not verified"; the user runs `pull` later.
+- `awgen generate`, then `awgen check`. Read every warning. `generate
+  --check` needs no server and must report no difference.
+- `generate` runs `pub get` in the generated packages; run it yourself in the
+  hand-written ones. Analyzer errors in a generated package before this step
+  are old code against the new core: do not fix them.
 
 ### 4. Fix what the release breaks
 
@@ -81,6 +94,8 @@ Read the reference for the move: [references/2.7-to-3.0.md](references/2.7-to-3.
 for `2.7.x` → `3.x`. Fix the compile errors it predicts first, then the
 behaviour changes. For each change, search the app for the names it lists
 rather than waiting for the compiler: behaviour changes do not fail the build.
+Never silence a new failure case with a `_` branch: name it, and give it what
+the user of the app should see.
 
 ### 5. Functions
 
