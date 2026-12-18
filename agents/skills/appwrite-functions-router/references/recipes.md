@@ -20,6 +20,7 @@ Appwrite; when a fact decides a design, check it on the user's server.
 - Answer browsers: CORS
 - Take a webhook with a signature
 - Take a webhook of Appwrite
+- Answer in parts
 - Long work and timeouts
 - Handlers that are safe to run twice
 - Log without secrets
@@ -112,12 +113,7 @@ Client adminClient(RouteRequest req) {
 /// Appwrite drops every `x-appwrite-*` header the caller sends there.
 Client callerClient(RouteRequest req) {
   final ctx = req.context;
-  final bearer = req.header('authorization');
-  final jwt =
-      ctx.req.headers.userJwt ??
-      (bearer != null && bearer.startsWith('Bearer ')
-          ? bearer.substring(7)
-          : null);
+  final jwt = req.callerJwt;
   if (jwt == null) throw const RouteError.unauthorized();
   return Client()
       .setEndpoint(ctx.env.apiEndpoint)
@@ -510,6 +506,37 @@ router.post('/webhooks/appwrite', (req) {
   ten failures in a row (`_APP_WEBHOOK_MAX_FAILED_ATTEMPTS`). Make the handler
   idempotent by the id in the body, and answer 2xx for a repeat.
 
+## Answer in parts
+
+For an answer that grows, such as a model's, or progress of work:
+
+<!-- app-names: answerWords -->
+```dart
+/// Gives each word as an event, and an event `end` when all were said.
+Stream<ServerEvent> answerWords(
+  RouteRequest req,
+  Stream<String> words,
+) async* {
+  if (req.callerJwt == null) throw const RouteError.unauthorized();
+  await for (final word in words) {
+    yield ServerEvent(jsonEncode(word));
+  }
+  yield ServerEvent('', event: 'end');
+}
+
+router.post('/ask', (req) => RouteResponse.events(answerWords(req, words)));
+```
+
+- Parts arrive as they come only on the function's domain, for 60 seconds at
+  most. Through the executions API the whole body arrives at the end.
+- A `RouteError` before the first part is an ordinary refusal. An error after
+  it breaks the answer off, so end with an event of your own.
+- `req.callerJwt` is unchecked: verify it with `requireAccount` when the
+  answer depends on who calls.
+- The subscription is cancelled when the caller goes away.
+- In tests `response.events` and `response.parts` hold what was sent, and
+  `response.brokeOff` says the stream ended with an error.
+
 ## Long work and timeouts
 
 From "Execution modes", `docs/products/functions/execute`:
@@ -678,7 +705,7 @@ void logFailure(RouteRequest req, String what, AppwriteException e) =>
 - None of these helpers is in the packages: copy what the function needs.
 - No rate limiting: a function keeps no state between executions that all
   instances share. Count in a table, or limit in front of the function.
-- No streaming answers. Do not count on work after the answer: finish
+- Do not count on work after the answer: finish
   (`await`) everything before the handler returns.
 - Signature schemes other than `sha256=<hex>` over the body are yours to
   write from the provider's documentation.

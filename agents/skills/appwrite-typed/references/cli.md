@@ -177,7 +177,7 @@ when it is missing, with pub.dev versions:
 |---|---|
 | Flutter (`target: flutter`) | `appwrite: 29.0.0` (exact), `appwrite_typed: "^<generator version>"`, `dart_mappable`, `fpdart`, `flutter`; dev `build_runner`, `dart_mappable_builder` |
 | `target: server` | `dart_appwrite: 32.0.0` (exact), `appwrite_typed_server: "^<generator version>"`, `dart_mappable`, `fpdart` |
-| function package | `appwrite_functions_router` (constraint `^0.4.0` in the generator source), `dart_mappable` |
+| function package | `appwrite_functions_router` (constraint `^0.5.0` in the generator source), `dart_mappable` |
 
 Nothing is on pub.dev yet, so after the first `generate` replace the version
 by `path:` or `git:`; `generate` then fails at `pub get` and says so until

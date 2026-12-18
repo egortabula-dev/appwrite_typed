@@ -100,12 +100,49 @@ Route keys:
 | `method` | `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `HEAD` | `POST` |
 | `path` | path the function receives; a whole segment `$name` is a required `String` parameter; a last segment `$name?` can be left out: `Option<String>` on the client, `String?` in the function, both paths served | `/` |
 | `input` | struct or `{list: ...}`, sent as JSON; method parameter `input`. Or `raw`: the client takes `String input` and `String contentType`, the function reads `request.form` / `request.text` / `request.bytes` | no input |
-| `output` | struct or `{list: ...}` that a 2xx carries, or `redirect` | method returns `Unit`, body not read |
+| `output` | struct or `{list: ...}` that a 2xx carries, `redirect`, or `{stream: T}` (an answer in parts, see "Answer in parts") | method returns `Unit`, body not read |
 | `status` | status of success: 200-299 except 204 with a struct or list; 301, 302, 303, 307, 308 with `output: redirect`; a list (`[200, 201]`) with `output` lets the handler pick | 200; 302 for a redirect |
 | `errors` | status (100-599, not 2xx) -> `Name` or `{name, body, doc}` | none |
 | `headers` | header name -> `$param` or `$?param` | none |
 | `async` | start without waiting; see below | `false` |
 | `doc` | doc comment of the method | "Calls `POST /reports` ..." |
+
+### Answer in parts
+
+`output: {stream: T}` (`T` a struct, `string`, `int`, `double` or `bool`; no
+`status`, not with `async` or `HEAD`): for an assistant's answer, progress of
+long work.
+
+- Function: the route method returns `Stream<T>`; write it `async*`. Throw its
+  `<Route>Error` before the first `yield`; an error after it breaks the answer
+  off.
+- Client: the method returns `Stream<Either<<Route>Exception, T>>` and emits no
+  error. A `Left` is the last value; a stream that closes without one is
+  whole. `<Route>DidNotFinish` also means the answer broke off midway.
+  Cancelling closes the connection; `timeout` limits each wait for a part.
+- It is called through the function's domain, since the executions API gives
+  no parts. A client with such a route requires `domain`:
+
+```dart
+final reports = ReportsFunctionClient(
+  functions: Functions(client),
+  domain: FunctionDomain(
+    Uri.parse('https://reports.example.com'),
+    jwt: Some(currentJwt), // Future<Option<String>> Function(); cache the JWT
+  ),
+);
+await for (final line in reports.followLines(reportId: id)) {
+  line.match(showError, addLine);
+}
+```
+
+- On the domain anybody may call (`execute` needs `any` or `guests`) and
+  `request.userId` is null, so `requireUser()` refuses everyone. The token of
+  `jwt` arrives as `request.callerJwt`, unchecked; `caller` of
+  `clients(request)` uses it, and its first call fails when the token is bad.
+- At most 60 seconds. From a browser the function needs `cors`.
+- Clients under `uses.functions` leave these routes out.
+- Tests: `FakeFunctions(...).domain('reports')`.
 
 Rules the generator enforces (it stops with a message otherwise):
 
@@ -552,7 +589,7 @@ class ReportsRoutesImpl extends ReportsRoutes {
   `header(name)`, `param(name)`, `query`, `text`, `bytes`, `json`, `jsonMap`,
   `jsonList`, `attributes`, `log(...)`, `error(...)`.
 - Return type: the output model, `List<...>` for list outputs, `Uri` for
-  `output: redirect`, `void` for routes without output (answered 204) and for
+  `output: redirect`, `Stream<T>` for `{stream: T}`, `void` for routes without output (answered 204) and for
   `async` routes.
 - Log with `request.log` / `request.error`: lines stay with their execution
   even when the runtime runs several executions at once. Do not use `print`.
@@ -595,7 +632,8 @@ Without a handler the router answers 404 `trigger_not_handled` and logs it.
 `x-appwrite-key` comes with every execution whoever called it, so it cannot
 tell a backend from a user: use `requireSecret` for backend-only routes.
 `RouteResponse` constructors: `.json(body, status:, headers:)`, `.text`,
-`.bytes`, `.empty()` (204), `.redirect(location)`.
+`.bytes`, `.empty()` (204), `.redirect(location)`, `.stream(parts)`,
+`.events(events)`.
 
 ## Refuse from a route
 

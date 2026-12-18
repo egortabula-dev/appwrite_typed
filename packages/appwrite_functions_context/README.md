@@ -161,6 +161,25 @@ ctx.log(ctx.req.headers);
 | `binary(bytes, {statusCode, headers})` | 200 | Raw bytes |
 | `redirect(url, {statusCode, headers})` | 302 | Redirect |
 | `empty({headers})` | 204 | No content |
+| `stream(parts, {statusCode, headers})` | 200 | A `Stream<List<int>>`, each part as it comes |
+| `events(events, {statusCode, headers})` | 200 | A `Stream<ServerEvent>` as `text/event-stream` |
+
+### An answer in parts
+
+```dart
+return ctx.res.events(
+  words.map((word) => ServerEvent(jsonEncode(word))),
+);
+```
+
+Appwrite 2.8 passes the parts on as they come only to a caller on the
+domain of the function, for 60 seconds at most; the executions API gives the
+whole body at the end. An error of the stream before its first part is a
+500; after it the answer breaks off, and the caller sees no status of it.
+The subscription is cancelled when the caller goes away.
+
+In tests `FunctionTester` collects the stream: `response.parts`,
+`response.events`, and `response.brokeOff` when it ended with an error.
 
 And the named ones, which say the status out loud at the call site:
 
