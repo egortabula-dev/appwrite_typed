@@ -96,6 +96,7 @@ YAML-спеки рабочий пакет.
 | Функции: вызов с клиента по маршрутам из спеки | есть, проверено на сервере |
 | Функции на сервере: клиент функции в пакете с `target: server` — вызов с ключом, выполнения всех, удаление выполнения; `FunctionExecutions` | есть, проверено на сервере |
 | Функции: пакет самой функции на `appwrite_functions_router`, `package`; таблицы, бакеты, пользователи, Messaging и команды внутри функции, `uses` | есть, проверено на сервере |
+| Функции: ответ по частям, `output: {stream: ...}`, через домен функции | есть, проверено на сервере 2.8 |
 | Функции внутри функции, в том числе вызов себя: `uses.functions` | есть; клиент тот же, что проверен на сервере, функция с `uses.functions` на сервер не выкладывалась |
 | Клиенты таблиц для сервера на `dart_appwrite`, `target: server`, и операции над многими строками | есть, проверено на сервере |
 | Файлы на сервере: клиенты бакетов в пакете с `target: server`, `BucketFiles` для бакета по id, бакеты `ProjectBuckets`, токены файлов `tokens` | есть, проверено на сервере |
@@ -202,7 +203,7 @@ dart pub global activate --source path packages/appwrite_typed_gen
 когда его нет, с версиями с pub.dev: `appwrite` точной версией,
 `appwrite_typed: ">=2.7.0 <2.8.0"`, у пакета с `target: server`
 `dart_appwrite` точной версией и `appwrite_typed_server: ">=2.7.0 <2.8.0"`,
-у пакета функции `appwrite_functions_router: ^0.4.0`. Дальше файл ваш: версия пакета, свои
+у пакета функции `appwrite_functions_router: ^0.5.0`. Дальше файл ваш: версия пакета, свои
 зависимости и то, откуда брать наши пакеты, вы меняете сами. Пока пакеты не
 опубликованы, после первого `generate` нужно заменить версию на `path:` или
 `git:`, как в любом Dart-проекте:
@@ -228,7 +229,7 @@ dependencies:
   (`build_runner`, `dart_mappable_builder`);
 - версия с pub.dev не подходит: `appwrite` не допускает закреплённую версию
   SDK, `dart_appwrite` — свою закреплённую версию, `appwrite_typed` и
-  `appwrite_typed_server` — линейку 2.7, роутер — `^0.4.0`. Зависимость из
+  `appwrite_typed_server` — линейку 2.7, роутер — `^0.5.0`. Зависимость из
   `path` или `git`, переопределённая в `dependency_overrides` или в
   `pubspec_overrides.yaml`, а также любая зависимость члена pub workspace (там
   переопределять может корневой `pubspec.yaml`) по версии не проверяется.
@@ -2571,7 +2572,7 @@ final started = await reports
 | `method` | метод HTTP: `GET`, `POST`, `PUT`, `PATCH`, `DELETE`, `OPTIONS`, `HEAD` | `POST` |
 | `path` | путь, который получит функция; сегмент `$имя` — обязательный параметр метода типа `String`, `$имя?` в конце — необязательный, см. ниже | `/` |
 | `input` | что маршрут принимает: структура или `{list: ...}`; уходит телом в JSON. Параметр метода `input`. Или `raw`, см. ниже | нет входа |
-| `output` | что несёт ответ 2xx: структура или `{list: ...}`; или `redirect`, см. ниже | метод возвращает `Unit`, тело ответа не читается |
+| `output` | что несёт ответ 2xx: структура или `{list: ...}`; `redirect` или `{stream: ...}`, см. ниже | метод возвращает `Unit`, тело ответа не читается |
 | `status` | статус успеха: 200–299 (кроме 204) при структуре или списке; 301, 302, 303, 307, 308 при `output: redirect`; при `output` можно списком, `[200, 201]`, тогда статус выбирает обработчик | 200, у редиректа 302 |
 | `errors` | отказы функции по статусу ответа | — |
 | `headers` | заголовки запроса, каждый — параметр метода | без своих заголовков |
@@ -2691,6 +2692,79 @@ routes:
     output: redirect
     status: 301            # по умолчанию 302
 ```
+
+**Ответ по частям: `output: {stream: T}`.** Функция отдаёт значения по
+одному, по мере готовности, а приложение показывает их сразу: ответ
+ассистента по кусочкам, ход долгой работы. `T` — структура, `string`,
+`int`, `double` или `bool`.
+
+```yaml
+routes:
+  followLines:
+    method: GET
+    path: /reports/$reportId/lines
+    output: {stream: ReportLine}
+    errors:
+      404: NotFound
+```
+
+В пакете функции обработчик возвращает `Stream<T>`. Отказать можно до
+первого значения:
+
+```dart
+@override
+Stream<ReportLine> followLines(
+  RouteRequest request, {
+  required String reportId,
+}) async* {
+  if (reportId == 'missing') throw const FollowLinesError.notFound();
+  yield const ReportLine(title: 'Аренда');
+  yield const ReportLine(title: 'Комиссия');
+}
+```
+
+Метод клиента возвращает `Stream<Either<FollowLinesException, ReportLine>>`.
+Такой маршрут вызывается через **домен функции**, а не через API
+выполнений: тот отдаёт ответ только целиком. Поэтому клиенту функции, у
+которой есть такой маршрут, нужен `domain`:
+
+```dart
+final reports = ReportsFunctionClient(
+  functions: Functions(client),
+  domain: FunctionDomain(
+    Uri.parse('https://reports.example.com'),
+    jwt: Some(currentJwt), // Future<Option<String>> Function()
+  ),
+);
+
+await for (final line in reports.followLines(reportId: id)) {
+  line.match(showError, addLine);
+}
+```
+
+- **Ошибка — последнее значение потока,** после неё он закрывается; сам
+  поток ошибок не бросает. Закрылся без ошибки — функция сказала всё.
+- **Обрыв посередине — `…DidNotFinish`.** Функция бросила исключение, не
+  уложилась во время или пропала связь: клиент отличает это от конца по
+  последнему событию, которое шлёт функция.
+- **Отмена подписки закрывает соединение.** `timeout` клиента ограничивает
+  каждое ожидание: первой части и каждой следующей (`…TimedOut`).
+- **Домен открыт всем.** В `execute` функции нужен `any` или `guests`, а кто
+  вызывает, Appwrite функции не говорит: `request.userId` там всегда
+  `null`, `requireUser()` откажет каждому. `jwt` в `FunctionDomain` шлёт
+  токен пользователя в `authorization: Bearer …`; функция берёт его из
+  `request.callerJwt`, и `caller` в клиентах функции (`uses`) работает от имени этого
+  пользователя. Токен проверяет сервер при первом запросе с ним. JWT живёт
+  15 минут, а число новых за час ограничено: храните его, пока он свеж.
+- **Не дольше 60 секунд** и не дольше `timeout` функции: так ограничивает
+  сервер 2.8. Сервер должен отдавать ответы по частям
+  (`_APP_COMPUTE_STREAMING`, включено по умолчанию), а прокси перед ним — не
+  копить ответ.
+- **В браузере** нужен `cors` у функции: роутер сам разрешит заголовок
+  `authorization`.
+- **Нет** `status` и `async` у такого маршрута. В клиентах `uses.functions`
+  внутри функций таких маршрутов нет: домена другой функции они не знают.
+- **В тестах** домен даёт `FakeFunctions`: `functions.domain('reports')`.
 
 Заголовки ответа, которые сервер сохранил, есть у `FunctionResponse.headers`
 (имена в нижнем регистре), а `FunctionResponse.location` читает `location`
@@ -5961,6 +6035,9 @@ final functions = FakeFunctions({
 final reports = ReportsFunctionClient(functions: functions);
 // functions.calls — что ушло: метод, путь, тело, заголовки
 ```
+
+Клиенту с маршрутом, который отвечает по частям, домен даёт тот же объект:
+`domain: functions.domain('reports')`.
 
 Он ведёт себя как сервер там, где это видно клиенту: незнакомый id —
 `function_not_found`, заголовок `x-appwrite-*` — отказ 400, ответ 500 и

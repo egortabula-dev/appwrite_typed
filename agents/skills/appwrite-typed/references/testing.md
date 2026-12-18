@@ -469,6 +469,10 @@ an empty body (the client returns `…DidNotFinish`); an async call returns a
 `waiting` execution; a call with `scheduledAt` does not run;
 `getExecution` / `listExecutions` read the stored executions.
 
+A client with a route that answers in parts also takes
+`domain: functions.domain('reports')`: the same handler answers it, and a
+`text/event-stream` body is read event by event.
+
 To run the real function in the same process, forward the call to
 `FunctionTester` (from `package:appwrite_functions_router/testing.dart`), as
 `examples/reports/reports_e2e/lib/src/in_process.dart` does:

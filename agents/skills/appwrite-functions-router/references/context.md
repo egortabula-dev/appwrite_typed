@@ -185,6 +185,8 @@ for functions without it.
 | `binary(bytes, {statusCode = 200, headers})` | 200 | raw bytes; set the content type |
 | `redirect(url, {statusCode = 302, headers})` | 302 | none, `location` header |
 | `empty({headers})` | 204 | none |
+| `stream(parts, {statusCode = 200, headers})` | 200 | a `Stream<List<int>>`, each part as it comes |
+| `events(events, {statusCode = 200, headers})` | 200 | a `Stream<ServerEvent>` as `text/event-stream` |
 | `send(body: ..., statusCode: ..., headers: ...)` | 200 | text |
 | `downloadFile(bytes, filename, {mimeType})` | 200 | attachment |
 | `downloadJSON(map, filename)` | 200 | JSON attachment |
@@ -329,8 +331,8 @@ second trigger, move to the router.
   which the router always answers 404.
 - **No multipart parsing**, an email's body included. Read `bodyBinary` and
   parse it yourself.
-- **No response streaming**: a builder sends one body. The packages do not
-  wrap the runtime's own streaming call.
+- **Parts of a streamed answer** reach the caller as they come only on the
+  function's domain; the executions API gives the whole body at the end.
 - `methodNotAllowed` and `tooManyRequests` put no `Allow` / `Retry-After`
   header; pass headers to `json(...)` when a client needs them (the router's
   405 does send `Allow`).

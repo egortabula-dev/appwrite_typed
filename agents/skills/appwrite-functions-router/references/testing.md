@@ -95,6 +95,9 @@ test values; keep one smoke test of `main` if `main` does more than
 | `bytes` | `Uint8List` | the body as sent |
 | `text` | `String` | UTF-8 |
 | `json` | `Object?` | decoded; throws `FormatException` when the body is not JSON |
+| `parts` | `List<Uint8List>` | the parts of a streamed answer, in order |
+| `events` | `List<ServerEvent>` | the events of a `text/event-stream` body |
+| `brokeOff` | `bool` | a stream failed after its first part |
 | `logs` | `List<String>` | lines of `ctx.log` / `req.log`, in order; a `data` argument is its own line |
 | `errors` | `List<String>` | lines of `ctx.error` / `req.error`, unhandled exceptions, 5xx refusals |
 

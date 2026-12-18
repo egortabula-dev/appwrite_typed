@@ -232,7 +232,11 @@ router.post('/orders', (req) async {
 | `RouteResponse.bytes(bytes, {status = 200, headers})` | 200 | raw; set `content-type` in `headers` |
 | `RouteResponse.empty({headers})` | 204 | nothing |
 | `RouteResponse.redirect(location, {status = 302, headers})` | 302 | nothing; `location` header |
+| `RouteResponse.stream(parts, {status = 200, headers})` | 200 | a `Stream<List<int>>`, each part as it comes |
+| `RouteResponse.events(events, {status = 200, headers})` | 200 | a `Stream<ServerEvent>` as `text/event-stream` |
 
+- A streamed answer reaches the caller in parts only on the function's domain;
+  see recipes.md, "Answer in parts".
 - A `RouteResponse` is a value with `type` (`RouteResponseType`), `status`,
   `body` and `headers`, so a test or a middleware can read it before it is
   sent.
@@ -465,7 +469,7 @@ Prefer middleware or `beforeSend` when they can do the same.
 - No multipart parsing for an email: read `req.bytes`.
 - A trigger other than `http`, `schedule`, `event` and `email` cannot be
   handled: it is always answered 404 `trigger_not_handled`.
-- No streaming responses.
+- The body of a request is read whole: no streaming of an upload.
 
 ## See also
 

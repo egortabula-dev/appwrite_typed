@@ -131,9 +131,33 @@ whatever the header says.
 | `RouteResponse.bytes(bytes, {status, headers})` | Raw bytes; set the `content-type` yourself |
 | `RouteResponse.empty({headers})` | 204 with no body |
 | `RouteResponse.redirect(location, {status, headers})` | 302 by default |
+| `RouteResponse.stream(parts, {status, headers})` | A `Stream<List<int>>`, each part as it comes |
+| `RouteResponse.events(events, {status, headers})` | A `Stream<ServerEvent>` as `text/event-stream` |
 
 `response.withHeaders({...})` returns the answer with headers added or
 replaced.
+
+### Answer in parts
+
+```dart
+router.get('/lines', (req) => RouteResponse.events(lines(req)));
+
+Stream<ServerEvent> lines(RouteRequest req) async* {
+  if (req.callerJwt == null) throw const RouteError.unauthorized();
+  yield ServerEvent('first');
+  yield ServerEvent('second');
+}
+```
+
+- The router waits for the first part before it answers, so a `RouteError`
+  thrown before it is an ordinary refusal. An error after it breaks the
+  answer off and is logged: end with an event of your own when the caller has
+  to tell a whole answer from a broken one.
+- Parts reach a caller as they come only on the domain of the function, for
+  60 seconds at most; the executions API gives the whole body at the end.
+- Nobody is signed in on the domain. `req.callerJwt` is the caller's token:
+  the one Appwrite gives the function, or the one sent in `authorization:
+  Bearer`. It is not checked: ask Appwrite whose it is before trusting it.
 
 ## Errors
 
@@ -410,6 +434,9 @@ temporary user and a temporary database, and deletes them all. Run it with `APPW
 - On the domain, a redirect, a refusal with its headers and an encoded path
   arrive as through the API; the preflight of a browser reaches the function,
   and the CORS headers are the function's alone.
+- On the domain a stream arrives in parts as the function gives them; one
+  that refuses before its first part arrives as the refusal, and one that
+  fails after it breaks off. Through the API the whole body arrives at the end.
 - A webhook of Appwrite sent to the domain arrives with its username and
   password, and without `x-appwrite-webhook-signature-256` and the other
   `x-appwrite-webhook-*` headers; one with a wrong password is refused.
