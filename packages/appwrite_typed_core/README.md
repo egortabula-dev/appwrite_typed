@@ -37,8 +37,8 @@ need and applications do not: `WireQuery`, `WireOperator` and
 change in any release. Each of the two packages has a test that compares
 those strings with its SDK's.
 
-The version follows the Appwrite server line: `2.7.x` works with Appwrite
-`2.7.x`. What is supported, and how, is described in the
+The version does not name the Appwrite server line: `3.x` works with Appwrite
+`2.8.x`. What is supported, and how, is described in the
 [README of appwrite_typed](../appwrite_typed/README.md), in Russian.
 
 > Not affiliated with or endorsed by Appwrite.

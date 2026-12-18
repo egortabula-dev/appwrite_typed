@@ -3,7 +3,7 @@
 Internal app for managers: the unpaid orders of a customer, marking an order
 paid, cancelling and deleting orders.
 
-Backend: Appwrite 2.7 (self-hosted), database `main`, tables `orders` and
+Backend: Appwrite 2.8 (self-hosted), database `main`, tables `orders` and
 `customers`. An order points to its customer through the `customer`
 relationship column.
 

@@ -359,7 +359,7 @@ final class RemoteImage extends AvatarImage {
 /// The server opens the page as a guest, only at a public address.
 ///
 /// Two settings of the SDK are not offered here. The time zone: the SDK
-/// writes its name in lower case, and server 2.7 takes only the name as IANA
+/// writes its name in lower case, and the server takes only the name as IANA
 /// writes it, so such a screenshot fails. The headers the browser sends: the
 /// SDK puts them into the query of a GET request as a map, which it cannot
 /// encode.

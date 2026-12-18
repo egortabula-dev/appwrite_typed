@@ -44,7 +44,7 @@ One package: `package` plus its sections at the top (`examples/orders`,
 `examples/leads`, `examples/reports`).
 
 ```yaml
-appwrite: "2.7"                  # server line; must equal the generator's
+appwrite: "2.8"                  # server line; must equal the generator's
 snapshot: schema.snapshot.json   # path from the spec; this is the default
 
 package:
@@ -66,7 +66,7 @@ Several packages: `packages`, keyed by package name (`examples/blog`,
 `structs`; `pull`, `sync` and `check` work on all of them at once.
 
 ```yaml
-appwrite: "2.7"
+appwrite: "2.8"
 endpoint: https://example.com/v1
 project: my-project
 database: main
@@ -100,7 +100,7 @@ packages:
   fields, and a full model if some relation reads it as `all`.
 - **Types are per package.** `UserId` of `posts_client` and `UserId` of
   `users_client` are different Dart types; the repository maps between them.
-- **Quote numbers YAML would change**: `appwrite: "2.7"` is safe, `2.10`
+- **Quote numbers YAML would change**: `appwrite: "2.8"` is safe, `2.10`
   would read as `2.1`, `007` as `7`. Ids that read as numbers go in quotes in
   `messaging.topics`. `client: no` is text, not `false`.
 
@@ -110,7 +110,7 @@ packages:
 
 | Key | Value | Notes |
 |---|---|---|
-| `appwrite` | `"2.7"` | required; the generator refuses another line |
+| `appwrite` | `"2.8"` | required; the generator refuses another line |
 | `endpoint`, `project`, `database` | text | for `pull`, `check`, `sync`; else read from `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT`, `APPWRITE_DATABASE`. Not with `environments` |
 | `environments` | `{<name>: {endpoint, project, database}}` | several servers; see [environments](#several-servers-environments) |
 | `pullFrom` | environment name | required with `environments`, only with them |
@@ -845,7 +845,7 @@ Name the servers in the spec so `check` can say before a release that prod
 lacks a column the client reads:
 
 ```yaml
-appwrite: "2.7"
+appwrite: "2.8"
 environments:
   dev:  {endpoint: https://dev.example.com/v1, project: shop-dev, database: main}
   prod: {endpoint: https://example.com/v1,     project: shop,     database: main}
@@ -945,7 +945,7 @@ point parsing stopped.
   `datetime` and `uri` inside structs.
 - Table `where` with parameters or "now"; put user-chosen filters in a named
   query, where they add to the table `where`.
-- Geometry sorting by distance (not done by the server 2.7).
+- Geometry sorting by distance (not done by the server).
 - A per-package override of the snapshot: one snapshot per spec.
 
 ## See also

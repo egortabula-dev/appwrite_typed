@@ -189,7 +189,8 @@ Passkeys (8 методов) сделаны позже, см. README, «Passkeys�
 
 Push-цели (`createPushTarget` и др.) и членство в командах
 (`listMemberships`) потом сделаны тоже. Не делаю: OAuth-согласия и
-устройства (Appwrite как OAuth-провайдер) и LDAP — на сервере 2.7 их нет.
+устройства (Appwrite как OAuth-провайдер) и LDAP — на self-hosted
+сервере их нет.
 
 ## Проверка на сервере
 

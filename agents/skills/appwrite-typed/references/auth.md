@@ -706,9 +706,8 @@ await auth.enableMfa().run();
 | No authenticator on the account | `MfaAuthenticatorNotFound` |
 | Removing the last verified factor while MFA is on (Appwrite 2.8+): call `disableMfa` first | `MfaAuthenticatorLastFactor` |
 
-Known server bug (2.7.3): a challenge confirmed with a recovery code is
-refused with `user_invalid_token` (`ConfirmMfaChallengeInvalidCode`) even for
-fresh codes. Do not rely on recovery codes as the only fallback there.
+A recovery code signs in on Appwrite 2.8.0 (verified live). Server 2.7.3
+refused even fresh codes (`ConfirmMfaChallengeInvalidCode`).
 
 ## Sign out and sessions
 
@@ -1137,7 +1136,7 @@ What to do:
 - `…Unexpected` with 403 `general_unknown_origin` — the app is not a platform
   of the project.
 
-Server error types behind the variants, verified on 2.7.3 unless noted:
+Server error types behind the variants, verified on 2.8.0 unless noted:
 `user_invalid_credentials` → `InvalidCredentials` / `WrongPassword`;
 `user_blocked` → `Blocked`; `user_already_exists`, `user_email_already_exists`
 → `AlreadyExists`; `user_session_already_exists` → `AlreadySignedIn`;
@@ -1191,7 +1190,6 @@ shape as `auth`) to get:
 - Changing a pref's type: not supported; add a new pref.
 - `createOAuth2Token` of the SDK: not used (broken in `appwrite 29.0.0`); use
   `createOAuthToken`.
-- Recovery-code MFA challenges fail on server 2.7.3 (server bug).
 - `watchAccount` on a `Realtime` connection opened before sign-in does not
   get account events; give the client its own `Realtime`.
 - Not verified live: browser OAuth on Android, real Google/Apple tokens,

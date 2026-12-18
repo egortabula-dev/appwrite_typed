@@ -210,13 +210,13 @@ table of contents.
 | Run `generate`, `pull`, `sync`, `check`, `indexes`, `deploy`, `init`; CI checks; where generated packages get `appwrite_typed` from | [cli.md](references/cli.md) |
 | Read, list, page, create, update, upsert, increment, delete rows; relations; aggregations; transactions; row permissions; bulk writes on the server | [tables.md](references/tables.md) |
 | Watch rows live; reconnects and missed events; team, account and execution events; Presence | [realtime.md](references/realtime.md) |
-| Sign-in and sign-up of every kind, auth state stream, `AuthStore`, sessions, JWT, MFA, passkeys, OAuth, identities, verification, recovery, prefs and labels | [auth.md](references/auth.md) |
+| Sign-in and sign-up of every kind, auth state stream, `AuthStore`, sessions, several accounts on one device, JWT, MFA, passkeys, OAuth, identities, verification, recovery, prefs and labels | [auth.md](references/auth.md) |
 | Teams, memberships, invitations, roles (client and server) | [teams.md](references/teams.md) |
 | Topic subscriptions on the device; sending email, SMS, push from the server | [messaging.md](references/messaging.md) |
 | Buckets and files, upload, download, preview URLs, file ids in rows, file tokens; Avatars; Locale | [storage.md](references/storage.md) |
 | Videos from bucket files (Appwrite 2.8): renditions, captions, thumbnails, player URLs | [videos.md](references/videos.md) |
 | VectorsDB collections, nearest search, metadata filters; text embeddings | [vectors.md](references/vectors.md) |
-| Functions in the spec: calling one from the app; the function's own package, routes, `uses`, `caller`, tests, deploy | [functions.md](references/functions.md) |
+| Functions in the spec: calling one from the app, reading its answer in parts (streaming); the function's own package, routes, `uses`, `caller`, tests, deploy | [functions.md](references/functions.md) |
 | Code in a function or backend on `dart_appwrite`: `AppwriteServer`, `target: server` clients, `ProjectUsersClient`, `CallerAccountClient` | [server.md](references/server.md) |
 | Failure families, what is safe to retry, timeouts, read retries, observer, unknown enum values | [errors.md](references/errors.md) |
 | Unit tests of repositories and BLoCs, `testing: true` and `fakeX()` builders, live tests | [testing.md](references/testing.md) |

@@ -260,7 +260,7 @@ so the SDK reconnects; closes a socket that has not answered a ping within 15
 s; nudges the SDK when it fails to reconnect within 3 s (a bug of `appwrite
 28.4.0` after the last subscription was closed). If the server does not
 confirm subscriptions within 5 s after `connected`, the missed event comes
-anyway. Verified live on 2.7.3: `WatchNoConnection`, then `RowEventsMissed`
+anyway. Verified live on 2.8.0: `WatchNoConnection`, then `RowEventsMissed`
 1-2 s after the network returns; a dead connection is replaced in about 35 s.
 
 Pitfalls:
@@ -664,7 +664,7 @@ user, sorted by user), `isTruncated`, `of(userId)`, `isOnline(userId)`.
 - **Then every change** gives a new roster: someone came, left, changed
   status or metadata. A presence that was only renewed gives nothing (no
   rebuild storms from heartbeats).
-- **Expired presences leave by themselves.** The 2.7.3 server sends no event
+- **Expired presences leave by themselves.** The server sends no event
   on expiry; the client tracks server time from fresh records, so a wrong
   phone clock does not mark everyone offline.
 - **Re-read** every `refreshEvery` and after each reconnect: that is the only
@@ -711,7 +711,7 @@ are retried by `retry`; writes never.
   above zero and at most 30 days (`PresenceClient.maximumLifetime`).
 - A guest can neither see nor show presences (401).
 
-Verified live on 2.7.3 (`presence_live_test.dart` in `auth_client`):
+Verified live on 2.8.0 (`presence_live_test.dart` in `auth_client`):
 visibility, `update` keeping permissions, roster reacting to a switch to
 `onlyMe`, a 5-second presence leaving without a server event, the connection
 presence leaving 1-2 s after `goOffline`, `set` right after `goOnline` keeping

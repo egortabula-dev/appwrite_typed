@@ -416,7 +416,7 @@ scope), `…RateLimited`, `…ServerError`, `…Unexpected`.
   foreign target and guest were not run live; their variants come from
   Appwrite sources.
   SMS targets were never checked live.
-- Server side was checked live on 2.7.3 without providers: drafts, scheduled
+- Server side was checked live on 2.8.0 without providers: drafts, scheduled
   SMS, `Scheduled` on delete, subscriber ids, `failed` emails.
 
 ## See also

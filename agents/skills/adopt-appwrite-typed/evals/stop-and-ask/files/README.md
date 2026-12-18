@@ -2,7 +2,7 @@
 
 Tasks and projects for a small team. Sign-in is through Yandex only.
 
-Backend: Appwrite 2.7 (self-hosted), production. Database `planner`, tables
+Backend: Appwrite 2.8 (self-hosted), production. Database `planner`, tables
 `tasks` and `projects`; a task points to its project through the `project`
 relationship column. The tables were made by hand in the console: there is no
 export of their schema in this repository.

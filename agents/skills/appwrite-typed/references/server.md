@@ -400,7 +400,7 @@ Pitfalls:
   activity the server recorded.
 - A function gets this client through `uses.users` (functions.md).
 
-Verified live on 2.7.3 for every method group above, including unknown labels
+Verified live on 2.8.0 for every method group above, including unknown labels
 and prefs kept, sessions, tokens, JWT limits, MFA, targets, memberships, all
 password hash classes, and `deleteUser`.
 
@@ -502,9 +502,9 @@ Not on `CallerAccountClient`, and where to go instead:
 - Email/phone verification and password recovery: the mail or code goes to the
   user from the app.
 - Memberships: `ProjectUsersClient.getUserMemberships` with the id from `get()`.
-- OAuth2 consents and devices, LDAP sign-in: not on the 2.7 server.
+- OAuth2 consents and devices, LDAP sign-in: not on a self-hosted server.
 
-Verified live on 2.7.3: reads and writes as the JWT's user, wrong password,
+Verified live on 2.8.0: reads and writes as the JWT's user, wrong password,
 taken email, short password, foreign ids, `endOtherSessions` / `endSession`
 leading to `GetCallerNotSignedIn`, `deactivate` leading to `GetCallerBlocked`.
 
