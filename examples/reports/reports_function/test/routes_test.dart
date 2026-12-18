@@ -511,6 +511,24 @@ void main() {
     expect(response.logs.last, startsWith('GET /tags → 200'));
   });
 
+  test('a new row of report_views is handed over as its model', () async {
+    final response = await _tester().event(
+      'tablesdb.reports.tables.report_views.rows.v1.create',
+      payload: {
+        r'$id': 'v1',
+        r'$sequence': '1',
+        r'$tableId': 'report_views',
+        r'$databaseId': 'reports',
+        r'$createdAt': '2026-12-18T10:00:00.000+00:00',
+        r'$updatedAt': '2026-12-18T10:00:00.000+00:00',
+        r'$permissions': <String>[],
+        'report_id': 'r1',
+      },
+    );
+    expect(response.status, 204);
+    expect(response.logs, contains('New view of r1'));
+  });
+
   test('configure adds the schedule', () async {
     // Act
     final response = await _tester().schedule();

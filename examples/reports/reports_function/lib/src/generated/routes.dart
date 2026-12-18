@@ -5,6 +5,7 @@
 import 'dart:async';
 import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 import 'package:reports_function/src/generated/clients.dart';
+import 'package:reports_function/src/generated/clients/models/models.dart';
 import 'package:reports_function/src/generated/env.dart';
 import 'package:reports_function/src/generated/models/models.dart';
 
@@ -101,4 +102,12 @@ abstract class ReportsRoutes {
   ///
   /// Refuses by throwing [GrantReaderError].
   FutureOr<void> grantReader(RouteRequest request, {required String userId});
+
+  /// Called when a row of `report_views` is created, with the row the event
+  /// carries: the event `tablesdb.*.tables.report_views.rows.*.create`, or its
+  /// name in the Databases API.
+  FutureOr<void> onReportViewCreated(
+    RouteRequest request,
+    ReportViewDocument row,
+  );
 }

@@ -4,15 +4,25 @@
 
 import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 import 'package:dart_mappable/dart_mappable.dart';
+import 'package:reports_function/src/generated/clients/models/models.dart';
 import 'package:reports_function/src/generated/models/models.dart';
 import 'package:reports_function/src/generated/routes.dart';
 
-/// The router of the function `reports`: each route of the spec,
+/// The router of the function `reports`: each route of the spec
+/// and each row event it takes,
 /// served by [routes].
 ///
 /// A body that does not read as the route takes it, or a required header
 /// that is missing, is answered 400 before [routes] is called.
+/// So is an event whose row does not read as the model of its table.
 FunctionRouter buildReportsRouter(ReportsRoutes routes) {
+  // A row of `report_views` created.
+  Future<RouteResponse> onReportViewCreated(RouteRequest request) async {
+    final row = _read(() => ReportViewDocument.fromMap(request.jsonMap));
+    await routes.onReportViewCreated(request, row);
+    return const RouteResponse.empty();
+  }
+
   final router = FunctionRouter(logRequests: true)
     // A variable that is not set fails every route, not only the routes that
     // read it.
@@ -62,7 +72,19 @@ FunctionRouter buildReportsRouter(ReportsRoutes routes) {
     ..put('/readers/:userId', (request) async {
       await routes.grantReader(request, userId: request.param('userId'));
       return const RouteResponse.empty();
-    });
+    })
+    ..onEvent(
+      'tablesdb.*.tables.report_views.rows.*.create',
+      onReportViewCreated,
+    )
+    ..onEvent(
+      'databases.*.collections.report_views.documents.*.create',
+      onReportViewCreated,
+    )
+    ..onEvent(
+      'databases.*.tables.report_views.rows.*.create',
+      onReportViewCreated,
+    );
   routes.configure(router);
   return router;
 }
