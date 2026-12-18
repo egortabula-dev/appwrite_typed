@@ -34,6 +34,20 @@ Future<T> _value<E, T>(TaskEither<E, T> task) async =>
 Future<E> _failure<E, T>(TaskEither<E, T> task) async =>
     (await task.run()).fold((failure) => failure, (value) => fail('$value'));
 
+/// The execution [id] as the server keeps it. Appwrite 2.8 records it a
+/// moment after the function has answered.
+Future<FunctionExecution> _recorded(
+  FunctionExecutions executions,
+  ExecutionId id,
+) async {
+  for (var i = 0; i < 20; i++) {
+    final read = await executions.get(id).run();
+    if (read case Right(:final value)) return value;
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+  }
+  return _value(executions.get(id));
+}
+
 void main() {
   late Functions functions;
   late FunctionExecutions executions;
@@ -79,7 +93,7 @@ void main() {
 
     test('reads the execution and finds it in a page by its path', () async {
       // Act
-      final read = await _value(executions.get(called));
+      final read = await _recorded(executions, called);
       final page = await _value(
         executions.list(where: [ExecutionFields.path.equal(_path)]),
       );
@@ -103,18 +117,46 @@ void main() {
       expect(again, isA<DeleteExecutionNotFound>());
     });
 
-    test('deletes a queued execution before it runs', () async {
+    test('deletes a scheduled execution before it runs', () async {
+      // Act
+      final started = await _value(
+        executions.start(
+          method: ExecutionMethod.gET,
+          path: _path,
+          at: Some(DateTime.now().add(const Duration(hours: 1))),
+        ),
+      );
+      made.add(started);
+      await _recorded(executions, started);
+      await _value(executions.delete(started));
+      made.remove(started);
+
+      // Assert: the server removes it a moment later.
+      var read = await executions.get(started).run();
+      for (var i = 0; i < 20 && read.isRight(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        read = await executions.get(started).run();
+      }
+      expect(read.getLeft().toNullable(), isA<GetExecutionNotFound>());
+    });
+
+    test('a queued execution is not deleted until it ends', () async {
       // Act
       final started = await _value(
         executions.start(method: ExecutionMethod.gET, path: _path),
       );
       made.add(started);
-      await _value(executions.delete(started));
-      made.remove(started);
-      final read = await _failure(executions.get(started));
+      final failure = await _failure(executions.delete(started));
 
       // Assert
-      expect(read, isA<GetExecutionNotFound>());
+      expect(failure, isA<DeleteExecutionRejected>());
+      for (var i = 0; i < 20; i++) {
+        final state = (await _recorded(executions, started)).state;
+        if (state == ExecutionState.completed) break;
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      }
+      await _value(executions.delete(started));
+      made.remove(started);
     });
 
     test('a function that is not there is unavailable', () async {
