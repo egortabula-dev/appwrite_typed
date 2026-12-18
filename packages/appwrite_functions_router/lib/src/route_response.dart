@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:typed_data';
+
+import 'package:appwrite_functions_context/appwrite_functions_context.dart';
 
 /// What a [RouteResponse] carries.
 enum RouteResponseType {
@@ -16,6 +19,9 @@ enum RouteResponseType {
 
   /// A redirect to a location.
   redirect,
+
+  /// Bytes sent as they come.
+  stream,
 }
 
 /// The answer of a route: a status, headers and a body, as a value.
@@ -63,6 +69,39 @@ final class RouteResponse {
     Map<String, String> headers = const {},
   }) : this._(RouteResponseType.redirect, status, location, headers);
 
+  /// An answer whose parts are sent as [body] gives them; set its
+  /// `content-type` in [headers].
+  ///
+  /// Appwrite passes the parts on only to a call through the domain of the
+  /// function, for 60 seconds at most. A call through the executions API,
+  /// which is what the SDKs make, gets the whole body at the end.
+  ///
+  /// The router waits for the first part before it answers. What [body]
+  /// throws before it is treated as thrown by the handler, so an `async*`
+  /// function can refuse with a `RouteError`. What it throws later is
+  /// logged, and the answer breaks off.
+  RouteResponse.stream(
+    Stream<List<int>> body, {
+    int status = 200,
+    Map<String, String> headers = const {},
+  }) : this._(RouteResponseType.stream, status, body, headers);
+
+  /// An answer of [events] sent as they come, as `text/event-stream`, which
+  /// a browser reads with `EventSource`. See [RouteResponse.stream].
+  RouteResponse.events(
+    Stream<ServerEvent> events, {
+    int status = 200,
+    Map<String, String> headers = const {},
+  }) : this.stream(
+         events.map((event) => utf8.encode(event.encode())),
+         status: status,
+         headers: {
+           'content-type': 'text/event-stream',
+           'cache-control': 'no-cache',
+           ...headers,
+         },
+       );
+
   /// What the body is.
   final RouteResponseType type;
 
@@ -70,7 +109,8 @@ final class RouteResponse {
   final int status;
 
   /// The body: the JSON value, the text, the bytes as a [Uint8List], the
-  /// location of a redirect, or null when [type] is
+  /// location of a redirect, the `Stream<List<int>>` of a stream, or null
+  /// when [type] is
   /// [RouteResponseType.empty].
   final Object? body;
 

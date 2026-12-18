@@ -437,7 +437,16 @@ final class FunctionRouter {
 
   Future<RouteResponse> _run(AppwriteContext ctx, _Target target) async {
     try {
-      return await target.handler(target.request);
+      final response = await target.handler(target.request);
+      return switch (response.body) {
+        final Stream<List<int>> body => await _started(
+          ctx,
+          target,
+          response,
+          body,
+        ),
+        _ => response,
+      };
     } on RouteError catch (error, stackTrace) {
       if (error.status < 400 || error.status > 599) {
         _report(ctx, target.label, error, stackTrace);
@@ -452,6 +461,39 @@ final class FunctionRouter {
       _report(ctx, target.label, error, stackTrace);
       return _internalError.toResponse();
     }
+  }
+
+  /// [response] with its stream [body] at its first part, which is read
+  /// here: what the stream throws before it can still be answered.
+  static Future<RouteResponse> _started(
+    AppwriteContext ctx,
+    _Target target,
+    RouteResponse response,
+    Stream<List<int>> body,
+  ) async {
+    final parts = StreamIterator(body);
+    var hasPart = await parts.moveNext();
+    Stream<List<int>> rest() async* {
+      try {
+        while (hasPart) {
+          yield parts.current;
+          hasPart = await parts.moveNext();
+        }
+      } catch (error) {
+        // The runtime logs the error itself; it does not know the route.
+        ctx.error('${target.label} broke off in the middle of its answer.');
+        rethrow;
+      } finally {
+        // The caller may have gone before the end.
+        await parts.cancel();
+      }
+    }
+
+    return RouteResponse.stream(
+      rest(),
+      status: response.status,
+      headers: response.headers,
+    );
   }
 
   static const _triggerNotHandled = RouteError(
@@ -489,6 +531,11 @@ final class FunctionRouter {
       ),
       RouteResponseType.bytes => res.binary(
         response.body! as Uint8List,
+        statusCode: response.status,
+        headers: headers,
+      ),
+      RouteResponseType.stream => res.stream(
+        response.body! as Stream<List<int>>,
         statusCode: response.status,
         headers: headers,
       ),
