@@ -18,6 +18,7 @@ The same generated collection client exists in a Flutter package
 - Filter by metadata
 - Create, read, update, upsert, delete, list
 - Transactions
+- Many documents in one request (server only)
 - Failures
 - Make embeddings of text (server only)
 - Server notes
@@ -259,6 +260,35 @@ final result = await transactions
   `ServerError`, `Unconfirmed`, `Unexpected` (prefix `Transaction…`). See
   [tables.md](tables.md) for retries without duplicates.
 
+## Many documents in one request (server only)
+
+A server client has `bulk`, a `VectorBulk`; only a key may write in bulk.
+
+```dart
+final hints = ProductHintsClient(vectorsDB: VectorsDB(server.client)); // bulkBatchSize: 100
+final created = await hints.bulk.createMany([
+  VectorDraft(id: Some(ProductHintId('mug')), embedding: v1, metadata: mug),
+  VectorDraft(embedding: v2, metadata: plate), // id made by the client
+]).run();                                      // Either<WriteVectorException, PartialList<ProductHintDocument>>
+await hints.bulk.upsertMany(drafts).run();      // answer omits documents already as given
+final changed = await hints.bulk.updateWhere(   // Either<WriteVectorException, int>
+  metadata: Some(archived),                      // replaces the metadata whole
+  where: [ProductHintFields.title.startsWith('Old')],
+).run();
+final deleted = await hints.bulk.deleteWhere(   // Either<DeleteVectorException, int>
+  where: [ProductHintFields.inStock.equal(false)],
+).run();
+```
+
+- More than `bulkBatchSize` drafts: `WriteVectorTooMany`, nothing sent. A
+  vector that does not fit: `WriteVectorInvalidEmbedding`, nothing sent. An
+  empty list sends nothing.
+- A taken id fails the whole `createMany` (`WriteVectorAlreadyExists`).
+- `updateWhere` takes `metadata`, `permissions` or both; with neither it fails
+  with `WriteVectorRejected` and sends nothing. Without `where`, `updateWhere`
+  and `deleteWhere` touch every document of the collection.
+- A document written with a key gets only the `permissions` of its draft.
+
 ## Failures
 
 Shared variants: `…NoConnection`, `…TimedOut`, `…Forbidden`, `…RateLimited`,
@@ -268,8 +298,8 @@ Shared variants: `…NoConnection`, `…TimedOut`, `…Forbidden`, `…RateLimit
 |---|---|---|
 | `GetVectorException` | `get` | `NotFound`, `Malformed` |
 | `ListVectorsException` | `list`, `nearest` | `InvalidEmbedding` (before the request), `Rejected` (filter the server refuses) |
-| `WriteVectorException` | `create`, `update`, `upsert`, staged writes | `NotFound`, `AlreadyExists`, `InvalidEmbedding` (before the request), `Rejected` (metadata the server refused), `Malformed` |
-| `DeleteVectorException` | `delete` | `NotFound` |
+| `WriteVectorException` | `create`, `update`, `upsert`, staged writes, `bulk.createMany/upsertMany/updateWhere` | `NotFound`, `AlreadyExists`, `InvalidEmbedding` (before the request), `TooMany(count, limit)` (bulk, before the request), `Rejected` (metadata the server refused; `updateWhere` with nothing to change), `Malformed` |
+| `DeleteVectorException` | `delete`, `bulk.deleteWhere` | `NotFound`, `Rejected` (filter the server refuses) |
 
 Full names: `GetVectorNotFound`, `ListVectorsInvalidEmbedding`,
 `WriteVectorAlreadyExists`, `DeleteVectorNotFound`, ...

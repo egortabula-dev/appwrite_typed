@@ -72,11 +72,24 @@ class VectorIR {
   static const ${field.name} = $type(${literal(field.key)});''';
   }
 
+  /// The bulk writes of a server client.
+  String get _bulk =>
+      '''
+
+
+  final int _bulkBatchSize;
+
+  /// Writes and deletes many documents in one request each: up to
+  /// `bulkBatchSize` documents a call, 100 unless the client was given
+  /// another.
+  VectorBulk<$idType, ${metadata.name}> get bulk =>
+      VectorBulk(this, batchSize: _bulkBatchSize);''';
+
   static const _scalars = {'int': 'int', 'double': 'double', 'bool': 'bool'};
 
   /// The library of the collection: its id, its document, its fields and
-  /// its client.
-  String emit(String package) =>
+  /// its client. A client on the [server] also writes in bulk.
+  String emit(String package, {bool server = false}) =>
       '''
 ${imports({'package:appwrite/appwrite.dart', _core, 'package:$package/src/models/models.dart'})}
 
@@ -109,11 +122,11 @@ ${docComment('Client for the `$id` collection of the VectorsDB database `${spec.
 final class $client extends VectorCollection<$idType, ${metadata.name}> {
   /// Creates ${article(client)} [$client].
   $client({
-    required VectorsDB vectorsDB,
+    required VectorsDB vectorsDB,${server ? '\n    int bulkBatchSize = defaultBulkBatchSize,' : ''}
     super.observer,
     super.timeout,
     super.retry,
-  }) : super(
+  }) : ${server ? '_bulkBatchSize = bulkBatchSize,\n       ' : ''}super(
          store: VectorsDBStore(vectorsDB),
          databaseId: ${literal(spec.database)},
          collectionId: ${literal(id)},
@@ -122,7 +135,7 @@ final class $client extends VectorCollection<$idType, ${metadata.name}> {
          fromMetadata: ${metadata.name}.fromMap,
          toMetadata: (metadata) => metadata.toMap(),
          client: ${literal(client)},
-       );
+       );${server ? _bulk : ''}
 }
 ''';
 }

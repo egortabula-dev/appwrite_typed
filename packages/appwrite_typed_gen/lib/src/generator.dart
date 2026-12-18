@@ -464,7 +464,10 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
         span: collection.spec.span,
       );
     }
-    dart[path] = collection.emit(package);
+    dart[path] = collection.emit(
+      package,
+      server: spec.target.isServer,
+    );
   }
   // Every class of the package is declared at the start of a line of one of
   // its files: a struct and its enums cannot take the name of one, of the

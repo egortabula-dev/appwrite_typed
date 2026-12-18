@@ -137,6 +137,27 @@ void main() {
       );
     });
 
+    test('on the server, writes in bulk; in Flutter, does not', () {
+      // Act
+      final server = _squashed(
+        files(_spec(target: 'server'))['lib/src/notes_client.dart']!,
+      );
+      final flutter = _squashed(files(_spec())['lib/src/notes_client.dart']!);
+
+      // Assert
+      expect(
+        server,
+        allOf(
+          contains('intbulkBatchSize=defaultBulkBatchSize'),
+          contains(
+            'VectorBulk<NoteId,Note>getbulk=>VectorBulk(this,'
+            'batchSize:_bulkBatchSize);',
+          ),
+        ),
+      );
+      expect(flutter, isNot(contains('bulk')));
+    });
+
     test('takes the name of a document from `model`', () {
       // Act
       final client = files(

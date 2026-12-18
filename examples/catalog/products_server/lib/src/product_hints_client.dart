@@ -55,10 +55,12 @@ final class ProductHintsClient
   /// Creates a [ProductHintsClient].
   ProductHintsClient({
     required VectorsDB vectorsDB,
+    int bulkBatchSize = defaultBulkBatchSize,
     super.observer,
     super.timeout,
     super.retry,
-  }) : super(
+  }) : _bulkBatchSize = bulkBatchSize,
+       super(
          store: VectorsDBStore(vectorsDB),
          databaseId: 'catalog_vectors',
          collectionId: 'product_hints',
@@ -68,4 +70,12 @@ final class ProductHintsClient
          toMetadata: (metadata) => metadata.toMap(),
          client: 'ProductHintsClient',
        );
+
+  final int _bulkBatchSize;
+
+  /// Writes and deletes many documents in one request each: up to
+  /// `bulkBatchSize` documents a call, 100 unless the client was given
+  /// another.
+  VectorBulk<ProductHintId, ProductHint> get bulk =>
+      VectorBulk(this, batchSize: _bulkBatchSize);
 }

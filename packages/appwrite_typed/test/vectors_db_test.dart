@@ -48,7 +48,7 @@ class _FakeVectorsDB implements VectorsDB {
   }
 
   @override
-  Future<models.DocumentList> listDocuments({
+  Future<models.DocumentList> createQuery({
     required String databaseId,
     required String collectionId,
     List<String>? queries,

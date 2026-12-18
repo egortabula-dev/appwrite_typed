@@ -3597,9 +3597,12 @@ await hints.delete(id: id).run();
 `Unexpected`. Метаданные документа, которые не разобрались в структуру,
 попадают в `failures` страницы, а не роняют всё чтение.
 
+`list` и `nearest` отправляют запросы POST-запросом (`createQuery`, с
+Appwrite 2.8), а не в адресе: вектор на 768 или 1536 чисел в адрес не
+помещается.
+
 Не сделано: события Realtime по документам VectorsDB (сервер принимает
-каналы `vectorsdb.*`, приходят ли по ним события, не проверено), запрос
-`createQuery` (тот же список POST-запросом, для очень длинных фильтров),
+каналы `vectorsdb.*`, приходят ли по ним события, не проверено),
 создание и настройка баз, коллекций и индексов.
 
 ### Avatars: флаги, иконки, инициалы, QR
@@ -6856,9 +6859,37 @@ final all = await embeddings
 `Rejected`, `NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`,
 `ServerError`, `Unexpected`.
 
+**Много документов одним запросом.** У серверного клиента коллекции есть
+`bulk`, `VectorBulk`:
+
+```dart
+final hints = ProductHintsClient(vectorsDB: VectorsDB(server.client));
+
+// До bulkBatchSize документов за вызов (100, как _APP_LIMIT_DATABASE_BATCH).
+final created = await hints.bulk.createMany([
+  VectorDraft(id: Some(ProductHintId('mug')), embedding: v1, metadata: mug),
+  VectorDraft(embedding: v2, metadata: plate), // id сделает клиент
+]).run();
+await hints.bulk.upsertMany(drafts).run();
+
+// Заменить метаданные (целиком) или права у всех подходящих; вернёт число.
+await hints.bulk.updateWhere(
+  metadata: Some(archived),
+  where: [ProductHintFields.title.startsWith('Old')],
+).run();
+await hints.bulk.deleteWhere(where: [ProductHintFields.inStock.equal(false)]).run();
+```
+
+Больше `bulkBatchSize` документов — `WriteVectorTooMany` без запроса;
+вектор не той длины — `WriteVectorInvalidEmbedding` без запроса; занятый id
+роняет весь вызов (`WriteVectorAlreadyExists`). `upsertMany` не возвращает
+документы, которые и так были такими. `updateWhere` без метаданных и прав —
+`WriteVectorRejected` без запроса. Без `where` меняются и удаляются все
+документы коллекции. Плохой фильтр у `deleteWhere` — `DeleteVectorRejected`.
+Права документов, созданных ключом, только те, что даны в `permissions`.
+
 Не сделано на сервере: базы, коллекции и индексы VectorsDB (их создают в
-консоли или CLI, `pull` снимает в снимок), операции над многими документами
-(`createDocuments`, `upsertDocuments`, `updateDocuments`, `deleteDocuments`).
+консоли или CLI, `pull` снимает в снимок).
 
 ### Схема базы и удаление строк по запросу: `DatabaseSchemaClient`
 
@@ -7134,8 +7165,8 @@ SDK, которых на 2.7 нет, в счёт не идут. Состояни
 | Presences на сервере (`dart_appwrite`) | все 5 методов: `ProjectPresences` — запись для любого пользователя и с любыми правами, чтение по id и по пользователю, страница с фильтрами, изменение, удаление. `ttl` списка и `purge` не взяты |
 | Functions на сервере (`dart_appwrite`) | 4 метода выполнений: `createExecution`, `getExecution`, `listExecutions`, `deleteExecution` — клиент функции из `functions` пакета с `target: server`, или `FunctionExecutions` по id функции. Управление функциями, сборками и переменными (CRUD функций, деплойменты) — нет: это делает `awgen deploy`. См. «Функции на сервере» |
 | TablesDB, схема (`dart_appwrite`) | базы, таблицы, колонки, индексы — нет: их создают в консоли или CLI Appwrite, а `awgen pull` снимает схему в `schema.snapshot.json`, и `awgen check` сверяет с ней сервер |
-| VectorsDB | 12 из 13 методов клиентского SDK: документы коллекции из `vectors` — `get`, `list`, `nearest`, `create`, `update`, `upsert`, `delete` — и все 6 методов транзакций (`staged`, `operations`, `VectorTransactionsClient`). `createQuery` — тот же список запросом POST — не взят. См. «VectorsDB: векторы и поиск ближайших» |
-| VectorsDB на сервере (`dart_appwrite`) | 12 из 32 методов, что есть на 2.7.3: те же документы и транзакции. Операции над многими документами (4) и `createQuery` — нет; базы (6), коллекции (5) и индексы (4) — нет, коллекцию читает `awgen pull`. `createFailover`, `listOperations`, `getReplicas`, `getStatus` — с 2.8. См. «VectorsDB и Embeddings на сервере» |
+| VectorsDB | 13 из 13 методов клиентского SDK: документы коллекции из `vectors` — `get`, `list`, `nearest`, `create`, `update`, `upsert`, `delete` — и все 6 методов транзакций (`staged`, `operations`, `VectorTransactionsClient`). `list` и `nearest` читают через `createQuery`, POST-запросом. См. «VectorsDB: векторы и поиск ближайших» |
+| VectorsDB на сервере (`dart_appwrite`) | 17 из 36 методов: те же документы и транзакции, `createQuery`, и 4 операции над многими документами (`bulk`: `createMany`, `upsertMany`, `updateWhere`, `deleteWhere`). Базы (6), коллекции (5) и индексы (4) — нет, коллекцию читает `awgen pull`. `createFailover`, `listOperations`, `getReplicas`, `getStatus` — только в Cloud (на self-hosted 2.8 их нет). См. «VectorsDB и Embeddings на сервере» |
 | Embeddings на сервере (`dart_appwrite`) | единственный метод, `createTextEmbeddings`: `TextEmbeddingsClient` |
 | Videos на сервере (`dart_appwrite`, с 2.8) | все 21 метод: те же 20, что у клиента, и `createRendition`, `VideosClient` из `appwrite_typed_server`; в функции — `uses.videos`. Профили кодирования (`Project.*VideoProfile`) — нет: настройка проекта, FRL-756. См. «Видео на сервере» |
 | DocumentsDB | нет; будет в 2.7.x (FRL-659): 16 методов клиента, 34 метода сервера. На сервере проверки DocumentsDB выключен для всего экземпляра |
@@ -8319,9 +8350,10 @@ Flutter, где он проверен целиком.
 ### VectorsDB и Embeddings
 
 Живые тесты `examples/catalog/products_server/test/live/product_hints_live_test.dart`
-(SDK `dart_appwrite 31.3.0`) и
+(SDK `dart_appwrite 31.3.0`, затем `32.0.0`) и
 `examples/catalog/products_client/test/live/product_hints_live_test.dart`
-(SDK `appwrite 28.4.0`, гостем), Appwrite 2.7.3: сгенерированный
+(SDK `appwrite 28.4.0`, затем `29.0.0`, гостем), Appwrite 2.7.3, затем
+2.8.0: сгенерированный
 `ProductHintsClient` коллекции `product_hints` размерности 4. Тесты создают
 базу VectorsDB `catalog_vectors` с этой коллекцией и в конце удаляют её
 вместе с транзакциями, которых до теста не было.
@@ -8334,6 +8366,8 @@ Flutter, где он проверен целиком.
 | `nearest` по `cosine`, `euclidean`, `dot`; с фильтром метаданных; с `offset`; вектор длины 2 | порядок по расстоянию, расстояния 0…1, 1.27, −1; `ListVectorsInvalidEmbedding` без запроса |
 | `VectorTransactionsClient.commit` с созданием, изменением и удалением; commit, где второе создание занимает существующий id; `run` со `staged` созданием | всё применено; ни одно не применено; документ создан |
 | Гостем: `get`, `nearest` с фильтром, `list` по коллекции с `read("any")`; `create`, `delete` | читает; `WriteVectorForbidden`, `DeleteVectorForbidden` |
+| 2.8.0: всё выше, `list` и `nearest` уже через `createQuery` (POST), ключом и гостем | то же |
+| 2.8.0, ключом, `bulk`: `createMany` трёх; с занятым id; с вектором длины 2; два при `bulkBatchSize: 1`; `upsertMany` существующего и нового; `updateWhere` метаданных по `id.isIn`; `updateWhere()` без ничего; `deleteWhere` по `title` | три документа; `WriteVectorAlreadyExists`; `WriteVectorInvalidEmbedding` и `WriteVectorTooMany` без запроса; оба записаны, вектор заменён; 2, вектор не тронут; `WriteVectorRejected` без запроса; 2, остались два других |
 | Запросами к API до тестов: `greaterThan`, `between`, `equal` с числом по пути `metadata.n`, сортировка по ключу метаданных; два векторных запроса сразу | `400`: сервер их не принимает, поэтому у клиента их нет |
 | `TextEmbeddingsClient.embedAll` трёх текстов и `embed`, модель `nomicEmbedText`; пустой список | векторы по 768 чисел в порядке текстов, близкие по смыслу тексты ближе друг к другу; пустой список без запроса |
 | `embed` с `allMiniLm`, которой нет в `_APP_EMBEDDING_MODELS` сервера | `EmbedTextFailed`: на 2.8.0 из 503 `general_embedding_unavailable`, на 2.7.3 — с «Error while generating embedding» |

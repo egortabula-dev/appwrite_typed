@@ -287,6 +287,23 @@ final class WriteVectorInvalidEmbedding extends WriteVectorException {
   String toString() => 'WriteVectorInvalidEmbedding($problem)';
 }
 
+/// A call that writes many documents at once was given more than one
+/// request takes: `_APP_LIMIT_DATABASE_BATCH` of the server, 100 unless it
+/// is changed. Nothing was sent: split the documents into smaller calls.
+final class WriteVectorTooMany extends WriteVectorException {
+  /// Creates a [WriteVectorTooMany].
+  const WriteVectorTooMany(this.count, this.limit);
+
+  /// How many documents the call was given.
+  final int count;
+
+  /// How many one call takes.
+  final int limit;
+
+  @override
+  String toString() => 'WriteVectorTooMany($count, limit: $limit)';
+}
+
 /// The current user is not allowed to do this.
 final class WriteVectorForbidden extends WriteVectorException
     implements ForbiddenFailure {
@@ -426,6 +443,18 @@ final class DeleteVectorRateLimited extends DeleteVectorException
 
   @override
   String toString() => 'DeleteVectorRateLimited()';
+}
+
+/// The server refused the request as invalid: a filter it does not take.
+final class DeleteVectorRejected extends DeleteVectorException {
+  /// Creates a [DeleteVectorRejected].
+  const DeleteVectorRejected(this.message);
+
+  /// What the server said.
+  final Option<String> message;
+
+  @override
+  String toString() => 'DeleteVectorRejected($message)';
 }
 
 /// The server answered that it failed: a status code of 500 or above, other

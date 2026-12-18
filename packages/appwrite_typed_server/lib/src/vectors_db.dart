@@ -64,6 +64,9 @@ DeleteVectorException deleteVectorExceptionOf(
   AppwriteException(type: 'document_not_found') => const DeleteVectorNotFound(),
   AppwriteException(code: 401 || 403) => const DeleteVectorForbidden(),
   AppwriteException(code: 429) => const DeleteVectorRateLimited(),
+  AppwriteException(code: 400, :final message) => DeleteVectorRejected(
+    Option.fromNullable(message),
+  ),
   AppwriteException(serverErrorCode: final code?) => DeleteVectorServerError(
     code,
   ),
@@ -71,8 +74,8 @@ DeleteVectorException deleteVectorExceptionOf(
 };
 
 /// The documents of VectorsDB through the `VectorsDB` of the SDK: what a
-/// [VectorCollection] works on.
-final class VectorsDBStore implements VectorStore {
+/// [VectorCollection] works on, and its [VectorBulk] with a key.
+final class VectorsDBStore implements BulkVectorStore {
   /// Creates a [VectorsDBStore] over [_vectorsDB].
   const VectorsDBStore(this._vectorsDB);
 
@@ -96,7 +99,7 @@ final class VectorsDBStore implements VectorStore {
     List<String> queries, {
     required bool total,
   }) async {
-    final page = await _vectorsDB.listDocuments(
+    final page = await _vectorsDB.createQuery(
       databaseId: databaseId,
       collectionId: collectionId,
       queries: queries,
@@ -171,6 +174,58 @@ final class VectorsDBStore implements VectorStore {
     documentId: documentId,
     transactionId: transactionId,
   );
+
+  @override
+  Future<List<Map<String, dynamic>>> createMany(
+    String databaseId,
+    String collectionId,
+    List<Map<String, dynamic>> documents,
+  ) async => [
+    for (final document in (await _vectorsDB.createDocuments(
+      databaseId: databaseId,
+      collectionId: collectionId,
+      documents: documents,
+    )).documents)
+      document.data,
+  ];
+
+  @override
+  Future<List<Map<String, dynamic>>> upsertMany(
+    String databaseId,
+    String collectionId,
+    List<Map<String, dynamic>> documents,
+  ) async => [
+    for (final document in (await _vectorsDB.upsertDocuments(
+      databaseId: databaseId,
+      collectionId: collectionId,
+      documents: documents,
+    )).documents)
+      document.data,
+  ];
+
+  @override
+  Future<int> updateWhere(
+    String databaseId,
+    String collectionId,
+    Map<String, dynamic> data,
+    List<String> queries,
+  ) async => (await _vectorsDB.updateDocuments(
+    databaseId: databaseId,
+    collectionId: collectionId,
+    data: data,
+    queries: queries,
+  )).total;
+
+  @override
+  Future<int> deleteWhere(
+    String databaseId,
+    String collectionId,
+    List<String> queries,
+  ) async => (await _vectorsDB.deleteDocuments(
+    databaseId: databaseId,
+    collectionId: collectionId,
+    queries: queries,
+  )).total;
 
   @override
   String uniqueId() => ID.unique();

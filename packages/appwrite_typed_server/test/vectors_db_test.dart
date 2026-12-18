@@ -49,7 +49,59 @@ class _FakeVectorsDB implements VectorsDB {
   }
 
   @override
-  Future<models.DocumentList> listDocuments({
+  Future<models.DocumentList> createDocuments({
+    required String databaseId,
+    required String collectionId,
+    required List<Map<dynamic, dynamic>> documents,
+    String? transactionId,
+  }) async {
+    calls.add('createMany ${documents.map((d) => d[r'$id']).join(',')}');
+    if (error case final error?) throw error;
+    return models.DocumentList(
+      total: documents.length,
+      documents: [for (final d in documents) _document(d[r'$id'] as String)],
+    );
+  }
+
+  @override
+  Future<models.DocumentList> upsertDocuments({
+    required String databaseId,
+    required String collectionId,
+    required List<Map<dynamic, dynamic>> documents,
+    String? transactionId,
+  }) async {
+    calls.add('upsertMany ${documents.length}');
+    if (error case final error?) throw error;
+    return models.DocumentList(total: 0, documents: const []);
+  }
+
+  @override
+  Future<models.DocumentList> updateDocuments({
+    required String databaseId,
+    required String collectionId,
+    Map<dynamic, dynamic>? data,
+    List<String>? queries,
+    String? transactionId,
+  }) async {
+    calls.add('updateWhere $data ${queries?.length}');
+    if (error case final error?) throw error;
+    return models.DocumentList(total: 4, documents: const []);
+  }
+
+  @override
+  Future<models.DocumentList> deleteDocuments({
+    required String databaseId,
+    required String collectionId,
+    List<String>? queries,
+    String? transactionId,
+  }) async {
+    calls.add('deleteWhere ${queries?.length}');
+    if (error case final error?) throw error;
+    return models.DocumentList(total: 5, documents: const []);
+  }
+
+  @override
+  Future<models.DocumentList> createQuery({
     required String databaseId,
     required String collectionId,
     List<String>? queries,
@@ -235,6 +287,64 @@ void main() {
             .getLeft()
             .toNullable(),
         isA<GetVectorForbidden>(),
+      );
+    });
+  });
+
+  group('VectorBulk', () {
+    test('writes and deletes through the bulk calls of the SDK', () async {
+      final vectorsDB = _FakeVectorsDB();
+      final bulk = VectorBulk(_notes(vectorsDB));
+      final created = (await bulk.createMany([
+        const VectorDraft(
+          id: Some(NoteId('a')),
+          embedding: [1, 0],
+          metadata: 'a',
+        ),
+      ]).run()).getOrElse((failure) => fail('$failure'));
+      expect(created.items.single.id, const NoteId('a'));
+      final upserted = (await bulk.upsertMany([
+        const VectorDraft(
+          id: Some(NoteId('a')),
+          embedding: [1, 0],
+          metadata: 'a',
+        ),
+      ]).run()).getOrElse((failure) => fail('$failure'));
+      expect(upserted.items, isEmpty);
+      expect(
+        await bulk.updateWhere(metadata: const Some('z')).run(),
+        right<WriteVectorException, int>(4),
+      );
+      expect(
+        await bulk.deleteWhere().run(),
+        right<DeleteVectorException, int>(5),
+      );
+      expect(vectorsDB.calls, [
+        'createMany a',
+        'upsertMany 1',
+        'updateWhere {metadata: {text: z}} 0',
+        'deleteWhere 0',
+      ]);
+    });
+
+    test('classifies the errors of the server', () async {
+      AppwriteException error(int code, String type) =>
+          AppwriteException('', code, type, '{}');
+      final taken = VectorBulk(
+        _notes(_FakeVectorsDB(error: error(409, 'document_already_exists'))),
+      );
+      expect(
+        (await taken.createMany([
+          const VectorDraft(embedding: [1, 0], metadata: 'a'),
+        ]).run()).getLeft().toNullable(),
+        isA<WriteVectorAlreadyExists>(),
+      );
+      final refused = VectorBulk(
+        _notes(_FakeVectorsDB(error: error(400, 'general_query_invalid'))),
+      );
+      expect(
+        (await refused.deleteWhere().run()).getLeft().toNullable(),
+        isA<DeleteVectorRejected>(),
       );
     });
   });
