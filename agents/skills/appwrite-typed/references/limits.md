@@ -203,7 +203,7 @@ Flutter `AuthClient` covers 56 of the 58 Account methods present on 2.7
 | Subscribe / unsubscribe a target to a topic | Yes, both client methods (messaging.md) |
 | Send email, SMS, push; manage topics and subscribers | Server only: `ProjectMessagingClient`, `ProjectMessages`, `ProjectTopics` (messaging.md) |
 | Manage messaging providers | **No** (FRL-665): console |
-| Push over MQTT | **No**: not on server 2.7 |
+| Receive Appwrite's own pushes over MQTT, no FCM/APNs (server 2.8) | Yes: `PushClient` (messaging.md); background setup stays with the SDK's `Push` |
 | Presence: list, set, update, clear, online, live list | Yes: `PresenceClient`; server `ProjectPresences` |
 | Presence by record id on the client, list `ttl`, `purge` | **No**: one record per user, read with `getOf(userId:)` |
 
@@ -323,9 +323,6 @@ the organization itself and its members, HTTP/DNS/TCP/SMTP monitors; on the
 server Backups, Domains, Waf, Activities, dedicated Mongo/MySQL/PostgreSQL
 databases, Project environments, and failover, replicas, status and
 operations of TablesDB, VectorsDB and DocumentsDB databases.
-
-MQTT push exists in 2.8 (`appwrite-mqtt`) but is not checked or covered: the
-test server's port 8883 is closed.
 
 Project settings that self-hosted 2.8 does serve (usage monitors, Alerts,
 Organization projects, keys and escalations, video profiles, the Bird

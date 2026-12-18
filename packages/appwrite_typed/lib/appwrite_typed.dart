@@ -25,6 +25,8 @@ export 'src/oauth_token.dart' show OAuthToken;
 export 'src/passkeys.dart' hide PasskeyCeremonyCancelled;
 export 'src/presence.dart';
 export 'src/presence_exceptions.dart';
+export 'src/push.dart';
+export 'src/push_exceptions.dart';
 export 'src/row_events.dart' hide EventKind, watchEvents;
 export 'src/row_extension.dart';
 export 'src/team_events.dart';
