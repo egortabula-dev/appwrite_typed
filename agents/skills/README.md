@@ -9,6 +9,7 @@ task needs it).
 |---|---|
 | [`adopt-appwrite-typed`](adopt-appwrite-typed/SKILL.md) | an app that talks to Appwrite by hand moves to appwrite_typed for the first time: inventory, first spec, first `generate`, replacing hand-written clients, CI check |
 | [`appwrite-typed`](appwrite-typed/SKILL.md) | an app or a function already uses generated packages: changing the spec, writing repositories, auth, Realtime, files, functions, server code, errors, tests |
+| [`upgrade-appwrite-typed`](upgrade-appwrite-typed/SKILL.md) | an app or a function already on appwrite_typed moves to a newer release, or its server to a newer Appwrite line: refs and SDK pins, spec and snapshot, regeneration, fixing breaking changes (2.7 → 3.0 listed), redeploying functions |
 | [`appwrite-functions-router`](appwrite-functions-router/SKILL.md) | an Appwrite Dart function is written with `appwrite_functions_router` and `appwrite_functions_context`, by hand or inside a package appwrite_typed generated: routes, middleware, typed errors, schedule and event triggers, tests, deploy, and recipes for webhooks, CORS, calls to Appwrite and handlers safe to repeat |
 
 The skills read the README and the examples of this repository, so they
@@ -28,6 +29,7 @@ mkdir -p ~/.claude/skills
 ln -s <path to appwrite_typed>/agents/skills/appwrite-typed ~/.claude/skills/appwrite-typed
 ln -s <path to appwrite_typed>/agents/skills/adopt-appwrite-typed ~/.claude/skills/adopt-appwrite-typed
 ln -s <path to appwrite_typed>/agents/skills/appwrite-functions-router ~/.claude/skills/appwrite-functions-router
+ln -s <path to appwrite_typed>/agents/skills/upgrade-appwrite-typed ~/.claude/skills/upgrade-appwrite-typed
 ```
 
 For one application only, link into `<app>/.claude/skills/` instead. Claude

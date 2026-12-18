@@ -7267,6 +7267,38 @@ SDK указан точной версией: один и тот же пакет
 Self-hosted может отставать от Appwrite Cloud. Смотреть нужно на версию своего
 сервера, а не на последнюю версию SDK.
 
+### Переход с 2.7 на 3.0
+
+Сначала сервер: пакеты `3.x` работают только с Appwrite `2.8.x`. Порядок:
+
+1. Обновить сервер до 2.8 (во всех окружениях, где работает приложение).
+2. Поднять `appwrite_typed`, `appwrite_typed_server`, `appwrite_typed_core` и
+   `appwrite_typed_gen` до `v3.0.0` вместе; SDK — `appwrite 29.0.0` и
+   `dart_appwrite 32.0.0`; `appwrite_functions_router` — `^0.5.0`,
+   `appwrite_functions_context` — `^0.8.0`. `pubspec.yaml` сгенерированных
+   пакетов `generate` не переписывает: в них версии меняются руками.
+3. В спеке `appwrite: "2.8"`, снимок снять заново (`pull`), затем `generate`
+   и `check`.
+4. Исправить то, что перестало собираться:
+   - `EmailSignInChallenge`, `PhoneSignInChallenge`, `RecoveryChallenge` несут
+     `tokenId` вместо `userId`; `signInWithCustomToken` принимает `tokenId`.
+     У `MagicLinkCallback` появился `tokenId`.
+   - Новые случаи в закрытых семействах ошибок: `WriteVectorTooMany`,
+     `DeleteVectorRejected`, `MfaAuthenticatorLastFactor`. Исчерпывающим
+     `switch` по ним нужна ветка.
+5. Проверить поведение, которое поменял сервер 2.8: вход по коду больше не
+   говорит, есть ли аккаунт; ответ `upsertRows` не содержит строк, которые и
+   так были такими; недоступная модель векторов роняет весь запрос
+   (`EmbedTextFailed`); отложенное сообщение до его времени удаляется сразу.
+6. Функции выложить заново через `awgen deploy`: в 2.8 переименованы права
+   ключей, и ключ не может выдать функции прав, которых у него нет. Функцию
+   входа awgen тоже: она теперь отвечает и `tokenId`. Вызов функции через её
+   домен на 2.8 теряет заголовки `x-appwrite-*`: JWT пользователя туда
+   передают в `authorization`.
+
+Для ИИ-агентов то же расписано в скилле
+[`upgrade-appwrite-typed`](../../agents/skills/upgrade-appwrite-typed/SKILL.md).
+
 ### Что это правило обеспечивает
 
 | Механизм | Состояние |
