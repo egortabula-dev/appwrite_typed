@@ -101,6 +101,72 @@ Middleware requireSecret(String secret, {String header = 'x-function-secret'}) {
   });
 }
 
+/// Lets through only a caller that signs in with HTTP basic authentication,
+/// such as a webhook of Appwrite with its username and password set.
+///
+/// This is how a function tells a webhook of Appwrite from a forged call.
+/// The webhook signs its body too, in `x-appwrite-webhook-signature-256`,
+/// but that never reaches a function: Appwrite drops every `x-appwrite-*`
+/// header sent to the domain of a function.
+///
+/// Answers 401 with `www-authenticate` when the header is missing, is not
+/// basic authentication, or names another [username] or [password]. Throws
+/// [ArgumentError] right away when either is empty, which is what an unset
+/// variable gives, or when [username] has a colon, which the scheme cannot
+/// carry.
+///
+/// ```dart
+/// router.post(
+///   '/webhooks/appwrite',
+///   onWebhook,
+///   middleware: [
+///     requireBasicAuth(
+///       username: 'appwrite',
+///       password: const AppwriteEnvironment().variable('WEBHOOK_PASSWORD') ?? '',
+///     ),
+///   ],
+/// );
+/// ```
+Middleware requireBasicAuth({
+  required String username,
+  required String password,
+}) {
+  if (username.isEmpty || username.contains(':')) {
+    throw ArgumentError.value(
+      username,
+      'username',
+      'must not be empty or have a colon',
+    );
+  }
+  if (password.isEmpty) {
+    // The value is left out: an error ends up in logs.
+    throw ArgumentError('must not be empty', 'password');
+  }
+  final expected = utf8.encode('$username:$password');
+  return onRequest((req) {
+    final sent = _basicCredentials(req.header('authorization'));
+    if (sent == null || !_equal(sent, expected)) {
+      throw const RouteError(
+        401,
+        message: 'Send the username and password of this route.',
+        headers: {'www-authenticate': 'Basic charset="UTF-8"'},
+      );
+    }
+    return null;
+  });
+}
+
+/// The bytes of `username:password` in [header]; null when it holds none.
+List<int>? _basicCredentials(String? header) {
+  const scheme = 'basic ';
+  if (header == null || !header.toLowerCase().startsWith(scheme)) return null;
+  try {
+    return base64.decode(header.substring(scheme.length).trim());
+  } on FormatException {
+    return null;
+  }
+}
+
 /// Compares in time that does not depend on where the two differ.
 bool _equal(List<int> a, List<int> b) {
   var diff = a.length ^ b.length;

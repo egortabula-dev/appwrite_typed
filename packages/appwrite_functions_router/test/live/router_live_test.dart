@@ -1,9 +1,11 @@
 // Deploys a function built on the router to the test server and calls it.
 //
 // Skipped unless APPWRITE_API_KEY is set. The test creates a temporary
-// function, a rule that gives it a domain, a user and a database, and deletes
-// them at the end. Nobody owns the domain, which ends with `.test`: a request
-// goes to the server itself and names the domain in its Host header.
+// function, rules that give it domains, webhooks, users and a database, and
+// deletes them at the end. Nobody owns the domain, which ends with `.test`: a request
+// goes to the server itself and names the domain in its Host header. Webhooks
+// need a name that resolves, so they get a second domain, on sslip.io, whose
+// names resolve to the address written in them.
 @Timeout(Duration(minutes: 8))
 library;
 
@@ -24,9 +26,19 @@ void main() {
   final functionId = 'router-live-${DateTime.now().millisecondsSinceEpoch}';
   final databaseId = 'router_live_${DateTime.now().millisecondsSinceEpoch}';
   final domain = '$functionId.test';
-  String? ruleId;
+  final rules = <String>[];
+  final webhooks = <String>[];
+  String? webhookUserId;
   String? userId;
   var databaseCreated = false;
+
+  Future<void> addDomain(String domain) async {
+    final rule = await _call('POST', '/proxy/rules/function', {
+      'domain': domain,
+      'functionId': functionId,
+    });
+    rules.add((rule as Map<String, dynamic>)[r'$id'] as String);
+  }
 
   setUpAll(() async {
     if (_key == null) return;
@@ -45,17 +57,20 @@ void main() {
     });
     final deployment = await _deploy(functionId, await _bundle());
     await _waitForBuild(functionId, deployment);
-    final rule = await _call('POST', '/proxy/rules/function', {
-      'domain': domain,
-      'functionId': functionId,
-    });
-    ruleId = (rule as Map<String, dynamic>)[r'$id'] as String;
+    await addDomain(domain);
   });
 
   tearDownAll(() async {
     if (_key == null) return;
-    if (ruleId != null) await _call('DELETE', '/proxy/rules/$ruleId');
-    if (userId != null) await _call('DELETE', '/users/$userId');
+    for (final id in webhooks) {
+      await _call('DELETE', '/webhooks/$id');
+    }
+    for (final id in rules) {
+      await _call('DELETE', '/proxy/rules/$id');
+    }
+    for (final id in [?userId, ?webhookUserId]) {
+      await _call('DELETE', '/users/$id');
+    }
     if (databaseCreated) await _call('DELETE', '/tablesdb/$databaseId');
     await _call('DELETE', '/functions/$functionId');
   });
@@ -384,6 +399,53 @@ void main() {
         );
         expect(stranger.headers['access-control-allow-origin'], isNull);
       });
+
+      test('a webhook of Appwrite signs in with its password; its signature '
+          'does not arrive', () async {
+        final server = await InternetAddress.lookup(
+          Uri.parse(_endpoint).host,
+          type: InternetAddressType.IPv4,
+        );
+        final webhookDomain = '$functionId.${server.first.address}.sslip.io';
+        await addDomain(webhookDomain);
+        Future<String> webhook(String password) async {
+          final created = await _call('POST', '/webhooks', {
+            'webhookId': 'unique()',
+            'name': functionId,
+            'url': 'https://$webhookDomain/webhook',
+            'events': ['users.*.create'],
+            // The domain is new: it may have no certificate yet.
+            'tls': false,
+            'authUsername': 'appwrite',
+            'authPassword': password,
+          });
+          final id = (created as Map<String, dynamic>)[r'$id'] as String;
+          webhooks.add(id);
+          return id;
+        }
+
+        await webhook('live-password');
+        final forged = await webhook('wrong-password');
+        final user = await _call('POST', '/users', {
+          'userId': 'unique()',
+          'email': 'webhook-$functionId@example.com',
+        });
+        webhookUserId = (user as Map<String, dynamic>)[r'$id'] as String;
+
+        final execution = await _waitForExecution(
+          functionId,
+          'http',
+          (logs) => logs.contains('webhook of'),
+        );
+        expect(execution['responseStatusCode'], 204);
+        expect(
+          execution['logs'],
+          contains('webhook of $webhookUserId, signed by []'),
+        );
+
+        final refused = await _waitForFailure(forged);
+        expect(refused, contains('Status code: 401'));
+      });
     });
 
     test('a schedule goes to onSchedule', () async {
@@ -418,6 +480,19 @@ Future<Object?> _call(String method, String path, [Object? body]) async {
   } finally {
     client.close();
   }
+}
+
+/// What Appwrite logged about the failed delivery of the webhook [id],
+/// waiting up to a minute.
+Future<String> _waitForFailure(String id) async {
+  for (var i = 0; i < 20; i++) {
+    final webhook = await _call('GET', '/webhooks/$id') as Map<String, dynamic>;
+    if (webhook['logs'] case final String logs when logs.isNotEmpty) {
+      return logs;
+    }
+    await Future<void>.delayed(const Duration(seconds: 3));
+  }
+  throw StateError('The webhook $id did not fail in a minute.');
 }
 
 /// Calls the function through its [domain], as a browser or a webhook does.

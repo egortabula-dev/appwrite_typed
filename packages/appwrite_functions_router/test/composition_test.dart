@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:appwrite_functions_router/testing.dart';
 import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 import 'package:test/test.dart';
@@ -169,6 +171,55 @@ void main() {
 
     test('refuses an empty secret right away', () {
       expect(() => requireSecret(''), throwsArgumentError);
+    });
+  });
+
+  group('requireBasicAuth', () {
+    final tester = testerOf(
+      FunctionRouter()..post(
+        '/x',
+        handler,
+        middleware: [requireBasicAuth(username: 'appwrite', password: 'п:w')],
+      ),
+    );
+    Future<TestResponse> send(String? authorization) =>
+        tester.post('/x', headers: {'authorization': ?authorization});
+    String basic(String credentials) =>
+        'Basic ${base64.encode(utf8.encode(credentials))}';
+
+    test('lets through the username and password', () async {
+      expect((await send(basic('appwrite:п:w'))).status, 200);
+      // The scheme is case-insensitive.
+      final lower = basic('appwrite:п:w').replaceFirst('Basic', 'basic');
+      expect((await send(lower)).status, 200);
+    });
+
+    test('answers 401 to anything else, and names the scheme', () async {
+      for (final wrong in [
+        null,
+        '',
+        'Basic',
+        'Basic ',
+        'Basic %%%',
+        'Bearer token',
+        'appwrite:п:w',
+        basic('appwrite:'),
+        basic('appwrite:п'),
+        basic('appwrite:п:w2'),
+        basic('other:п:w'),
+      ]) {
+        final got = await send(wrong);
+        expect(got.status, 401, reason: '$wrong');
+        expect(got.headers['www-authenticate'], startsWith('Basic'));
+      }
+    });
+
+    test('refuses right away what cannot guard', () {
+      Middleware guard(String username, String password) =>
+          requireBasicAuth(username: username, password: password);
+      expect(() => guard('', 'p'), throwsArgumentError);
+      expect(() => guard('a:b', 'p'), throwsArgumentError);
+      expect(() => guard('a', ''), throwsArgumentError);
     });
   });
 

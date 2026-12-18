@@ -19,6 +19,7 @@ Appwrite; when a fact decides a design, check it on the user's server.
 - Guests and users in one function
 - Answer browsers: CORS
 - Take a webhook with a signature
+- Take a webhook of Appwrite
 - Long work and timeouts
 - Handlers that are safe to run twice
 - Log without secrets
@@ -246,6 +247,7 @@ Future<Row> ownOrder(TablesDB tables, String orderId, String userId) async {
 | The function's own domain (a browser, `curl`) | nothing yet: Appwrite treats the caller as a guest ("Permissions", `docs/products/functions/execute`). The caller may send a JWT in `authorization: Bearer <token>` | verify the token, below |
 | Another backend | a shared secret | `requireSecret(secret)` |
 | A third-party service | its signature of the body | "Take a webhook with a signature" |
+| A webhook of Appwrite | its username and password | `requireBasicAuth(...)`, "Take a webhook of Appwrite" |
 | A schedule or an event | Appwrite started it; there is no caller | none; `req.userId` is null |
 
 On a domain call Appwrite drops every `x-appwrite-*` header the caller sent
@@ -476,6 +478,37 @@ router.post('/webhooks/payments', (req) async {
   `onSchedule` or an event handler on the stored row.
 - The secret is a secret variable of the function, passed into `buildRouter`
   like `adminSecret`; tests sign with a fake one.
+
+## Take a webhook of Appwrite
+
+A function of the same project does not need one: subscribe the function to
+the event and handle it in `onEvent`. Nobody can forge an event, `execute`
+stays closed and no secret is kept. A webhook is for events of **another**
+project or server.
+
+<!-- app-names: webhookPassword -->
+```dart
+router.post('/webhooks/appwrite', (req) {
+  final row = req.jsonMap;
+  req.log('Webhook', {'id': row[r'$id']});
+  return const RouteResponse.empty();
+}, middleware: [
+  requireBasicAuth(username: 'appwrite', password: webhookPassword),
+]);
+```
+
+- In the settings of the webhook: the URL on the domain of the function, the
+  same username and password, and certificate verification on, or the
+  password can go to somebody else's server. `execute` is `any`.
+- **The signature cannot be checked in a function.** Appwrite's documentation
+  describes `x-appwrite-webhook-signature-256`, but Appwrite drops every
+  `x-appwrite-*` header sent to the domain of a function (checked on 2.8.0).
+  The delivery id, the event and the webhook id do not arrive either: give
+  each event a webhook and a path of its own.
+- The body is what the event carries, the row or the user itself.
+- Appwrite repeats a delivery that failed, and turns the webhook off after
+  ten failures in a row (`_APP_WEBHOOK_MAX_FAILED_ATTEMPTS`). Make the handler
+  idempotent by the id in the body, and answer 2xx for a repeat.
 
 ## Long work and timeouts
 

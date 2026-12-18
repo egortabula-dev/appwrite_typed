@@ -71,6 +71,23 @@ FunctionRouter _routes() {
       (req) => throw const RouteError(503, body: {'retry': 1}),
     )
     ..get('/redirect', (req) => const RouteResponse.redirect('https://x.test'))
+    ..post(
+      '/webhook',
+      (req) {
+        final signed = [
+          for (final name in const [
+            'x-appwrite-webhook-id',
+            'x-appwrite-webhook-signature-256',
+          ])
+            if (req.header(name) != null) name,
+        ];
+        req.log('webhook of ${req.jsonMap[r'$id']}, signed by $signed');
+        return const RouteResponse.empty();
+      },
+      middleware: [
+        requireBasicAuth(username: 'appwrite', password: 'live-password'),
+      ],
+    )
     ..onSchedule((req) {
       req.context.log('scheduled');
       return const RouteResponse.empty();

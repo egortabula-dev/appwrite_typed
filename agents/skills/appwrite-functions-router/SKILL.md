@@ -194,7 +194,7 @@ Appwrite ──raw context──► main(context)
 |---|---|
 | Read the request, headers (`x-appwrite-*`), body; build responses with `ctx.res`; variables; logging; triggers; a function without the router | [context.md](references/context.md) |
 | Add routes, path parameters, query, matching order, 404/405, groups, mount and API versions, `onSchedule`, `onEvent` and event patterns, `RouteRequest`/`RouteResponse` | [routing.md](references/routing.md) |
-| Refuse with a status, custom error bodies, 5xx and unhandled exceptions; middleware, `onRequest`/`onResponse`, `requireUser`, `requireSecret`, `beforeSend`, CORS | [errors-and-middleware.md](references/errors-and-middleware.md) |
+| Refuse with a status, custom error bodies, 5xx and unhandled exceptions; middleware, `onRequest`/`onResponse`, `requireUser`, `requireSecret`, `requireBasicAuth`, `beforeSend`, CORS | [errors-and-middleware.md](references/errors-and-middleware.md) |
 | Unit tests: `FunctionTester`, schedules and events, variables, fakes, what can and cannot be tested in isolation | [testing.md](references/testing.md) |
 | Runtime, entrypoint, build command, git dependencies, `appwrite.config.json`, schedule/events/permissions/scopes, variables, local run, push | [deploy.md](references/deploy.md) |
 | Production needs the router leaves to you: checked bodies, calling Appwrite with `dart_appwrite` (execution key or the caller's JWT), verifying the caller on a domain, CORS, signed webhooks, timeouts and long work, handlers safe to run twice, logs without secrets | [recipes.md](references/recipes.md) |
@@ -210,6 +210,7 @@ straight to the section:
 | Decide how a route knows who calls it | [recipes.md, Know the caller](references/recipes.md#know-the-caller) |
 | A browser calls the function's domain | [recipes.md, CORS](references/recipes.md#answer-browsers-cors) |
 | A payment provider or bot platform calls the function | [recipes.md, webhook](references/recipes.md#take-a-webhook-with-a-signature) |
+| Appwrite itself calls the function by a webhook | [recipes.md, webhook of Appwrite](references/recipes.md#take-a-webhook-of-appwrite) |
 | A webhook (`execute: any`) and user routes in one function | [recipes.md, Guests and users in one function](references/recipes.md#guests-and-users-in-one-function) |
 | A caller asks for another user's row | [errors-and-middleware.md, 404 or 403](references/errors-and-middleware.md#another-users-resource-404-or-403) |
 | Work that takes longer than a call may wait | [recipes.md, Long work and timeouts](references/recipes.md#long-work-and-timeouts) |
@@ -243,7 +244,8 @@ Copy this checklist into your notes and tick it off:
 3. **Choose the guard by caller.** A user of the app: give the function
    `execute` rights for them and use `requireUser`. Another backend: a
    shared secret in a variable, `requireSecret`. Never `x-appwrite-key`:
-   Appwrite sends it to every execution, whoever called. A browser or a
+   Appwrite sends it to every execution, whoever called. A webhook of
+   Appwrite: `requireBasicAuth`, its signature never arrives. A browser or a
    third party on the function's domain: see
    [recipes.md, Know the caller](references/recipes.md#know-the-caller).
    Once `execute` includes `any` (a webhook needs it), every route is open
