@@ -20,8 +20,8 @@ const reportsScopes = [
   ProjectKeyScopes.tablesRead,
   ProjectKeyScopes.rowsRead,
   ProjectKeyScopes.rowsWrite,
-  ProjectKeyScopes.executionRead,
-  ProjectKeyScopes.executionWrite,
+  ProjectKeyScopes.executionsRead,
+  ProjectKeyScopes.executionsWrite,
   ProjectKeyScopes.videosRead,
   ProjectKeyScopes.videosWrite,
 ];

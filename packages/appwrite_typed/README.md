@@ -3339,6 +3339,9 @@ dependencies:
   снова.
 - **`--dry-run`** печатает, что изменится, и ничего не пишет; ключу хватает
   `functions.read`. Для записи нужны `functions.read` и `functions.write`.
+  С Appwrite 2.8 ключ может выдать функции только те права, что есть у него
+  самого, поэтому нужны и все права из `uses` и `scopes` (у функции входа —
+  `users.read` и `users.write`); иначе `deploy` откажет и перечислит их.
 - **Приватный реестр пакетов** — через команду сборки и секрет:
   `commands: dart pub token add https://pub.example.com --env-var PUB_TOKEN
   && dart pub get` и `PUB_TOKEN: {type: string, secret: true}` в `env`.

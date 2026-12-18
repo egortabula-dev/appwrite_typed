@@ -1118,7 +1118,9 @@ dependencies:
 - A failed build exits with the build log and leaves `pending` in
   `APPWRITE_TYPED_VERSION`, so the next run builds again.
 - `--dry-run` prints what would change and writes nothing; it needs only
-  `functions.read`. Writing needs `functions.read` and `functions.write`.
+  `functions.read`. Writing needs `functions.read` and `functions.write`,
+  and since Appwrite 2.8 every scope the function is given (`uses`,
+  `deploy.scopes`): a key cannot grant a scope it does not hold.
 - Private package registry: `commands: dart pub token add https://pub.example.com --env-var PUB_TOKEN && dart pub get`
   and `PUB_TOKEN: {type: string, secret: true}` in `env`. No `build_runner` on
   the server: models are generated and committed.
