@@ -35,3 +35,4 @@ export 'src/topics.dart';
 export 'src/transactions.dart';
 export 'src/users.dart';
 export 'src/vectors_db.dart';
+export 'src/videos.dart';

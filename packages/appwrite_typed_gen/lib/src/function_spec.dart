@@ -26,6 +26,7 @@ class FunctionSpec {
     this.usedTeams,
     this.usedFunctions = const [],
     this.usesSchema = false,
+    this.usesVideos = false,
     this.events = const [],
     this.cors,
     this.deploy,
@@ -149,6 +150,7 @@ class FunctionSpec {
     TeamsSpec? usedTeams;
     var usedFunctions = <SpecText>[];
     var usesSchema = false;
+    var usesVideos = false;
     if (yaml['uses'] case final usesNode? when packageNode != null) {
       final usesMap = usesNode.map('$at, `uses`')..keys(usesSections);
       if (usesSections.every((key) => usesMap[key] == null)) {
@@ -156,8 +158,8 @@ class FunctionSpec {
           Problem(
             '$at, `uses` names nothing: list the `tables` and `buckets` the '
             'function reads and writes, the `users`, `messaging` and '
-            '`teams` it manages, the `functions` it calls, or the `schema` '
-            'of its database.',
+            '`teams` it manages, the `functions` it calls, the `schema` '
+            'of its database, or the `videos` of the project.',
             span: usesNode.span,
           ),
         );
@@ -265,6 +267,20 @@ class FunctionSpec {
         }
         usesSchema = true;
       }
+      if (usesMap['videos'] case final videos?) {
+        final settings = problems.guard(
+          () => videos.mapOrEmpty('$at, `uses.videos`'),
+        );
+        if (settings != null && settings.entries().isNotEmpty) {
+          problems.add(
+            Problem(
+              '$at, `uses.videos` takes no settings: write `videos: {}`.',
+              span: videos.span,
+            ),
+          );
+        }
+        usesVideos = true;
+      }
       checkServerTables(at, uses, problems, files: usedBuckets.isNotEmpty);
     }
     final events = <TableEventsSpec>[];
@@ -334,7 +350,8 @@ class FunctionSpec {
                 usedMessaging != null ||
                 usedTeams != null ||
                 usedFunctions.isNotEmpty ||
-                usesSchema,
+                usesSchema ||
+                usesVideos,
           ),
         );
       }
@@ -375,6 +392,7 @@ class FunctionSpec {
       usedTeams: usedTeams,
       usedFunctions: usedFunctions,
       usesSchema: usesSchema,
+      usesVideos: usesVideos,
       events: events,
       cors: switch (yaml['cors']) {
         final node? when packageNode != null => problems.guard(
@@ -397,6 +415,7 @@ class FunctionSpec {
     'teams',
     'functions',
     'schema',
+    'videos',
   };
 
   /// The id of the sign-in function, which no function of the spec may take.
@@ -460,6 +479,10 @@ class FunctionSpec {
   /// of tables it knows only at run time: `uses.schema`.
   final bool usesSchema;
 
+  /// Whether the function makes, reads and deletes the videos of the
+  /// project, their renditions and caption tracks: `uses.videos`.
+  final bool usesVideos;
+
   /// Whether `uses` gives the function any client: the holder of its
   /// clients is generated only then.
   bool get hasClients =>
@@ -469,7 +492,8 @@ class FunctionSpec {
       usedMessaging != null ||
       usedTeams != null ||
       usedFunctions.isNotEmpty ||
-      usesSchema;
+      usesSchema ||
+      usesVideos;
 
   /// Whether the clients of the function work in a database: the clients
   /// of its tables, or the schema of the database.
@@ -521,6 +545,8 @@ class FunctionSpec {
         KeyScope.rowsRead,
         KeyScope.rowsWrite,
       ],
+      // Makes videos, orders renditions, reads and deletes them.
+      if (usesVideos) ...[KeyScope.videosRead, KeyScope.videosWrite],
     };
     return [
       for (final scope in KeyScope.values)

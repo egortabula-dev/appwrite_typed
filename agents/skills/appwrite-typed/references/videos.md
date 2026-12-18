@@ -5,8 +5,9 @@ builds a thumbnail timeline for the seek bar, encodes renditions for a player
 (HLS, DASH, CMAF) and serves caption tracks. Read this file when the app
 turns an uploaded file into a video, plays it, shows thumbnails or captions.
 Needs Appwrite 2.8 or later and `appwrite_typed` 3.x (SDK `appwrite 29`).
-The client is Flutter only for now; the server side (renditions, profiles)
-is not covered yet.
+On the server (`appwrite_typed_server`, SDK `dart_appwrite 32`) the same
+`VideosClient` works with an API key and also orders renditions; in a
+function it comes from `uses.videos`.
 
 ## Contents
 
@@ -17,6 +18,7 @@ is not covered yet.
 - Captions
 - Links for a player and bytes: `VideoLink`, `url`, `read`
 - Failures
+- Server: renditions with a key, `uses.videos`
 - Not supported / limits
 - See also
 
@@ -154,11 +156,37 @@ common variants (`NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`,
 Classifiers `createVideoExceptionOf` … `readVideoExceptionOf` map an
 `AppwriteException` for hand-written calls.
 
+## Server: renditions with a key, `uses.videos`
+
+```dart
+import 'package:appwrite_typed_server/appwrite_typed_server.dart';
+
+final videos = VideosClient(videos: Videos(server.client)); // dart_appwrite
+final video = (await videos
+        .create(source: VideoSource(bucketId: 'uploads', fileId: fileId))
+        .run())
+    .getOrElse((failure) => throw failure);
+final ordered = await videos
+    .createRendition(video.id, profileId: 'hd', output: VideoOutput.hls)
+    .run(); // poll getRendition until status == VideoRenditionStatus.ready
+```
+
+- Key scopes: `videos.read`, `videos.write`. The key reaches every video.
+- A video created with a key and no `permissions` has none: users cannot
+  read it. Pass permissions when the app plays it.
+- `CreateVideoRenditionException`: `VideoNotFound`, `ProfileNotFound`,
+  `AlreadyExists` (same profile and output), `Unsupported` (codec disabled
+  or not packable in that output), `MalformedRendition`, `Forbidden`,
+  `RateLimited`, `Rejected`, `ServerError`, `Unexpected`.
+- In a function: `uses: {videos: {}}` adds `clients(request).videos` and
+  the two scopes; takes no settings. Upload the source file through
+  `uses.buckets`.
+
 ## Not supported / limits
 
-- Creating renditions and video profiles: API key only, not covered by
-  `appwrite_typed_server` yet; use `dart_appwrite` `Videos.createRendition`
-  and `Project.createVideoProfile` directly.
+- Video profiles (size, bit rates, codec): create them in the console;
+  `Project.createVideoProfile` of `dart_appwrite` is not wrapped (project
+  configuration, planned for the spec).
 - No Realtime events for videos.
 - Self-hosted 2.8.0 offers only the `h264` codec (outputs hls, dash, cmaf).
 

@@ -175,6 +175,7 @@ FunctionTester _tester({
         tablesDB: tablesDB ?? _FakeTablesDB(),
         users: users ?? _FakeUsers(),
         functions: _FakeFunctions(),
+        videos: sdk.Videos(sdk.Client()),
         databaseId: 'test',
       ),
     ),
@@ -426,6 +427,7 @@ void main() {
                 tablesDB: _FakeTablesDB(),
                 users: _FakeUsers(),
                 functions: _FakeFunctions(),
+                videos: sdk.Videos(sdk.Client()),
                 databaseId: 'test',
               );
             },
@@ -453,8 +455,8 @@ void main() {
     });
   });
 
-  test('the key of the function needs to read and write users and rows, '
-      'to read the tables and to run executions, and no more', () {
+  test('the key of the function needs to read and write users, rows and '
+      'videos, to read the tables and to run executions, and no more', () {
     expect(reportsScopes, [
       ProjectKeyScopes.usersRead,
       ProjectKeyScopes.usersWrite,
@@ -463,6 +465,8 @@ void main() {
       ProjectKeyScopes.rowsWrite,
       ProjectKeyScopes.executionRead,
       ProjectKeyScopes.executionWrite,
+      ProjectKeyScopes.videosRead,
+      ProjectKeyScopes.videosWrite,
     ]);
   });
 
@@ -474,6 +478,7 @@ void main() {
       tablesDB: _FakeTablesDB(),
       users: _FakeUsers(),
       functions: functions,
+      videos: sdk.Videos(sdk.Client()),
       databaseId: 'test',
     );
 

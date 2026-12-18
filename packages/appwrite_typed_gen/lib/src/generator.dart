@@ -1315,6 +1315,17 @@ UsedClients _usedClients(
           ['functions'],
           timeout: false,
         ),
+      if (function.usesVideos)
+        (
+          what: 'the videos of the project',
+          field: 'videos',
+          client: 'VideosClient',
+          path: null,
+          services: const ['videos'],
+          retries: true,
+          transfers: false,
+          timeout: true,
+        ),
       if (function.usesSchema)
         (
           what: 'the schema of the database',

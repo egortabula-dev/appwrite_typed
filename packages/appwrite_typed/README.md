@@ -79,6 +79,7 @@ YAML-спеки рабочий пакет.
 | Realtime: события команд, их участников и выполнений функций | есть, проверено на сервере |
 | Storage: клиент бакета, прямые ссылки, типизированные id файлов в таблицах | есть, проверено на сервере |
 | Videos (Appwrite 2.8): видео из файла бакета, версии, субтитры, лента превью, ссылки для плеера, `VideosClient` | есть, проверено на сервере |
+| Videos на сервере: `VideosClient` с ключом, заказ версий `createRendition`; в функции — `uses.videos` | есть, проверено на сервере |
 | VectorsDB: клиент коллекции с типизированными метаданными, поиск ближайших с расстоянием, фильтры метаданных, транзакции, `vectors` | есть, проверено на сервере |
 | Embeddings на сервере: текст в вектор, `TextEmbeddingsClient` | есть, проверено на сервере |
 | Авторизация: почта и пароль, поток состояния входа | есть, проверено на сервере |
@@ -2946,6 +2947,10 @@ await clients(request).self.purge(input: PurgeTenantInput(tenantId: id)).run();
   над базой таблиц функции: та же база, что у клиентов таблиц, с
   `APPWRITE_TYPED_DATABASE_ID`. Для таблиц, которые известны только во время
   работы. Нужен `database` спеки.
+- **`videos: {}`** — `VideosClient` с ключом (см. [«Видео на сервере»](#видео-на-сервере-videosclient-с-ключом)):
+  видео проекта, заказ рендиций, субтитры. Ключ функции просит
+  `videos.read` и `videos.write`; файл, из которого делают видео, функция
+  загружает через `uses.buckets`.
 - **`readOnly: true` у `users` и `teams`** — клиент только читает: в нём нет
   методов, которые что-то меняют, а ключ функции просит только права на
   чтение (`users.read`, `teams.read`). То же в пакете с
@@ -3487,8 +3492,9 @@ final url = videos.url(videoId, const VideoManifestLink(VideoManifest.hls));
 Чтения повторяются по `retry` клиента, запись — нет; у всех вызовов есть
 `timeout` и `observer` (цель `videos`, элемент — id видео).
 
-Не сделано: создание версий и профилей с ключом — это серверная часть
-(FRL-753). Realtime у видео нет.
+Версии заказывает сервер с ключом: `VideosClient` из
+`appwrite_typed_server`, см. [«Видео на сервере»](#видео-на-сервере-videosclient-с-ключом).
+Профили кодирования создают в консоли. Realtime у видео нет.
 
 ### VectorsDB: векторы и поиск ближайших
 
@@ -6938,6 +6944,39 @@ attributes» (проверено на 2.7.3 и 2.8.0). Тогда клиент �
 сервера), `NoConnection`, `TimedOut`, `Forbidden`, `RateLimited`,
 `ServerError`, `Unexpected`.
 
+### Видео на сервере: `VideosClient` с ключом
+
+В `appwrite_typed_server` тот же `VideosClient`, что у Flutter, на
+`dart_appwrite`, и ещё заказ версии видео, `createRendition`. Ключ видит и
+меняет любое видео, что бы ни говорили его права. Нужны `videos.read` и
+`videos.write`. В функции клиент даёт `uses.videos`.
+
+```dart
+final videos = VideosClient(videos: Videos(server.client));
+
+final video = await videos
+    .create(source: VideoSource(bucketId: 'uploads', fileId: fileId))
+    .run();
+final rendition = await videos
+    .createRendition(videoId, profileId: 'hd', output: VideoOutput.hls)
+    .run();
+// Сервер кодирует потом: getRendition, пока status не станет ready
+```
+
+- **Видео, созданное ключом, без своих прав.** Без `permissions` у него
+  нет прав вовсе: его видит ключ, а пользователи нет. Дайте права, если
+  видео будут смотреть из приложения.
+- **Профили кодирования** (размер, битрейты, кодек) — настройка проекта:
+  их создают в консоли, а из спеки будут задавать позже (FRL-756). На
+  self-hosted 2.8.0 включён только кодек h264.
+- **Ошибки заказа**, `CreateVideoRenditionException`: `VideoNotFound`,
+  `ProfileNotFound`, `AlreadyExists` (у видео уже есть версия этого профиля
+  в этом формате), `Unsupported` (кодек профиля выключен или не
+  упаковывается в этот формат), `MalformedRendition`, `Forbidden`,
+  `RateLimited`, `Rejected`, `ServerError`, `Unexpected`. Остальные
+  операции и их ошибки те же, что у Flutter, см. [«Videos: видео из файлов
+  бакета»](#videos-видео-из-файлов-бакета).
+
 ### Функции на сервере: клиент функции с ключом
 
 `functions` в пакете с `target: server` описывается так же, как во Flutter
@@ -7098,6 +7137,7 @@ SDK, которых на 2.7 нет, в счёт не идут. Состояни
 | VectorsDB | 12 из 13 методов клиентского SDK: документы коллекции из `vectors` — `get`, `list`, `nearest`, `create`, `update`, `upsert`, `delete` — и все 6 методов транзакций (`staged`, `operations`, `VectorTransactionsClient`). `createQuery` — тот же список запросом POST — не взят. См. «VectorsDB: векторы и поиск ближайших» |
 | VectorsDB на сервере (`dart_appwrite`) | 12 из 32 методов, что есть на 2.7.3: те же документы и транзакции. Операции над многими документами (4) и `createQuery` — нет; базы (6), коллекции (5) и индексы (4) — нет, коллекцию читает `awgen pull`. `createFailover`, `listOperations`, `getReplicas`, `getStatus` — с 2.8. См. «VectorsDB и Embeddings на сервере» |
 | Embeddings на сервере (`dart_appwrite`) | единственный метод, `createTextEmbeddings`: `TextEmbeddingsClient` |
+| Videos на сервере (`dart_appwrite`, с 2.8) | все 21 метод: те же 20, что у клиента, и `createRendition`, `VideosClient` из `appwrite_typed_server`; в функции — `uses.videos`. Профили кодирования (`Project.*VideoProfile`) — нет: настройка проекта, FRL-756. См. «Видео на сервере» |
 | DocumentsDB | нет; будет в 2.7.x (FRL-659): 16 методов клиента, 34 метода сервера. На сервере проверки DocumentsDB выключен для всего экземпляра |
 | Databases, старый API документов | нет; будет позже (FRL-662): почти все 72 метода в `dart_appwrite` устарели в пользу TablesDB |
 | Account на сервере (`dart_appwrite`) | аккаунт вызвавшего по его JWT, `CallerAccountClient` пакета с `users` или `caller` функции: 15 методов SDK — чтение аккаунта, сессий, личностей и факторов; имя, почта, телефон, пароль, настройки, MFA, блокировка; выход и отвязка личности. Вход, push-цели, passkeys, аутентификатор и коды восстановления, подтверждение и восстановление — на устройстве, см. «Аккаунт того, кто вызвал функцию» |
@@ -8341,6 +8381,21 @@ Appwrite 2.8.0, 18.12.2026, с ключом. Тест создаёт двух п
 | Запросами к API: гость, которому `users` закрыта, `join` по ней | пустой список: права присоединённой таблицы действуют |
 | Запросами к API: `search` по колонке соединения | 400: сервер требует индекс `fulltext` и не находит его |
 | Запросами к API: `stddevPop`, `varSamp`, `bitOr`, `exists` | работают; `bitOr` по возрасту вернул `9007199254740991` вместо побитового ИЛИ — похоже на ошибку сервера |
+
+### Видео на сервере
+
+Живой тест `packages/appwrite_typed_server/test/live/videos_live_test.dart`
+(SDK `dart_appwrite 32.0.0`), Appwrite 2.8.0, всё с ключом. Тест загружает
+в бакет `images` ролик 160×120 на 3 секунды и субтитры WebVTT, создаёт
+временный профиль кодирования и в конце удаляет видео, файлы и профиль.
+
+| Что | Результат |
+|---|---|
+| `create` без `permissions`, `get`, пока лента не готова, `list` | у видео нет прав; лента `ready`, 160×120; видео на странице |
+| `createRendition` по профилю; второй раз тот же профиль; профиль `nope`; видео `nope` | `pending`, HLS; `CreateVideoRenditionAlreadyExists`, `ProfileNotFound`, `VideoNotFound` |
+| `getRendition`, пока не готова; `read` манифеста HLS и ленты превью; `deleteRendition` | `ready`, размер больше нуля; `#EXTM3U`, превью находятся; версий не осталось |
+| `addCaption`, `getCaptions`, пока не готова; `deleteCaption` | `ready` |
+| `delete`, затем `get` | `GetVideoNotFound` |
 
 ### Не подтверждено
 

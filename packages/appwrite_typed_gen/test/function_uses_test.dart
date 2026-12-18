@@ -1245,4 +1245,46 @@ $others''';
       );
     });
   });
+
+  group('`uses.videos`', () {
+    test('gives the function the videos of the project, with the scopes '
+        'of videos', () {
+      // Act
+      final files = functionPackage(
+        _spec('    uses:\n      videos: {}\n', database: null),
+      ).files;
+
+      // Assert
+      final clients = _squashed(files['lib/src/generated/clients.dart']!);
+      expect(
+        clients,
+        allOf([
+          contains('ReportsClients({requiredVideosvideos,'),
+          contains(
+            'latefinalVideosClientvideos=VideosClient(videos:_videos,'
+            'observer:_observer,timeout:_timeout,retry:_retry,);',
+          ),
+          contains(
+            'constreportsScopes=[ProjectKeyScopes.videosRead,'
+            'ProjectKeyScopes.videosWrite,];',
+          ),
+        ]),
+      );
+    });
+
+    test('takes no settings', () {
+      expect(
+        () => functionPackage(
+          _spec('    uses:\n      videos: {readOnly: true}\n'),
+        ),
+        throwsA(
+          isA<GenerationException>().having(
+            (error) => error.toString(),
+            'message',
+            contains('`uses.videos` takes no settings'),
+          ),
+        ),
+      );
+    });
+  });
 }
