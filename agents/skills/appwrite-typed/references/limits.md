@@ -250,8 +250,9 @@ Flutter `AuthClient` covers 56 of the 58 Account methods present on 2.7
 | get, list, nearest search, create, update, upsert, delete documents | Yes: client from `vectors` (vectors.md) |
 | Typed metadata, metadata filters, distance in results | Yes |
 | Transactions | Yes |
-| `createQuery` (list via POST) | **No** |
-| Bulk document operations, databases, collections, indexes on the server | **No**: create collections in the console; `awgen pull` reads them |
+| `createQuery` (list via POST) | Yes: `list` and `nearest` always send their queries by POST, so long vectors fit |
+| Bulk document operations on the server | Yes: `bulk` of a server client, `VectorBulk` (vectors.md) |
+| Databases, collections, indexes on the server | **No**: create collections in the console; `awgen pull` reads them |
 | Text to vector | Server only: `TextEmbeddingsClient` (`createTextEmbeddings`) |
 
 ## Avatars and Locale
@@ -320,7 +321,7 @@ that brings them: Analytics, Apps and team app installations, OAuth2
 (Appwrite as a provider), most of Organization, MQTT push; on the server
 Backups, Domains, Waf, Activities, dedicated Mongo/MySQL/PostgreSQL
 databases, Project environments; VectorsDB `createFailover`,
-`listOperations`, `getReplicas`, `getStatus` (2.8).
+`listOperations`, `getReplicas`, `getStatus` (2.8, Appwrite Cloud only).
 
 ## Not confirmed on a live server
 

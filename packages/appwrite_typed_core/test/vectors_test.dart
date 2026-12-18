@@ -145,6 +145,61 @@ final class _Store implements VectorStore {
       DeleteVectorUnexpected(error, stackTrace);
 }
 
+/// A [_Store] that also writes in bulk.
+final class _BulkStore extends _Store implements BulkVectorStore {
+  final sent = <List<Map<String, dynamic>>>[];
+
+  @override
+  Future<List<Map<String, dynamic>>> createMany(
+    String db,
+    String c,
+    List<Map<String, dynamic>> documents,
+  ) {
+    calls.add('createMany $db/$c');
+    sent.add(documents);
+    return _answer([
+      for (final document in documents)
+        _document(
+          document[r'$id'] as String,
+          metadata: document['metadata'] as Map<String, dynamic>,
+        ),
+    ]);
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> upsertMany(
+    String db,
+    String c,
+    List<Map<String, dynamic>> documents,
+  ) {
+    calls.add('upsertMany $db/$c');
+    sent.add(documents);
+    return _answer([
+      _document('x', metadata: {'bad': 1}),
+    ]);
+  }
+
+  @override
+  Future<int> updateWhere(
+    String db,
+    String c,
+    Map<String, dynamic> data,
+    List<String> queries,
+  ) {
+    calls.add('updateWhere $db/$c');
+    this.data.add(data);
+    this.queries.add(queries);
+    return _answer(3);
+  }
+
+  @override
+  Future<int> deleteWhere(String db, String c, List<String> queries) {
+    calls.add('deleteWhere $db/$c');
+    this.queries.add(queries);
+    return _answer(2);
+  }
+}
+
 void main() {
   late _Store store;
   late VectorCollection<NoteId, Note> notes;
@@ -378,6 +433,125 @@ void main() {
         right<DeleteVectorException, Unit>(unit),
       );
       expect(store.calls, ['upsert a', 'delete a']);
+    });
+  });
+
+  group('bulk', () {
+    late _BulkStore bulkStore;
+    late VectorBulk<NoteId, Note> bulk;
+
+    setUp(() {
+      bulkStore = _BulkStore();
+      bulk = VectorBulk(
+        VectorCollection(
+          store: bulkStore,
+          databaseId: 'db',
+          collectionId: 'notes',
+          dimension: 2,
+          toId: NoteId.new,
+          fromMetadata: Note.fromMap,
+          toMetadata: (note) => note.toMap(),
+        ),
+        batchSize: 2,
+      );
+    });
+
+    test('needs a store that writes in bulk', () {
+      expect(() => VectorBulk(notes), throwsArgumentError);
+    });
+
+    test('createMany sends ids, vectors, metadata and permissions', () async {
+      final created = await bulk.createMany([
+        const VectorDraft(
+          id: Some(NoteId('a')),
+          embedding: [1, 0],
+          metadata: Note('a'),
+          permissions: Some(['read("any")']),
+        ),
+        const VectorDraft(embedding: [0, 1], metadata: Note('b')),
+      ]).run();
+      expect(bulkStore.sent.single, [
+        {
+          r'$id': 'a',
+          'embeddings': [1.0, 0.0],
+          'metadata': {'text': 'a'},
+          r'$permissions': ['read("any")'],
+        },
+        {
+          r'$id': 'unique',
+          'embeddings': [0.0, 1.0],
+          'metadata': {'text': 'b'},
+        },
+      ]);
+      final page = created.getOrElse((failure) => fail('$failure'));
+      expect(page.items.map((document) => document.id), [
+        const NoteId('a'),
+        const NoteId('unique'),
+      ]);
+    });
+
+    test(
+      'refuses too many documents or a bad vector without a request',
+      () async {
+        const note = VectorDraft<NoteId, Note>(
+          embedding: [1, 0],
+          metadata: Note('a'),
+        );
+        final many = await bulk.createMany([note, note, note]).run();
+        expect(many.getLeft().toNullable(), isA<WriteVectorTooMany>());
+        final short = await bulk.upsertMany([
+          const VectorDraft(embedding: [1], metadata: Note('a')),
+        ]).run();
+        expect(
+          short.getLeft().toNullable(),
+          isA<WriteVectorInvalidEmbedding>(),
+        );
+        final empty = await bulk.createMany([]).run();
+        expect(empty.getOrElse((failure) => fail('$failure')).items, isEmpty);
+        expect(bulkStore.calls, isEmpty);
+      },
+    );
+
+    test('upsertMany keeps documents that do not decode as failures', () async {
+      final page = await bulk.upsertMany([
+        const VectorDraft(
+          id: Some(NoteId('x')),
+          embedding: [1, 0],
+          metadata: Note('x'),
+        ),
+      ]).run();
+      expect(
+        page.getOrElse((failure) => fail('$failure')).failures,
+        hasLength(1),
+      );
+    });
+
+    test(
+      'updateWhere sends the metadata, the permissions and the filters',
+      () async {
+        final changed = await bulk
+            .updateWhere(
+              metadata: const Some(Note('z')),
+              permissions: const Some([]),
+              where: [_text.equal('a')],
+            )
+            .run();
+        expect(changed, right<WriteVectorException, int>(3));
+        expect(bulkStore.data.single, {
+          'metadata': {'text': 'z'},
+          r'$permissions': <String>[],
+        });
+        expect(bulkStore.queries.single, hasLength(1));
+        final nothing = await bulk.updateWhere().run();
+        expect(nothing.getLeft().toNullable(), isA<WriteVectorRejected>());
+        expect(bulkStore.calls, ['updateWhere db/notes']);
+      },
+    );
+
+    test('deleteWhere returns how many were deleted', () async {
+      final deleted = await bulk.deleteWhere().run();
+      expect(deleted, right<DeleteVectorException, int>(2));
+      expect(bulkStore.queries.single, isEmpty);
     });
   });
 

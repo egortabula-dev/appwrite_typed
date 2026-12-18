@@ -420,6 +420,108 @@ void main() {
       );
       expect((await _value(hints.get(id: id))).metadata.title, 'Staged');
     });
+
+    test('writes and deletes many documents in one request', () async {
+      VectorDraft<ProductHintId, ProductHint> draft(
+        String id,
+        List<double> embedding,
+        String title,
+      ) => VectorDraft(
+        id: Some(ProductHintId(id)),
+        embedding: embedding,
+        metadata: _hint(title),
+      );
+
+      final created = await _value(
+        hints.bulk.createMany([
+          draft('a', [1, 0, 0, 0], 'A'),
+          draft('b', [0, 1, 0, 0], 'B'),
+          draft('c', [0, 0, 1, 0], 'C'),
+        ]),
+      );
+      expect(created.items.map((document) => document.id.value), [
+        'a',
+        'b',
+        'c',
+      ]);
+      expect(created.failures, isEmpty);
+
+      expect(
+        await _failure(
+          hints.bulk.createMany([
+            draft('a', [1, 0, 0, 0], 'A again'),
+          ]),
+        ),
+        isA<WriteVectorAlreadyExists>(),
+      );
+      expect(
+        await _failure(
+          hints.bulk.createMany([
+            draft('d', [1, 0], 'Short'),
+          ]),
+        ),
+        isA<WriteVectorInvalidEmbedding>(),
+      );
+      expect(
+        await _failure(
+          ProductHintsClient(
+            vectorsDB: vectorsDB,
+            bulkBatchSize: 1,
+          ).bulk.createMany([
+            draft('d', [1, 0, 0, 0], 'D'),
+            draft('e', [1, 0, 0, 0], 'E'),
+          ]),
+        ),
+        isA<WriteVectorTooMany>(),
+      );
+
+      final upserted = await _value(
+        hints.bulk.upsertMany([
+          draft('a', [0, 0, 0, 1], 'A2'),
+          draft('d', [1, 1, 0, 0], 'D'),
+        ]),
+      );
+      expect(
+        upserted.items.map((document) => document.id.value).toList()..sort(),
+        ['a', 'd'],
+      );
+      expect(
+        (await _value(hints.get(id: const ProductHintId('a')))).embedding,
+        [0.0, 0.0, 0.0, 1.0],
+      );
+
+      final changed = await _value(
+        hints.bulk.updateWhere(
+          metadata: Some(_hint('Renamed', inStock: false)),
+          where: [
+            ProductHintFields.id.isIn(const [
+              ProductHintId('b'),
+              ProductHintId('c'),
+            ]),
+          ],
+        ),
+      );
+      expect(changed, 2);
+      final b = await _value(hints.get(id: const ProductHintId('b')));
+      expect(b.metadata.title, 'Renamed');
+      expect(b.embedding, [0.0, 1.0, 0.0, 0.0]);
+      expect(
+        await _failure(hints.bulk.updateWhere()),
+        isA<WriteVectorRejected>(),
+      );
+
+      final deleted = await _value(
+        hints.bulk.deleteWhere(
+          where: [ProductHintFields.title.equal('Renamed')],
+        ),
+      );
+      expect(deleted, 2);
+      final left = await _value(hints.list());
+      expect(left.items.map((document) => document.id.value).toList()..sort(), [
+        'a',
+        'd',
+      ]);
+    });
   });
 
   group('embeddings of text', skip: skip, () {

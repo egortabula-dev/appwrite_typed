@@ -65,6 +65,9 @@ DeleteVectorException deleteVectorExceptionOf(
   AppwriteException(type: 'document_not_found') => const DeleteVectorNotFound(),
   AppwriteException(code: 401 || 403) => const DeleteVectorForbidden(),
   AppwriteException(code: 429) => const DeleteVectorRateLimited(),
+  AppwriteException(code: 400, :final message) => DeleteVectorRejected(
+    Option.fromNullable(message),
+  ),
   AppwriteException(serverErrorCode: final code?) => DeleteVectorServerError(
     code,
   ),
@@ -97,7 +100,7 @@ final class VectorsDBStore implements VectorStore {
     List<String> queries, {
     required bool total,
   }) async {
-    final page = await _vectorsDB.listDocuments(
+    final page = await _vectorsDB.createQuery(
       databaseId: databaseId,
       collectionId: collectionId,
       queries: queries,

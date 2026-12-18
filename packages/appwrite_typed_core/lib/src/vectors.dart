@@ -204,6 +204,71 @@ abstract interface class VectorStore {
   DeleteVectorException deleteFailure(Object error, StackTrace stackTrace);
 }
 
+/// What [VectorBulk] asks of the server besides what [VectorStore] does:
+/// writes of many documents in one request, which only a server key may
+/// make. `appwrite_typed_server` implements it.
+abstract interface class BulkVectorStore implements VectorStore {
+  /// Creates the [documents], each a map with its `$id`, and returns them.
+  Future<List<Map<String, dynamic>>> createMany(
+    String databaseId,
+    String collectionId,
+    List<Map<String, dynamic>> documents,
+  );
+
+  /// Creates the [documents], or replaces those that exist, and returns
+  /// the ones the server wrote.
+  Future<List<Map<String, dynamic>>> upsertMany(
+    String databaseId,
+    String collectionId,
+    List<Map<String, dynamic>> documents,
+  );
+
+  /// Changes every document that matches [queries] with [data], and
+  /// returns how many changed.
+  Future<int> updateWhere(
+    String databaseId,
+    String collectionId,
+    Map<String, dynamic> data,
+    List<String> queries,
+  );
+
+  /// Deletes every document that matches [queries], and returns how many
+  /// were deleted.
+  Future<int> deleteWhere(
+    String databaseId,
+    String collectionId,
+    List<String> queries,
+  );
+}
+
+/// A document to write with [VectorBulk.createMany] or
+/// [VectorBulk.upsertMany]: what `create` and `upsert` of
+/// [VectorCollection] take, as one value.
+final class VectorDraft<I, M> {
+  /// Creates a [VectorDraft].
+  ///
+  /// Without [id] the client makes a unique one. Without [permissions] the
+  /// document gets none: a write with a key has no user to give them to.
+  const VectorDraft({
+    required this.embedding,
+    required this.metadata,
+    this.id = const Option.none(),
+    this.permissions = const Option.none(),
+  });
+
+  /// The id of the document.
+  final Option<I> id;
+
+  /// The vector.
+  final List<double> embedding;
+
+  /// The metadata.
+  final M metadata;
+
+  /// The permissions of the document.
+  final Option<List<String>> permissions;
+}
+
 /// The problem with [vector] in a collection of [dimension], if it has one.
 Option<String> _problemOf(List<double> vector, int dimension) {
   if (vector.length != dimension) {
@@ -532,6 +597,166 @@ base class VectorCollection<I extends Object, M> {
   /// The writes of this collection as values, sent together by `commit` of
   /// the transactions client of VectorsDB.
   VectorOperations<I, M> get operations => VectorOperations._(_c);
+}
+
+/// Writes and deletes many documents of a [VectorCollection] in one
+/// request each: what only a server key may do.
+///
+/// Obtained from `bulk` of a generated server client. A call that writes
+/// documents takes at most [batchSize] of them; with more it fails with
+/// [WriteVectorTooMany] and sends nothing. Calls are not retried: a write
+/// that timed out may have gone through.
+final class VectorBulk<I extends Object, M> {
+  /// The bulk writes of [collection], whose store must be a
+  /// [BulkVectorStore]: the one of `appwrite_typed_server` is.
+  ///
+  /// [batchSize] is `_APP_LIMIT_DATABASE_BATCH` of the server, 100 unless
+  /// it is changed.
+  VectorBulk(VectorCollection<I, M> collection, {this.batchSize = 100})
+    : _c = collection._c,
+      _store = switch (collection._c.store) {
+        final BulkVectorStore store => store,
+        final store => throw ArgumentError.value(
+          store,
+          'collection',
+          'its store writes no documents in bulk',
+        ),
+      };
+
+  final _Collection<I, M> _c;
+  final BulkVectorStore _store;
+
+  /// How many documents a call that writes them takes.
+  final int batchSize;
+
+  /// Creates the documents of [documents] in one request.
+  ///
+  /// An empty [documents] sends nothing. An id that is taken, or that two
+  /// documents share, fails the whole call with [WriteVectorAlreadyExists].
+  /// A vector that does not fit the collection fails it with
+  /// [WriteVectorInvalidEmbedding] before anything is sent. Documents of
+  /// the answer whose metadata does not decode are in
+  /// [PartialList.failures].
+  TaskEither<WriteVectorException, PartialList<VectorDocument<I, M>>>
+  createMany(List<VectorDraft<I, M>> documents) =>
+      _many('createMany', documents, _store.createMany);
+
+  /// Creates the documents of [documents], or replaces the vector and the
+  /// metadata of those that exist, in one request.
+  ///
+  /// As [createMany] otherwise. The answer leaves out the documents that
+  /// were already as given: the server did not write them.
+  TaskEither<WriteVectorException, PartialList<VectorDocument<I, M>>>
+  upsertMany(List<VectorDraft<I, M>> documents) =>
+      _many('upsertMany', documents, _store.upsertMany);
+
+  /// Replaces the metadata, the permissions or both of every document
+  /// matching every filter in [where], in one request, and returns how many
+  /// changed.
+  ///
+  /// Without filters every document of the collection changes. With
+  /// neither [metadata] nor [permissions] the call fails with
+  /// [WriteVectorRejected] and sends nothing. The server answers once it
+  /// has changed every document: [WriteVectorTimedOut] does not mean
+  /// nothing changed.
+  TaskEither<WriteVectorException, int> updateWhere({
+    Option<M> metadata = const Option.none(),
+    Option<List<String>> permissions = const Option.none(),
+    List<Filter<VectorDocument<I, M>>> where = const [],
+  }) =>
+      (metadata.isNone() && permissions.isNone()
+              ? TaskEither<WriteVectorException, int>.left(
+                  const WriteVectorRejected(
+                    Some('nothing to change: give metadata or permissions'),
+                  ),
+                )
+              : TaskEither<WriteVectorException, int>.tryCatch(
+                  () => _store.updateWhere(_c.databaseId, _c.collectionId, {
+                    if (metadata case Some(:final value))
+                      vectorMetadataKey: _c.toMetadata(value),
+                    if (permissions case Some(:final value))
+                      r'$permissions': value,
+                  }, filterQueries(where)),
+                  _store.writeFailure,
+                ))
+          .timedOut(_c.timeout, WriteVectorTimedOut.new)
+          .observed(_c.observer, _call('updateWhere'));
+
+  /// Deletes every document matching every filter in [where], in one
+  /// request, and returns how many were deleted.
+  ///
+  /// Without filters every document of the collection is deleted. The
+  /// server answers once it has deleted every document:
+  /// [DeleteVectorTimedOut] does not mean nothing was deleted.
+  TaskEither<DeleteVectorException, int> deleteWhere({
+    List<Filter<VectorDocument<I, M>>> where = const [],
+  }) =>
+      TaskEither<DeleteVectorException, int>.tryCatch(
+            () => _store.deleteWhere(
+              _c.databaseId,
+              _c.collectionId,
+              filterQueries(where),
+            ),
+            _store.deleteFailure,
+          )
+          .timedOut(_c.timeout, DeleteVectorTimedOut.new)
+          .observed(_c.observer, _call('deleteWhere'));
+
+  ClientCall _call(String method) => ClientCall(
+    client: _c.client,
+    method: method,
+    targetKind: CallTargetKind.vectors,
+    target: _c.collectionId,
+  );
+
+  TaskEither<WriteVectorException, PartialList<VectorDocument<I, M>>> _many(
+    String method,
+    List<VectorDraft<I, M>> documents,
+    Future<List<Map<String, dynamic>>> Function(
+      String databaseId,
+      String collectionId,
+      List<Map<String, dynamic>> documents,
+    )
+    send,
+  ) {
+    if (documents.length > batchSize) {
+      return TaskEither.left(WriteVectorTooMany(documents.length, batchSize));
+    }
+    final maps = <Map<String, dynamic>>[];
+    for (final document in documents) {
+      switch (_c.data(Some(document.embedding), Some(document.metadata))) {
+        case Left(:final value):
+          return TaskEither.left(value);
+        case Right(:final value):
+          maps.add({
+            r'$id': document.id
+                .map((id) => id as String)
+                .getOrElse(_store.uniqueId),
+            ...value,
+            if (document.permissions case Some(:final value))
+              r'$permissions': value,
+          });
+      }
+    }
+    if (maps.isEmpty) {
+      return TaskEither.right(
+        PartialList(items: const [], failures: const [], total: const Some(0)),
+      );
+    }
+    return TaskEither<
+          WriteVectorException,
+          List<Map<String, dynamic>>
+        >.tryCatch(
+          () => send(_c.databaseId, _c.collectionId, maps),
+          _store.writeFailure,
+        )
+        .map(
+          (written) =>
+              written.map(_c.decode).toPartialList(total: Some(written.length)),
+        )
+        .timedOut(_c.timeout, WriteVectorTimedOut.new)
+        .observed(_c.observer, _call(method));
+  }
 }
 
 /// The writes of a [VectorCollection] staged in a transaction.
