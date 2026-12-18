@@ -26,7 +26,7 @@ the reference file with the details.
 - [Generator and tooling](#generator-and-tooling)
 - [Testing](#testing)
 - [Deliberately not covered](#deliberately-not-covered)
-- [Not on Appwrite 2.7 at all](#not-on-appwrite-27-at-all)
+- [Not on self-hosted Appwrite 2.8 (Appwrite Cloud only)](#not-on-self-hosted-appwrite-28-appwrite-cloud-only)
 - [Not confirmed on a live server](#not-confirmed-on-a-live-server)
 - [See also](#see-also)
 
@@ -314,14 +314,24 @@ All need a package with `target: server` or the `appwrite_typed_server` core
 - **`Client.ping()`**: client failures already say the server is unreachable
   (`…NoConnection`).
 
-## Not on Appwrite 2.7 at all
+## Not on self-hosted Appwrite 2.8 (Appwrite Cloud only)
 
-Present in the SDKs but unknown to server 2.7.3; to be covered with the line
-that brings them: Analytics, Apps and team app installations, OAuth2
-(Appwrite as a provider), most of Organization, MQTT push; on the server
-Backups, Domains, Waf, Activities, dedicated Mongo/MySQL/PostgreSQL
-databases, Project environments; VectorsDB `createFailover`,
-`listOperations`, `getReplicas`, `getStatus` (2.8, Appwrite Cloud only).
+Present in the SDKs but not served by self-hosted 2.8.0; to be covered after
+3.0.0 against an Appwrite Cloud project: Analytics, Apps and app
+installations, OAuth2 (Appwrite as a provider) and consents, LDAP sign-in,
+the organization itself and its members, HTTP/DNS/TCP/SMTP monitors; on the
+server Backups, Domains, Waf, Activities, dedicated Mongo/MySQL/PostgreSQL
+databases, Project environments, and failover, replicas, status and
+operations of TablesDB, VectorsDB and DocumentsDB databases.
+
+MQTT push exists in 2.8 (`appwrite-mqtt`) but is not checked or covered: the
+test server's port 8883 is closed.
+
+Project settings that self-hosted 2.8 does serve (usage monitors, Alerts,
+Organization projects, keys and escalations, video profiles, the Bird
+provider, new OAuth2 providers, the webhook signing secret) are not runtime
+clients: they belong to `awgen` (project settings from the spec), not yet
+built.
 
 ## Not confirmed on a live server
 
