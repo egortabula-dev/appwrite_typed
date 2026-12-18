@@ -2,7 +2,7 @@ name: appwrite_typed_server
 description: >-
   Typed Appwrite clients on the server: the core of appwrite_typed over the
   Dart SDK, dart_appwrite, for functions and backends. For Appwrite 2.8.x.
-version: 2.7.2 # x-release-please-version
+version: 3.0.0 # x-release-please-version
 publish_to: none
 
 # Appwrite's Dart runtimes are older than the SDK of Flutter.

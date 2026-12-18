@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.8.0](https://github.com/egortabula-dev/appwrite_typed/compare/appwrite_functions_context-v0.7.0...appwrite_functions_context-v0.8.0) (2026-12-18)
+
+
+### Features
+
+* **appwrite_functions_context:** answer in parts with res.stream and res.events ([e364ef5](https://github.com/egortabula-dev/appwrite_typed/commit/e364ef57943e5c43a871cbd3026f33761dfc51db))
+* **appwrite_functions_router:** guard a route by a username and password ([55ec0e9](https://github.com/egortabula-dev/appwrite_typed/commit/55ec0e99599e77c727e683329dedcc191d359f0e))
+
 ## 0.7.0 (2026-12-10)
 
 - `AppwriteTrigger.email`: Appwrite Cloud executes a function when an email
