@@ -408,7 +408,7 @@ Scopes:
 | `check` with functions or a sign-in provider via the function | also `functions.read` |
 | `init` | `tables.read`, `columns.read`; `databases.read` unless `--database`; `buckets.read` |
 | `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
-| `deploy` | `functions.read`, `functions.write` (`--dry-run`: `functions.read`) |
+| `deploy` | `functions.read`, `functions.write`, and the scopes the functions get (`--dry-run`: `functions.read`) |
 
 Handling it:
 

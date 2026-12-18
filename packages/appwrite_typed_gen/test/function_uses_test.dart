@@ -1126,8 +1126,8 @@ $others''';
             'functions:_functions,observer:_observer,);',
           ),
           contains(
-            'constreportsScopes=[ProjectKeyScopes.executionRead,'
-            'ProjectKeyScopes.executionWrite,];',
+            'constreportsScopes=[ProjectKeyScopes.executionsRead,'
+            'ProjectKeyScopes.executionsWrite,];',
           ),
           isNot(contains('databaseId')),
         ]),

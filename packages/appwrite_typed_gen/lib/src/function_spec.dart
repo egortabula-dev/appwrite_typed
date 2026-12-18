@@ -534,10 +534,12 @@ class FunctionSpec {
         KeyScope.teamsRead,
         if (!teams.readOnly) KeyScope.teamsWrite,
       ],
-      // Starts executions, and reads and deletes them.
+      // Starts executions, and reads and deletes them. Not the deprecated
+      // `execution.*`: a key gives a function only the scopes it holds
+      // itself, and a key of today does not hold those.
       if (usedFunctions.isNotEmpty) ...[
-        KeyScope.executionRead,
-        KeyScope.executionWrite,
+        KeyScope.executionsRead,
+        KeyScope.executionsWrite,
       ],
       // Lists the tables with their columns, reads rows and deletes them.
       if (usesSchema) ...[

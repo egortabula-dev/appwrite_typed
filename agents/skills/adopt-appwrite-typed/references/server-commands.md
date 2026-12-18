@@ -142,7 +142,7 @@ and from nowhere else; for an environment named in the spec it is
 | `check` when the spec has a provider that signs in through the function | also `functions.read` |
 | `init` | `tables.read`, `columns.read`; `databases.read` unless `--database` is passed; `buckets.read` for the buckets |
 | `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
-| `deploy` | `functions.read`, `functions.write` |
+| `deploy` | `functions.read`, `functions.write`, and the scopes the functions get |
 | a spec with `buckets` | also `buckets.read` |
 
 For CI, ask for a separate key with the read scopes only.

@@ -331,14 +331,26 @@ class HttpFunctionServer implements FunctionServer {
 
   Future<Map<String, dynamic>> _expect(
     Future<({int status, Map<String, dynamic> body})> sent,
-    String what,
-  ) async {
+    String what, {
+    Map<String, dynamic> settings = const {},
+  }) async {
     final (:status, :body) = await sent;
     if (status >= 200 && status < 300) return body;
+    final scopes = settings['scopes'];
+    final hint = switch (status) {
+      // Since Appwrite 2.8 a key gives a function only what it holds.
+      401
+          when scopes is List &&
+              scopes.isNotEmpty &&
+              '${body['message']}'.contains('cannot grant') =>
+        '\nThe API key needs every scope it gives the function: '
+            '${scopes.join(', ')}.',
+      401 =>
+        '\nThe API key needs the functions.read and functions.write scopes.',
+      _ => '',
+    };
     throw GenerationException(
-      '$what: the server answered $status: ${body['message']}'
-      '${status == 401 ? '\nThe API key needs the functions.read and '
-                'functions.write scopes.' : ''}',
+      '$what: the server answered $status: ${body['message']}$hint',
     );
   }
 
@@ -354,6 +366,7 @@ class HttpFunctionServer implements FunctionServer {
   Future<void> createFunction(Map<String, dynamic> settings) => _expect(
     _send('POST', '/functions', json: settings),
     'Creating the function',
+    settings: settings,
   );
 
   @override
@@ -363,6 +376,7 @@ class HttpFunctionServer implements FunctionServer {
   ) => _expect(
     _send('PUT', '/functions/$functionId', json: settings),
     'Updating the function $functionId',
+    settings: settings,
   );
 
   @override
