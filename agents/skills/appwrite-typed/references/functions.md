@@ -136,7 +136,9 @@ await for (final line in reports.followLines(reportId: id)) {
 }
 ```
 
-- On the domain anybody may call (`execute` needs `any` or `guests`) and
+- `execute` needs `any` or `guests`, which opens every route of the function
+  to anybody, not only this one: guard the others, or give the stream a
+  function of its own. On the domain
   `request.userId` is null, so `requireUser()` refuses everyone. The token of
   `jwt` arrives as `request.callerJwt`, unchecked; `caller` of
   `clients(request)` uses it, and its first call fails when the token is bad.
