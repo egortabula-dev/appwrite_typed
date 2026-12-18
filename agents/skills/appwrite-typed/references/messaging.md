@@ -3,7 +3,7 @@
 Appwrite Messaging sends emails, SMS and pushes to topics, users and targets.
 Read this file when a Flutter app subscribes the account's device, email or
 phone to topics (`MessagingClient`), when the app reads the data of a push
-(`PushData`), or when a function or backend sends messages and manages topics
+(`PushData`) or receives Appwrite's own pushes over MQTT (`PushClient`), or when a function or backend sends messages and manages topics
 and subscribers with an API key (`ProjectMessagingClient`). The Flutter side
 uses `appwrite_typed` and the SDK `appwrite`; the server side uses
 `appwrite_typed_server` and `dart_appwrite`.
@@ -15,6 +15,7 @@ uses `appwrite_typed` and the SDK `appwrite`; the server side uses
 - Targets: what gets subscribed
 - Subscribe and unsubscribe (Flutter)
 - Push kinds: `PushData`
+- Receive pushes over MQTT: `PushClient`
 - Send messages (server)
 - Read, change, delete messages (server)
 - Topics and subscribers (server)
@@ -165,7 +166,8 @@ The data of a push is a flat map. The kind travels under the key `type`, and
 every value is sent as text, as FCM/APNs carry it (`int` 20 goes as `'20'`).
 
 ```dart
-// App: the map comes from firebase_messaging (RemoteMessage.data) or similar.
+// App: the map is ReceivedPush.data of PushClient, or RemoteMessage.data of
+// firebase_messaging.
 switch (PushData.fromData(message.data)) {
   case Some(value: NewCommentPush(:final postId)):
     openPost(postId);
@@ -183,8 +185,47 @@ switch (PushData.fromData(message.data)) {
   breaks the app.
 - Optional values are `Option<T>`; enum values are the generated enum (no
   `EnumValue` wrapper: an unknown value gives `None` for the whole push).
-- Receiving pushes on the device (`firebase_messaging`) is outside the
-  package.
+- Receiving a push sent through FCM or APNs (`firebase_messaging`) is outside
+  the package. Appwrite's own pushes: next section.
+
+## Receive pushes over MQTT: `PushClient`
+
+Appwrite 2.8 delivers pushes itself, without FCM or APNs, over an MQTT
+connection the app keeps. `PushClient` is hand-written in `appwrite_typed`;
+nothing goes in the spec.
+
+```dart
+final client = Client()
+    .setEndpoint('https://appwrite.example.com/v1')
+    .setProject('my-project')
+    .setPushEndpoint('mqtts://appwrite.example.com:8883');
+final push = PushClient(push: Push(client)); // a Push nothing else uses
+
+final result = await push.forMe((received) => handle(received.data)).run();
+// Either<ReceivePushException, PushFeed>
+await push.topics(['news'], (received) => show(received.title)).run();
+push.close(); // before signing out
+```
+
+- Needed: `setPushEndpoint` (otherwise the SDK tries the host `push.<host>`),
+  port 8883 open, an enabled provider of type Appwrite in the project
+  (otherwise the message is `failed`, "No enabled provider found."), a
+  signed-in user on the same `Client`.
+- `forMe` gets what the server sends with `sendPush(users: [id])`; no push
+  target needed. `topics` needs the user on the topic already: a push target
+  registered with the `providerId` of the Appwrite provider and subscribed to
+  the topic. Otherwise `ReceivePushTopicRefused(topic)` for the whole call.
+- `ReceivedPush`: `topic`, `messageId`, `title`, `body` (`Option`s), `data`,
+  `notification`, `isHighPriority`, `payload`. A push may come twice after a
+  lost connection: compare `messageId`.
+- `PushFeed`: `unsubscribe()`, `update(...)`. `push.connection`: stream of
+  `PushConnected`, `PushDisconnected`, `PushConnectionFailed(failure)`; the
+  SDK reconnects by itself.
+- `background` is **off** by default, unlike in the SDK. Turning it on needs
+  the app setup described at the SDK's `Push.subscribe`.
+- `ReceivePushException`: `NoConnection`, `TimedOut`, `NotSignedIn`,
+  `TopicRefused`, `RateLimited`, `Closed`, `ServerError`, `Unexpected`. The
+  broker sends no codes: they are told apart by text.
 
 ## Send messages (server)
 
@@ -366,12 +407,14 @@ scope), `…RateLimited`, `…ServerError`, `…Unexpected`.
 - Creating topics or sending messages from the Flutter app: server only.
 - Configuring providers (SMTP, FCM, APNs, SMS): a project setting, not in the
   package.
-- Receiving pushes on the device: use `firebase_messaging`, then
-  `PushData.fromData`.
+- Receiving pushes sent through FCM or APNs: use `firebase_messaging`, then
+  `PushData.fromData`. `PushClient` gets only Appwrite's own; its background
+  delivery was not checked on a device.
 - Live-checked on the client: the account lists its email and device targets;
-  subscribing to a missing topic gives `TopicNotFound`. Subscribe/repeat/
-  unsubscribe of a real topic, a foreign target and guest were not run live
-  (no topic on the test server); their variants come from Appwrite sources.
+  subscribing to a missing topic gives `TopicNotFound`; a push target
+  subscribed to a real topic gets its pushes (2.8.0). Repeat, unsubscribe, a
+  foreign target and guest were not run live; their variants come from
+  Appwrite sources.
   SMS targets were never checked live.
 - Server side was checked live on 2.7.3 without providers: drafts, scheduled
   SMS, `Scheduled` on delete, subscriber ids, `failed` emails.

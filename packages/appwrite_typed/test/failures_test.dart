@@ -57,6 +57,7 @@ const _families =
       'ClearPresence': ClearPresenceException.fromError,
       'SubscribeToTopic': SubscribeToTopicException.fromError,
       'UnsubscribeFromTopic': UnsubscribeFromTopicException.fromError,
+      'ReceivePush': ReceivePushException.fromError,
       'Transaction': transactionExceptionOf,
       'CreateTeam': CreateTeamException.fromError,
       'GetTeams': GetTeamsException.fromError,
