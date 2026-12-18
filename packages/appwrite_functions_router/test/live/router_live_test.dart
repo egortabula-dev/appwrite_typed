@@ -13,6 +13,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 import 'package:test/test.dart';
 
 final _endpoint =
@@ -400,6 +401,46 @@ void main() {
         expect(stranger.headers['access-control-allow-origin'], isNull);
       });
 
+      test('a stream arrives in parts, as the function gives them', () async {
+        for (final path in ['/stream', '/stream/text']) {
+          final got = await _partsOf(domain, path);
+          printOnFailure('$got');
+          expect(got.status, 200);
+          expect(got.parts, hasLength(3));
+          final spread = got.parts.last.at - got.parts.first.at;
+          expect(spread, greaterThan(const Duration(seconds: 1)));
+          expect(got.error, isNull);
+          if (path == '/stream') {
+            expect(got.contentType, startsWith('text/event-stream'));
+            expect(
+              ServerEvent.parse(
+                got.parts.map((part) => part.text).join(),
+              ).map((event) => event.data),
+              ['0', '1', '2'],
+            );
+          }
+        }
+        // Through the API the same route answers whole, at the end.
+        final whole = await execute('GET', '/stream/text');
+        printOnFailure('$whole');
+        expect(whole['responseBody'], '0;1;2;');
+        expect(whole['logs'], contains('all ticks sent'));
+      });
+
+      test('a stream can refuse before its first part, and breaks off '
+          'after it', () async {
+        final refused = await _onDomain(domain, 'GET', '/stream/refused');
+        expect(refused.status, 429);
+        expect(jsonDecode(refused.body), {'limit': 1});
+        expect(refused.headers.value('x-appwrite-execution-id'), isNotEmpty);
+
+        final broken = await _partsOf(domain, '/stream/broken');
+        printOnFailure('$broken');
+        expect(broken.status, 200);
+        expect(broken.parts.map((part) => part.text), ['data: 0\n\n']);
+        expect(broken.error, isNotNull);
+      });
+
       test('a webhook of Appwrite signs in with its password; its signature '
           'does not arrive', () async {
         final server = await InternetAddress.lookup(
@@ -519,6 +560,45 @@ Future<({int status, HttpHeaders headers, String body})> _onDomain(
       status: response.statusCode,
       headers: response.headers,
       body: await utf8.decodeStream(response),
+    );
+  } finally {
+    client.close();
+  }
+}
+
+/// Reads the answer of the function to a GET through its [domain] part by
+/// part, with the time each took to come and what broke it off.
+Future<
+  ({
+    int status,
+    String contentType,
+    List<({Duration at, String text})> parts,
+    Object? error,
+  })
+>
+_partsOf(String domain, String path) async {
+  final client = HttpClient();
+  try {
+    final request = await client.getUrl(
+      Uri.parse('${Uri.parse(_endpoint).origin}$path'),
+    );
+    request.headers.host = domain;
+    final response = await request.close();
+    final watch = Stopwatch()..start();
+    final parts = <({Duration at, String text})>[];
+    Object? failure;
+    try {
+      await for (final part in response) {
+        parts.add((at: watch.elapsed, text: utf8.decode(part)));
+      }
+    } on Object catch (error) {
+      failure = error;
+    }
+    return (
+      status: response.statusCode,
+      contentType: '${response.headers.contentType}',
+      parts: parts,
+      error: failure,
     );
   } finally {
     client.close();

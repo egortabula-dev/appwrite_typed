@@ -1,5 +1,7 @@
 // The function the live test deploys: one route per behaviour to check on
 // the server.
+import 'dart:convert';
+
 import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 
 /// The hook of recipes.md, "Answer browsers: CORS", of the agent skill: it is
@@ -71,6 +73,25 @@ FunctionRouter _routes() {
       (req) => throw const RouteError(503, body: {'retry': 1}),
     )
     ..get('/redirect', (req) => const RouteResponse.redirect('https://x.test'))
+    // Three events, 700 ms apart.
+    ..get('/stream', (req) => RouteResponse.events(_ticks(req)))
+    ..get(
+      '/stream/text',
+      (req) => RouteResponse.stream(
+        _ticks(req).map((event) => utf8.encode('${event.data};')),
+        headers: {'content-type': 'text/plain'},
+      ),
+    )
+    ..get(
+      '/stream/refused',
+      (req) => RouteResponse.events(
+        _ticks(req, failure: const RouteError(429, body: {'limit': 1})),
+      ),
+    )
+    ..get(
+      '/stream/broken',
+      (req) => RouteResponse.events(_ticks(req, failure: 'boom', after: 1)),
+    )
     ..post(
       '/webhook',
       (req) {
@@ -104,6 +125,20 @@ FunctionRouter _routes() {
       req.context.log('user event ${req.event}');
       return const RouteResponse.empty();
     });
+}
+
+/// Events 0, 1 and 2, or [failure] thrown [after] so many of them.
+Stream<ServerEvent> _ticks(
+  RouteRequest req, {
+  Object? failure,
+  int after = 0,
+}) async* {
+  for (var i = 0; i < 3; i++) {
+    if (failure != null && i == after) throw failure;
+    if (i > 0) await Future<void>.delayed(const Duration(milliseconds: 700));
+    yield ServerEvent('$i');
+  }
+  req.log('all ticks sent');
 }
 
 Future<dynamic> main(dynamic context) => router.handle(context);

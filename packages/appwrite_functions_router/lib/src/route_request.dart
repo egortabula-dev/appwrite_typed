@@ -50,6 +50,24 @@ final class RouteRequest {
   /// never log it or send it back.
   String? get userJwt => context.req.headers.userJwt;
 
+  /// The JWT to act as the caller with: [userJwt], or the token the caller
+  /// sent in `authorization: Bearer <token>`, which is how it comes through
+  /// the domain of the function. Null when there is neither.
+  ///
+  /// Appwrite has not checked a token from `authorization`: it proves who
+  /// calls only once a call to Appwrite made with it succeeds. It is a
+  /// secret: never log it or send it back.
+  String? get callerJwt =>
+      userJwt ??
+      switch (header('authorization')) {
+        final value? when value.toLowerCase().startsWith('bearer ') =>
+          switch (value.substring(7).trim()) {
+            '' => null,
+            final token => token,
+          },
+        _ => null,
+      };
+
   /// The id of this execution, to find it in the console or tie log lines
   /// together; null when Appwrite does not send one, as for an email.
   String? get executionId => switch (context.req.headers.executionId) {
