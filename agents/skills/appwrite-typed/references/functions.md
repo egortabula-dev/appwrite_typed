@@ -666,6 +666,7 @@ server.md) into the package, only for what is listed.
 | `teams` | `teams`: `ProjectTeamsClient` | `teams.read`; without `readOnly` also `teams.write` |
 | `functions` | one per function by camel-case name (`notification-dispatcher` -> `notificationDispatcher`); the function itself -> `self` | `execution.read`, `execution.write` |
 | `schema` | `schema`: `DatabaseSchemaClient` (server.md) over the clients' database | `tables.read`, `rows.read`, `rows.write` |
+| `videos` | `videos`: `VideosClient` (videos.md), with `createRendition` | `videos.read`, `videos.write` |
 
 - `users: {readOnly: true}` and `teams: {readOnly: true}` generate clients
   with the reading methods only, and the key asks for the read scopes only.
@@ -683,6 +684,8 @@ server.md) into the package, only for what is listed.
   (`listTables`, `listRowsWhere`, `deleteRowsWhere`), in the database of the
   clients (`APPWRITE_TYPED_DATABASE_ID` or `database`). Needs `database`.
   Takes no settings.
+- `videos: {}`: `VideosClient` of the project (videos.md): videos from bucket
+  files, renditions, captions. Takes no settings.
 - The package's export file re-exports the fpdart types the generated code
   answers with (`Option`, `Some`, `None`, `Either`, `TaskEither`, `Unit`,
   `unit`, ...), the fpdart extensions (`getOrElse` on `Option`,
@@ -780,11 +783,11 @@ Future<void> grantReader(RouteRequest request, {required String userId}) async {
 - Naming: table and bucket models and function structs are exported from one
   barrel; a clash stops the generator (rename the struct or set `model`). A
   table or bucket field cannot be `users`, `messaging`, `teams`,
-  `transactions`, `databaseId`, `schema`, `self` or the field of a used
+  `transactions`, `databaseId`, `schema`, `videos`, `self` or the field of a used
   function.
 - The `ReportsClients` constructor takes only the SDK services its clients
   need (`tablesDB`, `storage`, `tokens`, `users`, `messaging`, `teams`,
-  `functions`) and `databaseId` only with tables or `schema`; plus
+  `functions`, `videos`) and `databaseId` only with tables or `schema`; plus
   `callerAccount`, `observer`, `timeout`, `retry`. Tests fake those services;
   no hand-made `AppwriteServer.forExecution` or SDK holder is needed.
 

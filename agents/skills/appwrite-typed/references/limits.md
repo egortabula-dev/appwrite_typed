@@ -226,7 +226,8 @@ Flutter `AuthClient` covers 56 of the 58 Account methods present on 2.7
 | Make a video from a bucket file; read, list, rename, delete it | Yes: `VideosClient` (videos.md) |
 | Read and delete renditions; add, read, update, delete captions | Yes: all 20 client methods |
 | Player URLs and bytes of manifests, captions, timeline, thumbnails | Yes: `url` and `read` with `VideoLink` |
-| Create renditions or video profiles | **No** from the app: API key only; not in `appwrite_typed_server` yet (FRL-753) |
+| Create renditions | Server only, with a key: `VideosClient.createRendition` of `appwrite_typed_server`; `uses.videos` in a function |
+| Create video profiles | **No**: console (project configuration) |
 | Realtime events of videos | **No** |
 
 ## Functions

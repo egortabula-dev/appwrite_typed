@@ -22,6 +22,8 @@ const reportsScopes = [
   ProjectKeyScopes.rowsWrite,
   ProjectKeyScopes.executionRead,
   ProjectKeyScopes.executionWrite,
+  ProjectKeyScopes.videosRead,
+  ProjectKeyScopes.videosWrite,
 ];
 
 /// The id of the database of the tables, when the variable
@@ -37,6 +39,7 @@ final class ReportsClients {
     required TablesDB tablesDB,
     required Users users,
     required Functions functions,
+    required Videos videos,
     required this.databaseId,
     Option<Account> callerAccount = const Option.none(),
     Option<ClientObserver> observer = const Option.none(),
@@ -45,6 +48,7 @@ final class ReportsClients {
   }) : _tablesDB = tablesDB,
        _users = users,
        _functions = functions,
+       _videos = videos,
        _callerAccount = callerAccount,
        _observer = observer,
        _timeout = timeout,
@@ -79,6 +83,7 @@ final class ReportsClients {
       tablesDB: TablesDB(server.client),
       users: Users(server.client),
       functions: Functions(server.client),
+      videos: Videos(server.client),
       callerAccount: server.asUser.map(Account.new),
       databaseId:
           context.env.variable('APPWRITE_TYPED_DATABASE_ID') ??
@@ -94,6 +99,7 @@ final class ReportsClients {
   final TablesDB _tablesDB;
   final Users _users;
   final Functions _functions;
+  final Videos _videos;
   final Option<Account> _callerAccount;
 
   /// The id of the database the clients of the tables work in.
@@ -134,6 +140,14 @@ final class ReportsClients {
   late final ReportsFunctionClient self = ReportsFunctionClient(
     functions: _functions,
     observer: _observer,
+  );
+
+  /// The client of the videos of the project.
+  late final VideosClient videos = VideosClient(
+    videos: _videos,
+    observer: _observer,
+    timeout: _timeout,
+    retry: _retry,
   );
 
   /// The client of the schema of the database.

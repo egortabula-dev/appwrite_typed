@@ -996,6 +996,162 @@ final class DeleteVideoRenditionUnexpected extends DeleteVideoRenditionException
   String toString() => 'DeleteVideoRenditionUnexpected($error)';
 }
 
+/// The ways ordering a rendition of a video, with a key can fail.
+///
+/// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
+/// SDK into these.
+sealed class CreateVideoRenditionException implements Exception {
+  const CreateVideoRenditionException();
+}
+
+/// The server could not be reached: no network, a refused or broken
+/// connection, or one that was not made in time. Nothing says whether the
+/// request got through.
+final class CreateVideoRenditionNoConnection
+    extends CreateVideoRenditionException
+    implements NoConnectionFailure {
+  /// Creates a [CreateVideoRenditionNoConnection].
+  const CreateVideoRenditionNoConnection();
+
+  @override
+  String toString() => 'CreateVideoRenditionNoConnection()';
+}
+
+/// No answer came within the time limit of the client. The connection was
+/// there, so the request has most likely reached the server: a write may
+/// have gone through.
+final class CreateVideoRenditionTimedOut extends CreateVideoRenditionException
+    implements TimedOutFailure {
+  /// Creates a [CreateVideoRenditionTimedOut].
+  const CreateVideoRenditionTimedOut();
+
+  @override
+  String toString() => 'CreateVideoRenditionTimedOut()';
+}
+
+/// No video with this id.
+final class CreateVideoRenditionVideoNotFound
+    extends CreateVideoRenditionException {
+  /// Creates a [CreateVideoRenditionVideoNotFound].
+  const CreateVideoRenditionVideoNotFound();
+
+  @override
+  String toString() => 'CreateVideoRenditionVideoNotFound()';
+}
+
+/// No video profile with this id in the project.
+final class CreateVideoRenditionProfileNotFound
+    extends CreateVideoRenditionException {
+  /// Creates a [CreateVideoRenditionProfileNotFound].
+  const CreateVideoRenditionProfileNotFound();
+
+  @override
+  String toString() => 'CreateVideoRenditionProfileNotFound()';
+}
+
+/// The video already has a rendition of this profile in this output.
+final class CreateVideoRenditionAlreadyExists
+    extends CreateVideoRenditionException {
+  /// Creates a [CreateVideoRenditionAlreadyExists].
+  const CreateVideoRenditionAlreadyExists();
+
+  @override
+  String toString() => 'CreateVideoRenditionAlreadyExists()';
+}
+
+/// The codec of the profile is turned off on the server, or it cannot be
+/// packed into this output.
+final class CreateVideoRenditionUnsupported
+    extends CreateVideoRenditionException {
+  /// Creates a [CreateVideoRenditionUnsupported].
+  const CreateVideoRenditionUnsupported();
+
+  @override
+  String toString() => 'CreateVideoRenditionUnsupported()';
+}
+
+/// The server answered, but the rendition could not be read.
+final class CreateVideoRenditionMalformedRendition
+    extends CreateVideoRenditionException
+    implements MalformedFailure {
+  /// Creates a [CreateVideoRenditionMalformedRendition].
+  const CreateVideoRenditionMalformedRendition(this.failure);
+
+  /// What failed and why.
+  @override
+  final MappingFailure failure;
+
+  @override
+  String toString() => 'CreateVideoRenditionMalformedRendition($failure)';
+}
+
+/// The current user is not allowed to do this.
+final class CreateVideoRenditionForbidden extends CreateVideoRenditionException
+    implements ForbiddenFailure {
+  /// Creates a [CreateVideoRenditionForbidden].
+  const CreateVideoRenditionForbidden();
+
+  @override
+  String toString() => 'CreateVideoRenditionForbidden()';
+}
+
+/// Too many requests: try again later.
+final class CreateVideoRenditionRateLimited
+    extends CreateVideoRenditionException
+    implements RateLimitedFailure {
+  /// Creates a [CreateVideoRenditionRateLimited].
+  const CreateVideoRenditionRateLimited();
+
+  @override
+  String toString() => 'CreateVideoRenditionRateLimited()';
+}
+
+/// The server refused the request as invalid.
+final class CreateVideoRenditionRejected extends CreateVideoRenditionException {
+  /// Creates a [CreateVideoRenditionRejected].
+  const CreateVideoRenditionRejected(this.message);
+
+  /// What the server said.
+  final Option<String> message;
+
+  @override
+  String toString() => 'CreateVideoRenditionRejected($message)';
+}
+
+/// The server answered that it failed: a status code of 500 or above, other
+/// than 501. The fault is not in the request.
+final class CreateVideoRenditionServerError
+    extends CreateVideoRenditionException
+    implements ServerErrorFailure {
+  /// Creates a [CreateVideoRenditionServerError].
+  const CreateVideoRenditionServerError(this.statusCode);
+
+  @override
+  final int statusCode;
+
+  @override
+  String toString() =>
+      'CreateVideoRenditionServerError(statusCode: $statusCode)';
+}
+
+/// Anything else.
+final class CreateVideoRenditionUnexpected extends CreateVideoRenditionException
+    implements UnexpectedFailure {
+  /// Creates a [CreateVideoRenditionUnexpected].
+  const CreateVideoRenditionUnexpected(this.error, this.stackTrace);
+
+  /// The original error.
+  @override
+  final Object error;
+
+  /// The stack trace of the original error.
+  @override
+  final StackTrace stackTrace;
+
+  @override
+  String toString() => 'CreateVideoRenditionUnexpected($error)';
+}
+
 /// The ways adding a caption track to a video can fail.
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their

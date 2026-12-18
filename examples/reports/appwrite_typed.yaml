@@ -45,6 +45,7 @@ functions:
         labels: [reader]         # метки, которые функция знает
       functions: [reports]       # функции, которые она вызывает: себя тоже
       schema: {}                 # таблицы базы, известные только во время работы
+      videos: {}                 # видео проекта: VideosClient с рендициями
                                  # ещё можно: buckets, messaging, teams
     env:                         # переменные окружения функции
       REPORTS_REGION: string!
