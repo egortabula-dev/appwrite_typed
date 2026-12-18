@@ -1,8 +1,9 @@
 name: agent_skills
 
 # Checks that the skills for AI agents name only API that exists: every type
-# and call in agents/skills/appwrite-typed and
-# agents/skills/appwrite-functions-router must occur in the packages or the
+# and call in agents/skills/appwrite-typed,
+# agents/skills/appwrite-functions-router and
+# agents/skills/upgrade-appwrite-typed must occur in the packages or the
 # generated examples. A rename in the code fails here until the skill
 # follows it.
 
@@ -34,3 +35,4 @@ jobs:
           python-version: "3.12"
       - run: python3 agents/skills/appwrite-typed/scripts/check_references.py
       - run: python3 agents/skills/appwrite-functions-router/scripts/check_references.py
+      - run: python3 agents/skills/upgrade-appwrite-typed/scripts/check_references.py
