@@ -150,4 +150,11 @@ final class FakeRuntimeResponse {
     int statusCode = 301,
     Map<String, dynamic> headers = const {},
   ]) => text('', statusCode, {...headers, 'location': url});
+
+  /// As `context.res.sendStream`.
+  Map<String, dynamic> sendStream(
+    Stream<dynamic> source, [
+    int statusCode = 200,
+    Map<String, dynamic> headers = const {},
+  ]) => {'stream': source, 'statusCode': statusCode, 'headers': headers};
 }

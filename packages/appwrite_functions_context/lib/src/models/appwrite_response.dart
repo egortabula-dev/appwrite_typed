@@ -7,6 +7,8 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:appwrite_functions_context/src/models/server_event.dart';
+
 /// Result type returned by Appwrite Cloud Functions response methods.
 ///
 /// This is an alias for `dynamic` as required by the Appwrite runtime,
@@ -116,6 +118,50 @@ class AppwriteResponse {
   }) {
     return _context.res.binary(data, statusCode, headers ?? {});
   }
+
+  /// Send the bytes of [source] as they come, without waiting for its end.
+  ///
+  /// Appwrite passes the parts on only to a call through the domain of the
+  /// function. A call through the executions API, which is what the SDKs
+  /// make, gets the whole body once [source] is done.
+  ///
+  /// - The status is sent with the first part. When [source] fails before
+  ///   it, the runtime answers 500; after it, the answer breaks off.
+  /// - On the domain a call ends after 60 seconds, or after the timeout of
+  ///   the function when that is shorter.
+  /// - A runtime older than Appwrite 2.8 has no streams: the call throws
+  ///   [NoSuchMethodError].
+  ///
+  /// Example:
+  /// ```dart
+  /// return context.res.stream(
+  ///   file.openRead(),
+  ///   headers: {'content-type': 'text/csv'},
+  /// );
+  /// ```
+  AppwriteResponseResult stream(
+    Stream<List<int>> source, {
+    int statusCode = 200,
+    Map<String, String>? headers,
+  }) {
+    return _context.res.sendStream(source, statusCode, {...?headers});
+  }
+
+  /// Send [events] as they come, as `text/event-stream`, which a browser
+  /// reads with `EventSource`. See [stream] for who gets them in parts.
+  AppwriteResponseResult events(
+    Stream<ServerEvent> events, {
+    int statusCode = 200,
+    Map<String, String>? headers,
+  }) => stream(
+    events.map((event) => utf8.encode(event.encode())),
+    statusCode: statusCode,
+    headers: {
+      'content-type': 'text/event-stream',
+      'cache-control': 'no-cache',
+      ...?headers,
+    },
+  );
 
   /// Send a redirect response to the specified URL.
   ///

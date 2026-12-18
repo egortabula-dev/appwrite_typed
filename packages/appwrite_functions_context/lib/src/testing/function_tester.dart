@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:appwrite_functions_context/src/enums/enums.dart';
+import 'package:appwrite_functions_context/src/models/server_event.dart';
 import 'package:appwrite_functions_context/src/testing/fake_runtime.dart';
 
 /// The entry point of a function: its `main`.
@@ -140,20 +141,49 @@ final class FunctionTester {
     final output = await entryPoint(context);
     if (output is! Map ||
         output['statusCode'] is! int ||
-        output['body'] is! List<int>) {
+        (output['body'] is! List<int> && output['stream'] is! Stream)) {
       throw StateError(
         'The function answered with ${output.runtimeType}, not with a '
         'response: return the result of one of the context.res builders.',
       );
     }
-    final headersOut = output['headers'] as Map? ?? const {};
+    var status = output['statusCode'] as int;
+    var headersOut = output['headers'] as Map? ?? const {};
+    final parts = <Uint8List>[];
+    var brokeOff = false;
+    if (output['stream'] case final Stream<dynamic> stream) {
+      try {
+        await for (final part in stream) {
+          parts.add(
+            Uint8List.fromList(
+              part is String ? utf8.encode(part) : part as List<int>,
+            ),
+          );
+        }
+      } catch (error, stackTrace) {
+        context
+          ..error('$error')
+          ..error('$stackTrace');
+        if (parts.isEmpty) {
+          // Nothing is sent yet, so the runtime can still answer 500.
+          status = 500;
+          headersOut = const {};
+        } else {
+          brokeOff = true;
+        }
+      }
+    } else {
+      parts.add(Uint8List.fromList(output['body'] as List<int>));
+    }
     return TestResponse(
-      status: output['statusCode'] as int,
+      status: status,
       headers: {
         for (final MapEntry(:key, :value) in headersOut.entries)
           '$key'.toLowerCase(): '$value',
       },
-      bytes: Uint8List.fromList(output['body'] as List<int>),
+      bytes: Uint8List.fromList([for (final part in parts) ...part]),
+      parts: List.unmodifiable(parts),
+      brokeOff: brokeOff,
       logs: List.unmodifiable(context.logs),
       errors: List.unmodifiable(context.errors),
     );
@@ -344,6 +374,8 @@ final class TestResponse {
     required this.bytes,
     required this.logs,
     required this.errors,
+    this.parts = const [],
+    this.brokeOff = false,
   });
 
   /// The status code.
@@ -352,8 +384,16 @@ final class TestResponse {
   /// The headers, by lowercase name.
   final Map<String, String> headers;
 
-  /// The body as it would be sent.
+  /// The body as it would be sent; the whole of it when it is a stream.
   final Uint8List bytes;
+
+  /// The parts the body is sent in: one for each value of a stream, and a
+  /// single one for any other answer.
+  final List<Uint8List> parts;
+
+  /// Whether the stream of the body failed after its first part: the caller
+  /// got [bytes] and then a broken connection.
+  final bool brokeOff;
 
   /// The lines the function logged with `ctx.log`, in order.
   final List<String> logs;
@@ -363,6 +403,9 @@ final class TestResponse {
 
   /// The body as text.
   String get text => utf8.decode(bytes);
+
+  /// The body as the events of `ctx.res.events`.
+  List<ServerEvent> get events => ServerEvent.parse(text);
 
   /// The body decoded as JSON; throws [FormatException] when it is not.
   Object? get json => jsonDecode(text);
