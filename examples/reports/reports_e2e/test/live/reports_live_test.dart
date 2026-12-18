@@ -53,7 +53,6 @@ final String _database =
 Map<String, Object?> _settings(List<String> scopes) => {
   'name': 'reports_function live test',
   'runtime': 'dart-3.11',
-  // A call through the domain of the function is a guest's.
   'execute': ['any'],
   'timeout': 15,
   'logging': true,
@@ -461,10 +460,17 @@ Future<File> _copyExample() async {
   }
   final spec = File('${copy.path}/appwrite_typed.yaml')
     ..writeAsStringSync(
-      File('$example/appwrite_typed.yaml').readAsStringSync().replaceFirst(
-        RegExp(r'^database: \S+', multiLine: true),
-        'database: $_database',
-      ),
+      File('$example/appwrite_typed.yaml')
+          .readAsStringSync()
+          .replaceFirst(
+            RegExp(r'^database: \S+', multiLine: true),
+            'database: $_database',
+          )
+          // A call through the domain of the function is a guest's.
+          .replaceFirst(
+            RegExp('^    logRequests: true', multiLine: true),
+            '    deploy: {execute: [any]}\n    logRequests: true',
+          ),
     );
   final pubspec = File('${copy.path}/reports_function/pubspec.yaml');
   var text = pubspec.readAsStringSync();
