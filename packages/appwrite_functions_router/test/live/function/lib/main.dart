@@ -2,55 +2,91 @@
 // the server.
 import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 
-final router = FunctionRouter(logRequests: true)
-  ..get(
-    '/items/:id',
-    (req) => RouteResponse.json({'id': req.param('id'), 'path': req.path}),
-  )
-  ..post('/items', (req) => RouteResponse.json(req.jsonMap, status: 201))
-  ..delete('/items/:id', (req) => const RouteResponse.empty())
-  ..get('/list', (req) => const RouteResponse.json(['a', 'b']))
-  ..get(
-    '/echo',
-    (req) => RouteResponse.json({
-      'custom': req.header('x-custom'),
-      'query': req.query,
-      'method': req.method.value,
-      'trigger': req.trigger.name,
-      'user': req.userId,
-      'execution': req.executionId,
-      'hasJwt': req.userJwt != null,
-    }),
-  )
-  ..get('/fail', (req) => throw StateError('boom'))
-  ..get(
-    '/quota',
-    (req) => throw const RouteError(
-      429,
-      body: {'limit': 10},
-      headers: {'retry-after': '60'},
-    ),
-  )
-  ..get(
-    '/unavailable',
-    (req) => throw const RouteError(503, body: {'retry': 1}),
-  )
-  ..get('/redirect', (req) => const RouteResponse.redirect('https://x.test'))
-  ..onSchedule((req) {
-    req.context.log('scheduled');
-    return const RouteResponse.empty();
-  })
-  ..onEvent('users.*.create', (req) {
-    req.context.log('user created ${req.jsonMap[r'$id']}');
-    return const RouteResponse.empty();
-  })
-  ..onEvent('tablesdb.*.tables.*.rows.*.create', (req) {
-    req.context.log('row event ${req.event}');
-    return const RouteResponse.empty();
-  })
-  ..onEvent('users.*', (req) {
-    req.context.log('user event ${req.event}');
-    return const RouteResponse.empty();
+/// The hook of recipes.md, "Answer browsers: CORS", of the agent skill: it is
+/// checked here as it is written there.
+void allowOrigins(
+  FunctionRouter router,
+  Set<String> origins, {
+  String headers = 'content-type, authorization',
+}) {
+  router.beforeSend((req, response) {
+    final origin = req.header('origin');
+    if (origin == null || !origins.contains(origin)) return response;
+    final allow = {'access-control-allow-origin': origin, 'vary': 'origin'};
+    final preflight =
+        req.method == HttpMethod.options &&
+        req.header('access-control-request-method') != null;
+    // The router answered 405 with the methods the path does take.
+    if (preflight && response.status == 405) {
+      return RouteResponse.empty(
+        headers: {
+          ...allow,
+          'access-control-allow-methods': response.headers['allow'] ?? '',
+          'access-control-allow-headers': headers,
+          'access-control-max-age': '600',
+        },
+      );
+    }
+    return response.withHeaders(allow);
   });
+}
+
+final router = _routes();
+
+FunctionRouter _routes() {
+  final router = FunctionRouter(logRequests: true);
+  allowOrigins(router, {'https://app.test'});
+  return router
+    ..get(
+      '/items/:id',
+      (req) => RouteResponse.json({'id': req.param('id'), 'path': req.path}),
+    )
+    ..post('/items', (req) => RouteResponse.json(req.jsonMap, status: 201))
+    ..delete('/items/:id', (req) => const RouteResponse.empty())
+    ..get('/list', (req) => const RouteResponse.json(['a', 'b']))
+    ..get(
+      '/echo',
+      (req) => RouteResponse.json({
+        'custom': req.header('x-custom'),
+        'query': req.query,
+        'method': req.method.value,
+        'trigger': req.trigger.name,
+        'user': req.userId,
+        'execution': req.executionId,
+        'hasJwt': req.userJwt != null,
+        'authorization': req.header('authorization'),
+      }),
+    )
+    ..get('/fail', (req) => throw StateError('boom'))
+    ..get(
+      '/quota',
+      (req) => throw const RouteError(
+        429,
+        body: {'limit': 10},
+        headers: {'retry-after': '60'},
+      ),
+    )
+    ..get(
+      '/unavailable',
+      (req) => throw const RouteError(503, body: {'retry': 1}),
+    )
+    ..get('/redirect', (req) => const RouteResponse.redirect('https://x.test'))
+    ..onSchedule((req) {
+      req.context.log('scheduled');
+      return const RouteResponse.empty();
+    })
+    ..onEvent('users.*.create', (req) {
+      req.context.log('user created ${req.jsonMap[r'$id']}');
+      return const RouteResponse.empty();
+    })
+    ..onEvent('tablesdb.*.tables.*.rows.*.create', (req) {
+      req.context.log('row event ${req.event}');
+      return const RouteResponse.empty();
+    })
+    ..onEvent('users.*', (req) {
+      req.context.log('user event ${req.event}');
+      return const RouteResponse.empty();
+    });
+}
 
 Future<dynamic> main(dynamic context) => router.handle(context);

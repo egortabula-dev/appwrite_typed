@@ -1,8 +1,9 @@
 // Deploys a function built on the router to the test server and calls it.
 //
 // Skipped unless APPWRITE_API_KEY is set. The test creates a temporary
-// function, a temporary user and a temporary database, and deletes them at
-// the end.
+// function, a rule that gives it a domain, a user and a database, and deletes
+// them at the end. Nobody owns the domain, which ends with `.test`: a request
+// goes to the server itself and names the domain in its Host header.
 @Timeout(Duration(minutes: 8))
 library;
 
@@ -22,6 +23,8 @@ final _key = Platform.environment['APPWRITE_API_KEY'];
 void main() {
   final functionId = 'router-live-${DateTime.now().millisecondsSinceEpoch}';
   final databaseId = 'router_live_${DateTime.now().millisecondsSinceEpoch}';
+  final domain = '$functionId.test';
+  String? ruleId;
   String? userId;
   var databaseCreated = false;
 
@@ -31,7 +34,8 @@ void main() {
       'functionId': functionId,
       'name': 'appwrite_functions_router live test',
       'runtime': 'dart-3.11',
-      'execute': <String>[],
+      // A call through a domain is a guest's.
+      'execute': ['any'],
       'events': ['users.*', 'tablesdb.*.tables.*.rows.*.create'],
       'schedule': '* * * * *',
       'timeout': 15,
@@ -41,10 +45,16 @@ void main() {
     });
     final deployment = await _deploy(functionId, await _bundle());
     await _waitForBuild(functionId, deployment);
+    final rule = await _call('POST', '/proxy/rules/function', {
+      'domain': domain,
+      'functionId': functionId,
+    });
+    ruleId = (rule as Map<String, dynamic>)[r'$id'] as String;
   });
 
   tearDownAll(() async {
     if (_key == null) return;
+    if (ruleId != null) await _call('DELETE', '/proxy/rules/$ruleId');
     if (userId != null) await _call('DELETE', '/users/$userId');
     if (databaseCreated) await _call('DELETE', '/tablesdb/$databaseId');
     await _call('DELETE', '/functions/$functionId');
@@ -128,6 +138,7 @@ void main() {
         'user': null,
         'execution': got[r'$id'],
         'hasJwt': false,
+        'authorization': null,
       });
     });
 
@@ -265,6 +276,116 @@ void main() {
       );
     });
 
+    group('on the domain of the function', () {
+      test('a call reaches the route, and its execution is recorded', () async {
+        final got = await _onDomain(domain, 'GET', '/items/a%2Fb');
+        expect(got.status, 200);
+        expect(jsonDecode(got.body), {'id': 'a/b', 'path': '/items/a%2Fb'});
+        expect(got.headers.value('x-appwrite-execution-id'), isNotEmpty);
+
+        final created = await _onDomain(
+          domain,
+          'POST',
+          '/items',
+          headers: {'content-type': 'application/json'},
+          body: '{"name":"отчёт ✓"}',
+        );
+        expect(created.status, 201);
+        expect(jsonDecode(created.body), {'name': 'отчёт ✓'});
+      });
+
+      test('the headers Appwrite sets cannot be forged, and a token in '
+          'x-appwrite-user-jwt does not arrive', () async {
+        final got = await _onDomain(
+          domain,
+          'GET',
+          '/echo',
+          headers: {
+            'x-appwrite-user-id': 'someone',
+            'x-appwrite-user-jwt': 'token',
+            'x-appwrite-trigger': 'schedule',
+            'authorization': 'Bearer token',
+            'x-custom': 'yes',
+          },
+        );
+        expect(jsonDecode(got.body), {
+          'custom': 'yes',
+          'query': <String, dynamic>{},
+          'method': 'GET',
+          'trigger': 'http',
+          'user': null,
+          'execution': got.headers.value('x-appwrite-execution-id'),
+          'hasJwt': false,
+          'authorization': 'Bearer token',
+        });
+
+        // What the server keeps of the request names neither.
+        final kept =
+            await _call(
+                  'GET',
+                  '/functions/$functionId/executions/'
+                      '${got.headers.value('x-appwrite-execution-id')}',
+                )
+                as Map<String, dynamic>;
+        expect('${kept['requestHeaders']}', isNot(contains('token')));
+      });
+
+      test('a redirect and a refusal arrive as sent', () async {
+        final redirect = await _onDomain(domain, 'GET', '/redirect');
+        expect(redirect.status, 302);
+        expect(redirect.headers.value('location'), 'https://x.test');
+
+        final quota = await _onDomain(domain, 'GET', '/quota');
+        expect(quota.status, 429);
+        expect(quota.headers.value('retry-after'), '60');
+        expect(jsonDecode(quota.body), {'limit': 10});
+
+        final missing = await _onDomain(domain, 'GET', '/nothing');
+        expect(missing.status, 404);
+        expect(
+          jsonDecode(missing.body),
+          containsPair('type', 'route_not_found'),
+        );
+      });
+
+      test('a preflight of a browser is answered by the function', () async {
+        final preflight = await _onDomain(
+          domain,
+          'OPTIONS',
+          '/items/i1',
+          headers: {
+            'origin': 'https://app.test',
+            'access-control-request-method': 'DELETE',
+          },
+        );
+        expect(preflight.status, 204);
+        List<String>? sent(String name) => preflight.headers[name];
+        expect(sent('access-control-allow-origin'), ['https://app.test']);
+        expect(sent('access-control-allow-methods'), ['GET, DELETE']);
+        expect(sent('access-control-allow-headers'), [
+          'content-type, authorization',
+        ]);
+
+        final got = await _onDomain(
+          domain,
+          'GET',
+          '/list',
+          headers: {'origin': 'https://app.test'},
+        );
+        expect(got.headers['access-control-allow-origin'], [
+          'https://app.test',
+        ]);
+
+        final stranger = await _onDomain(
+          domain,
+          'GET',
+          '/list',
+          headers: {'origin': 'https://other.test'},
+        );
+        expect(stranger.headers['access-control-allow-origin'], isNull);
+      });
+    });
+
     test('a schedule goes to onSchedule', () async {
       final execution = await _waitForExecution(
         functionId,
@@ -294,6 +415,36 @@ Future<Object?> _call(String method, String path, [Object? body]) async {
       throw HttpException('$method $path → ${response.statusCode}: $text');
     }
     return text.isEmpty ? null : jsonDecode(text);
+  } finally {
+    client.close();
+  }
+}
+
+/// Calls the function through its [domain], as a browser or a webhook does.
+Future<({int status, HttpHeaders headers, String body})> _onDomain(
+  String domain,
+  String method,
+  String path, {
+  Map<String, String> headers = const {},
+  String? body,
+}) async {
+  final client = HttpClient();
+  try {
+    final request = await client.openUrl(
+      method,
+      Uri.parse('${Uri.parse(_endpoint).origin}$path'),
+    );
+    request
+      ..followRedirects = false
+      ..headers.host = domain;
+    headers.forEach(request.headers.set);
+    if (body != null) request.add(utf8.encode(body));
+    final response = await request.close();
+    return (
+      status: response.statusCode,
+      headers: response.headers,
+      body: await utf8.decodeStream(response),
+    );
   } finally {
     client.close();
   }
