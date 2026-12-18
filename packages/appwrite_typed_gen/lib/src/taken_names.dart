@@ -350,6 +350,12 @@ const Set<String> clientRuntimeNames = {
   'Filter',
   'FlagImage',
   'ForbiddenFailure',
+  'FunctionAnswered',
+  'FunctionBrokeOff',
+  'FunctionDomain',
+  'FunctionItem',
+  'FunctionNotAsked',
+  'FunctionPart',
   'FunctionExecution',
   'FunctionExecutions',
   'FunctionResponse',
@@ -1618,6 +1624,12 @@ const Set<String> serverRuntimeNames = {
   'Filter',
   'FlagImage',
   'ForbiddenFailure',
+  'FunctionAnswered',
+  'FunctionBrokeOff',
+  'FunctionDomain',
+  'FunctionItem',
+  'FunctionNotAsked',
+  'FunctionPart',
   'FunctionExecution',
   'FunctionExecutions',
   'FunctionResponse',
@@ -2291,6 +2303,7 @@ const Set<String> functionRuntimeNames = {
   'HttpScheme', 'HttpSchemeExtension', 'Middleware', 'PathPattern', //
   'PathSegment', 'PrettyToStringMixin', 'ResponseHook', 'RouteError', //
   'RouteHandler', 'RouteRequest', 'RouteResponse', 'RouteResponseType', //
+  'ServerEvent', //
   // What the package re-exports of `dart_appwrite`, for permissions.
   'ID', 'Permission', 'Role', //
   // What every generated file of a function package imports besides.

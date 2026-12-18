@@ -659,7 +659,7 @@ void main() {
         allOf([
           contains('Option<Account>callerAccount=constOption.none(),'),
           contains(
-            'userJwt:Option.fromNullable(context.req.headers.userJwt),',
+            'userJwt:Option.fromNullable(request.callerJwt),',
           ),
           contains('callerAccount:server.asUser.map(Account.new),'),
           contains(

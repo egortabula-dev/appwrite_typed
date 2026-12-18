@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/enums.dart';
 import 'package:appwrite/models.dart' as models;
+import 'package:appwrite_typed_core/appwrite_typed_core.dart';
+import 'package:fpdart/fpdart.dart';
+import 'package:http/http.dart' as http;
 
 /// What a function is asked under [FakeFunctions].
 final class FakeFunctionCall {
@@ -95,6 +99,22 @@ final class FakeFunctions implements Functions {
 
   /// What the functions were asked, in order.
   List<FakeFunctionCall> get calls => List.unmodifiable(_calls);
+
+  /// The domain of the function [functionId]: what a generated client with
+  /// routes that answer in parts takes as `domain`. [jwt] is the token of
+  /// the user, as in [FunctionDomain].
+  ///
+  /// The answer of the function comes at once and not in parts: a body of
+  /// `text/event-stream` gives its items one after another. As the server
+  /// does, it drops the headers `x-appwrite-*` the caller sends.
+  FunctionDomain domain(
+    String functionId, {
+    Option<Future<Option<String>> Function()> jwt = const Option.none(),
+  }) => FunctionDomain(
+    Uri.parse('https://function.test'),
+    jwt: jwt,
+    client: Some(_FakeDomain(this, functionId)),
+  );
 
   /// Not available: the fake talks to no server.
   @override
@@ -248,6 +268,50 @@ final class FakeFunctions implements Functions {
       errors: '',
       duration: 0,
       scheduledAt: scheduledAt,
+    );
+  }
+}
+
+/// Sends what is asked of a domain to a function of [FakeFunctions].
+final class _FakeDomain extends http.BaseClient {
+  _FakeDomain(this._functions, this._functionId);
+
+  final FakeFunctions _functions;
+  final String _functionId;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    final body = await request.finalize().bytesToString();
+    final url = request.url;
+    final models.Execution execution;
+    try {
+      execution = await _functions.createExecution(
+        functionId: _functionId,
+        method: ExecutionMethod.values.firstWhere(
+          (method) => method.value == request.method,
+        ),
+        path: url.hasQuery ? '${url.path}?${url.query}' : url.path,
+        body: body.isEmpty ? null : body,
+        headers: {
+          for (final MapEntry(:key, :value) in request.headers.entries)
+            if (!key.toLowerCase().startsWith('x-appwrite-')) key: value,
+        },
+      );
+    } on AppwriteException catch (error) {
+      return http.StreamedResponse(
+        const Stream.empty(),
+        error.code ?? 500,
+        headers: const {'content-type': 'text/html'},
+      );
+    }
+    return http.StreamedResponse(
+      Stream.value(utf8.encode(execution.responseBody)),
+      execution.responseStatusCode,
+      headers: {
+        for (final header in execution.responseHeaders)
+          header.name.toLowerCase(): header.value,
+        'x-appwrite-execution-id': execution.$id,
+      },
     );
   }
 }

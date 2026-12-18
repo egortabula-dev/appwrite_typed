@@ -181,6 +181,46 @@ void main() {
       );
     });
 
+    test('serves an answer in parts: the route returns a Stream, and a '
+        'browser may send its token', () {
+      // Act
+      final files = functionPackage('''
+  reports:
+    package: {}
+    cors: {origins: ['*']}
+    routes:
+      follow:
+        method: GET
+        path: /follow
+        output: {stream: Report}
+        errors:
+          404: NotFound
+      count: {method: GET, path: /count, output: {stream: int}}
+''').files;
+
+      // Assert
+      final routes = _squashed(files['lib/src/generated/routes.dart']!);
+      expect(routes, contains('Stream<Report>follow(RouteRequestrequest);'));
+      expect(
+        files['lib/src/generated/routes.dart'],
+        contains('Refuses by throwing [FollowError] before the first value.'),
+      );
+      final router = _squashed(files['lib/src/generated/router.dart']!);
+      expect(
+        router,
+        contains('_parts(routes.follow(request),(item)=>item.toMap())'),
+      );
+      expect(router, contains('_parts(routes.count(request),(item)=>item)'));
+      expect(
+        router,
+        contains("'access-control-allow-headers':'authorization,content-type'"),
+      );
+      expect(
+        router,
+        contains("'access-control-expose-headers':'x-appwrite-execution-id'"),
+      );
+    });
+
     test('serves a route with a last segment that can be left out on '
         'both paths, and a raw body unread', () {
       // Act
@@ -567,7 +607,7 @@ void main() {
       expect(pubspec, contains('sdk: ^3.8.0'));
       expect(
         pubspec,
-        contains('appwrite_functions_router: ^0.4.0\n'),
+        contains('appwrite_functions_router: ^0.5.0\n'),
       );
       expect(pubspec, contains('dart_mappable: ^4.10.0'));
       expect(pubspec, isNot(contains('appwrite_typed:')));
@@ -732,11 +772,11 @@ void main() {
       (
         'a router of another version',
         (String pubspec) => pubspec.replaceFirst(
-          'appwrite_functions_router: ^0.4.0',
+          'appwrite_functions_router: ^0.5.0',
           'appwrite_functions_router: ^0.1.0',
         ),
         '`appwrite_functions_router` is `^0.1.0`, and the code is written '
-            'for `^0.4.0`',
+            'for `^0.5.0`',
       ),
       (
         'no builder of the models',
@@ -1049,7 +1089,7 @@ packages:
         '      path: packages/appwrite_functions_router',
         '      url: https://x.test/r.git',
       ].join('\n'),
-      ' ^0.4.1',
+      ' ^0.5.1',
     ]) {
       test('takes the router from wherever the pubspec says: $source', () {
         // Arrange
@@ -1060,7 +1100,7 @@ packages:
         );
         pubspec.writeAsStringSync(
           pubspec.readAsStringSync().replaceFirst(
-            ' ^0.4.0',
+            ' ^0.5.0',
             source,
           ),
         );
@@ -1078,7 +1118,7 @@ packages:
         p.join(directory.path, 'reports_function', 'pubspec.yaml'),
       );
       pubspec.writeAsStringSync(
-        '${pubspec.readAsStringSync().replaceFirst(' ^0.4.0', ' ^0.3.0')}'
+        '${pubspec.readAsStringSync().replaceFirst(' ^0.5.0', ' ^0.3.0')}'
         'dependency_overrides:\n'
         '  appwrite_functions_router:\n'
         '    path: ../router\n',

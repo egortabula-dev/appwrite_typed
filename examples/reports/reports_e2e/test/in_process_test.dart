@@ -54,8 +54,10 @@ final class _Unfinished extends ReportsRoutesImpl {
       throw UnimplementedError('getTags');
 }
 
-ReportsFunctionClient _client(FakeFunctions functions) =>
-    ReportsFunctionClient(functions: functions);
+ReportsFunctionClient _client(FakeFunctions functions) => ReportsFunctionClient(
+  functions: functions,
+  domain: functions.domain('reports'),
+);
 
 void main() {
   group('the generated client against the generated function', () {

@@ -30,6 +30,7 @@ import 'package:appwrite/appwrite.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:http/io_client.dart';
 import 'package:reports_client/reports_client.dart';
 import 'package:reports_function/reports_function.dart' show reportsScopes;
 
@@ -52,7 +53,8 @@ final String _database =
 Map<String, Object?> _settings(List<String> scopes) => {
   'name': 'reports_function live test',
   'runtime': 'dart-3.11',
-  'execute': <String>[],
+  // A call through the domain of the function is a guest's.
+  'execute': ['any'],
   'timeout': 15,
   'logging': true,
   'entrypoint': 'lib/main.dart',
@@ -81,7 +83,39 @@ ReportsFunctionClient _client() => ReportsFunctionClient(
         .setProject(_project)
         .addHeader('X-Appwrite-Key', _key!),
   ),
+  domain: _domain,
 );
+
+/// The domain the function gets for the test, on sslip.io, whose names
+/// resolve to the address written in them.
+late final FunctionDomain _domain;
+String? _rule;
+
+/// Gives the function its domain. Nobody made a certificate for it yet, so
+/// the client takes the one the server has.
+Future<void> _addDomain() async {
+  final server = await InternetAddress.lookup(
+    Uri.parse(_endpoint).host,
+    type: InternetAddressType.IPv4,
+  );
+  final name =
+      '${_database.replaceAll('_', '-')}.${server.first.address}.sslip.io';
+  final rule =
+      (await _call('POST', '/proxy/rules/function', {
+            'domain': name,
+            'functionId': _functionId,
+          }))!
+          as Map<String, dynamic>;
+  _rule = rule[r'$id'] as String;
+  _domain = FunctionDomain(
+    Uri.parse('https://$name'),
+    client: Some(
+      IOClient(
+        HttpClient()..badCertificateCallback = (_, host, _) => host == name,
+      ),
+    ),
+  );
+}
 
 void main() {
   var created = false;
@@ -118,9 +152,11 @@ void main() {
     created = true;
     final deployed = await _awgen(['deploy']);
     expect(deployed.stdout, contains('Created the function reports'));
+    await _addDomain();
   });
 
   tearDownAll(() async {
+    if (_rule case final rule?) await _call('DELETE', '/proxy/rules/$rule');
     if (created) {
       try {
         await _call('DELETE', '/functions/$_functionId');
@@ -139,6 +175,22 @@ void main() {
       region: _region,
       describeExecution: _describeExecution,
     );
+
+    test('followLines gives each line when the function has it', () async {
+      // Arrange
+      final watch = Stopwatch();
+      final at = <Duration>[];
+
+      // Act
+      await for (final _ in _client().followLines(reportId: 'r1')) {
+        watch.start();
+        at.add(watch.elapsed);
+      }
+
+      // Assert: 600 ms between the lines of the function.
+      expect(at, hasLength(3));
+      expect(at.last, greaterThan(const Duration(milliseconds: 900)));
+    });
 
     test('a second deploy has nothing to do', () async {
       // Act

@@ -85,6 +85,16 @@ abstract class ReportsRoutes {
   /// Refuses by throwing [DeleteReportError].
   FutureOr<void> deleteReport(RouteRequest request, {required String reportId});
 
+  /// `GET /reports/$reportId/lines`. Answers in parts: each value of the stream
+  /// is sent as it comes to a caller on the domain of the function, for 60
+  /// seconds at most. An error after the first value breaks the answer off.
+  ///
+  /// Refuses by throwing [FollowLinesError] before the first value.
+  Stream<ReportLine> followLines(
+    RouteRequest request, {
+    required String reportId,
+  });
+
   /// `GET /tags`.
   FutureOr<List<String>> getTags(RouteRequest request);
 

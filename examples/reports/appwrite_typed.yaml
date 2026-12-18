@@ -77,6 +77,12 @@ functions:
         path: /reports/$reportId
         errors:
           404: NotFound
+      followLines:               # строки отчёта по одной, пока он готовится
+        method: GET
+        path: /reports/$reportId/lines
+        output: {stream: ReportLine}
+        errors:
+          404: NotFound
       getTags:
         method: GET
         path: /tags

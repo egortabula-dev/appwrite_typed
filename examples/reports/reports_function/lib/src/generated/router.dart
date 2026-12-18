@@ -2,6 +2,8 @@
 // Do not edit by hand: the next run overwrites this file.
 // dart format off
 
+import 'dart:async';
+import 'dart:convert';
 import 'package:appwrite_functions_router/appwrite_functions_router.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:reports_function/src/generated/clients/models/models.dart';
@@ -52,6 +54,12 @@ FunctionRouter buildReportsRouter(ReportsRoutes routes) {
     ..delete('/reports/:reportId', (request) async {
       await routes.deleteReport(request, reportId: request.param('reportId'));
       return const RouteResponse.empty();
+    })
+    ..get('/reports/:reportId/lines', (request) async {
+      return _parts(
+        routes.followLines(request, reportId: request.param('reportId')),
+        (item) => item.toMap(),
+      );
     })
     ..get('/tags', (request) async {
       final output = await routes.getTags(request);
@@ -104,3 +112,19 @@ T _read<T>(T Function() read) {
 String _header(RouteRequest request, String name) =>
     request.header(name) ??
     (throw RouteError.badRequest('The header `$name` is required.'));
+
+/// The answer whose parts are [items], as events with the JSON of each. The
+/// last event says that the answer is whole: a connection can close before
+/// it as if all were well.
+RouteResponse _parts<T>(Stream<T> items, Object? Function(T item) toJson) =>
+    RouteResponse.events(
+      items.transform(
+        StreamTransformer.fromHandlers(
+          handleData: (item, sink) =>
+              sink.add(ServerEvent(jsonEncode(toJson(item)))),
+          handleDone: (sink) => sink
+            ..add(ServerEvent('', event: 'end'))
+            ..close(),
+        ),
+      ),
+    );

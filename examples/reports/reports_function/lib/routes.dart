@@ -70,6 +70,23 @@ class ReportsRoutesImpl extends ReportsRoutes {
     if (reportId == 'missing') throw const DeleteReportError.notFound();
   }
 
+  /// The lines of a report, one by one as they are ready. The reports
+  /// `missing` and `broken` stand for a refusal and for a failure midway.
+  @override
+  Stream<ReportLine> followLines(
+    RouteRequest request, {
+    required String reportId,
+  }) async* {
+    if (reportId == 'missing') throw const FollowLinesError.notFound();
+    for (final (index, title) in const ['first', 'second', 'third'].indexed) {
+      if (index > 0) {
+        if (reportId == 'broken') throw StateError('No more lines.');
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+      }
+      yield ReportLine(title: '$reportId: $title', amount: index + 0.5);
+    }
+  }
+
   @override
   FutureOr<List<String>> getTags(RouteRequest request) =>
       ['daily', 'weekly', 'monthly'].take(env.reportsMaxLines).toList();

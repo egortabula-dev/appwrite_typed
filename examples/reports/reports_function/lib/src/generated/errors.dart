@@ -33,6 +33,13 @@ final class DeleteReportError extends RouteError {
     : super(404, type: 'not_found', message: message);
 }
 
+/// What `followLines` refuses with: throw one of these from its method.
+final class FollowLinesError extends RouteError {
+  /// 404.
+  const FollowLinesError.notFound([String? message])
+    : super(404, type: 'not_found', message: message);
+}
+
 /// What `grantReader` refuses with: throw one of these from its method.
 final class GrantReaderError extends RouteError {
   /// 404.
