@@ -221,6 +221,14 @@ router.use(requireUser(allow: (req, userId) => admins.contains(userId)));
 
 // For calls from another backend: 401 without the header, 403 when it is wrong.
 router.use(requireSecret(Platform.environment['REPORTS_SECRET'] ?? ''));
+
+// For a webhook of Appwrite with its username and password set: 401 otherwise.
+router.post('/webhooks/appwrite', onWebhook, middleware: [
+  requireBasicAuth(
+    username: 'appwrite',
+    password: Platform.environment['WEBHOOK_PASSWORD'] ?? '',
+  ),
+]);
 ```
 
 `requireSecret` throws for an empty secret, so an unset variable makes every
@@ -228,6 +236,13 @@ execution fail instead of letting through anyone who sends an empty header.
 It reads `x-function-secret` unless told otherwise. There is no guard on
 `x-appwrite-key`: Appwrite sends that key to every execution, whoever called
 it.
+
+`requireBasicAuth` is how a function tells a webhook of Appwrite from a
+forged call. There is no check of `x-appwrite-webhook-signature-256`, because
+a function never gets it: Appwrite drops every `x-appwrite-*` header sent to
+the domain of a function, its own webhooks' included. A function of the same
+project needs no webhook: subscribe it to the event and take it in
+`onEvent`.
 
 ## Groups, mounting and API versions
 
@@ -395,6 +410,9 @@ temporary user and a temporary database, and deletes them all. Run it with `APPW
 - On the domain, a redirect, a refusal with its headers and an encoded path
   arrive as through the API; the preflight of a browser reaches the function,
   and the CORS headers are the function's alone.
+- A webhook of Appwrite sent to the domain arrives with its username and
+  password, and without `x-appwrite-webhook-signature-256` and the other
+  `x-appwrite-webhook-*` headers; one with a wrong password is refused.
 - A function subscribed to `users.*` gets `users.<id>.create` and
   `users.<id>.update.name`, and `onEvent('users.*')` takes the second.
 - A function subscribed to `tablesdb.*.tables.*.rows.*.create` gets

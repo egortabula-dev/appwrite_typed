@@ -106,6 +106,11 @@ Parsing the body from `bodyText` rather than `bodyJson` is worth doing when
 you need to tell "not JSON" from "JSON without the field" — the two are
 different mistakes, and the caller deserves to know which one it made.
 
+The runtime's `context.req.raw`, a `shelf` request, has no counterpart here.
+The runtime reads the whole body, 20 MB at most, before it calls the
+function, so `raw` gives neither a stream of an upload nor a larger one:
+`bodyBinary` is the same bytes.
+
 ## Headers
 
 `ctx.req.headers` — the Appwrite-specific headers, typed.

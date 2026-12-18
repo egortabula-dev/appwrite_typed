@@ -2,9 +2,9 @@
 
 How a route refuses (`RouteError`), what the caller receives, what happens to
 any other exception, and how code runs around handlers: middleware,
-`onRequest` and `onResponse`, the guards `requireUser` and `requireSecret`,
-and `beforeSend` hooks for every answer (CORS). Read this when a function
-must answer 4xx/5xx, protect routes, or add headers.
+`onRequest` and `onResponse`, the guards `requireUser`, `requireSecret` and
+`requireBasicAuth`, and `beforeSend` hooks for every answer (CORS). Read this
+when a function must answer 4xx/5xx, protect routes, or add headers.
 
 ## Contents
 
@@ -19,6 +19,7 @@ must answer 4xx/5xx, protect routes, or add headers.
 - Order of middleware
 - Guard: a signed-in caller, `requireUser`
 - Guard: another backend, `requireSecret`
+- Guard: a webhook of Appwrite, `requireBasicAuth`
 - Hand values to the handler: `attributes`
 - Every answer: `beforeSend`, CORS
 - Not supported / limits
@@ -288,6 +289,31 @@ final FunctionRouter _router = buildRouter(
   the function.
 - Never guard on `x-appwrite-key` (`headers.apiKey`): Appwrite sends a
   dynamic key to every execution, whoever called.
+
+## Guard: a webhook of Appwrite, `requireBasicAuth`
+
+```dart
+router.post(
+  '/webhooks/appwrite',
+  onWebhook,
+  middleware: [
+    requireBasicAuth(username: 'appwrite', password: webhookPassword),
+  ],
+);
+```
+
+<!-- app-names: onWebhook webhookPassword -->
+
+- It checks `authorization: Basic ...`, which Appwrite sends when the webhook
+  has a username and a password (`authUsername` and `authPassword` in the
+  API). 401 with `www-authenticate` when it is missing or wrong.
+- **Do not write a check of `x-appwrite-webhook-signature-256`** in a
+  function: Appwrite drops every `x-appwrite-*` header sent to the domain of
+  a function, so the signature, its timestamp and the delivery id never
+  arrive (checked on 2.8.0), and every webhook would be refused.
+- An empty username or password, or a username with a colon, throws
+  `ArgumentError` when the guard is built, as `requireSecret('')` does.
+- When to use a webhook at all: recipes.md, "Take a webhook of Appwrite".
 - The secret lives only in the function's variables and the caller's
   configuration. Do not log it, put it in a test fixture that is committed
   with a real value, or echo it in a command.
@@ -346,7 +372,7 @@ router
 ## Not supported / limits
 
 - No built-in rate limiting, CORS, request ids, auth by JWT verification,
-  webhook signature check or body schema validation: write a middleware (a
+  body signature check or body schema validation: write a middleware (a
   few lines each, as above and in recipes.md).
 - No guard on `x-appwrite-key` by design.
 - `onResponse` and code after `await next(req)` do not see refusals; use
