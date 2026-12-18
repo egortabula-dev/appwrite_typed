@@ -445,6 +445,9 @@ class FunctionSpec {
   /// Whether the router of the function logs a line per execution.
   final bool logsRequests;
 
+  /// Whether a route of the function answers in parts.
+  bool get streams => routes.any((route) => route.streamed);
+
   /// Which web pages may call the function from a browser: `cors`, or null
   /// when the router answers no preflight and adds no CORS headers.
   final CorsSpec? cors;
@@ -637,6 +640,7 @@ class RouteSpec {
     this.status,
     this.statuses = const [],
     this.rawInput = false,
+    this.streamed = false,
     this.span,
   });
 
@@ -771,12 +775,34 @@ class RouteSpec {
       SpecScalar(value: 'redirect') => true,
       _ => false,
     };
+    final items = switch (yaml['output']) {
+      final SpecMap node => (node.map(
+        '$at, `output`',
+      )..keys(const {'list', 'stream'}))['stream'],
+      _ => null,
+    };
+    if (items != null && (yaml['output']! as SpecMap).contains('list')) {
+      yaml['output']!.fail('$at: `output` is a `list` or a `stream`.');
+    }
     final output = switch (yaml['output']) {
       null => null,
       _ when redirect => null,
+      _ when items != null => _item('$at, `output`', items),
       final node => value('$at, `output`', node),
     };
     final statusNode = yaml['status'];
+    if (items != null) {
+      if (statusNode != null) {
+        statusNode.fail(
+          '$at: an answer in parts is always 200, so it takes no `status`.',
+        );
+      }
+      if (method == 'HEAD') {
+        yaml['output']!.fail(
+          '$at: the answer to a `HEAD` request has no body to send in parts.',
+        );
+      }
+    }
     if (redirect && statusNode is SpecList) {
       statusNode.fail(
         '$at: a redirect answers with one status. A list of statuses is for '
@@ -834,6 +860,7 @@ class RouteSpec {
       status: status,
       statuses: statuses,
       rawInput: rawInput,
+      streamed: items != null,
       span: name.span,
     );
   }
@@ -920,6 +947,19 @@ class RouteSpec {
   /// The statuses a redirect can answer with.
   static const redirectStatuses = [301, 302, 303, 307, 308];
 
+  /// Reads what each part of an answer holds at [at]: the name of a struct,
+  /// or a plain value.
+  static JsonSpec _item(String at, SpecNode node) {
+    final type = node.name();
+    if (!isStructName(type) && !structScalars.containsKey(type)) {
+      node.fail(
+        '$at: a stream gives ${structScalars.keys.join(', ')} or objects of '
+        'a struct, named in UpperCamelCase. `$type` is neither.',
+      );
+    }
+    return JsonSpec(type: type, isList: false, span: node.span);
+  }
+
   /// Reads what a route takes or answers at [at]: the name of a struct, or
   /// `{list: ...}` of structs or plain values.
   static JsonSpec value(String at, SpecNode node) {
@@ -994,6 +1034,11 @@ class RouteSpec {
   /// client sends a string with its `content-type`, the function reads
   /// `request.text`, `request.bytes` or `request.form`.
   final bool rawInput;
+
+  /// Whether the route answers in parts (`output: {stream: ...}`): [output]
+  /// is then what each part holds. The client calls it through the domain
+  /// of the function.
+  final bool streamed;
 
   /// Whether the route answers with a redirect (`output: redirect`): the
   /// function returns where to, the client reads it from `location`.

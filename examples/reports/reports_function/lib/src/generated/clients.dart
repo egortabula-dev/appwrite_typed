@@ -66,7 +66,9 @@ final class ReportsClients {
   /// environment has no endpoint or project of a function.
   ///
   /// When a signed-in user called the function, [caller] acts as them with
-  /// the token in `x-appwrite-user-jwt`.
+  /// the token Appwrite gives the function, or the one the caller sent in
+  /// `authorization: Bearer` through the domain of the function: a call made
+  /// with it fails when the token is not good.
   factory ReportsClients.forExecution(
     RouteRequest request, {
     Option<ClientObserver> observer = const Option.none(),
@@ -77,7 +79,7 @@ final class ReportsClients {
       endpoint: context.env.apiEndpoint,
       project: context.env.projectId,
       apiKey: context.req.headers.apiKey,
-      userJwt: Option.fromNullable(context.req.headers.userJwt),
+      userJwt: Option.fromNullable(request.callerJwt),
     ).fold((failure) => throw failure, (server) => server);
     return ReportsClients(
       tablesDB: TablesDB(server.client),

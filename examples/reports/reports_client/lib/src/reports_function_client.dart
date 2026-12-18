@@ -18,8 +18,12 @@ import 'package:reports_client/src/models/models.dart';
 /// answers, as `Malformed` and `UnknownStatus`.
 class ReportsFunctionClient {
   /// Creates a [ReportsFunctionClient].
+  ///
+  /// The routes that answer in parts are called through `domain`, the domain
+  /// of the function: the executions API gives no answer in parts.
   ReportsFunctionClient({
     required Functions functions,
+    required this._domain,
     this._observer = const Option.none(),
     this._timeout = const Some(defaultExecutionTimeout),
   }) : _executions = FunctionExecutions(functions, functionId: 'reports');
@@ -32,6 +36,8 @@ class ReportsFunctionClient {
   final Option<Duration> _timeout;
 
   final FunctionExecutions _executions;
+
+  final FunctionDomain _domain;
 
   /// Builds a report for the period and, when asked, sends it by email.
   ///
@@ -104,6 +110,32 @@ class ReportsFunctionClient {
         const ClientCall(
           client: 'ReportsFunctionClient',
           method: 'deleteReport',
+          targetKind: CallTargetKind.function,
+          target: 'reports',
+        ),
+      );
+
+  /// Calls `GET /reports/$reportId/lines` of the function `reports` and reads
+  /// its answer in parts.
+  ///
+  /// Asks the function when the stream is listened to, through its domain, and
+  /// gives each part of the answer as it comes. The stream ends when the
+  /// function has said all; after a failure it ends too, and it never emits an
+  /// error. Cancelling it closes the connection.
+  Stream<Either<FollowLinesException, ReportLine>> followLines({
+    required String reportId,
+  }) => _domain
+      .call(
+        method: 'GET',
+        path: '/reports/${Uri.encodeComponent(reportId)}/lines',
+        timeout: _timeout,
+      )
+      .map(FollowLinesException.fromPart)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'ReportsFunctionClient',
+          method: 'followLines',
           targetKind: CallTargetKind.function,
           target: 'reports',
         ),

@@ -1953,13 +1953,26 @@
                   ]
                 },
                 "output": {
-                  "description": "What a 2xx answer carries, or `redirect`: the function returns a `Uri` and answers with a redirect to it, which the method returns. Without it the method answers with `unit` and reads nothing.",
+                  "description": "What a 2xx answer carries, or `redirect`: the function returns a `Uri` and answers with a redirect to it, which the method returns; or `{stream: ...}`: the function returns a `Stream` and each value is sent as it comes, through the domain of the function only, for 60 seconds at most, and the method returns a `Stream` too. Without it the method answers with `unit` and reads nothing.",
                   "oneOf": [
                     {
                       "$ref": "#/$defs/functionValue"
                     },
                     {
                       "const": "redirect"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "stream"
+                      ],
+                      "properties": {
+                        "stream": {
+                          "type": "string",
+                          "description": "What each part of the answer holds: `string`, `int`, `double`, `bool`, or an object of a struct."
+                        }
+                      }
                     }
                   ]
                 },

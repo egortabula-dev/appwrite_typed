@@ -1201,6 +1201,7 @@ UsedClients _usedClients(
       other,
       package,
       server: true,
+      streams: false,
     ).entries) {
       final moved = '$to${path.substring(from.length)}';
       if (files.containsKey(moved)) {

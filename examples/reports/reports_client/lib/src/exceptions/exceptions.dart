@@ -5,6 +5,7 @@
 export 'count_view_exception.dart';
 export 'create_report_exception.dart';
 export 'delete_report_exception.dart';
+export 'follow_lines_exception.dart';
 export 'get_report_exception.dart';
 export 'get_tags_exception.dart';
 export 'get_views_exception.dart';

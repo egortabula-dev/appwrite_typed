@@ -11,19 +11,28 @@ import 'package:appwrite_typed_gen/src/spec.dart';
 ///
 /// For a package with `target: server` when [server]: the client then
 /// reads every execution, whoever started it, and deletes them.
+///
+/// A client inside a function knows no domain of another, so there
+/// [streams] is false and the routes that answer in parts are left out.
 Map<String, String> emitFunction(
   FunctionSpec function,
   String package, {
   bool server = false,
+  bool streams = true,
 }) => {
-  for (final route in function.routes)
+  for (final route in _routesOf(function, streams: streams))
     'lib/src/exceptions/${snake(route.name)}_exception.dart': _emitFamily(
       function,
       route,
       package,
     ),
   'lib/src/${snake(function.client)}.dart': observe(
-    _emitClient(function, package, server: server),
+    _emitClient(
+      function,
+      package,
+      server: server,
+      routes: _routesOf(function, streams: streams),
+    ),
     clients: {
       function.client: ObservedTarget(
         kind: 'function',
@@ -34,6 +43,11 @@ Map<String, String> emitFunction(
     publicNamed: server,
   ),
 };
+
+List<RouteSpec> _routesOf(FunctionSpec function, {required bool streams}) => [
+  for (final route in function.routes)
+    if (streams || !route.streamed) route,
+];
 
 /// The names of the classes the family of [route] declares.
 List<String> familyNames(RouteSpec route) {
@@ -52,7 +66,7 @@ String dartType(JsonSpec value) {
 
 /// The Dart that reads [value] from the decoded JSON `json`.
 String _decode(JsonSpec value) => switch (value) {
-  JsonSpec(isList: false, :final type) =>
+  JsonSpec(isList: false, struct: _?, :final type) =>
     '$type.fromMap(json! as Map<String, dynamic>)',
   JsonSpec(isList: true, struct: final struct?) =>
     '[for (final item in json! as List<Object?>) '
@@ -114,6 +128,8 @@ final class _Variant {
   static List<_Variant> of(RouteSpec route) {
     final decodes =
         route.output != null || route.errors.any((e) => e.body != null);
+    final brokeOff = route.streamed ? ', or its answer broke off' : '';
+    final lost = route.streamed ? ', or the connection was lost' : '';
     return [
       for (final error in route.errors)
         _Variant(
@@ -189,13 +205,14 @@ final class _Variant {
         fields: [(type: 'int', name: 'statusCode', doc: null)],
       ),
       if (!route.isAsync) ...[
-        const _Variant(
+        _Variant(
           'DidNotFinish',
           doc:
-              'The function did not answer: it threw, or it ran out of its '
-              'time. What went wrong is in the logs of the execution, which '
+              'The function did not answer$brokeOff: it threw, or it ran out '
+              'of its time$lost. What went wrong is in the logs of the '
+              'execution, which '
               'only the console and a server key see.',
-          fields: [
+          fields: const [
             (
               type: 'ExecutionId',
               name: 'executionId',
@@ -323,6 +340,9 @@ String _emitFamily(FunctionSpec function, RouteSpec route, String package) {
 
   final success = switch (route.output) {
     null => 'const Right(unit)',
+    // Not the stream the route answers with: the function is another one.
+    _ when route.streamed =>
+      'Left(${family}UnknownStatus(response.statusCode, response.body))',
     _ => 'response.decode(_output).mapLeft(${family}Malformed.new)',
   };
   final refusals = [
@@ -355,10 +375,27 @@ String _emitFamily(FunctionSpec function, RouteSpec route, String package) {
       ? 'FunctionResponse(statusCode: >= 300 && < 400, :final location?) => '
             'Right(location)'
       : 'FunctionResponse(statusCode: >= 200 && < 300) => $success';
-  final fromResponse = route.isAsync
+  final fromPart = !route.streamed
       ? ''
       : '''
 
+  /// Reads one part of the answer of the function: an item, or why there are
+  /// no more.
+  static Either<${family}Exception, $output> fromPart(FunctionPart part) =>
+      switch (part) {
+        final FunctionItem item =>
+          item.decode(_output).mapLeft(${family}Malformed.new),
+        FunctionAnswered(:final response) => fromResponse(response),
+        FunctionBrokeOff(:final executionId) => Left(
+          ${family}DidNotFinish(executionId),
+        ),
+        FunctionNotAsked(:final failure) => Left(fromFailure(failure)),
+      };
+''';
+  final fromResponse = route.isAsync
+      ? ''
+      : '''
+$fromPart
   /// Reads the answer of the function: what it returned, or the refusal its
   /// status stands for.
   static Either<${family}Exception, $output> fromResponse(
@@ -414,9 +451,26 @@ String _emitClient(
   FunctionSpec function,
   String package, {
   required bool server,
+  required List<RouteSpec> routes,
 }) {
-  final hasInput = function.routes.any((route) => route.input != null);
-  final usesStructs = function.values.any((value) => value.struct != null);
+  final streams = routes.any((route) => route.streamed);
+  final domainDoc = streams
+      ? '\n  ///\n  /// The routes that answer in parts are called through `domain`, '
+            'the domain\n  /// of the function: the executions API gives no '
+            'answer in parts.'
+      : '';
+  // Dart 3.8, which the packages of the server keep to, has no private
+  // named parameters.
+  final (domainParameter, domainInitializer) = switch ((streams, server)) {
+    (false, _) => ('', ''),
+    (true, false) => (', required this._domain', ''),
+    (true, true) => (', required FunctionDomain domain', ', _domain = domain'),
+  };
+  final domainField = streams ? '\n  final FunctionDomain _domain;\n' : '';
+  final hasInput = routes.any((route) => route.input != null);
+  final usesStructs = routes
+      .expand((route) => [?route.input, ?route.output])
+      .any((value) => value.struct != null);
   final pageDoc = server
       ? '''
   /// Reads a page of the executions of the function, whoever started them,
@@ -427,7 +481,7 @@ String _emitClient(
   /// matching every filter in [where]: `ExecutionFields` names what they
   /// can be filtered and sorted by.''';
   final methods = [
-    for (final route in function.routes) _emitMethod(function, route),
+    for (final route in routes) _emitMethod(function, route),
     '''
   /// Reads the execution [executionId] of the function: whether it has run
   /// and the status the function answered with. The answer itself is not
@@ -501,11 +555,11 @@ ${imports([
     'package:appwrite/appwrite.dart',
     // `dart_appwrite.dart` does not export the enums, as `appwrite.dart`
     // does.
-    if (server && function.routes.isNotEmpty) 'package:appwrite/enums.dart',
+    if (server && routes.any((route) => !route.streamed)) 'package:appwrite/enums.dart',
     'package:appwrite_typed/appwrite_typed.dart',
     'package:fpdart/fpdart.dart',
     // A function that only takes row events has no route to fail.
-    if (function.routes.isNotEmpty) 'package:$package/src/exceptions/exceptions.dart',
+    if (routes.isNotEmpty) 'package:$package/src/exceptions/exceptions.dart',
     if (usesStructs) 'package:$package/src/models/models.dart',
   ])}
 
@@ -516,15 +570,15 @@ ${imports([
 /// none of it: when the function and the spec disagree, it shows in the
 /// answers, as `Malformed` and `UnknownStatus`.
 class ${function.client} {
-  /// Creates ${article(function.client)} [${function.client}].
-  ${function.client}({required Functions functions})
+  /// Creates ${article(function.client)} [${function.client}].$domainDoc
+  ${function.client}({required Functions functions$domainParameter})
     : _executions = FunctionExecutions(
         functions,
         functionId: ${literal(function.id)},
-      );
+      )$domainInitializer;
 
   final FunctionExecutions _executions;
-
+$domainField
 ${methods.join('\n\n')}
 }
 ''';
@@ -560,19 +614,26 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
         ].join(),
   ];
   final arguments = [
-    'method: ExecutionMethod.${_sdkMethod(route.method)}',
+    if (route.streamed)
+      'method: ${literal(route.method)}'
+    else
+      'method: ExecutionMethod.${_sdkMethod(route.method)}',
     'path: ${_path(route)}',
     if (route.input case final input?)
       'body: Some(jsonEncode(${_encode(input)}))',
     if (route.rawInput) 'body: Some(input)',
     if (headers.isNotEmpty) 'headers: {${headers.join(' ')}}',
     if (route.isAsync) 'at: at',
+    if (route.streamed) 'timeout: _timeout',
   ].join(', ');
   final doc = route.doc.isNotEmpty
       ? route.doc
       : route.isAsync
       ? 'Starts ${_call(route)} of the function `${function.id}` and returns '
             'at once, with the id of the execution.'
+      : route.streamed
+      ? 'Calls ${_call(route)} of the function `${function.id}` and reads its '
+            'answer in parts.'
       : 'Calls ${_call(route)} of the function `${function.id}` and waits '
             'for its answer.';
   const asyncNote =
@@ -589,7 +650,13 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
   const rawNote =
       'Sends [input] as the body as it is, with [contentType] as its '
       '`content-type`.';
+  const streamNote =
+      'Asks the function when the stream is listened to, through its domain, '
+      'and gives each part of the answer as it comes. The stream ends when '
+      'the function has said all; after a failure it ends too, and it never '
+      'emits an error. Cancelling it closes the connection.';
   final notes = [
+    if (route.streamed) streamNote,
     if (route.rawInput) rawNote,
     ?headerNote,
     if (route.isAsync) asyncNote,
@@ -607,9 +674,13 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
       : route.output == null
       ? 'Unit'
       : dartType(route.output!);
+  final result = route.streamed
+      ? 'Stream<Either<$family, $returns>> ${route.name}$signature => '
+            '_domain.call($arguments).map($family.fromPart)'
+      : 'TaskEither<$family, $returns> ${route.name}$signature => $body';
   return '''
 ${docComment([doc, ...notes].join('\n\n'), indent: 2).split('\n').map((line) => '  $line').join('\n')}
-  TaskEither<$family, $returns> ${route.name}$signature => $body;''';
+  $result;''';
 }
 
 /// The name of the value of `ExecutionMethod` of the SDK for [method]:

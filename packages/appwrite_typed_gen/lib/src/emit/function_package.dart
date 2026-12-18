@@ -336,6 +336,11 @@ String _write(JsonSpec value, String variable) => switch (value) {
   _ => variable,
 };
 
+/// The Dart that turns `item`, one part of an answer, into what
+/// `jsonEncode` takes.
+String _writeItem(JsonSpec value) =>
+    value.struct == null ? 'item' : 'item.toMap()';
+
 /// What a route is called by in the docs: `POST /reports`.
 String _call(RouteSpec route) => '`${route.method} ${route.path}`';
 
@@ -363,7 +368,8 @@ String _signature(RouteSpec route) {
       ? 'WithStatus<${_type(route.output!)}>'
       : _type(route.output!);
   final named = _parameters(route);
-  return 'FutureOr<$output> ${route.name}(RouteRequest request'
+  final returns = route.streamed ? 'Stream<$output>' : 'FutureOr<$output>';
+  return '$returns ${route.name}(RouteRequest request'
       '${named.isEmpty ? '' : ', {${named.join(', ')},}'})';
 }
 
@@ -373,6 +379,10 @@ String _routeDoc(RouteSpec route) {
     if (route.isAsync)
       '${_call(route)}. Started without waiting: the caller does not read the '
           'answer.'
+    else if (route.streamed)
+      '${_call(route)}. Answers in parts: each value of the stream is sent as '
+          'it comes to a caller on the domain of the function, for 60 seconds '
+          'at most. An error after the first value breaks the answer off.'
     else if (route.redirect)
       '${_call(route)}. Answers ${route.status ?? 302}, a redirect to what it '
           'returns.'
@@ -381,7 +391,12 @@ String _routeDoc(RouteSpec route) {
           '${route.statuses.join(', ')}.'
     else
       '${_call(route)}.',
-    if (route.errors.isNotEmpty) 'Refuses by throwing [${_errorClass(route)}].',
+    if (route.errors.isNotEmpty)
+      [
+        'Refuses by throwing [${_errorClass(route)}]',
+        if (route.streamed) ' before the first value',
+        '.',
+      ].join(),
   ];
   return docComment(lines.join('\n\n'), indent: 2);
 }
@@ -563,6 +578,7 @@ String _emitRouter(
     (route) => route.headers.any((header) => header.isRequired),
   );
   final uris = {
+    if (function.streams) ...{'dart:async', 'dart:convert'},
     'package:appwrite_functions_router/appwrite_functions_router.dart',
     if (readsBody) 'package:dart_mappable/dart_mappable.dart',
     // The router names a model only to read it from the body.
@@ -685,7 +701,9 @@ String _handlerBodyOf(RouteSpec route) {
   final body = [
     if (route.input case final input?)
       'final input = _read(() => ${_read(input)});',
-    if (route.redirect) ...[
+    if (route.streamed)
+      'return _parts($call, (item) => ${_writeItem(route.output!)});'
+    else if (route.redirect) ...[
       'final location = await $call;',
       'return RouteResponse.redirect(location.toString()$status);',
     ] else if (route.output case final output?
@@ -737,7 +755,7 @@ ${hasEnv ? _checkEnv : ''}
   routes.configure(router);
   return router;
 }
-${cors?.helpers ?? ''}${readsBody ? _readBody : ''}${readsObjects ? _readObject : ''}${hasRequiredHeader ? _readHeader : ''}''';
+${cors?.helpers ?? ''}${readsBody ? _readBody : ''}${readsObjects ? _readObject : ''}${hasRequiredHeader ? _readHeader : ''}${function.streams ? _sendParts : ''}''';
 }
 
 const _checkEnv = '''
@@ -771,6 +789,25 @@ Map<String, dynamic> _object(Object? value) => value is Map<String, dynamic>
     : throw const RouteError.badRequest(
         'The body holds a value that is not an object.',
       );
+''';
+
+const _sendParts = '''
+
+/// The answer whose parts are [items], as events with the JSON of each. The
+/// last event says that the answer is whole: a connection can close before
+/// it as if all were well.
+RouteResponse _parts<T>(Stream<T> items, Object? Function(T item) toJson) =>
+    RouteResponse.events(
+      items.transform(
+        StreamTransformer.fromHandlers(
+          handleData: (item, sink) =>
+              sink.add(ServerEvent(jsonEncode(toJson(item)))),
+          handleDone: (sink) => sink
+            ..add(ServerEvent('', event: 'end'))
+            ..close(),
+        ),
+      ),
+    );
 ''';
 
 const _readHeader = r'''
@@ -1034,7 +1071,7 @@ enum ${field.enumName} {
 
 /// The versions of appwrite_functions_router the generated code is written
 /// for.
-const routerConstraint = '^0.4.0';
+const routerConstraint = '^0.5.0';
 
 String _pubspec(FunctionPackageSpec package, String dependencies) =>
     '''
@@ -1167,7 +1204,7 @@ final class $name {
   /// [logCalls] is false.
   ///
   /// Throws [ServerSetupFailure] when the execution has no key, or the
-  /// environment has no endpoint or project of a function.${hasCaller ? '\n  ///\n  /// When a signed-in user called the function, [caller] acts as them with\n  /// the token in `x-appwrite-user-jwt`.' : ''}
+  /// environment has no endpoint or project of a function.${hasCaller ? '\n  ///\n  /// When a signed-in user called the function, [caller] acts as them with\n  /// the token Appwrite gives the function, or the one the caller sent in\n  /// `authorization: Bearer` through the domain of the function: a call made\n  /// with it fails when the token is not good.' : ''}
   factory $name.forExecution(
     RouteRequest request, {
     Option<ClientObserver> observer = const Option.none(),
@@ -1177,7 +1214,7 @@ final class $name {
     final server = AppwriteServer.forExecution(
       endpoint: context.env.apiEndpoint,
       project: context.env.projectId,
-      apiKey: context.req.headers.apiKey,${hasCaller ? '\n      userJwt: Option.fromNullable(context.req.headers.userJwt),' : ''}
+      apiKey: context.req.headers.apiKey,${hasCaller ? '\n      userJwt: Option.fromNullable(request.callerJwt),' : ''}
     ).fold((failure) => throw failure, (server) => server);
     return $name(
       ${[for (final service in services) '$service: ${typeOf(service)}(server.client),', if (hasCaller) 'callerAccount: server.asUser.map(Account.new),'].join('\n      ')}
@@ -1253,6 +1290,8 @@ String _corsHelpers(FunctionSpec function, CorsSpec cors) {
   }.toList()..sort();
   final headers = {
     'content-type',
+    // The token of the caller of a route in parts.
+    if (function.streams) 'authorization',
     for (final route in function.routes)
       for (final header in route.headers) header.header.toLowerCase(),
     for (final header in cors.headers) header.toLowerCase(),
@@ -1261,6 +1300,10 @@ String _corsHelpers(FunctionSpec function, CorsSpec cors) {
     "'access-control-allow-methods': ${literal(methods.join(', '))},",
     "'access-control-allow-headers': ${literal(headers.join(', '))},",
     "'access-control-max-age': '86400',",
+    // The client reads it to tell an answer of the function from a page of
+    // Appwrite.
+    if (function.streams)
+      "'access-control-expose-headers': 'x-appwrite-execution-id',",
   ].join('\n    ');
   final origin = cors.anyOrigin
       ? "'access-control-allow-origin': '*',"

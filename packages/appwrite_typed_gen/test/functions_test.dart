@@ -342,6 +342,114 @@ structs:
     });
   });
 
+  group('a route that answers in parts', () {
+    const stream = r'''
+  chat:
+    routes:
+      ask:
+        path: /chats/$chatId
+        input: Quota
+        output: {stream: Report}
+        errors:
+          429: Busy
+''';
+
+    test('is called through the domain and returns a stream', () {
+      final files = _generate(stream, structs: _structs);
+
+      final client = _squashed(files['lib/src/chat_function_client.dart']!);
+      expect(client, contains('requiredthis._domain,'));
+      expect(
+        client,
+        contains(
+          'Stream<Either<AskException,Report>>ask({'
+          'requiredStringchatId,requiredQuotainput,})=>_domain.call(',
+        ),
+      );
+      expect(client, contains("method:'POST',"));
+      expect(client, contains('timeout:_timeout,).map(AskException.fromPart)'));
+      final family = _squashed(
+        files['lib/src/exceptions/ask_exception.dart']!,
+      );
+      expect(
+        family,
+        contains('staticEither<AskException,Report>fromPart('),
+      );
+      expect(
+        family,
+        contains('Left(AskUnknownStatus('),
+      );
+    });
+
+    test('is called so on the server too, in Dart 3.8', () {
+      final files = generate(
+        Spec.fromYaml('''
+appwrite: "2.8"
+package: {name: chat_server, target: server}
+functions:
+  chat:
+    routes:
+      ask: {method: GET, output: {stream: string}}
+'''),
+        _empty,
+      );
+
+      final client = _squashed(files['lib/src/chat_function_client.dart']!);
+      expect(client, contains('requiredFunctionDomaindomain,'));
+      expect(client, contains('_domain=domain,'));
+    });
+
+    test('can give plain values', () {
+      final files = _generate('''
+  chat:
+    routes:
+      ask: {method: GET, output: {stream: string}}
+''');
+
+      expect(
+        _squashed(files['lib/src/chat_function_client.dart']!),
+        contains('Stream<Either<AskException,String>>ask()'),
+      );
+    });
+
+    test('leaves a client without one as it was', () {
+      final files = _generate('''
+  chat:
+    routes:
+      ask: {method: GET, output: Report}
+''', structs: _structs.replaceAll(RegExp(r'  Quota:\n.*\n'), ''));
+
+      expect(
+        files['lib/src/chat_function_client.dart'],
+        isNot(contains('FunctionDomain')),
+      );
+    });
+
+    for (final (route, problem) in [
+      ('{output: {stream: text}}', 'a stream gives string, int, double, bool'),
+      (
+        '{output: {stream: string}, status: 201}',
+        'an answer in parts is always 200',
+      ),
+      ('{method: HEAD, output: {stream: string}}', 'has no body to send'),
+      (
+        '{async: true, output: {stream: string}}',
+        'so it has no `output`',
+      ),
+      (
+        '{output: {stream: string, list: string}}',
+        '`output` is a `list` or a `stream`',
+      ),
+    ]) {
+      test('is refused as $route', () {
+        expect(
+          () => _generate('  chat:\n    routes:\n      ask: $route\n'),
+          _fails(problem),
+        );
+      });
+    }
+  });
+
   test('a function goes into the package of a table, as a client of its '
       'own next to the client of the table', () {
     final project = ProjectSpec.fromYaml('''

@@ -46,6 +46,9 @@ const _report =
     '{"id":"r1","total":12.5,"lines":[{"title":"Rent","amount":10},'
     '{"title":"Fee","amount":"2.5"}]}';
 
+/// The domain of the function, which these tests do not call.
+final _domain = FunctionDomain(Uri.parse('https://reports.test'));
+
 void main() {
   late _MockFunctions functions;
   late ReportsFunctionClient reports;
@@ -54,7 +57,7 @@ void main() {
 
   setUp(() {
     functions = _MockFunctions();
-    reports = ReportsFunctionClient(functions: functions);
+    reports = ReportsFunctionClient(functions: functions, domain: _domain);
   });
 
   void answer(Execution Function() execution) => when(
@@ -203,6 +206,7 @@ void main() {
       final recorder = _Recorder();
       reports = ReportsFunctionClient(
         functions: functions,
+        domain: _domain,
         observer: Some(recorder),
       );
       when(

@@ -181,4 +181,39 @@ void reportsScenarios(
     // Assert
     expect(views.count, 1);
   });
+
+  group('followLines', () {
+    test('gives the lines one by one, and ends', () async {
+      // Act
+      final lines = await reports().followLines(reportId: 'а/б').toList();
+
+      // Assert
+      expect(
+        [for (final line in lines) success(line).title],
+        [
+          'а/б: first',
+          'а/б: second',
+          'а/б: third',
+        ],
+      );
+    });
+
+    test('refuses before the first line with a declared status', () async {
+      // Act
+      final lines = await reports().followLines(reportId: 'missing').toList();
+
+      // Assert
+      expect(failureOf(lines.single), isA<FollowLinesNotFound>());
+    });
+
+    test('tells an answer that broke off from a whole one', () async {
+      // Act
+      final lines = await reports().followLines(reportId: 'broken').toList();
+
+      // Assert
+      expect(lines, hasLength(2));
+      expect(success(lines.first).title, 'broken: first');
+      expect(failureOf(lines.last), isA<FollowLinesDidNotFinish>());
+    });
+  });
 }
