@@ -16,7 +16,8 @@ so that a mistake does not compile.
 | [`appwrite_typed_gen`](packages/appwrite_typed_gen) | The generator and its CLI, `awgen`: client packages and the packages of cloud functions, from one spec | — |
 | [`appwrite_functions_context`](packages/appwrite_functions_context) | Typed context of an Appwrite cloud function, with no dependencies | yes |
 | [`appwrite_functions_router`](packages/appwrite_functions_router) | Router for cloud functions: routes, typed refusals, middleware, guards, schedules and events | yes |
-| `appwrite_typed_server` | Typed server SDK on `dart_appwrite` (in progress) | — |
+| [`appwrite_typed_server`](packages/appwrite_typed_server) | The core on the server, on `dart_appwrite`: tables, users, files, messaging, teams, videos | — |
+| [`appwrite_typed_core`](packages/appwrite_typed_core) | What the two cores share; no Appwrite SDK | — |
 
 None of them is on pub.dev yet.
 

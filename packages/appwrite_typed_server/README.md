@@ -68,8 +68,8 @@ a server with a certificate it signed itself.
 The generator writes typed table clients over this package: a package
 with `target: server`, and the tables a function lists in `uses`, whose
 clients the routes of the function get for each execution, with its key.
-The version follows the Appwrite server line: `2.7.x` works with Appwrite
-`2.7.x`. More, in Russian, in the
+The version does not name the Appwrite server line: `3.x` works with Appwrite
+`2.8.x`. More, in Russian, in the
 [README of appwrite_typed](../appwrite_typed/README.md#серверное-ядро).
 
 ## Tests

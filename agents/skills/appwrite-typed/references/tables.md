@@ -890,7 +890,7 @@ transactions.delete(transactionId);   // DeleteTransactionException; an open one
 ```
 
 `StoredTransaction`: `id`, `state` (`pending`, `committing`, `committed`,
-`failed` — a rollback shows as `failed` on 2.7 — `other`), `operations`,
+`failed` — a rollback shows as `failed` — `other`), `operations`,
 `expiresAt`, `createdAt`, `updatedAt`. Fields: `id`, `state`, `expiresAt`,
 `createdAt`, `updatedAt`. Paging only by `offset` (the server answers 500 to a
 cursor). A user sees only their own transactions; the API key sees all.

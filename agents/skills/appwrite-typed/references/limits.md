@@ -95,7 +95,7 @@ errors.md). Do not edit generated files: the next `generate` overwrites them.
 | Geometry columns and spatial filters | Yes: `GeoPoint`, `GeoLine`, `GeoPolygon` (tables.md); not in `orderBy`, `by`, table `where`, aggregates, `groupBy`, or as spec literals: pass as parameters |
 | Create databases, tables, columns, indexes from the app | **No**: console or Appwrite CLI; `awgen indexes` creates only the indexes the spec's queries need |
 | Old Databases/documents API | **No** (planned, FRL-662). Use TablesDB |
-| DocumentsDB | **No** (planned for 2.7.x, FRL-659). Raw SDK |
+| DocumentsDB | **No** (planned after 3.0.0, FRL-659). Raw SDK |
 | Add hand-written methods next to generated code | **No**: write extensions or a repository in your own package |
 
 ## Query methods
@@ -145,7 +145,7 @@ Not supported:
 | any `array: true` | `List<T>`; enums as `List<EnumValue<T>>` | |
 | to-one relationship | `Option<Model>`, written as `Option<Id>` | |
 | to-many relationship | `List<Model>`, written as `List<Id>` | |
-| `point`, `linestring`, `polygon` | `GeoPoint`, `GeoLine`, `GeoPolygon` | no geometry arrays on server 2.7 |
+| `point`, `linestring`, `polygon` | `GeoPoint`, `GeoLine`, `GeoPolygon` | the server has no geometry arrays |
 
 JSON columns (`json`/`structs`): **not supported** are array columns of JSON,
 maps with free keys, discriminated variants, `datetime` and `uri` inside JSON,
@@ -178,7 +178,7 @@ filtering by JSON content, and defaults on `json` or `as: uri` columns
 
 ## Account and auth
 
-Flutter `AuthClient` covers 56 of the 58 Account methods present on 2.7
+Flutter `AuthClient` covers 60 of the 62 Account methods of self-hosted 2.8
 (auth.md).
 
 | Can I ... | Answer |
@@ -199,7 +199,7 @@ Flutter `AuthClient` covers 56 of the 58 Account methods present on 2.7
 | Can I ... | Answer |
 |---|---|
 | Teams: create, prefs, members, roles, invitations, accept | Yes, all client methods (teams.md) |
-| Team app installations | **No**: not on server 2.7 (from 2.8) |
+| Team app installations | **No**: Appwrite Cloud only |
 | Subscribe / unsubscribe a target to a topic | Yes, both client methods (messaging.md) |
 | Send email, SMS, push; manage topics and subscribers | Server only: `ProjectMessagingClient`, `ProjectMessages`, `ProjectTopics` (messaging.md) |
 | Manage messaging providers | **No** (FRL-665): console |
@@ -238,7 +238,7 @@ Flutter `AuthClient` covers 56 of the 58 Account methods present on 2.7
 | Read a function's answer in parts (streaming) | Yes: `output: {stream: T}`, through the function's domain, 60 seconds at most (functions.md, "Answer in parts") |
 | Read executions | Yes: `getExecution`, `listExecutions`; server also `deleteExecution` |
 | Write the function itself with typed routes | Yes: `package` of a function, `appwrite_functions_router` |
-| Use tables, buckets, users, messaging, teams inside the function | Yes: `uses` |
+| Use tables, buckets, users, messaging, teams, videos, other functions inside the function | Yes: `uses` |
 | Deploy functions | Yes: `awgen deploy` (cli.md). Runtime must be Dart `dart-3.8` or newer |
 | Manage functions, deployments, variables from app code | **No**: `awgen deploy` or console |
 | Sites | **No** |
@@ -277,8 +277,9 @@ All need a package with `target: server` or the `appwrite_typed_server` core
 | Users: create, block, labels, prefs, sessions, tokens, JWT, MFA, targets, identities, memberships, passkeys, import with hashes | Yes: `users` → `ProjectUsersClient`. User logs: **no** (not in the SDK) |
 | Storage (13 methods), tokens (5) | Yes |
 | Messaging (19 methods) | Yes; providers **no** |
-| Teams (13 methods on 2.7.3) | Yes: `ProjectTeamsClient`, `ProjectTeams` |
+| Teams (the 13 methods of self-hosted 2.8) | Yes: `ProjectTeamsClient`, `ProjectTeams` |
 | Locale (8), Avatars (10 of 11), Presences (5) | Yes |
+| Videos (21 methods) | Yes: `VideosClient` of `appwrite_typed_server` (videos.md) |
 | Function executions (4) | Yes: function client or `FunctionExecutions` |
 | Schema (databases, tables, columns, indexes) | **No**: console / CLI; `awgen pull` snapshots it |
 | Project, Webhooks, Proxy, Migrations, Functions/Sites management, messaging providers | **No**: project setup; planned through `awgen` |
@@ -310,7 +311,7 @@ All need a package with `target: server` or the `appwrite_typed_server` core
 - **GraphQL** (`query`, `mutation`): duplicates REST; everything is in the
   typed clients.
 - **Advisor**: console hints, apps do not need them.
-- **Health**: not in `dart_appwrite 31.3.0`. (`awgen` reads
+- **Health**: not in `dart_appwrite 32.0.0`. (`awgen` reads
   `/health/version` itself.)
 - **`Client.ping()`**: client failures already say the server is unreachable
   (`…NoConnection`).
@@ -334,7 +335,7 @@ built.
 ## Not confirmed on a live server
 
 Implemented and unit-tested, but never exercised against the test server
-(Appwrite 2.7.3). Treat as "should work"; verify live before relying on it.
+(Appwrite 2.8.0). Treat as "should work"; verify live before relying on it.
 
 1. One-to-one and many-to-many relationships (only one-to-many and
    many-to-one, and the two-way `comments.post`, were on the server).

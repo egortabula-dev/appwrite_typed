@@ -4,7 +4,7 @@ Personal cabinet: sign up, sign in, password recovery by a link from the
 email, a theme and the onboarding flag kept in the account preferences, a
 badge for the users with the `premium` label.
 
-Backend: Appwrite 2.7 (self-hosted). The app uses the account only: no
+Backend: Appwrite 2.8 (self-hosted). The app uses the account only: no
 databases, no storage.
 
 ## Layout

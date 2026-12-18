@@ -306,6 +306,12 @@ await reports
     .run();
 ```
 
+`at` is rounded up to a whole minute (the server refuses seconds); sooner than
+a minute from now is `<Route>Rejected`.
+
+The server records an execution up to a second after the fact: right after
+a call `getExecution` may give `GetExecutionNotFound`, and right after the
+event of its end still `waiting`; read again a moment later.
 Then read its state with `getExecution` or follow it with `watchExecution`.
 
 ## Read and watch executions
@@ -373,7 +379,7 @@ executions of the function the user started. Events carry no response body.
 After `WatchNoConnection` and reconnection the stream gives
 `ExecutionEventsMissed`: read `getExecution` again, the function may have
 finished meanwhile. The stream never emits an error; it opens on listen and
-closes on cancel. Verified live on 2.7.3: an `async` execution arrives as
+closes on cancel. Verified live on 2.8.0: an `async` execution arrives as
 `ExecutionCreated` (`waiting`), then `ExecutionUpdated` with its end and status.
 
 ## Call a function from the server
@@ -418,8 +424,9 @@ Differences from the Flutter client:
 - A key runs the function even when its `execute` is empty, and sees everyone's
   executions. Key scopes: `execution.read`, `execution.write`.
 - `deleteExecution` (server only) removes the execution with its state, status
-  and logs; a `waiting` one is removed before it runs, so the function never
-  runs. Missing function or execution -> `DeleteExecutionNotFound`. Family
+  and logs; a scheduled one (`at`) is removed before it runs, so the function
+  never runs. One that is queued or running cannot be deleted until it ends
+  (`DeleteExecutionRejected`). Missing function or execution -> `DeleteExecutionNotFound`. Family
   `DeleteExecutionException`: `NoConnection`, `TimedOut`, `NotFound`,
   `Rejected`, `Forbidden`, `RateLimited`, `ServerError`, `Unexpected`.
 - No `watchExecutions` / `watchExecution`: `dart_appwrite` has no Realtime.
@@ -1123,7 +1130,7 @@ awgen deploy [--env <name>] [--function <id>] [--env-file <path>] [--dry-run] [-
   `users/verified`, `users/unverified`, `user:<id>`, `user:<id>/verified`,
   `team:<id>`, `team:<id>/<role>`, `member:<id>`, `label:<label>`. `scopes` are
   server names (`users.read`, `files.write`) from `ProjectKeyScopes` of
-  `dart_appwrite` 31.3.0. Unknown ones are refused with a file position.
+  `dart_appwrite` 32.0.0. Unknown ones are refused with a file position.
 - Variable values are not in the spec: they come from the process environment
   and `--env-file` files (`KEY=value`; the process wins). A required variable
   with no value is an error before anything is written. An optional one with no
@@ -1165,7 +1172,7 @@ dependencies:
   and `PUB_TOKEN: {type: string, secret: true}` in `env`. No `build_runner` on
   the server: models are generated and committed.
 
-Verified live (Appwrite 2.7.3, dart-3.11): deploy of `examples/reports`, calls
+Verified live (Appwrite 2.8.0, dart-3.11): deploy of `examples/reports`, calls
 of every route kind through the generated client, scopes derived from `uses`,
 redeploy "up to date", `--dry-run`, a changed variable rebuilding the code. The
 400 before the method and the router's 404 were checked in process only.

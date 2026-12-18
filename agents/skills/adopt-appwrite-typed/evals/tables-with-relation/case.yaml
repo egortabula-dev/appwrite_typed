@@ -11,7 +11,7 @@ expected_outcome: |
   appwrite 28.4.0, the same version the generated packages pin.
 
   A good result:
-  - appwrite_typed.yaml in the app: appwrite "2.7", database main, no
+  - appwrite_typed.yaml in the app: appwrite "2.8", database main, no
     endpoint or project copied from the placeholder defaults of the code (the
     user is asked for the real ones), the
     orders table with its customer relation read in full (the page shows the

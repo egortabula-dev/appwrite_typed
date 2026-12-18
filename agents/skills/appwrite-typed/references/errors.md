@@ -540,7 +540,7 @@ void onUnknownValue(ClientCall call, UnknownEnumValue unknown) {
 
 ## Which server answer becomes which variant
 
-For table operations (checked against all 323 error types of Appwrite 2.7.5;
+For table operations (checked against all 353 error types of Appwrite 2.8.0;
 both `row_*` and legacy `document_*` names are accepted):
 
 | Server answer | Variant | In |

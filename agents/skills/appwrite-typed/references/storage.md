@@ -466,7 +466,7 @@ image or icon at the address), `Forbidden` (server key without
   always 500 on an unset side, even with 0.
 - The server fetches only public addresses and does not follow redirects.
 - Screenshots offer no time zone or headers: the SDK's versions of them do not
-  work against 2.7, so the client leaves them out.
+  work, so the client leaves them out.
 - The observer sees the image kind and flag/browser/card code, never the QR
   text, name or address.
 - `Browser`, `CreditCard`, `BrowserTheme`, `BrowserPermission`, `ImageFormat`
