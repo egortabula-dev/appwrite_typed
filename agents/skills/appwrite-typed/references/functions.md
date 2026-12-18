@@ -529,7 +529,7 @@ Who owns which file (`examples/reports/reports_function`):
   shows as added.
 - The generator checks your `pubspec.yaml` without rewriting it: the name,
   `appwrite_functions_router`, `dart_mappable` and the model builders (with
-  `uses` also `appwrite_typed_server`, `dart_appwrite 31.3.0`, `fpdart`).
+  `uses` also `appwrite_typed_server`, `dart_appwrite 32.0.0`, `fpdart`).
 - Models are `dart_mappable` classes. `build_runner` runs during `generate` on
   the developer machine and `*.mapper.dart` files are committed: the server
   build needs only `dart pub get`.

@@ -58,9 +58,8 @@ the reference file with the details.
 - **Not on pub.dev yet:** every package has `publish_to: none`. Generated
   packages take the cores through `path:` or git dependencies in their
   `pubspec.yaml` (written once, then kept by hand).
-- **Moving from 2.7 to 2.8** means packages `3.x`, regenerated packages, an
-  updated `appwrite:` in the spec, and the passwordless changes in auth.md
-  (`tokenId` in place of `userId`).
+- **Moving from 2.7.x to 3.0.0**: the skill
+  [upgrade-appwrite-typed](../../upgrade-appwrite-typed/SKILL.md).
 
 ## Escape hatch: the raw SDK
 

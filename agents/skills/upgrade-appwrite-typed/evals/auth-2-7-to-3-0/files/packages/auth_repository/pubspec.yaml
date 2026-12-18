@@ -1,0 +1,20 @@
+name: auth_repository
+description: Signs the user in and manages the second factor.
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  appwrite_typed:
+    path: ../../appwrite_typed_2_7/appwrite_typed
+  auth_client:
+    path: ../auth_client
+  flutter:
+    sdk: flutter
+  fpdart: ^1.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  mocktail: ^1.0.5
