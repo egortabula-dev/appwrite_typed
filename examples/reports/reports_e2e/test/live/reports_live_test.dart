@@ -48,6 +48,12 @@ const _region = 'live-region';
 final String _database =
     'frl628_${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}';
 
+/// The executions of the function. More than the 25 a list has by default:
+/// strangers call a new domain too.
+final String _executions =
+    '/functions/$_functionId/executions?queries[]='
+    '${Uri.encodeQueryComponent(Query.limit(500))}';
+
 /// The settings the function is created with; [scopes] are those of its
 /// key.
 Map<String, Object?> _settings(List<String> scopes) => {
@@ -293,9 +299,7 @@ void main() {
     test('the router logs a line per request on the server, and the '
         'clients of the tables a line per call', () async {
       // Act
-      final list =
-          (await _call('GET', '/functions/$_functionId/executions'))!
-              as Map<String, dynamic>;
+      final list = (await _call('GET', _executions))! as Map<String, dynamic>;
       String all(String key) => [
         for (final execution in list['executions'] as List<dynamic>)
           '${(execution as Map<String, dynamic>)[key]}',
@@ -371,9 +375,7 @@ Future<String> _describeExecution(ExecutionId id) async {
 /// The execution an event started that logged [line].
 Future<Map<String, dynamic>> _eventExecution(String line) async {
   for (var i = 0; i < 30; i++) {
-    final list =
-        (await _call('GET', '/functions/$_functionId/executions'))!
-            as Map<String, dynamic>;
+    final list = (await _call('GET', _executions))! as Map<String, dynamic>;
     for (final execution in list['executions'] as List<dynamic>) {
       if (execution case {
         'trigger': 'event',
