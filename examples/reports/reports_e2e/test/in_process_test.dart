@@ -14,12 +14,14 @@ import 'scenarios.dart';
 const _env = function.ReportsEnv(reportsRegion: 'eu');
 
 /// The clients of the function: its tables in memory, a project that has
-/// no users, and no execution of functions, which its routes do not start.
+/// no users, and no execution of functions or videos, which its routes do
+/// not use.
 function.ReportsClients _clients(function.RouteRequest request) =>
     function.ReportsClients(
       tablesDB: _memory,
       users: _NoUsers(),
       functions: _NoFunctions(),
+      videos: sdk.Videos(sdk.Client()),
       databaseId: 'in-process',
     );
 
