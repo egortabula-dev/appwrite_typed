@@ -371,10 +371,10 @@ instead of `router.handle(context)`.
 
 ## On the server
 
-Checked on Appwrite 2.7.3 with the `dart-3.11` runtime, by the live test in
-`test/live`. It deploys a function built on the router, calls it, starts
-events with a temporary user and a temporary database, and deletes them
-all. Run it with `APPWRITE_API_KEY` set; `APPWRITE_ENDPOINT` and
+Checked on Appwrite 2.8.0 with the `dart-3.11` runtime, by the live test in
+`test/live`. It deploys a function built on the router, calls it through the
+executions API and through a domain of its own, starts events with a
+temporary user and a temporary database, and deletes them all. Run it with `APPWRITE_API_KEY` set; `APPWRITE_ENDPOINT` and
 `APPWRITE_PROJECT` choose another server.
 
 - The path reaches the function percent-encoded, as the caller sent it, so
@@ -387,8 +387,14 @@ all. Run it with `APPWRITE_API_KEY` set; `APPWRITE_ENDPOINT` and
 - The executions API refuses a call that sends any `x-appwrite-*` header
   (400 `general_argument_invalid`), so a caller cannot pass for a schedule,
   an event or another user that way; `onSchedule`, `onEvent` and
-  `requireUser` rely on it. A call through the function's own domain was not
-  checked: the test server issues no function domains.
+  `requireUser` rely on it.
+- A call through the function's own domain is a guest's, and the function
+  needs `any` in `execute`. Appwrite drops every `x-appwrite-*` header the
+  caller sent: a forged `x-appwrite-user-id` does not arrive, and a token in
+  `x-appwrite-user-jwt` does not either, so send it in `authorization`.
+- On the domain, a redirect, a refusal with its headers and an encoded path
+  arrive as through the API; the preflight of a browser reaches the function,
+  and the CORS headers are the function's alone.
 - A function subscribed to `users.*` gets `users.<id>.create` and
   `users.<id>.update.name`, and `onEvent('users.*')` takes the second.
 - A function subscribed to `tablesdb.*.tables.*.rows.*.create` gets

@@ -107,10 +107,16 @@ Client adminClient(RouteRequest req) {
 }
 
 /// A client that acts as the caller, with their permissions; 401 without
-/// a token.
+/// a token. On the function's domain the token comes in `authorization`:
+/// Appwrite drops every `x-appwrite-*` header the caller sends there.
 Client callerClient(RouteRequest req) {
   final ctx = req.context;
-  final jwt = ctx.req.headers.userJwt;
+  final bearer = req.header('authorization');
+  final jwt =
+      ctx.req.headers.userJwt ??
+      (bearer != null && bearer.startsWith('Bearer ')
+          ? bearer.substring(7)
+          : null);
   if (jwt == null) throw const RouteError.unauthorized();
   return Client()
       .setEndpoint(ctx.env.apiEndpoint)
@@ -237,14 +243,16 @@ Future<Row> ownOrder(TablesDB tables, String orderId, String userId) async {
 | The call comes through | Trust | Guard |
 |---|---|---|
 | An Appwrite SDK or the executions API, from a signed-in user | `req.userId`: Appwrite sets it, and the executions API refuses caller-sent `x-appwrite-*` headers | `requireUser()` |
-| The function's own domain (a browser, `curl`) | nothing yet: Appwrite treats the caller as a guest ("Permissions", `docs/products/functions/execute`). The caller may send `x-appwrite-user-jwt` | verify the token, below |
+| The function's own domain (a browser, `curl`) | nothing yet: Appwrite treats the caller as a guest ("Permissions", `docs/products/functions/execute`). The caller may send a JWT in `authorization: Bearer <token>` | verify the token, below |
 | Another backend | a shared secret | `requireSecret(secret)` |
 | A third-party service | its signature of the body | "Take a webhook with a signature" |
 | A schedule or an event | Appwrite started it; there is no caller | none; `req.userId` is null |
 
-On a domain call, do not take `x-appwrite-user-id` on trust: whether Appwrite
-strips a forged one there was not checked on a server. Ask Appwrite whose
-token it is, and use the id it returns:
+On a domain call Appwrite drops every `x-appwrite-*` header the caller sent
+and sets its own (checked on 2.8.0): a forged `x-appwrite-user-id` does not
+arrive, and neither does a real `x-appwrite-user-jwt`. `req.userId` is always
+null there. Ask Appwrite whose token is in `authorization`, and use the id it
+returns:
 
 <!-- app-names: AccountOf accountOfCaller requireAccount callerClient -->
 ```dart
@@ -280,8 +288,8 @@ router.get('/me', (req) {
 ```
 
 - The app gets the token from its Appwrite SDK (`account.createJWT()`) and
-  sends it in `x-appwrite-user-jwt`; a JWT is short-lived, so the app makes a
-  new one when a call answers 401.
+  sends it as `authorization: Bearer <token>`; a JWT is short-lived, so the
+  app makes a new one when a call answers 401.
 - This costs one request to Appwrite per call. Through the SDK or the
   executions API, `requireUser()` costs none.
 - Tests pass `accountOf:` a function that returns a `User` or throws
@@ -292,11 +300,8 @@ router.get('/me', (req) {
 `execute` is set per function, not per route. A function that takes a
 webhook needs `any` (the provider cannot sign in), and then every route of
 it can be called by anyone through the function's domain. There Appwrite
-does not authenticate the caller, and whether it strips a forged
-`x-appwrite-user-id` was not checked (the router README, «On the server»:
-the test server issues no function domains). So in such a function
-`requireUser()` alone trusts a header the caller may have written. Guard
-each route by what proves the caller:
+does not authenticate the caller: `requireUser()` answers 401 to everybody,
+signed in or not. Guard each route by what proves the caller:
 
 <!-- app-names: buildShop ownOrder -->
 ```dart
@@ -327,10 +332,10 @@ FunctionRouter buildShop({
 ```
 
 - Read the caller from `req.attributes['user']` (set by `requireAccount`),
-  never from `req.userId`, in every route of such a function.
-- The app sends `x-appwrite-user-jwt` from `account.createJWT()`, also when
-  it calls through the SDK: one rule for every route is easier to keep
-  right than two.
+  not from `req.userId`, which is null on the domain.
+- On the domain the app sends `authorization: Bearer <token>` from
+  `account.createJWT()`. Through the SDK it sends nothing: Appwrite gives the
+  function the caller's JWT, and `callerClient` takes that one first.
 - The alternative is two functions: the webhook with `execute: any`, the
   user routes with `execute: users` and `requireUser()`. Choose it when the
   extra JWT request per call matters.
@@ -353,7 +358,7 @@ header already lists the methods of that path.
 void allowOrigins(
   FunctionRouter router,
   Set<String> origins, {
-  String headers = 'content-type, x-appwrite-user-jwt',
+  String headers = 'content-type, authorization',
 }) {
   router.beforeSend((req, response) {
     final origin = req.header('origin');
@@ -383,13 +388,13 @@ allowOrigins(router, {'https://app.example.com'});
 
 - List the origins; do not answer `*` on a function that reads a token.
 - Name in `headers` every request header the browser sends beyond the simple
-  ones (`x-function-secret`, `authorization`).
+  ones (`x-function-secret`).
 - The hook also covers refusals, 404 and 500, which `onResponse` would miss.
   Middleware and guards do not run for the preflight, which is right: a
   preflight carries no credentials.
 - An explicit `router.options(path, ...)` route still wins for its path.
-- Checked with `FunctionTester`, not on a server: confirm from a browser that
-  the preflight reaches the function on the user's Appwrite.
+- Checked on the domain of a function on Appwrite 2.8.0: the preflight
+  reaches the function, and the answer arrives with these headers alone.
 
 ## Take a webhook with a signature
 
@@ -642,9 +647,6 @@ void logFailure(RouteRequest req, String what, AppwriteException e) =>
   instances share. Count in a table, or limit in front of the function.
 - No streaming answers. Do not count on work after the answer: finish
   (`await`) everything before the handler returns.
-- The CORS hook and the domain rows of "Know the caller" were checked with
-  `FunctionTester` only; the test server of the packages issues no function
-  domains.
 - Signature schemes other than `sha256=<hex>` over the body are yours to
   write from the provider's documentation.
 

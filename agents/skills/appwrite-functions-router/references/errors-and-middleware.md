@@ -243,7 +243,7 @@ router.group(
   the function through the SDK or the executions API, and the executions API
   refuses any caller-sent `x-appwrite-*` header, so it cannot be forged that
   way. A call through the function's own domain is not authenticated (Appwrite
-  treats it as a guest); a domain call was not checked for forged headers.
+  treats it as a guest, and drops the `x-appwrite-*` headers it sent).
   For callers on a domain, verify their JWT instead: recipes.md, "Know the
   caller".
 - `allow` may be async: load a profile, check a team, then answer.
