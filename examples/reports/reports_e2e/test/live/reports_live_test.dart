@@ -167,6 +167,21 @@ void main() {
       expect(await _variable('REPORTS_REGION'), _region);
     });
 
+    test('a new row of the table runs the function by its event', () async {
+      // Arrange: the row is written by nobody's route.
+      const reportId = 'r-event';
+
+      // Act
+      await _call('POST', '/tablesdb/$_database/tables/report_views/rows', {
+        'rowId': 'unique()',
+        'data': {'report_id': reportId},
+      });
+
+      // Assert
+      final execution = await _eventExecution('New view of $reportId');
+      expect(execution['responseStatusCode'], 204);
+    });
+
     test('grantReader labels a user of the project with the key of the '
         'execution', () async {
       // Arrange: a user of its own, with a label the spec does not know.
@@ -300,6 +315,25 @@ Future<String> _describeExecution(ExecutionId id) async {
     ])
       '$key: ${execution[key]}',
   ].join('; ');
+}
+
+/// The execution an event started that logged [line].
+Future<Map<String, dynamic>> _eventExecution(String line) async {
+  for (var i = 0; i < 30; i++) {
+    final list =
+        (await _call('GET', '/functions/$_functionId/executions'))!
+            as Map<String, dynamic>;
+    for (final execution in list['executions'] as List<dynamic>) {
+      if (execution case {
+        'trigger': 'event',
+        'logs': final String logs,
+      } when logs.contains(line)) {
+        return execution as Map<String, dynamic>;
+      }
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
+  throw StateError('No event started the function in 30 seconds.');
 }
 
 /// The status code the execution [id] of [client] ends with.

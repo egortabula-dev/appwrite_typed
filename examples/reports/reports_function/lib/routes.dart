@@ -89,6 +89,10 @@ class ReportsRoutesImpl extends ReportsRoutes {
   }
 
   @override
+  void onReportViewCreated(RouteRequest request, ReportViewDocument row) =>
+      request.log('New view of ${row.reportId}');
+
+  @override
   Future<ViewCount> getViews(
     RouteRequest request, {
     required String reportId,

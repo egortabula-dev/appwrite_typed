@@ -47,6 +47,8 @@ functions:
       schema: {}                 # таблицы базы, известные только во время работы
       videos: {}                 # видео проекта: VideosClient с рендициями
                                  # ещё можно: buckets, messaging, teams
+    events:                      # что запускает функцию: новая строка таблицы
+      report_views: [create]
     env:                         # переменные окружения функции
       REPORTS_REGION: string!
       REPORTS_MAX_LINES: {type: int, default: 100}
