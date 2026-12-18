@@ -306,7 +306,12 @@ void main() {
       expect(ended.execution.statusCode, isA<Some<int>>());
 
       // What the event said is what the server keeps.
-      final read = _right(await executions.get(id).run());
+      // It is written a moment after the event.
+      var read = _right(await executions.get(id).run());
+      for (var i = 0; i < 20 && read.state != ended.execution.state; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+        read = _right(await executions.get(id).run());
+      }
       expect(read.state, ended.execution.state);
 
       expect(all.problems, isEmpty);

@@ -4,6 +4,7 @@ import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed/src/row_events.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
+import 'package:appwrite_typed_core/internal.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// One execution of a function, as the server keeps it.
@@ -243,7 +244,8 @@ final class FunctionExecutions {
 
   /// Queues a run of the function and returns at once, with the id of the
   /// execution: a request with [method] to [path], with [body] as JSON. With
-  /// [at], the function runs once at that time.
+  /// [at], the function runs once at that time, rounded up to a whole
+  /// minute; the server refuses a time less than a minute from now.
   ///
   /// Nothing the function answers comes back: the server keeps only the
   /// state of the execution and its status code, which [get] reads.
@@ -383,7 +385,7 @@ final class FunctionExecutions {
             !headers.keys.any((name) => name.toLowerCase() == 'content-type'))
           'content-type': 'application/json',
       }.nonEmpty,
-      scheduledAt: at.map((at) => at.toUtc().toIso8601String()).toNullable(),
+      scheduledAt: at.map(scheduledExecutionTime).toNullable(),
     ),
     executionFailureOf,
   );

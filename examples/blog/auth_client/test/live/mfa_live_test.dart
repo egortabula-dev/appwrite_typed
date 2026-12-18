@@ -358,10 +358,6 @@ void main() {
         .confirmMfaChallenge(challenge, code: codes.first)
         .run();
 
-    if (result.getLeft().toNullable() is ConfirmMfaChallengeInvalidCode) {
-      markTestSkipped('this server refuses its own recovery codes');
-      return;
-    }
     expect(_right(result).id, userId);
   });
 

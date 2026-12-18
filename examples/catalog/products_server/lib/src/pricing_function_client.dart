@@ -58,8 +58,9 @@ class PricingFunctionClient {
   /// Starts `POST /recalculate` of the function `pricing` and returns at once,
   /// with the id of the execution.
   ///
-  /// With [at], the function runs once at that time. Nothing the function
-  /// answers comes back; [getExecution] reads whether it has run.
+  /// With [at], the function runs once at that time, rounded up to a whole
+  /// minute, at least a minute from now. Nothing the function answers comes
+  /// back; [getExecution] reads whether it has run.
   TaskEither<RecalculateException, ExecutionId> recalculate({
     Option<DateTime> at = const Option.none(),
   }) => _executions

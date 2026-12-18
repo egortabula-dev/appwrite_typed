@@ -637,7 +637,8 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
       : 'Calls ${_call(route)} of the function `${function.id}` and waits '
             'for its answer.';
   const asyncNote =
-      'With [at], the function runs once at that time. Nothing the function '
+      'With [at], the function runs once at that time, rounded up to a '
+      'whole minute, at least a minute from now. Nothing the function '
       'answers comes back; [getExecution] reads whether it has run.';
   final sent = [
     for (final header in route.headers)

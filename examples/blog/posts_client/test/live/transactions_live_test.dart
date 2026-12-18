@@ -475,7 +475,11 @@ void main() {
 
       // Act
       final seenByUser = _right(await users.list().run());
-      final seenByKey = _right(await transactions.list().run());
+      final seenByKey = _right(
+        await transactions
+            .list(orderBy: [TransactionFields.createdAt.desc])
+            .run(),
+      );
       final otherDeleted = _left(await users.delete(ofKey).run());
       _right(await users.delete(ofUser).run());
 
