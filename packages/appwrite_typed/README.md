@@ -82,6 +82,7 @@ YAML-спеки рабочий пакет.
 | VectorsDB: клиент коллекции с типизированными метаданными, поиск ближайших с расстоянием, фильтры метаданных, транзакции, `vectors` | есть, проверено на сервере |
 | Embeddings на сервере: текст в вектор, `TextEmbeddingsClient` | есть, проверено на сервере |
 | Авторизация: почта и пароль, поток состояния входа | есть, проверено на сервере |
+| Несколько аккаунтов на устройстве (Appwrite 2.8): переключение, выход из одного и из всех, `accountSwitching` | есть, проверено на сервере |
 | Messaging: подписка на темы | есть; на сервере проверена только ошибка «темы нет» |
 | Messaging на сервере: письма, SMS и пуши, темы и подписчики, `ProjectMessagingClient`; виды пушей из спеки, `push` | есть, проверено на сервере (без провайдера: доставка не проверена) |
 | Команды проекта на сервере, `teams` в пакете с `target: server`: команды, настройки, участники без приглашения, роли | есть, проверено на сервере |
@@ -1416,6 +1417,46 @@ await watching.cancel();                               // выключить
 и всех сессий, блокировка, повторный вход. В браузере не проверялось, только
 сборка.
 
+**Несколько аккаунтов на устройстве.** Возможность `accountSwitching` в
+`features`, нужен Appwrite 2.8. Как в почтовом клиенте: на одном устройстве
+вошли несколько аккаунтов, и между ними переключаются без пароля.
+
+```dart
+await auth.openDevice().run();          // на каждом запуске, повтор безопасен
+await auth.signInWithEmailPassword(email: ann, password: p1).run();
+await auth.signInWithEmailPassword(email: bob, password: p2).run();
+
+final device = (await auth.getDevice().run()).getOrElse(...);
+for (final session in device.sessions) {
+  print('${session.userName} ${session.isCurrent ? '(сейчас)' : ''}');
+}
+await auth.switchAccount(sessionId: device.sessions.first.id).run();
+```
+
+| Метод | Что делает |
+|---|---|
+| `openDevice` | открывает устройство или возвращает уже открытое. После этого каждый вход добавляет аккаунт на устройство; повторный вход тем же аккаунтом заменяет его сессию |
+| `getDevice` | аккаунты устройства — по сессии на аккаунт, с `userName` и `isCurrent` — и `activeSessionId`; `GetDeviceNotFound`, если устройство не открыто |
+| `switchAccount` | делает аккаунт сессии текущим и объявляет его в `state` (`SignedIn` или `MfaRequired`, если аккаунту нужен второй фактор) |
+| `signOut` | выходит только из текущего аккаунта: `state` — `SignedOut`, остальные аккаунты остаются на устройстве, текущего нет, пока не выбрать его через `switchAccount` |
+| `signOutOnDevice` | выходит из всех аккаунтов устройства и закрывает его; без устройства — то же, что `signOut` |
+
+Устройство живёт в cookie, которую хранит SDK, столько же, сколько его самая
+новая сессия. При переключении сервер меняет секрет выбранной сессии: если
+копия секрета хранится где-то ещё, она перестаёт работать.
+
+Ошибки: `GetDeviceException` (`NotFound`, `MalformedDevice`, `RateLimited`,
+`Unexpected`) у `openDevice` и `getDevice`; `SwitchAccountException`
+(`DeviceNotFound`, `SessionNotFound` — устройство не держит такую сессию,
+`Blocked`, `MfaRequired`, `MalformedUser`, `RateLimited`, `Unexpected`) у
+`switchAccount`.
+
+Проверено на сервере 2.8.0, тест `account_switching_live_test.dart`: до
+открытия устройства его нет; два аккаунта на одном устройстве, имена и
+текущий; переключение и чужая сессия (`SwitchAccountSessionNotFound`); выход
+из текущего оставляет второй аккаунт и возвращает к нему; выход на устройстве
+выходит из всех.
+
 **Телефон аккаунта.** Возможность `phoneVerification` в `features`: смена
 телефона и его подтверждение кодом из SMS — для аккаунта, который вошёл
 другим способом, например по почте и паролю.
@@ -1799,6 +1840,8 @@ auth.updatePrefs((prefs) => prefs.copyWith(onboarded: true));
 | `SignInException` | `InvalidCredentials`, `InvalidToken`, `Blocked`, `AlreadySignedIn`, `PasswordResetRequired`, `MethodDisabled`, `UserLimitReached`, `ProviderDisabled`, `Cancelled`, `ProviderFailed`, `AccountExists`, `MalformedUser`, `RateLimited`, `Rejected`, `Unexpected` |
 | `RequestSignInException` | `MailUnavailable`, `MethodDisabled`, `UserLimitReached`, `RateLimited`, `Rejected`, `Unexpected` |
 | `SignOutException` | `Blocked`, `NotFound`, `NotSignedIn`, `RateLimited`, `Unexpected` |
+| `GetDeviceException` | `NotFound`, `MalformedDevice`, `RateLimited`, `Unexpected` |
+| `SwitchAccountException` | `DeviceNotFound`, `SessionNotFound`, `Blocked`, `MfaRequired`, `MalformedUser`, `RateLimited`, `Unexpected` |
 | `GetSessionsException` | `Blocked`, `MalformedSession`, `NotSignedIn`, `RateLimited`, `Unexpected` |
 | `UpdateAuthUserException` | `WrongPassword`, `Blocked`, `AlreadyExists`, `InvalidPassword`, `WeakPassword`, `MalformedUser`, `NotSignedIn`, `RateLimited`, `Rejected`, `Unexpected` |
 | `RequestEmailVerificationException` | `AlreadyVerified`, `Blocked`, `MailUnavailable`, `NotSignedIn`, `RateLimited`, `Rejected`, `Unexpected` |
@@ -1819,6 +1862,8 @@ Appwrite на 18.11.2026. Какой тип ошибки сервера во ч�
 | `user_invalid_token` | `InvalidToken` | да |
 | `user_not_found` при подтверждении кода или ссылки | `InvalidToken` | да |
 | `user_session_not_found` | `SignOutNotFound` | нет |
+| `user_device_not_found` | `GetDeviceNotFound`, `SwitchAccountDeviceNotFound`; `signOutOnDevice` без устройства выходит из текущей сессии | да |
+| `user_device_session_not_found` | `SwitchAccountSessionNotFound` | да |
 | `user_email_already_verified` | `AlreadyVerified` | да; в документации этого типа нет |
 | `general_unauthorized_scope` у гостя | `None` в `restore`, успех в `signOut`, `NotSignedIn` в остальном; `state` — `SignedOut` | да |
 | `general_rate_limit_exceeded` | `RateLimited` | да |
@@ -7030,7 +7075,7 @@ SDK, которых на 2.7 нет, в счёт не идут. Состояни
 |---|---|
 | TablesDB | см. таблицу ниже |
 | Realtime | события строк таблицы и файлов бакета: операция `watch`; именованные потоки строк с фильтрами из спеки — `streams`. Аккаунт: `watch` в `features`. Presence — `PresenceClient.watch`. Команды и участники — `watchTeams`, `watchTeam`, `watchMembers` клиента команд; выполнения — `watchExecutions`, `watchExecution` клиента функции |
-| Account (авторизация) | вход по почте и паролю, по коду, по ссылке, анонимный, через OAuth в браузере и OAuth-токен для своего сервера, нативный по ID-токену Google и Apple, по своему токену, passkey; поток состояния, сессии, изменение аккаунта, подтверждение почты и телефона, восстановление пароля, второй фактор, привязки к провайдерам, JWT, push-цели, членства, passkeys — 56 методов из 58, что есть на 2.7 (`createOAuth2Token` — своим кодом, см. «Токен вместо сессии»). Не взяты `getPrefs` — настройки приходят с аккаунтом — и `getPasskey`: passkey читается списком. Из 82 методов SDK 13 — устаревшие дубли, 11 на 2.7 нет: согласия и устройства OAuth2, вход через LDAP. См. раздел «Авторизация» и [проект ядра](doc/auth-core.md) |
+| Account (авторизация) | вход по почте и паролю, по коду, по ссылке, анонимный, через OAuth в браузере и OAuth-токен для своего сервера, нативный по ID-токену Google и Apple, по своему токену, passkey; поток состояния, сессии, изменение аккаунта, подтверждение почты и телефона, восстановление пароля, второй фактор, привязки к провайдерам, JWT, push-цели, членства, passkeys — 56 методов из 58, что есть на 2.7; с 2.8 — ещё 4 метода устройства для нескольких аккаунтов (`accountSwitching`) (`createOAuth2Token` — своим кодом, см. «Токен вместо сессии»). Не взяты `getPrefs` — настройки приходят с аккаунтом — и `getPasskey`: passkey читается списком. Из 82 методов SDK 13 — устаревшие дубли, 11 на 2.7 нет: устройства для нескольких аккаунтов (с 2.8 покрыты), согласия и устройства OAuth2, вход через LDAP (на self-hosted 2.8 его нет). См. раздел «Авторизация» и [проект ядра](doc/auth-core.md) |
 | Storage | все 8 методов клиентского SDK, включая виртуальные папки `folder`, и события Realtime по файлам, см. раздел «Storage: бакеты и файлы» |
 | Videos (с 2.8) | все 20 методов клиентского SDK: видео, кодеки, версии (чтение и удаление), субтитры; семь методов чтения байтов — манифесты HLS, DASH, CMAF и субтитров, лента превью, превью — один `read` с `VideoLink`, а ссылка для плеера — `url`. См. раздел «Videos: видео из файлов бакета» |
 | Messaging | оба метода клиентского SDK: подписка цели на тему и отписка, см. раздел «Messaging: подписка на темы» |

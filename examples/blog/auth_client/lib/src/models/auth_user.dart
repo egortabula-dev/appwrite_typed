@@ -13,6 +13,10 @@ typedef AuthUser = AuthAccount<AuthUserId, AuthPrefs, AuthLabel>;
 /// A session of an account.
 typedef AuthUserSession = AuthSession<AuthUserId>;
 
+/// The device of account switching: the accounts signed in on this app
+/// install.
+typedef AuthUserDevice = AuthDevice<AuthUserId>;
+
 /// The link between an account and its account at an OAuth provider.
 typedef AuthUserIdentity = AuthIdentity<AuthUserId>;
 

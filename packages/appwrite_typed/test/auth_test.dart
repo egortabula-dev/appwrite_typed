@@ -3651,4 +3651,184 @@ void main() {
       verifyZeroInteractions(account);
     });
   });
+
+  group('account switching', () {
+    models.Device device({
+      String active = 's1',
+      List<String> sessions = const ['s1', 's2'],
+    }) => models.Device.fromMap({
+      r'$id': 'd1',
+      r'$createdAt': '2026-01-02T03:04:05.000+00:00',
+      r'$updatedAt': '2026-01-02T03:04:05.000+00:00',
+      'expire': '2027-01-02T03:04:05.000+00:00',
+      'activeSessionId': active,
+      'secret': '',
+      'sessions': [
+        for (final id in sessions)
+          {..._session(id: id).toMap(), 'userName': id == 's1' ? 'Ann' : ''},
+      ],
+    });
+    final noDevice = AppwriteException(
+      'The requested account switching device could not be found.',
+      404,
+      'user_device_not_found',
+    );
+
+    test('opens the device and reads its accounts', () async {
+      // Arrange
+      when(() => account.createDevice()).thenAnswer((_) async => device());
+
+      // Act
+      final opened = _right(await auth.openDevice().run());
+
+      // Assert
+      expect(opened.id, const DeviceId('d1'));
+      expect(opened.expiresAt, DateTime.utc(2027, 1, 2, 3, 4, 5));
+      expect(opened.activeSessionId, const Some(SessionId('s1')));
+      expect(
+        opened.sessions.map((session) => (session.id, session.userName)),
+        [
+          (const SessionId('s1'), const Some('Ann')),
+          (const SessionId('s2'), const None()),
+        ],
+      );
+      expect(
+        opened.active.map((session) => session.id),
+        const Some(SessionId('s1')),
+      );
+    });
+
+    test('reads a device with no active account', () async {
+      // Arrange
+      when(
+        () => account.getDevice(deviceId: 'current'),
+      ).thenAnswer((_) async => device(active: '', sessions: ['s2']));
+
+      // Act
+      final read = _right(await auth.getDevice().run());
+
+      // Assert
+      expect(read.activeSessionId, const None());
+      expect(read.active, const None());
+    });
+
+    test('without a device is not found', () async {
+      // Arrange
+      when(() => account.getDevice(deviceId: 'current')).thenThrow(noDevice);
+
+      // Act
+      final failure = _left(await auth.getDevice().run());
+
+      // Assert
+      expect(failure, isA<GetDeviceNotFound>());
+    });
+
+    test('switches to an account and announces it', () async {
+      // Arrange
+      when(
+        () => account.updateDeviceSession(deviceId: 'current', sessionId: 's2'),
+      ).thenAnswer((_) async => _session(id: 's2'));
+      when(() => account.get()).thenAnswer((_) async => _user(name: 'Bob'));
+
+      // Act
+      final switched = _right(
+        await auth.switchAccount(sessionId: const SessionId('s2')).run(),
+      );
+
+      // Assert
+      expect(switched.name, const Some('Bob'));
+      expect(
+        auth.state.value,
+        isA<SignedIn<_User>>().having(
+          (state) => state.user.name,
+          'name',
+          const Some('Bob'),
+        ),
+      );
+    });
+
+    test('to a session the device does not hold is not found', () async {
+      // Arrange
+      when(
+        () => account.updateDeviceSession(deviceId: 'current', sessionId: 'x'),
+      ).thenThrow(
+        AppwriteException('not held', 404, 'user_device_session_not_found'),
+      );
+
+      // Act
+      final failure = _left(
+        await auth.switchAccount(sessionId: const SessionId('x')).run(),
+      );
+
+      // Assert
+      expect(failure, isA<SwitchAccountSessionNotFound>());
+      expect(auth.state.value, isA<AuthUnknown<_User>>());
+    });
+
+    test('to an account that owes a second factor announces it', () async {
+      // Arrange
+      when(
+        () => account.updateDeviceSession(deviceId: 'current', sessionId: 's2'),
+      ).thenAnswer((_) async => _session(id: 's2'));
+      when(() => account.get()).thenThrow(
+        AppwriteException('More factors', 401, 'user_more_factors_required'),
+      );
+      when(() => account.listMFAFactors()).thenAnswer(
+        (_) async => models.MfaFactors(
+          totp: true,
+          phone: false,
+          email: false,
+          recoveryCode: false,
+          custom: false,
+        ),
+      );
+
+      // Act
+      final failure = _left(
+        await auth.switchAccount(sessionId: const SessionId('s2')).run(),
+      );
+
+      // Assert
+      expect(
+        failure,
+        isA<SwitchAccountMfaRequired>().having(
+          (failure) => failure.factors,
+          'factors',
+          {MfaFactor.totp},
+        ),
+      );
+      expect(auth.state.value, isA<MfaRequired<_User>>());
+    });
+
+    test('signs everyone out on the device', () async {
+      // Arrange
+      when(
+        () => account.deleteDevice(deviceId: 'current'),
+      ).thenAnswer((_) async => '');
+
+      // Act
+      _right(await auth.signOutOnDevice().run());
+
+      // Assert
+      expect(auth.state.value, isA<SignedOut<_User>>());
+      verifyNever(
+        () => account.deleteSession(sessionId: any(named: 'sessionId')),
+      );
+    });
+
+    test('signing out on the device without one signs out', () async {
+      // Arrange
+      when(() => account.deleteDevice(deviceId: 'current')).thenThrow(noDevice);
+      when(
+        () => account.deleteSession(sessionId: 'current'),
+      ).thenAnswer((_) async => '');
+
+      // Act
+      _right(await auth.signOutOnDevice().run());
+
+      // Assert
+      verify(() => account.deleteSession(sessionId: 'current')).called(1);
+      expect(auth.state.value, isA<SignedOut<_User>>());
+    });
+  });
 }

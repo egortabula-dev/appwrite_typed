@@ -110,6 +110,7 @@ Keys of `auth`: `methods` (required, non-empty), `features`, `labels`,
 | `passkeys` | `getPasskeys`, `addPasskey`, `renamePasskey`, `removePasskey` |
 | `push` | `registerPushTarget`, `updatePushTarget`, `removePushTarget` |
 | `watch` | `watchAccount`; the constructor then requires `realtime` |
+| `accountSwitching` | `openDevice`, `getDevice`, `switchAccount`, `signOutOnDevice` (Appwrite 2.8+) |
 
 `memberships` is no longer a feature: the generator stops and tells you to
 declare `teams:` next to `auth:` (`getMemberships` is on the teams client).
@@ -736,6 +737,31 @@ fresh codes. Do not rely on recovery codes as the only fallback there.
   unknown session id. `refreshSession` is rate-limited by the server;
   provider errors give `RefreshSessionProviderFailed(message)`.
 
+### Several accounts on one device (`accountSwitching`, Appwrite 2.8+)
+
+```dart
+await auth.openDevice().run();   // on every app start; returns the open one
+// every sign-in from now on joins the device
+final device = (await auth.getDevice().run()).getOrElse((_) => throw ...);
+// device.sessions: one AuthUserSession per account, with userName, isCurrent
+await auth.switchAccount(sessionId: device.sessions.first.id).run();
+```
+
+| Method | Effect | State |
+|---|---|---|
+| `openDevice()` | `AuthUserDevice`; safe to repeat | unchanged |
+| `getDevice()` | `AuthUserDevice`: `id`, `expiresAt`, `activeSessionId` (`Option`), `sessions`, `active`; `GetDeviceNotFound` before `openDevice` | unchanged |
+| `switchAccount(sessionId:)` | the account of that session becomes current | `SignedIn`, or `MfaRequired` |
+| `signOut()` | ends the current account only; the others stay on the device with no active one | `SignedOut` |
+| `signOutOnDevice()` | signs out every account and closes the device; without a device = `signOut()` | `SignedOut` |
+
+- Signing in again as an account the device holds replaces its session.
+- The device lives in the SDK's cookie, as long as its newest session.
+- Switching rotates the chosen session's secret.
+- `SwitchAccountSessionNotFound`: the device does not hold that session;
+  `SwitchAccountDeviceNotFound`: no device. `AuthUserSession.userName`
+  (`Option<String>`) is filled on device sessions.
+
 ## Change the account
 
 All return `TaskEither<UpdateAuthUserException, AuthUser>` and announce the
@@ -1159,7 +1185,7 @@ shape as `auth`) to get:
   while signed in.
 - Native sign-in for providers other than Google, Apple and (via function)
   Yandex: use `customToken` with your own server.
-- LDAP sign-in: not done.
+- LDAP sign-in: not done; self-hosted Appwrite 2.8 does not serve it.
 - Changing one pref atomically: the server replaces the object; concurrent
   writes from two devices can overwrite each other.
 - Changing a pref's type: not supported; add a new pref.

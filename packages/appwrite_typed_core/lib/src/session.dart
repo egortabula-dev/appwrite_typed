@@ -53,6 +53,7 @@ final class AccountSession<I, B> {
     required this.browser,
     required this.ip,
     this.secret = const Option.none(),
+    this.userName = const Option.none(),
   });
 
   /// The id of the session.
@@ -106,9 +107,61 @@ final class AccountSession<I, B> {
   /// none.
   final Option<String> secret;
 
+  /// The name of the user the session belongs to, as the server sends it
+  /// with the sessions of a device of account switching (Appwrite 2.8 and
+  /// later). None when the user has no name or the server sent none.
+  final Option<String> userName;
+
   @override
   String toString() =>
       'AccountSession(id: $id, kind: $kind, isCurrent: $isCurrent)';
+}
+
+/// The id of a device of account switching.
+extension type const DeviceId(String value) implements Object {}
+
+/// A device of account switching (Appwrite 2.8 and later): one app install
+/// or browser that holds a session for each account signed in on it, and
+/// knows which of them the requests are made with.
+final class AccountDevice<I, B> {
+  /// Creates an [AccountDevice].
+  const AccountDevice({
+    required this.id,
+    required this.createdAt,
+    required this.expiresAt,
+    required this.activeSessionId,
+    required this.sessions,
+  });
+
+  /// The id of the device.
+  final DeviceId id;
+
+  /// When the device was made.
+  final DateTime createdAt;
+
+  /// When the device ends: it lives as long as its newest session.
+  final DateTime expiresAt;
+
+  /// The session the requests are made with. None when no account is
+  /// active, for example after the active account signed out.
+  final Option<SessionId> activeSessionId;
+
+  /// A session for each account the device holds, at most one per account.
+  /// [AccountSession.userName] names the account,
+  /// [AccountSession.isCurrent] marks the active one.
+  final List<AccountSession<I, B>> sessions;
+
+  /// The session of the active account, when one is active.
+  Option<AccountSession<I, B>> get active => activeSessionId.flatMap(
+    (id) => Option.fromNullable(
+      sessions.where((session) => session.id == id).firstOrNull,
+    ),
+  );
+
+  @override
+  String toString() =>
+      'AccountDevice(id: $id, sessions: ${sessions.length}, '
+      'active: $activeSessionId)';
 }
 
 /// The code of a country: two upper-case letters of ISO 3166-1, such as `RU`

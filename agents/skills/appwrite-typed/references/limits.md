@@ -190,7 +190,8 @@ Flutter `AuthClient` covers 56 of the 58 Account methods present on 2.7
 | Sessions, update account, verification, recovery, MFA, identities, JWT, push targets, memberships, passkeys | Yes |
 | `getPrefs` | Not a separate method: prefs come with the account |
 | `getPasskey` by id | **No**: list passkeys |
-| LDAP sign-in, OAuth2 consents and devices | **No**: not on server 2.7 |
+| Several accounts on one device, switching between them | Yes (Appwrite 2.8+): `accountSwitching` in `features` (auth.md) |
+| LDAP sign-in, OAuth2 consents and OAuth2 devices | **No**: not on self-hosted 2.8 |
 | Act as the caller inside a function | Yes: `CallerAccountClient` / `caller` (functions.md, server.md); sign-in, push targets, passkeys, authenticator, recovery codes, verification stay on the device |
 
 ## Teams, messaging, presence

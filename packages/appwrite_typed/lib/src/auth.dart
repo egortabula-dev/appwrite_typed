@@ -10,6 +10,7 @@ import 'package:appwrite_typed/src/account_extras.dart';
 import 'package:appwrite_typed/src/auth_exceptions.dart';
 import 'package:appwrite_typed/src/auth_store.dart';
 import 'package:appwrite_typed/src/auth_token_exceptions.dart';
+import 'package:appwrite_typed/src/device_exceptions.dart';
 import 'package:appwrite_typed/src/identities.dart';
 import 'package:appwrite_typed/src/jwt.dart';
 import 'package:appwrite_typed/src/mfa.dart';
@@ -26,6 +27,9 @@ import 'package:rxdart/rxdart.dart';
 /// A session of an account. [I] is the type of the account id; the browser
 /// is the one of the SDK `appwrite`.
 typedef AuthSession<I> = AccountSession<I, Browser>;
+
+/// A device of account switching, read on the device itself.
+typedef AuthDevice<I> = AccountDevice<I, Browser>;
 
 /// Whether somebody is signed in. [U] is the type of the account.
 sealed class AuthState<U> {
@@ -1249,6 +1253,86 @@ final class AccountAuth<I extends Object, P, L> {
             ),
       );
 
+  /// Opens the device of account switching for this app install, or returns
+  /// the one it already has (Appwrite 2.8 and later). Safe to call on every
+  /// start of the app.
+  ///
+  /// Once the device is open, every sign-in joins it, and the accounts
+  /// signed in on it stay signed in side by side: [switchAccount] makes one
+  /// of them the current one. Signing in again as an account the device
+  /// holds replaces that account's session. [signOut] ends the current
+  /// account's session only: the state becomes [SignedOut], the other
+  /// accounts stay on the device to switch to. [signOutOnDevice] signs out
+  /// all of them.
+  ///
+  /// The device lives in a cookie the SDK keeps, as long as its newest
+  /// session.
+  TaskEither<GetDeviceException, AuthDevice<I>> openDevice() =>
+      _ask(_account.createDevice, GetDeviceException.fromError).chainEither(
+        (device) => _toDevice(device).mapLeft(GetDeviceMalformedDevice.new),
+      );
+
+  /// Reads the device of account switching of this app install: the
+  /// accounts signed in on it, by session, and which one is current.
+  /// [GetDeviceNotFound] when no device is open: see [openDevice].
+  TaskEither<GetDeviceException, AuthDevice<I>> getDevice() =>
+      _ask(
+        () => _account.getDevice(deviceId: 'current'),
+        GetDeviceException.fromError,
+      ).chainEither(
+        (device) => _toDevice(device).mapLeft(GetDeviceMalformedDevice.new),
+      );
+
+  /// Makes the account of the session [sessionId] of the device the current
+  /// one, reads it and announces it on [state]. The session is one of
+  /// [AccountDevice.sessions] of [getDevice].
+  ///
+  /// The server gives the session a new secret: a copy of it kept elsewhere
+  /// stops working. An account that still has to pass a second factor is
+  /// announced as [MfaRequired].
+  TaskEither<SwitchAccountException, AuthAccount<I, P, L>> switchAccount({
+    required SessionId sessionId,
+  }) =>
+      TaskEither.tryCatch(
+            () => _account
+                .updateDeviceSession(
+                  deviceId: 'current',
+                  sessionId: sessionId.value,
+                )
+                .then((_) => _account.get()),
+            SwitchAccountException.fromError,
+          )
+          .orElse<SwitchAccountException>(
+            (exception) => switch (exception) {
+              SwitchAccountMfaRequired() => _mfaRequired(
+                SwitchAccountMfaRequired.new,
+              ),
+              _ => TaskEither.left(exception),
+            },
+          )
+          .chainEither(
+            (user) => _toAccount(user).mapLeft(SwitchAccountMalformedUser.new),
+          )
+          .map((user) => _announce(user, SignedIn(user)));
+
+  /// Signs out every account of the device of account switching, closes the
+  /// device and announces [SignedOut] on [state]. Without a device it is
+  /// [signOut].
+  TaskEither<SignOutException, Unit> signOutOnDevice() =>
+      _ask(() async {
+        try {
+          await _account.deleteDevice(deviceId: 'current');
+          return true;
+        } on AppwriteException catch (error) {
+          if (error.type == 'user_device_not_found') return false;
+          rethrow;
+        }
+      }, SignOutException.fromError).flatMap(
+        (closed) => closed
+            ? TaskEither.right(_announce(unit, const SignedOut()))
+            : signOut(),
+      );
+
   /// Reads the sessions of the account, on every device.
   TaskEither<GetSessionsException, List<AuthSession<I>>> getSessions() =>
       _ask(
@@ -1985,6 +2069,14 @@ final class AccountAuth<I extends Object, P, L> {
   Either<MappingFailure, AuthIdentity<I>> _toIdentity(
     models.Identity identity,
   ) => _reader.identity(identity.toMap());
+
+  Either<MappingFailure, AuthDevice<I>> _toDevice(models.Device device) =>
+      _reader.device(
+        device.toMap(),
+        toBrowser: (code) => Browser.values
+            .where((browser) => browser.value == code)
+            .firstOption,
+      );
 
   Either<MappingFailure, AuthSession<I>> _toSession(models.Session session) =>
       _reader.session(

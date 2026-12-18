@@ -105,8 +105,6 @@ const _unmet = {
   'video_codec_disabled', 'video_codec_output_unsupported',
   'video_profile_already_exists', 'video_profile_not_found',
   'video_rendition_already_exists', //
-  // Devices of account switching have no method yet (FRL-750).
-  'user_device_not_found', 'user_device_session_not_found', //
   // The other pictures of Avatars have no method.
   'avatar_icon_not_found', 'avatar_image_not_found',
   'avatar_remote_url_failed', 'avatar_set_not_found',
