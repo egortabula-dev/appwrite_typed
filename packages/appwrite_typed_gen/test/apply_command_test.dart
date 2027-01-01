@@ -666,6 +666,42 @@ Take it into the schema? [y/N]
         expect(await awgen(['pull', '--schema', '--add', 'extra']), 2);
         expect('$err', contains('has `extra` already'));
       });
+
+      test('what a table not applied yet has is never taken away', () async {
+        const reactions = '''
+    reactions:
+      columns:
+        kind: varchar(20)
+        weight: integer?
+      indexes: [kind, {unique: [weight]}]
+''';
+        final snapshot = file('schema.snapshot.json');
+        final applied = snapshot.readAsStringSync();
+        const withNick = '$schema        nick: varchar(20)?\n';
+        for (final (taken, command, answers, code) in [
+          (false, ['pull', '--schema', '--yes'], null, 0),
+          (true, ['pull', '--schema', '--yes'], null, 0),
+          (true, ['pull', '--schema'], ['y'], 0),
+          (true, ['pull'], ['y'], 0),
+          (true, ['sync', '--no-build'], ['y'], 0),
+          (false, ['pull'], null, 1),
+        ]) {
+          snapshot.writeAsStringSync(applied);
+          // Whether there is something else on the server to take.
+          writeNotes('${taken ? schema : withNick}$reactions');
+          expect(await awgen(command, answers: answers), code, reason: '$err');
+          final spec = file('appwrite_typed.yaml').readAsStringSync();
+          expect(spec, contains(reactions), reason: '$command');
+          expect(spec, contains('nick: varchar(20)?'), reason: '$command');
+          expect(
+            '$out$err',
+            allOf(
+              contains('  reactions: the table is not on the server\n'),
+              isNot(contains('reactions.')),
+            ),
+          );
+        }
+      });
     });
   });
 
@@ -867,6 +903,21 @@ ${spec}schema:
             '"type":"hnsw_cosine","attributes":["embeddings"]}',
       ]);
       expect(await awgen(['check']), 0, reason: '$err');
+    });
+
+    test('pull --schema keeps a collection not applied yet', () async {
+      writeVectors('{dimension: 4, indexes: [hnsw_cosine]}');
+      expect(await awgen(['apply', '--yes']), 0, reason: '$err');
+      final spec = file('appwrite_typed.yaml');
+      spec.writeAsStringSync(
+        '${spec.readAsStringSync()}'
+        '        fresh: {dimension: 3, indexes: [hnsw_dot]}\n',
+      );
+      final before = spec.readAsStringSync();
+      expect(await awgen(['pull', '--schema', '--yes']), 0, reason: '$err');
+      expect(spec.readAsStringSync(), before);
+      expect('$out', contains('Only `awgen apply` can settle these:'));
+      expect('$out', contains('search/fresh'));
     });
 
     test('an index that was not built is deleted and told', () async {
