@@ -965,6 +965,12 @@ bucket and vector collection of the server, also the ones no package names:
 delete from the file what this app does not own, `apply` never touches what
 the schema lacks.
 
+A table, bucket or vector collection that is in the schema and not applied
+yet is left whole by `pull`, `sync` and `pull --schema`. A column or an index
+that is written for a table the server already has, and not applied yet, is
+taken out of the schema by `pull --schema`, which takes what the server has
+(`pull` and `sync` leave it): run `apply` before `pull --schema`.
+
 ## The project in the spec: `settings`
 
 Optional. How the project is set up; `awgen apply` makes it so
