@@ -7,6 +7,16 @@ endpoint: https://appwrite.egortabula.dev/v1
 project: testproject
 database: production
 
+# Что должно быть на сервере: таблицы, колонки, индексы, права и бакет. Файл
+# один раз записан командой `awgen pull --schema`, дальше его правят руками, а
+# на сервер изменения приносит `awgen apply`. Индексы под запросы пакетов в
+# нём не пишут: их выводит сам apply.
+schema: schema.yaml
+
+# Как настроен проект: платформы, способы входа, политики. Записан командой
+# `awgen pull --settings`, приносит его та же `awgen apply`.
+settings: settings.yaml
+
 # У каждого пакета есть testing.dart: модели с заполненными полями для тестов
 # приложения, например fakePost(title: 'Привет').
 testing: true
@@ -117,11 +127,10 @@ packages:
         # Кроме обычных пяти операций включены upsert и атомарные счётчики.
         # По умолчанию их нет: без ключа operations генерируются get, list,
         # create, update и delete.
-        # Колонка хранит id файла из бакета: поле получает тип id этого
-        # бакета вместо строки.
-        files:
-          imageId: images
-
+        # Колонка imageId хранит id файла из бакета images, и поле получает
+        # тип id этого бакета вместо строки. Это сказано один раз, у колонки
+        # в schema.yaml (`file: images`); без схемы то же пишут здесь, ключом
+        # `files: {imageId: images}`.
         operations:
           - get
           - list

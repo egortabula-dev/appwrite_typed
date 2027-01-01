@@ -68,9 +68,9 @@ void main() {
       test('$example is exactly what the generator emits', () {
         // Arrange
         final root = p.join('..', '..', 'examples', example);
-        final project = ProjectSpec.fromYaml(
-          File(p.join(root, 'appwrite_typed.yaml')).readAsStringSync(),
-        );
+        // Read as the CLI does: a spec may keep its `schema` in a file of
+        // its own.
+        final project = readProjectSpec(p.join(root, 'appwrite_typed.yaml'));
         // A spec with neither tables nor buckets needs no snapshot.
         final snapshotFile = File(p.join(root, project.snapshot));
         final snapshot = snapshotFile.existsSync()
