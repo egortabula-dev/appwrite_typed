@@ -218,10 +218,11 @@ const databaseVariable = 'APPWRITE_TYPED_DATABASE_ID';
       "export 'package:appwrite_typed_server/appwrite_typed_server.dart';",
       // What the `permissions` of a create or an update are built with.
       "export 'package:dart_appwrite/dart_appwrite.dart' show ID, Permission, Role;",
+      // The clients answer with these: a file of the function needs no
+      // import of its own for them. Without clients fpdart is not a
+      // dependency of the package.
+      "export 'package:fpdart/fpdart.dart' show $_fpdartShown;",
     ],
-    // The generated code answers with these: a file of the function needs
-    // no import of its own for them.
-    "export 'package:fpdart/fpdart.dart' show $_fpdartShown;",
     for (final path in [
       for (final path in [...files.keys, ...?clients?.files.keys])
         if (!path.startsWith(clientsDir)

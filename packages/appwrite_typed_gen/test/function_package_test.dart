@@ -140,6 +140,13 @@ void main() {
       expect(router, isNot(contains('_header(')));
     });
 
+    test('exports fpdart only with the clients that answer with it', () {
+      expect(
+        functionPackage(_reports).files['lib/reports_function.dart'],
+        isNot(contains('fpdart')),
+      );
+    });
+
     test('serves a redirect: the route returns a Uri and answers with '
         'its status', () {
       // Act
