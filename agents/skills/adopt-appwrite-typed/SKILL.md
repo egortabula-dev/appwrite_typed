@@ -87,7 +87,7 @@ dart run appwrite_typed_gen <command> --spec ../../appwrite_typed.yaml
 ```
 
 `awgen init --tool` writes that file with the tag of the running version. The
-repository is private: git on that machine must be able to authenticate.
+repository is public: git needs no credentials with its `https` address.
 Offer this to the user as an option; which `ref` to pin is their choice. A
 third way is a global install, `dart pub global activate --source git
 <address> --git-path packages/appwrite_typed_gen --git-ref <tag>`, which gives
@@ -189,7 +189,7 @@ hand when the other form is the right one:
 
 | Form in the generated `pubspec.yaml` | Use when |
 |---|---|
-| `appwrite_typed: {git: {url: ..., ref: ..., path: packages/appwrite_typed}}` | the app is built on other machines or in CI. The repository is private, so git there must be able to authenticate by its own means (ssh key, credential helper). Never put a token into the address: it would be committed. Take the address from `git -C <AWT> remote get-url origin` and show it to the user |
+| `appwrite_typed: {git: {url: ..., ref: ..., path: packages/appwrite_typed}}` | the app is built on other machines or in CI. The repository is public: with its `https` address git there needs no credentials, an `ssh` one needs a key on every machine. Never put a token into the address: it would be committed. Take the address from `git -C <AWT> remote get-url origin` and show it to the user |
 | `appwrite_typed: {path: <dir>}`, relative to the generated package | a local checkout that sits at the same place relative to the app on every machine (inside the app repo, or the user says a sibling checkout is fine) |
 
 Which form, and which `ref` to pin, is the user's choice unless they already

@@ -335,7 +335,7 @@ What the job needs:
 | Need | Detail |
 |---|---|
 | Dart SDK | the version in `environment.sdk` of `<AWT>/packages/appwrite_typed_gen/pubspec.yaml`. Flutter is not needed for `check`: the generator is a plain Dart program |
-| the generator on the runner | one of: the pinned `tool/awgen` package of SKILL.md, "Locate the tool" (the runner runs `dart pub get` in it and git on the runner must be able to read the private repository); or a second checkout of the tool repository next to the app at a pinned commit. Pin the commit the packages were generated with. Neither was run in a CI system while the skill was written |
+| the generator on the runner | one of: the pinned `tool/awgen` package of SKILL.md, "Locate the tool" (the runner runs `dart pub get` in it; the repository is public, so its `https` address needs no credentials); or a second checkout of the tool repository next to the app at a pinned commit. Pin the commit the packages were generated with. Neither was run in a CI system while the skill was written |
 | the spec and the snapshot | committed in the application repository |
 | `APPWRITE_API_KEY` | from the CI secret store, read scopes only; never inline in the workflow file |
 | network access | from the runner to `endpoint`. A server reachable only through a VPN or a private network cannot be checked from a hosted runner; ask the user how CI reaches it |
@@ -387,16 +387,14 @@ Decisions to put to the user, not to make alone:
 
 Jobs that build the app (analysis, tests) must be able to resolve the
 generated packages, so they depend on how their `pubspec.yaml` takes
-`appwrite_typed`: with `git:` the runner needs git access to the tool
-repository; with a `path:` that only exists on one machine they cannot run
-at all. Say so
-when you propose them.
+`appwrite_typed`: with `git:` and the `https` address of the tool repository
+the runner needs no credentials; with a `path:` that only exists on one
+machine they cannot run at all. Say so when you propose them.
 
-How the runner authenticates to the private tool repository (a deploy key,
-a token in the secret store) is the user's to set up: name the secret you
-assumed in the workflow and list it under "Waiting on you". Before pinning a
-commit, check that it exists on the remote (`git -C <AWT> branch -r
---contains <commit>`); a commit of an unpushed branch is a dead pin.
+Name every secret you assumed in the workflow (`APPWRITE_API_KEY`) and list
+it under "Waiting on you". Before pinning a commit of the tool, check that
+it exists on the remote (`git -C <AWT> branch -r --contains <commit>`); a
+commit of an unpushed branch is a dead pin.
 
 A second, optional step needs no key: prove the committed generated code is
 what the generator produces from the committed spec and snapshot.
