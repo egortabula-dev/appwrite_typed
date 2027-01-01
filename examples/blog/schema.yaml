@@ -1,0 +1,107 @@
+# $schema: ./appwrite_typed.schema.json#/$defs/schema
+# Что должно быть на сервере. Изменение отсюда на сервер приносит
+# `awgen apply`, изменение сервера сюда — `awgen pull --schema`.
+#
+#   awgen apply --dry-run     показать разницу и ничего не менять
+#   awgen apply               показать, спросить, применить
+#
+# Чего здесь нет, того apply не трогает: ни других таблиц и бакетов сервера,
+# ни настроек, которые у таблицы или бакета не написаны.
+database: {name: Production}
+
+tables:
+  users:
+    permissions:
+      read: [users]
+      create: [users]
+      update: [users]
+    rowSecurity: true
+    # Короткая запись — тип, `[]` у списка и `?`, если значения может не
+    # быть. Полная — когда нужны values, min, max или default.
+    columns:
+      gender:
+        type: enum
+        values: [male, female, other]
+      name: varchar(255)
+      email: email?
+      phone_number: varchar(11)?
+      bio: mediumtext?
+      age:
+        type: integer
+        min: 12
+        max: 140
+      social: url[]?
+      job: text?
+      has_kids: boolean
+      height:
+        type: double
+        min: 1
+        max: 300
+      inn_number:
+        type: integer
+        min: 12
+        max: 12
+    # Этот индекс не нужен ни одному запросу спеки, поэтому записан. Индексы
+    # под запросы (например, по views для getTopPosts) выводит apply.
+    indexes:
+      - {fulltext: [bio]}
+
+  posts:
+    permissions:
+      read: [any]
+      update: [any]
+    rowSecurity: false
+    columns:
+      title: varchar(255)
+      body: mediumtext?
+      views:
+        type: integer
+        min: 0
+      likes:
+        type: integer
+        min: 0
+      type:
+        type: enum
+        values: [text, image, video]
+      videoId: varchar(255)?
+      # file — что лежит в колонке: id файла бакета images. На сервер это не
+      # уходит, а поле Post.imageId во всех пакетах получает тип id бакета.
+      imageId:
+        type: varchar(255)?
+        file: images
+      # Связь пишется один раз, с одной стороны.
+      user: {relation: users, kind: manyToOne, onDelete: setNull}
+      tags: varchar(32)[]?
+      scores: integer[]?
+      isPinned: boolean?
+      publishedAt: datetime?
+      rating:
+        type: double?
+        min: 0
+        max: 5
+      subtitle: varchar(20)?
+
+  comments:
+    permissions:
+      read: [any]
+    rowSecurity: false
+    columns:
+      text: varchar(500)
+      rating:
+        type: integer?
+        min: 0
+        max: 5
+      # twoWay создаёт вторую колонку связи, comments у таблицы posts.
+      post: {relation: posts, kind: manyToOne, onDelete: cascade, twoWay: comments}
+      user: {relation: users, kind: manyToOne, onDelete: setNull}
+
+buckets:
+  images:
+    name: Images
+    permissions:
+      create: [any]
+    fileSecurity: true
+    maximumFileSize: 30MB
+    compression: none
+    encryption: true
+    antivirus: true

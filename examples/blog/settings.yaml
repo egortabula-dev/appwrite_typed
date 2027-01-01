@@ -1,0 +1,54 @@
+# $schema: ./appwrite_typed.schema.json#/$defs/settings
+# Как настроен проект. Изменение отсюда на сервер приносит `awgen apply`:
+#
+#   awgen apply --only settings --dry-run     разница только в настройках
+#   awgen apply                               схема и настройки
+#
+# Чего здесь нет, того apply не трогает: остальные политики, почта, службы
+# API и всё прочее остаются такими, как в консоли.
+
+# Платформы пишут так. Написанный список полный: платформу этого вида,
+# которой в нём нет, apply покажет как лишнюю и удалит с --allow-delete.
+#
+#   platforms:
+#     web: [localhost, app.example.com]
+#     android:
+#       - id: com.example.app
+#         name: Приложение
+
+auth:
+  # Способы входа, которыми пользуется auth_client.
+  methods:
+    email-password: true
+    magic-url: true
+    email-otp: true
+    anonymous: true
+    invites: true
+    jwt: true
+    phone: true
+    passkey: false
+
+  # Номер с постоянным кодом: живой тест входа по телефону не ждёт SMS.
+  mockPhones:
+    "+16665552791": "233217"
+
+  # Имена политик и их полей — как в API. Написаны не все 20.
+  policies:
+    session-limit: 10
+    session-duration: 31536000
+    password-strength:
+      min: 8
+    password-pwned:
+      enabled: true
+    mfa-factors:
+      totp: true
+      email: true
+      phone: true
+
+  # Провайдер OAuth2 пишут так. Секрет бывает только переменной окружения,
+  # текстом в спеке это ошибка:
+  #
+  #   oauth2:
+  #     github:
+  #       clientId: <id приложения>
+  #       clientSecret: {env: GITHUB_CLIENT_SECRET}

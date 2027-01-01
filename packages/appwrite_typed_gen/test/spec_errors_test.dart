@@ -401,10 +401,27 @@ spec.yaml:7:14: Table `customers` must be a mapping, but is a number.
 
     for (final example in ['orders', 'catalog', 'blog', 'reports']) {
       test('of the $example example', () {
+        final directory = '../../examples/$example';
         final source = File(
-          '../../examples/$example/appwrite_typed.yaml',
+          '$directory/appwrite_typed.yaml',
         ).readAsStringSync();
-        expect(() => ProjectSpec.fromYaml(source), returnsNormally);
+        // A spec may keep its `schema` or `settings` in a file of its own,
+        // and a path changed into another value names a file that is not
+        // there.
+        ProjectSpec read(String source) => ProjectSpec.fromYaml(
+          source,
+          readFile: (path) {
+            final file = File('$directory/${path.value}');
+            if (!file.existsSync()) {
+              throw GenerationException(
+                'There is no file ${file.path}.',
+                span: path.span,
+              );
+            }
+            return (source: file.readAsStringSync(), url: file.uri);
+          },
+        );
+        expect(() => read(source), returnsNormally);
         var tried = 0;
         for (final node in nodesOf(loadYamlNode(source))) {
           final span = node.span;
@@ -417,7 +434,7 @@ spec.yaml:7:14: Table `customers` must be a mapping, but is a number.
             );
             tried++;
             try {
-              ProjectSpec.fromYaml(changed);
+              read(changed);
             } on GenerationException catch (error) {
               expect(error.problems, isNotEmpty);
             }
