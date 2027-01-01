@@ -294,7 +294,8 @@ All need a package with `target: server` or the `appwrite_typed_server` core
 | Check generated packages match the spec | Yes: `generate --check`, `--dry-run` |
 | Several servers (dev/prod) | Yes: `environments` (spec.md) |
 | One table in several packages | Yes (spec.md) |
-| Install `awgen` globally | `dart pub global activate --source path packages/appwrite_typed_gen`; not yet verified, `dart run bin/appwrite_typed_gen.dart` is what has been used |
+| Pin awgen for a project | Yes: a package `tool/awgen` (`awgen init --tool`), the spec key `awgen` (cli.md) |
+| Find out what is wrong with a setup | Yes: `awgen doctor` (cli.md) |
 | Commands that write to the server | Only `indexes` and `deploy` |
 
 ## Testing

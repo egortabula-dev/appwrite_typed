@@ -598,20 +598,28 @@ void main() {
       );
     });
 
-    test('is created with a pubspec that takes the router from pub.dev', () {
-      // Act
-      final pubspec = functionPackage(_reports).scaffold['pubspec.yaml']!;
+    test(
+      'is created with a pubspec that takes the router from the checkout',
+      () {
+        // Act
+        final pubspec = functionPackage(_reports).scaffold['pubspec.yaml']!;
 
-      // Assert
-      expect(pubspec, contains('name: reports_function\n'));
-      expect(pubspec, contains('sdk: ^3.8.0'));
-      expect(
-        pubspec,
-        contains('appwrite_functions_router: ^0.5.0\n'),
-      );
-      expect(pubspec, contains('dart_mappable: ^4.10.0'));
-      expect(pubspec, isNot(contains('appwrite_typed:')));
-    });
+        // Assert
+        expect(pubspec, contains('name: reports_function\n'));
+        expect(pubspec, contains('sdk: ^3.8.0'));
+        expect(
+          pubspec,
+          contains(
+            RegExp(
+              r'  appwrite_functions_router:\n'
+              '    path: .*/packages/appwrite_functions_router\n',
+            ),
+          ),
+        );
+        expect(pubspec, contains('dart_mappable: ^4.10.0'));
+        expect(pubspec, isNot(contains('appwrite_typed:')));
+      },
+    );
 
     test(
       'is built with dart, not flutter, and owns only its generated code',
@@ -764,7 +772,7 @@ void main() {
       (
         'no router',
         (String pubspec) => pubspec.replaceFirst(
-          RegExp('  appwrite_functions_router: .*\n'),
+          RegExp(r'  appwrite_functions_router:\n    path: .*\n'),
           '',
         ),
         '`appwrite_functions_router` is not a dependency',
@@ -772,7 +780,7 @@ void main() {
       (
         'a router of another version',
         (String pubspec) => pubspec.replaceFirst(
-          'appwrite_functions_router: ^0.5.0',
+          RegExp(r'appwrite_functions_router:\n    path: .*'),
           'appwrite_functions_router: ^0.1.0',
         ),
         '`appwrite_functions_router` is `^0.1.0`, and the code is written '

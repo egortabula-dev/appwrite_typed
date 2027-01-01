@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/package_writer.dart';
+import 'package:appwrite_typed_gen/src/toolchain.dart';
 import 'package:path/path.dart' as p;
 
 /// Runs [command] in [directory].
@@ -20,10 +21,12 @@ Future<ProcessResult> runProcess(List<String> command, String directory) =>
 /// Builds those of [packages], told by their directories, that need it.
 /// Tells [onDone] of each, as soon as it is through or right away when there
 /// is nothing to build, with how long it took. Writes what failed to [err].
+/// [tools] are what each package that needs it is built with.
 /// Returns the exit code of the first command that failed, or 0.
 Future<int> buildPackages(
   Map<String, WrittenPackage> packages, {
   required RunCommand run,
+  required Map<String, Toolchain> tools,
   required StringSink err,
   required void Function(String output, WrittenPackage package, Duration? took)
   onDone,
@@ -31,7 +34,8 @@ Future<int> buildPackages(
   var code = 0;
 
   /// Whether [command] went through.
-  Future<bool> isDone(String output, List<String> command) async {
+  Future<bool> isDone(String output, List<String> written) async {
+    final command = tools[output]!(written);
     final ProcessResult result;
     try {
       result = await run(command, output);
@@ -49,11 +53,11 @@ Future<int> buildPackages(
       ..writeln(result.stderr);
     if (command.contains('pub')) {
       err.writeln(
-        'If pub cannot find appwrite_typed, appwrite_typed_server or '
-        'appwrite_functions_router, they are not on pub.dev yet: in '
-        '$output/pubspec.yaml take them by `path:` or `git:`, then run '
-        '`awgen generate` again. The generator does not rewrite that '
-        'file.',
+        'If pub cannot get appwrite_typed, appwrite_typed_server or '
+        'appwrite_functions_router: they are not on pub.dev yet, so '
+        '$output/pubspec.yaml has to take them by `path:` or `git:`, and '
+        'git has to be let into the repository, which is private. The '
+        'generator does not rewrite that file.',
       );
     }
     if (code == 0) code = result.exitCode;

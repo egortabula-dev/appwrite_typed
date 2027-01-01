@@ -49,9 +49,8 @@ buckets, messaging, teams, locale, avatars, presences, vectors and embeddings.
 - `package:appwrite_typed_core/internal.dart` (`WireQuery`, `WireOperator`,
   `WireCondition`) is for the core packages only; its names may change any
   release.
-- Nothing is on pub.dev yet. A new `pubspec.yaml` of a server package lists
-  `appwrite_typed_server` from pub.dev, where it does not exist: take it by
-  `path:` or `git:` as in `examples/catalog/products_server/pubspec.yaml`.
+- Nothing is on pub.dev yet. A new `pubspec.yaml` of a server package takes
+  `appwrite_typed_server` from where awgen comes from, by `path:` or `git:`.
   The generator checks the pubspec has `appwrite_typed_server`,
   `dart_appwrite 32.0.0`, `dart_mappable` and `fpdart`.
 

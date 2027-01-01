@@ -4,9 +4,11 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:appwrite_typed_gen/src/delivery.dart';
 import 'package:appwrite_typed_gen/src/deploy.dart';
 import 'package:appwrite_typed_gen/src/deploy/functions.dart';
 import 'package:appwrite_typed_gen/src/deploy/manage.dart';
+import 'package:appwrite_typed_gen/src/doctor.dart';
 import 'package:appwrite_typed_gen/src/editor_schema.dart';
 import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
@@ -27,6 +29,7 @@ import 'package:appwrite_typed_gen/src/server.dart';
 import 'package:appwrite_typed_gen/src/settings_import.dart';
 import 'package:appwrite_typed_gen/src/settings_plan.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
+import 'package:appwrite_typed_gen/src/toolchain.dart';
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
 import 'package:path/path.dart' as p;
@@ -143,6 +146,7 @@ final class _Runner extends CommandRunner<int> {
     addCommand(_Indexes(_io));
     addCommand(_Deploy(_io));
     addCommand(_Rollback(_io));
+    addCommand(_DoctorCommand(_io));
   }
 
   final _Io _io;
@@ -166,7 +170,7 @@ final class _Runner extends CommandRunner<int> {
       'snapshot or the schema, generate --check one between the packages and '
       'the\n'
       'spec, or sync and pull one between the server and the schema with no\n'
-      'terminal to ask in; '
+      'terminal to ask in, or doctor something that is not in order; '
       '2 the command could not do its work (a wrong spec, no key, '
       'no\n'
       'snapshot, no connection); 64 wrong usage; 70 a bug in awgen.';
@@ -501,12 +505,21 @@ abstract class _SpecCommand extends Command<int> {
       written.forEach(tell);
       return 0;
     }
-    final due = [
+    final due = {
       for (final MapEntry(key: output, value: package) in written.entries)
-        if (package.needsBuild) p.basename(output),
-    ];
-    if (due.isNotEmpty) io.out.writeln('Building ${due.join(', ')}');
-    return buildPackages(written, run: io.run, err: io.err, onDone: tell);
+        if (package.needsBuild) output: Toolchain.of(output, io.environment),
+    };
+    if (due.isNotEmpty) {
+      io.out.writeln('Building ${due.keys.map(p.basename).join(', ')}');
+      due.values.map((tools) => '$tools').toSet().forEach(io.out.writeln);
+    }
+    return buildPackages(
+      written,
+      run: io.run,
+      tools: due,
+      err: io.err,
+      onDone: tell,
+    );
   }
 }
 
@@ -560,6 +573,14 @@ final class _Init extends _SpecCommand {
         help:
             'The directory the packages go to, relative to the spec. '
             '`packages` when it is there, or the one of the spec.',
+      )
+      ..addFlag(
+        'tool',
+        negatable: false,
+        help:
+            'Also write tool/awgen/pubspec.yaml, a package that brings this '
+            'version of awgen to everybody who works on the project, and to '
+            'CI.',
       );
   }
 
@@ -744,6 +765,7 @@ final class _Init extends _SpecCommand {
       ..writeln('Wrote $specPath: ${_counted(spec)}')
       ..writeln('Wrote ${snapshot.path}');
     writeEditorSchema(spec);
+    if (options.flag('tool')) _writeTool();
 
     for (final package in spec.packages) {
       if (!Directory(p.join(root, package.directory)).existsSync()) continue;
@@ -762,11 +784,29 @@ final class _Init extends _SpecCommand {
     }
     io.out.writeln(
       'Next: look through the spec, then run `awgen generate`. It writes '
-      'pubspec.yaml of each package once, taking appwrite_typed from '
-      'pub.dev; until it is there, take it by `path:` or `git:`. `pull`, '
-      '`check` and `sync` read the key from APPWRITE_API_KEY.',
+      'pubspec.yaml of each package once; from then on the file is yours. '
+      '`pull`, `check` and `sync` read the key from APPWRITE_API_KEY.',
     );
     return 0;
+  }
+
+  /// Writes the package that brings awgen, unless there is one.
+  void _writeTool() {
+    final file = toolFile(specPath);
+    if (file.existsSync()) {
+      io.err.writeln(
+        'Warning: ${file.path} is already there, and was left as it is.',
+      );
+      return;
+    }
+    file
+      ..createSync(recursive: true)
+      ..writeAsStringSync(toolPubspec());
+    io.out.writeln(
+      'Wrote ${file.path}. In ${file.parent.path}: `dart pub get`, then '
+      '`dart run appwrite_typed_gen generate --spec '
+      '${p.join('..', '..', p.basename(specPath))}`.',
+    );
   }
 
   /// [value] as the address of an API: a person may leave out the scheme
@@ -2827,5 +2867,55 @@ final class _Apply extends _SpecCommand {
           '$breaking of them may break the clients in use. Make '
           '${breaking == 1 ? 'it' : 'them'} anyway? [y/N] ',
         );
+  }
+}
+
+final class _DoctorCommand extends _SpecCommand {
+  _DoctorCommand(super.io) {
+    addEnvOption(
+      help:
+          'The environment to ask. All of them when left out, for a spec '
+          'with `environments`.',
+    );
+    argParser.addFlag(
+      'offline',
+      negatable: false,
+      help: 'Ask no server.',
+    );
+  }
+
+  @override
+  String get name => 'doctor';
+
+  @override
+  String get description =>
+      'Look at the spec, the tools, the packages and the key, and tell what '
+      'is not in order.';
+
+  @override
+  String get usageFooter =>
+      '\n'
+      'Changes nothing, here and on the server, and never prints a key.\n'
+      'Marks: ✓ in order, ✗ not in order, ! worth knowing, - not looked at\n'
+      'or not needed. The exit code is 1 when there is a ✗.\n'
+      '\n'
+      'The scopes of a key are read from the list of keys when it has\n'
+      'keys.read. Of another key the scopes to read are tried, and the ones\n'
+      'to write cannot be told.';
+
+  @override
+  Future<int> run() async {
+    final isFine =
+        await Doctor(
+          specPath: specPath,
+          environment: io.environment,
+          run: io.run,
+          out: io.out,
+          color: io.color,
+        ).examine(
+          selected: argResults!.option('env'),
+          isOffline: argResults!.flag('offline'),
+        );
+    return isFine ? 0 : exitDiffers;
   }
 }

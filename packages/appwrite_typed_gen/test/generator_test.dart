@@ -3248,7 +3248,7 @@ tables:
       // Arrange
       generateToDisk(spec);
       final mine = pubspec.readAsStringSync().replaceFirst(
-        'appwrite_typed: "^$generatorVersion"',
+        RegExp(r'appwrite_typed:\n    path: .*'),
         'appwrite_typed:\n    path: ../../appwrite_typed',
       );
       pubspec.writeAsStringSync(mine);
@@ -3264,13 +3264,15 @@ tables:
       (
         'no appwrite_typed',
         (String text) =>
-            text.replaceFirst(RegExp('  appwrite_typed: .*\n'), ''),
+            text.replaceFirst(RegExp(r'  appwrite_typed:\n    path: .*\n'), ''),
         '`appwrite_typed` is not a dependency',
       ),
       (
         'appwrite_typed of another major version',
-        (String text) =>
-            text.replaceFirst('"^$generatorVersion"', '"^$_otherMajor"'),
+        (String text) => text.replaceFirst(
+          RegExp(r'appwrite_typed:\n    path: .*'),
+          'appwrite_typed: ^$_otherMajor',
+        ),
         '`appwrite_typed` is `^$_otherMajor`',
       ),
       (
@@ -3297,8 +3299,8 @@ tables:
       (
         'a prerelease of the version',
         (String text) => text.replaceFirst(
-          '"^$generatorVersion"',
-          '$generatorVersion-dev.1',
+          RegExp(r'appwrite_typed:\n    path: .*'),
+          'appwrite_typed: $generatorVersion-dev.1',
         ),
       ),
       (

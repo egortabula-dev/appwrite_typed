@@ -219,7 +219,10 @@ void main() {
       expect(pubspec, contains('sdk: ^3.8.0'));
       Directory(output).createSync();
       File(p.join(output, 'pubspec.yaml')).writeAsStringSync(
-        pubspec.replaceFirst(RegExp('  appwrite_typed_server: .*\n'), ''),
+        pubspec.replaceFirst(
+          RegExp(r'  appwrite_typed_server:\n    path: .*\n'),
+          '',
+        ),
       );
       expect(
         () => generateProject(spec),

@@ -111,6 +111,26 @@ ${more.replaceAll(RegExp('^(?=.)', multiLine: true), '    ')}
 
   tearDown(() => directory.deleteSync(recursive: true));
 
+  test('a package is built with the Flutter of FVM', () async {
+    file('.fvmrc').writeAsStringSync('{}');
+    expect(await generate(['--no-build']), 0);
+    expect(await generate(), 2);
+    expect('$err', contains('Run `fvm install` in ${directory.path}'));
+    expect(commands, isEmpty);
+
+    write('.fvm/flutter_sdk/bin/flutter', '');
+    expect(await generate(), 0);
+    final bin = file('.fvm/flutter_sdk/bin').path;
+    expect(
+      commands,
+      containsAll([
+        'people: $bin/flutter pub get',
+        'people: $bin/dart run build_runner build',
+      ]),
+    );
+    expect('$out', contains('\nFlutter from ${p.dirname(bin)}\n'));
+  }, testOn: '!windows');
+
   test('a package is built once, and not again for nothing', () async {
     expect(await generate(), 0, reason: '$err');
     expect(

@@ -114,6 +114,7 @@ packages:
 | Key | Value | Notes |
 |---|---|---|
 | `appwrite` | `"2.8"` | required; the generator refuses another line |
+| `awgen` | a version constraint, such as `^3.1.0` | optional; awgen of another version stops before it reads the rest |
 | `endpoint`, `project`, `database` | text | for `pull`, `check`, `sync`; else read from `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT`, `APPWRITE_DATABASE`. Not with `environments` |
 | `environments` | `{<name>: {endpoint, project, database}}` | several servers; see [environments](#several-servers-environments) |
 | `pullFrom` | environment name | required with `environments`, only with them |

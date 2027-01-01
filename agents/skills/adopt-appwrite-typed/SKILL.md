@@ -86,13 +86,15 @@ cd tool/awgen && dart pub get
 dart run appwrite_typed_gen <command> --spec ../../appwrite_typed.yaml
 ```
 
-The repository is private: git on that machine must be able to authenticate.
+`awgen init --tool` writes that file with the tag of the running version. The
+repository is private: git on that machine must be able to authenticate.
 Offer this to the user as an option; which `ref` to pin is their choice. A
 third way is a global install, `dart pub global activate --source git
-<address> --git-path packages/appwrite_typed_gen`, which gives the `awgen`
-command (works: `generate`, `check` and the function check were run with
-it). It changes the user's machine and pins nothing for other developers, so
-do not global-activate anything unasked.
+<address> --git-path packages/appwrite_typed_gen --git-ref <tag>`, which gives
+the `awgen` command. It changes the user's machine, so do not global-activate
+anything unasked. In every case the key `awgen: ^<version>` of the spec keeps
+everybody on a version that fits; `init` writes it. awgen 3.0.0 does not know
+the key.
 
 Commands: `generate` (offline), `init`, `pull`, `check`, `sync`, `indexes`,
 `deploy` (all but the first contact the server). Options, output and exit codes:
@@ -112,7 +114,7 @@ Appwrite». Then establish:
 |---|---|---|
 | Is the server on the line the generator targets? | the line is in the compatibility table of «Версии и совместимость»; the server reports its version at `<endpoint>/health/version` without a key | stop and ask: the tool refuses another line |
 | Can the app use the exact `appwrite` SDK version the generated packages pin? | the same table; the app's `pubspec.yaml` and lock file | an SDK upgrade of the app is its own piece of work. Stop and ask before starting it |
-| Do the app's Dart and Flutter satisfy the SDK constraint of `<AWT>/packages/appwrite_typed/pubspec.yaml`? | `dart --version`, `flutter --version`; a version manager file (`.fvmrc`) means the app's Flutter may not be the one on PATH, which is the one `generate` runs | stop and ask |
+| Do the app's Dart and Flutter satisfy the SDK constraint of `<AWT>/packages/appwrite_typed/pubspec.yaml`? | `dart --version`, `flutter --version`; a version manager file (`.fvmrc`) means the app's Flutter is the one in `.fvm/flutter_sdk`, and `generate` takes it from there | no `.fvm/flutter_sdk`: the user runs `fvm install`. Too old: stop and ask |
 | Does the app call Appwrite services the tool does not cover? | «Покрытие API Appwrite» against the inventory of phase 1 | those calls stay in hand-written clients; say so in the plan |
 | Is the working tree clean? | `git status` | ask before going on: `generate` deletes directories, and a clean tree makes that reversible. An app that is not under git at all: say so and ask |
 
@@ -178,10 +180,11 @@ writes that file next to the spec for the editor, and it is committed.
 **Where generated packages take the runtime core from.** Every generated
 package depends on `appwrite_typed`, and that package is not on pub.dev. The
 spec does not say where it comes from: `pubspec.yaml` of each generated
-package does. `generate` writes that file only when it is absent, with
-`appwrite_typed: "^<generator version>"` from pub.dev, so the first `flutter pub
-get` fails until the dependency is changed by hand. Read README section «Как
-пользоваться» for the rules; in short, after the first `generate`:
+package does. `generate` writes that file only when it is absent: by `path:`
+into the checkout awgen runs from, or, for awgen installed by pub, by `git:`
+at the tag of its version. Read README section «Как пользоваться» for the
+rules. Run from `<AWT>`, as here, it is a `path:`, which has to be changed by
+hand when the other form is the right one:
 
 | Form in the generated `pubspec.yaml` | Use when |
 |---|---|
