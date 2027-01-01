@@ -76,14 +76,16 @@ class FunctionSpec {
         span: nameNode?.span ?? id.span,
       );
     }
-    // A function with its own package may only take row events.
-    final listed = yaml['events'] != null && yaml['package'] != null
-        ? yaml['routes']
-        : yaml.need(
-            'routes',
-            '$at needs `routes`: what the application calls, by the name of '
-                'the method of the client.',
-          );
+    // A function with its own package may be one only the server starts: on
+    // row events, or as its `deploy` says, which is read further down.
+    SpecNode needRoutes() => yaml.need(
+      'routes',
+      '$at needs `routes`: what the application calls, by the name of the '
+          'method of the client. Only a function with `package` that the '
+          'server starts can do without: it has `events`, or `schedule`, '
+          '`interval` or `events` under `deploy`.',
+    );
+    final listed = yaml['package'] != null ? yaml['routes'] : needRoutes();
     final entries =
         listed?.map('$at, `routes`').entries() ??
         const <(SpecText, SpecNode)>[];
@@ -324,9 +326,15 @@ class FunctionSpec {
     }
     final deploy = packageNode == null
         ? null
-        : problems.guard(
-            () => FunctionDeploySpec.read(at, yaml['deploy']),
-          );
+        : problems.guard(() {
+            final read = FunctionDeploySpec.read(at, yaml['deploy']);
+            if (listed == null &&
+                yaml['events'] == null &&
+                !(read?.startsItself ?? false)) {
+              needRoutes();
+            }
+            return read;
+          });
     final fields = <String>{};
     for (final variable in env) {
       if (!fields.add(variable.name)) {
@@ -428,6 +436,16 @@ class FunctionSpec {
   /// How `awgen deploy` puts the function on the server, or null when it
   /// does not: `deploy: false`, or a function without [package].
   final FunctionDeploySpec? deploy;
+
+  /// The methods the server calls of a function that nothing else starts:
+  /// it has no routes and no row events. With either, the handlers of a
+  /// schedule and of the events of `deploy` are added in `configure`.
+  List<ServerTrigger> get triggers => routes.isNotEmpty || events.isNotEmpty
+      ? const []
+      : [
+          if (deploy?.isScheduled ?? false) ServerTrigger.schedule,
+          if (deploy?.events.isNotEmpty ?? false) ServerTrigger.event,
+        ];
 
   /// The id of the function on the server.
   final String id;
@@ -1695,6 +1713,13 @@ class FunctionDeploySpec {
     );
   }
 
+  /// Whether the server starts the function without a call: on a schedule,
+  /// or on an event of [events].
+  bool get startsItself => isScheduled || events.isNotEmpty;
+
+  /// Whether the server starts the function on a schedule.
+  bool get isScheduled => schedule != null || interval != null;
+
   /// The runtime a function is deployed on when the spec names none.
   static const defaultRuntime = 'dart-3.11';
 
@@ -1751,6 +1776,20 @@ class FunctionDeploySpec {
   /// How many days the server keeps the deployments that are not active, 0
   /// for ever. Null leaves it as it is on the server.
   final int? deploymentRetention;
+}
+
+/// What starts a function that has no routes and no row events.
+enum ServerTrigger {
+  /// `deploy.schedule` or `deploy.interval`.
+  schedule('onSchedule'),
+
+  /// An event of `deploy.events`.
+  event('onEvent');
+
+  const ServerTrigger(this.method);
+
+  /// The method of the routes class it calls.
+  final String method;
 }
 
 /// A role of Appwrite that may execute a function: `any`, `users`,

@@ -2225,7 +2225,9 @@ final class _Deploy extends _SpecCommand {
     }
     for (final plan in plans) {
       (await applyFunctionPlan(plan, server)).forEach(io.out.writeln);
-      if (plan.function.deploy!.execute.isEmpty && plan.existing == null) {
+      if (plan.function.deploy!.execute.isEmpty &&
+          plan.existing == null &&
+          plan.function.routes.isNotEmpty) {
         io.out.writeln(
           'Function `${plan.function.id}` has no `deploy.execute`: only API '
           'keys can execute it. Give it `execute: [users]` for signed-in '

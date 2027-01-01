@@ -140,6 +140,95 @@ void main() {
       expect(router, isNot(contains('_header(')));
     });
 
+    test('needs no route when the server starts it', () {
+      // Act
+      final package = functionPackage('''
+  reports:
+    package: {}
+    env: {REGION: string!}
+    deploy: {schedule: "0 3 * * *", events: [users.*.create]}
+''');
+
+      // Assert
+      final routes = package.files['lib/src/generated/routes.dart']!;
+      expect(
+        routes,
+        allOf(
+          contains('FutureOr<void> onSchedule(RouteRequest request);'),
+          contains('FutureOr<void> onEvent(RouteRequest request);'),
+          contains('`users.*.create`'),
+        ),
+      );
+      final router = _squashed(package.files['lib/src/generated/router.dart']!);
+      expect(
+        router,
+        contains(
+          '..onSchedule((request)async{'
+          'routes.envOf(request);'
+          'awaitroutes.onSchedule(request);'
+          'returnconstRouteResponse.empty();})'
+          "..onEvent('*',(request)async{",
+        ),
+      );
+      // Middleware of `use` does not run for what the server starts.
+      expect(router, isNot(contains('..use(')));
+      expect(
+        package.scaffold['lib/routes.dart'],
+        allOf(
+          contains("UnimplementedError('onSchedule')"),
+          contains("UnimplementedError('onEvent')"),
+        ),
+      );
+    });
+
+    for (final (deploy, method, other) in [
+      ('{interval: 30}', 'onSchedule', 'onEvent'),
+      ('{events: [users.*.create]}', 'onEvent', 'onSchedule'),
+    ]) {
+      test('has only $method with `deploy: $deploy`', () {
+        // Act
+        final package = functionPackage(
+          '  reports:\n    package: {}\n    deploy: $deploy\n',
+        );
+
+        // Assert
+        final router = package.files['lib/src/generated/router.dart'];
+        expect(router, contains('..$method('));
+        expect(router, isNot(contains(other)));
+      });
+    }
+
+    test('leaves the schedule of a function with routes to `configure`', () {
+      // Act
+      final package = functionPackage(
+        '$_reports    deploy: {schedule: "0 3 * * *"}\n',
+      );
+
+      // Assert
+      expect(
+        package.files['lib/src/generated/router.dart'],
+        isNot(contains('onSchedule')),
+      );
+      expect(
+        package.files['lib/src/generated/routes.dart'],
+        isNot(contains('onSchedule(RouteRequest')),
+      );
+    });
+
+    for (final (name, function) in [
+      ('nothing starts', '    package: {}\n'),
+      ('no event starts', '    package: {}\n    deploy: {events: []}\n'),
+      ('is not deployed', '    package: {}\n    deploy: false\n'),
+      ('has no package', '    name: Reports\n'),
+    ]) {
+      test('refuses a function without routes that $name', () {
+        expect(
+          () => generateProject(specFile('  reports:\n$function')),
+          _fails('needs `routes`'),
+        );
+      });
+    }
+
     test('exports fpdart only with the clients that answer with it', () {
       expect(
         functionPackage(_reports).files['lib/reports_function.dart'],

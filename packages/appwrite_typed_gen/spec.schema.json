@@ -1546,6 +1546,34 @@
               "events",
               "package"
             ]
+          },
+          {
+            "required": [
+              "deploy",
+              "package"
+            ],
+            "properties": {
+              "deploy": {
+                "type": "object",
+                "anyOf": [
+                  {
+                    "required": [
+                      "schedule"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "interval"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "events"
+                    ]
+                  }
+                ]
+              }
+            }
           }
         ],
         "properties": {
