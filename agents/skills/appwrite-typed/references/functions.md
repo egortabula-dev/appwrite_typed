@@ -638,6 +638,33 @@ Triggers are separate from routes: a schedule execution goes only to
 is ever matched against a route's path, so a route never runs for them.
 Without a handler the router answers 404 `trigger_not_handled` and logs it.
 
+### A function only the server starts
+
+Leave `routes` out of a function with `package` whose `deploy` has `schedule`,
+`interval` or `events`. Do not invent a route for it (awgen up to 3.1.0 asked
+for one):
+
+```yaml
+functions:
+  nightly-cleanup:
+    package: {}
+    deploy: {schedule: "0 3 * * *"}
+  create-profile:
+    package: {}
+    deploy: {events: [users.*.create]}
+```
+
+The routes class then has the abstract `FutureOr<void> onSchedule(RouteRequest
+request)` and/or `FutureOr<void> onEvent(RouteRequest request)`: implement them
+in `lib/routes.dart`, and do not add a schedule in `configure` as well (a
+second one throws `StateError`). `onEvent` takes every event of `deploy.events`:
+`request.event` is its name, `request.jsonMap` what it carries. For rows use
+`events` of the function instead, which gives the row as its model.
+
+Once the function gets a route or row `events`, these two methods are gone:
+move them to `configure` as `router.onSchedule(...)` and
+`router.onEvent(pattern, ...)`, or the runs are answered 404.
+
 `x-appwrite-key` comes with every execution whoever called it, so it cannot
 tell a backend from a user: use `requireSecret` for backend-only routes.
 `RouteResponse` constructors: `.json(body, status:, headers:)`, `.text`,
@@ -854,7 +881,8 @@ functions:
       link_clicks: [create]      # create, update, delete
 ```
 
-- No `routes` needed when `events` is set.
+- No `routes` needed when `events` is set, or when only the server starts the
+  function: see [A function only the server starts](#a-function-only-the-server-starts).
 - Each event is an abstract method of the routes class:
   `FutureOr<void> onLinkClickCreated(RouteRequest request, LinkClickDocument row)`
   (`on` + row model + `Created` / `Updated` / `Deleted`). With relationships

@@ -126,6 +126,22 @@ String _eventSignature(_EventHandler handler) {
   return 'FutureOr<void> ${handler.method}($parameters)';
 }
 
+String _triggerDoc(FunctionSpec function, ServerTrigger trigger) => docComment(
+  switch (trigger) {
+    ServerTrigger.schedule =>
+      'Called when the server starts the function on its schedule.',
+    ServerTrigger.event =>
+      'Called when one of the events of `deploy` starts the function: '
+          '${function.deploy!.events.map((event) => '`$event`').join(', ')}. '
+          'The name of the event is `request.event`, and what it is about '
+          '`request.jsonMap`.',
+  },
+  indent: 2,
+);
+
+String _triggerSignature(ServerTrigger trigger) =>
+    'FutureOr<void> ${trigger.method}(RouteRequest request)';
+
 /// The variable of the environment of a function that names the database of
 /// its tables, when it is not the one of the spec.
 const databaseVariable = 'APPWRITE_TYPED_DATABASE_ID';
@@ -492,20 +508,45 @@ String _emitRoutes(
   return '''
 ${imports(uris)}
 
+${function.triggers.isEmpty ? _routesClassDoc(function) : _triggersClassDoc(function)}
+abstract class ${function.routesClass} {
+$constructor$env$clientsMembers  ${function.triggers.isEmpty ? _configureDoc : _configureTriggersDoc}
+  void configure(FunctionRouter router) {}
+
+${[for (final route in function.routes) '${_routeDoc(route)}\n  ${_signature(route)};', for (final event in events) '${_eventDoc(event)}\n  ${_eventSignature(event)};', for (final trigger in function.triggers) '${_triggerDoc(function, trigger)}\n  ${_triggerSignature(trigger)};'].join('\n\n')}
+}
+${function.routes.any((route) => route.statuses.isNotEmpty) ? _withStatus : ''}''';
+}
+
+String _triggersRouterDoc(FunctionSpec function) =>
+    '''
+/// The router of the function `${function.id}`, which only the server starts:
+/// a run goes to [routes], and a call is answered 404.''';
+
+String _routesClassDoc(FunctionSpec function) =>
+    '''
 /// The routes of the function `${function.id}`: a method per route of the
 /// spec.
 ///
 /// Implement it in `lib/routes.dart`. A route of the spec that is not
-/// implemented there stops the package from compiling.
-abstract class ${function.routesClass} {
-$constructor$env$clientsMembers  /// Called once with the router, after the routes are added: add
-  /// middleware with `use`, `beforeSend`, `onSchedule` and `onEvent` here.
-  void configure(FunctionRouter router) {}
+/// implemented there stops the package from compiling.''';
 
-${[for (final route in function.routes) '${_routeDoc(route)}\n  ${_signature(route)};', for (final event in events) '${_eventDoc(event)}\n  ${_eventSignature(event)};'].join('\n\n')}
-}
-${function.routes.any((route) => route.statuses.isNotEmpty) ? _withStatus : ''}''';
-}
+String _triggersClassDoc(FunctionSpec function) =>
+    '''
+/// What the function `${function.id}` does when the server starts it. No
+/// application calls it: the spec gives it no routes.
+///
+/// Implement it in `lib/routes.dart`. A method that is not implemented there
+/// stops the package from compiling. Once the spec gives the function a route
+/// or a row event, the handlers move to [configure].''';
+
+const _configureDoc = '''
+/// Called once with the router, after the routes are added: add
+  /// middleware with `use`, `beforeSend`, `onSchedule` and `onEvent` here.''';
+
+const _configureTriggersDoc = '''
+/// Called once with the router, after the handlers are added: add
+  /// `beforeSend` here.''';
 
 /// The status a route whose `status` is a list answers with.
 const _answerStatus = 'status: answer.status';
@@ -543,7 +584,7 @@ import 'dart:async';
 
 import 'package:$package/$package.dart';
 
-/// The routes of the function `${function.id}`: what each route does.
+/// ${function.triggers.isEmpty ? 'The routes of the function `${function.id}`: what each route does.' : 'What the function `${function.id}` does when the server starts it.'}
 class ${function.routesImpl} extends ${function.routesClass} {
 $constructor${[
     for (final route in function.routes) '''
@@ -557,6 +598,11 @@ $constructor${[
   ${_eventSignature(event)} {
     // ${event.table}: ${event.action}
     throw UnimplementedError('${event.method}');
+  }''',
+    for (final trigger in function.triggers) '''
+  @override
+  ${_triggerSignature(trigger)} {
+    throw UnimplementedError('${trigger.method}');
   }''',
   ].join('\n\n')}
 }
@@ -630,6 +676,21 @@ String _emitRouter(
         '(request) async {\n${_handlerBodyOf(route)}\n})';
   }
 
+  String triggerHandler(ServerTrigger trigger) {
+    // Middleware of `use` does not run for what the server starts.
+    final checkEnv = hasEnv ? 'routes.envOf(request);\n' : '';
+    final body =
+        '(request) async {\n$checkEnv'
+        'await routes.${trigger.method}(request);\n'
+        'return const RouteResponse.empty();\n}';
+    return switch (trigger) {
+      ServerTrigger.schedule => '..onSchedule($body)',
+      // An event with several names may come under another one than the
+      // function is subscribed by, so every event is taken.
+      ServerTrigger.event => "..onEvent('*', $body)",
+    };
+  }
+
   final routeFunctions = [
     for (final route in twoPaths)
       '''
@@ -674,7 +735,11 @@ ${_handlerBodyOf(route)}
       routeFunctions,
       eventFunctions,
     ].where((part) => part.isNotEmpty).join('\n'),
-    handlers: [...function.routes.map(handler), ...events.map(eventHandler)],
+    handlers: [
+      ...function.routes.map(handler),
+      ...events.map(eventHandler),
+      for (final trigger in function.triggers) triggerHandler(trigger),
+    ],
     hasEnv: hasEnv,
     readsBody: readsBody,
     readsObjects: readsObjects,
@@ -744,14 +809,15 @@ String _routerSource(
   return '''
 ${imports(uris)}
 
+${function.triggers.isNotEmpty ? _triggersRouterDoc(function) : '''
 /// The router of the function `${function.id}`: each route of the spec${events.isEmpty ? ',' : '\n/// and each row event it takes,'}
 /// served by [routes].
 ///
 /// A body that does not read as the route takes it, or a required header
-/// that is missing, is answered 400 before [routes] is called.${events.isEmpty ? '' : '\n/// So is an event whose row does not read as the model of its table.'}${cors == null ? '' : '\n///\n/// Every answer carries the CORS headers of `cors` of the spec, and an\n/// OPTIONS request to a path of a route is answered 204: the preflight of\n/// a browser.'}
+/// that is missing, is answered 400 before [routes] is called.'''}${events.isEmpty ? '' : '\n/// So is an event whose row does not read as the model of its table.'}${cors == null ? '' : '\n///\n/// Every answer carries the CORS headers of `cors` of the spec, and an\n/// OPTIONS request to a path of a route is answered 204: the preflight of\n/// a browser.'}
 FunctionRouter ${function.buildRouter}(${function.routesClass} routes) {
 $eventFunctions${eventFunctions.isEmpty ? '' : '\n'}  final router = FunctionRouter(logRequests: ${function.logsRequests})
-${hasEnv ? _checkEnv : ''}
+${hasEnv && function.triggers.isEmpty ? _checkEnv : ''}
     ${[...?cors?.handlers, ...handlers].join('\n    ')};
   routes.configure(router);
   return router;
