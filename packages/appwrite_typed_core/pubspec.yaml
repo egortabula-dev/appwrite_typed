@@ -3,7 +3,7 @@ description: >-
   What the typed Appwrite clients share on the device and on the server:
   typed queries and column operators, partial lists, mapping failures,
   observers and retries. Depends on no Appwrite SDK. For Appwrite 2.8.x.
-version: 3.1.0 # x-release-please-version
+version: 3.2.0 # x-release-please-version
 publish_to: none
 
 # Packages for functions load it, and Appwrite's Dart runtimes are older
