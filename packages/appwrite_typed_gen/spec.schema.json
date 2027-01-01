@@ -2758,6 +2758,40 @@
                   "commands": {
                     "type": "string",
                     "description": "What builds the function on the server. Defaults to `dart pub get`."
+                  },
+                  "description": {
+                    "type": "string",
+                    "description": "What the function is for. Left as it is on the server without it."
+                  },
+                  "interval": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Minutes between the runs the server starts by itself. Not together with `schedule`."
+                  },
+                  "specification": {
+                    "description": "The processor and the memory, as `s-1vcpu-512mb`, for builds and executions or for each. Left as they are on the server without it.",
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "build": {
+                            "type": "string"
+                          },
+                          "run": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    ]
+                  },
+                  "deploymentRetention": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "Days the server keeps deployments that are not active; 0 for ever. Left as it is on the server without it."
                   }
                 }
               }

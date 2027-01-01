@@ -147,6 +147,7 @@ Map<String, dynamic> functionSettings(
       },
     ],
     'schedule': deploy.schedule ?? '',
+    'interval': deploy.interval ?? 0,
     'timeout': deploy.timeout,
     'enabled': true,
     'logging': deploy.logging,
@@ -155,6 +156,10 @@ Map<String, dynamic> functionSettings(
     'scopes': [
       for (final scope in {...function.scopes, ...deploy.scopes}) scope.value,
     ],
+    'description': ?deploy.description,
+    'buildSpecification': ?deploy.buildSpecification,
+    'runtimeSpecification': ?deploy.runSpecification,
+    'deploymentRetention': ?deploy.deploymentRetention,
   };
 }
 
@@ -241,7 +246,7 @@ Future<FunctionPlan> planFunction(
       final same = switch ((have, want)) {
         (final List<dynamic> have, final List<dynamic> want) =>
           have.toSet().containsAll(want) && want.toSet().containsAll(have),
-        (null, '') => true,
+        (null, '') || (null, 0) => true,
         _ => have == want,
       };
       if (same) continue;
@@ -287,9 +292,11 @@ Future<FunctionPlan> planFunction(
   if (existing != null && deploymentId.isEmpty) {
     lines.add('function $id: has no active deployment');
   } else if (existing != null && codeChanged) {
+    final deployed = storedVersion?.split(':').first ?? 'unknown';
     lines.add(
-      'function $id: code '
-      '${storedVersion?.split(':').first ?? 'unknown'} → $version',
+      deployed == version
+          ? 'function $id: runs another deployment than $version'
+          : 'function $id: code $deployed → $version',
     );
   }
   final redeploys =

@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:appwrite_typed_gen/src/deploy.dart';
 import 'package:appwrite_typed_gen/src/deploy/functions.dart';
+import 'package:appwrite_typed_gen/src/deploy/manage.dart';
 import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/generator.dart';
@@ -124,6 +125,7 @@ final class _Runner extends CommandRunner<int> {
     addCommand(_Apply(_io));
     addCommand(_Indexes(_io));
     addCommand(_Deploy(_io));
+    addCommand(_Rollback(_io));
   }
 
   final _Io _io;
@@ -1643,6 +1645,20 @@ final class _Deploy extends _SpecCommand {
         'force',
         negatable: false,
         help: 'Upload the code even when it did not change.',
+      )
+      ..addMultiOption(
+        'delete',
+        valueHelp: 'id',
+        help:
+            'Delete this function from the server instead of deploying: one '
+            '`awgen` deployed and the spec no longer has. Repeat it for '
+            'several.',
+      )
+      ..addFlag(
+        'yes',
+        abbr: 'y',
+        negatable: false,
+        help: 'With --delete: do not ask.',
       );
   }
 
@@ -1659,7 +1675,11 @@ final class _Deploy extends _SpecCommand {
       'Deploys every function of the spec with `package`, but those with\n'
       '`deploy: false`, and the sign-in function when a provider of the spec\n'
       'signs in through it. Writes to the server. Needs the functions.read\n'
-      'and functions.write scopes; --dry-run needs functions.read alone.';
+      'and functions.write scopes; --dry-run needs functions.read alone.\n'
+      '\n'
+      'A function that is gone from the spec stays on the server and is named\n'
+      'after the run. --delete deletes it with its deployments, variables and\n'
+      'executions. `awgen rollback` goes back to an earlier deployment.';
 
   @override
   Future<int> run() async {
@@ -1670,6 +1690,17 @@ final class _Deploy extends _SpecCommand {
       selected: argResults!.option('env'),
     );
     final dryRun = argResults!.flag('dry-run');
+    final toDelete = argResults!.multiOption('delete');
+    if (toDelete.isNotEmpty) {
+      if (argResults!.multiOption('function').isNotEmpty ||
+          argResults!.flag('force')) {
+        usageException('`--delete` deploys nothing: run it on its own.');
+      }
+      return _delete(toDelete, spec, environment, dryRun: dryRun);
+    }
+    if (argResults!.flag('yes')) {
+      usageException('`--yes` goes with `--delete`.');
+    }
     final own = [
       for (final function in spec.functionPackages)
         if (function.deploy != null) function,
@@ -1716,6 +1747,7 @@ final class _Deploy extends _SpecCommand {
     final server = functionServerFor(environment);
     final root = p.dirname(p.absolute(specPath));
     // Everything that can fail before the server is written to fails first.
+    await checkServerRuns(functions, server, withAuth: withAuth);
     final plans = [
       for (final function in functions)
         await planFunction(
@@ -1741,6 +1773,7 @@ final class _Deploy extends _SpecCommand {
         ),
       );
       io.out.writeAll([for (final line in lines) '  $line\n']);
+      if (asked.isEmpty) await _tellUndeclared(spec, server);
       return 0;
     }
     if (withAuth) {
@@ -1756,6 +1789,168 @@ final class _Deploy extends _SpecCommand {
         );
       }
     }
+    if (asked.isEmpty) await _tellUndeclared(spec, server);
+    return 0;
+  }
+
+  Future<void> _tellUndeclared(ProjectSpec spec, FunctionServer server) async {
+    final gone = await undeclaredFunctions(spec, server);
+    if (gone.isEmpty) return;
+    io.out.writeln(
+      'Deployed by `awgen` before, and not in this spec: ${gone.join(', ')}. '
+      'If no other spec deploys it, `awgen deploy --delete <id>` deletes it.',
+    );
+  }
+
+  Future<int> _delete(
+    List<String> ids,
+    ProjectSpec spec,
+    ServerEnvironment environment, {
+    required bool dryRun,
+  }) async {
+    final server = functionServerFor(environment);
+    final functions = await functionsToDelete(ids, spec, server);
+    io.out
+      ..writeln(
+        _sentence(
+          environment,
+          'to delete, with the deployments, variables and executions:',
+        ),
+      )
+      ..writeAll([
+        for (final function in functions)
+          '  ${function[r'$id']} (${function['name']})\n',
+      ]);
+    if (dryRun) return 0;
+    if (!argResults!.flag('yes')) {
+      if (io.ask == null) {
+        throw const GenerationException(
+          'There is no terminal to ask in: pass `--yes` to delete. Nothing '
+          'was deleted.',
+        );
+      }
+      if (!await isAgreed('This cannot be undone. Delete? [y/N] ')) {
+        io.out.writeln('Nothing was deleted.');
+        return 0;
+      }
+    }
+    for (final function in functions) {
+      final id = '${function[r'$id']}';
+      await server.deleteFunction(id);
+      io.out.writeln('Deleted the function $id');
+    }
+    return 0;
+  }
+}
+
+final class _Rollback extends _SpecCommand {
+  _Rollback(super.io) {
+    addEnvOption(
+      help:
+          'The environment of the spec whose server to change. Only for a '
+          'spec with `environments`, which needs it.',
+    );
+    argParser
+      ..addOption(
+        'function',
+        abbr: 'f',
+        valueHelp: 'id',
+        help:
+            'The function, an id of the spec. Can be left out when the spec '
+            'deploys one.',
+      )
+      ..addOption(
+        'to',
+        valueHelp: 'deployment',
+        help:
+            'The id of the deployment to run. The one built before the '
+            'active one when left out.',
+      )
+      ..addFlag(
+        'dry-run',
+        negatable: false,
+        help: 'List the deployments, and change nothing.',
+      )
+      ..addFlag(
+        'yes',
+        abbr: 'y',
+        negatable: false,
+        help: 'Do not ask.',
+      );
+  }
+
+  @override
+  String get name => 'rollback';
+
+  @override
+  String get description =>
+      'Run an earlier deployment of a function of the spec again.';
+
+  @override
+  String get usageFooter =>
+      '\n'
+      'The deployment runs with the variables it was built with. The settings\n'
+      'and the scopes stay as they are. The next `awgen deploy` uploads the\n'
+      'code of the package again.\n'
+      '\n'
+      'Writes to the server. Needs the functions.read and functions.write\n'
+      'scopes; --dry-run needs functions.read alone.';
+
+  @override
+  Future<int> run() async {
+    final options = argResults!;
+    final spec = readProjectSpec(specPath);
+    final environment = environmentOf(
+      spec,
+      io.environment,
+      selected: options.option('env'),
+    );
+    final known = [
+      for (final function in spec.functionPackages)
+        if (function.deploy != null) function.id,
+      if (functionProvidersOf(spec).isNotEmpty) authFunctionId,
+    ];
+    final asked = options.option('function');
+    if (asked == null ? known.length != 1 : !known.contains(asked)) {
+      throw GenerationException(
+        '${asked == null ? 'Say which function with `--function <id>`' : 'The '
+                  'spec does not deploy a function `$asked`'}. Known: '
+        '${known.isEmpty ? 'none' : known.join(', ')}.',
+        hint: asked == null ? null : didYouMean(asked, known),
+      );
+    }
+    final id = asked ?? known.single;
+    final server = functionServerFor(environment);
+    final ready = await readyDeployments(id, server);
+    io.out
+      ..writeln(_sentence(environment, 'deployments of $id:'))
+      ..writeAll([
+        for (final deployment in ready)
+          '  ${deployment.id}  ${deployment.createdAt}'
+              '${deployment.isActive ? '  active' : ''}\n',
+      ]);
+    final target = rollbackTarget(id, ready, wanted: options.option('to'));
+    if (options.flag('dry-run')) {
+      io.out.writeln('Would run ${target.id}');
+      return 0;
+    }
+    if (!options.flag('yes')) {
+      if (io.ask == null) {
+        throw const GenerationException(
+          'There is no terminal to ask in: pass `--yes` to change the '
+          'server. Nothing was changed.',
+        );
+      }
+      if (!await isAgreed('Run ${target.id}? [y/N] ')) {
+        io.out.writeln('Nothing was changed.');
+        return 0;
+      }
+    }
+    await server.activateDeployment(id, target.id);
+    io.out.writeln(
+      'Function $id runs ${target.id}. The next `awgen deploy` uploads the '
+      'code of the package again.',
+    );
     return 0;
   }
 }
