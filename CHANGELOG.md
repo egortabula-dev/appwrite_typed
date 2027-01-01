@@ -1,5 +1,18 @@
 # Changelog
 
+## [3.2.0](https://github.com/egortabula-dev/appwrite_typed/compare/v3.1.0...v3.2.0) (2027-01-01)
+
+
+### Features
+
+* **gen:** let a function that only the server starts have no routes ([570bc01](https://github.com/egortabula-dev/appwrite_typed/commit/570bc0133c0ff6a348163c64ef4045baaef9f35e))
+
+
+### Bug Fixes
+
+* **gen:** do not export fpdart from a function package without clients ([5ae6bcd](https://github.com/egortabula-dev/appwrite_typed/commit/5ae6bcd475d1d4365fb145630a70ca252238f698))
+* **gen:** keep generate --check clean after flutter pub get on Flutter 3.50 ([af69d74](https://github.com/egortabula-dev/appwrite_typed/commit/af69d74790d2620effb17e0265f881bbbedff148))
+
 ## [3.1.0](https://github.com/egortabula-dev/appwrite_typed/compare/v3.0.0...v3.1.0) (2027-01-01)
 
 
