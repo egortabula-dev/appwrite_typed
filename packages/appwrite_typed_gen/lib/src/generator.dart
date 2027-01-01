@@ -747,12 +747,18 @@ analyzer:
     - "**/*.mapper.dart"
 ''';
 
+/// The analysis of a Flutter package.
+///
+/// `flutter pub get` of Flutter 3.50 adds `build/**` to the `exclude` of a
+/// package on Flutter when it is not there, and `generate --check` would
+/// then find the file changed.
 const _analysisOptions = '''
 include: package:very_good_analysis/analysis_options.yaml
 
 analyzer:
   exclude:
     - "**/*.mapper.dart"
+    - "build/**"
 ''';
 
 /// The versions of appwrite_typed the generated code is written for: the

@@ -259,6 +259,16 @@ packages:
       expect(model, isNot(contains('OptionMapper')));
     });
 
+    test('leaves nothing for `flutter pub get` to add to the analysis', () {
+      // Act
+      final files = _generate('  authors:\n    operations: [get]');
+
+      // Assert
+      // Flutter 3.50 adds this pattern itself, and `--check` would then find
+      // the file changed.
+      expect(files['analysis_options.yaml'], contains('- "build/**"'));
+    });
+
     test('marks every file with the Appwrite release line', () {
       // Act
       final files = _generate('  authors: {}');
