@@ -107,7 +107,9 @@ awgen generate --check                 # exit 1 if packages differ from the spec
 | Flag | Meaning |
 |---|---|
 | `--only <package>` | write and build only these packages, by directory name |
-| `--build` / `--no-build` | default on: after writing, run `flutter pub get` and `dart run build_runner build` in a Flutter package, `dart pub get` and `build_runner` in a `target: server` or function package. A failing step's exit code is passed on |
+| `--build` / `--no-build` | default on: after writing, run, where needed, `flutter pub get` and `dart run build_runner build` in a Flutter package, `dart pub get` and `build_runner` in a `target: server` or function package. A failing step's exit code is passed on |
+| `--rebuild` | build every package anew: after a change in the `appwrite_typed` packages themselves, or when a mapper file was edited or merged by hand |
+| `--watch` | stay, and generate again when the spec, its files or the snapshot change; for a person at a terminal. An agent runs plain `generate` instead: this one never ends |
 | `--strict` | a query without a suitable index in the snapshot is an error (nothing written), not a warning |
 | `--dry-run` | list `added` / `changed` / `removed` files per package; exit 0 |
 | `--check` | the same list; exit 1 when it is not empty |
@@ -117,18 +119,18 @@ What a run owns and does:
 
 - **All packages are generated first, then written.** A spec error in one
   package leaves every package untouched.
-- **Every package is built, changed or not.** `generate` runs `pub get` and
-  `build_runner` in each package of the spec, one after another, even when
-  only one package changed: about 30-45 s per package (the two packages of
-  `examples/reports` took 87 s) is normal, not a hang. Use `--no-build`
-  (or `--dry-run --diff`) for a quick check of a spec edit, then one full
-  `generate` before analyzing and committing.
-- **`lib/` of a client package is deleted and rewritten** whole, so anything
-  hand-written there is lost. With `--no-build` a `*.mapper.dart` is kept
-  when the file it was built from came out the same, so a package the spec
-  edit did not touch still compiles; the mapper of a changed file is removed
-  and needs `build_runner` again. `analysis_options.yaml` is written each
-  time.
+- **Only what changed is written and built.** `pub get` runs in a package
+  that was never built, or whose `pubspec.yaml` or generator version changed;
+  `build_runner` when a model or a type it imports changed, or a
+  `*.mapper.dart` is missing. Up to four packages are built at once. Each
+  ends with one line: `posts_client  2 files changed, built in 14 s` or
+  `nothing changed, no build needed`. A run with nothing to do takes about
+  2 s, a changed model 10-20 s, the first build of a package up to a minute
+  or more: not a hang.
+- **`lib/` of a client package is the generator's**: a file the spec does not
+  give is deleted, so anything hand-written there is lost. The mapper of a
+  changed model goes with `--no-build` and is built by the next `generate`.
+  `analysis_options.yaml` is the generator's too.
 - **`--only <package>`** (repeatable) writes and builds only the named
   packages, by directory name; the others are left as they are. An unknown
   name fails with the list of the spec's packages.
@@ -271,7 +273,7 @@ names, across all packages, and writes the snapshot. `sync` is `pull` then
 | Flag | `pull` | `sync` | Meaning |
 |---|---|---|---|
 | `--data` | yes | yes | check every required column for empty values, one query per column (needs `rows.read`); default checks only columns that became required since the last snapshot |
-| `--build`/`--no-build`, `--strict` | no | yes | as for `generate` |
+| `--build`/`--no-build`, `--rebuild`, `--strict` | no | yes | as for `generate` |
 | `--schema` | yes | no | take what the server has into the `schema` of the spec, see [apply](#apply-and-the-schema-in-the-spec) |
 | `--add <id>`, `--yes` | with `--schema` | no | also add this table or bucket of the server (repeatable); do not ask |
 
@@ -583,15 +585,15 @@ details in
 
 ## Not supported / limits
 
-- No command creates tables, columns or buckets, or changes their settings:
-  do it in the console, then `sync`. Only `indexes` and `deploy` write to the
-  server.
+- Only `apply`, `indexes`, `deploy` and `rollback` write to the server. What
+  the `schema` of the spec does not hold is changed in the console, then
+  `sync`.
 - `pull`/`sync` against an environment other than `pullFrom`: change
   `pullFrom` in the spec instead (and know the packages follow it).
 - `generate` does not delete the directory of a package removed from the
   spec, and does not rewrite an existing `pubspec.yaml`.
 - `--check` does not compare `*.mapper.dart`; a full byte check of the build
-  output needs `generate` plus `git diff --exit-code` with Flutter on the
+  output needs `generate --rebuild` plus `git diff --exit-code` with Flutter on the
   runner.
 - The global `awgen` install is described but unverified; prefer `dart run`.
 

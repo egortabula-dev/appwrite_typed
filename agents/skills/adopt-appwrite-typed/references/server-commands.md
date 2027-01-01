@@ -70,6 +70,7 @@ the generator's own dependencies from pub.dev.
 | `--data` | `pull`, `check`, `sync`: look for empty values in every required column, one query per column. Slow on a large table without an index. Offer it on the first `pull` of an adoption, see "pull and sync" |
 | `--strict` | `generate`, `sync`: fail when a query has no index to find its rows by, instead of warning |
 | `--no-build` | `generate`, `sync`: write files only, skip `flutter pub get` and `build_runner` |
+| `--rebuild` | `generate`, `sync`: build every package, not only the changed ones |
 | `--dry-run` | `generate`: list the files a run would add, change and remove, write nothing |
 | `--check` | `generate`: the same list, and exit code 1 when it is not empty. No server, no key |
 | `--diff` | `generate`, with one of the two above: print the changed lines too |
@@ -401,7 +402,7 @@ A second, optional step needs no key: prove the committed generated code is
 what the generator produces from the committed spec and snapshot.
 
 ```bash
-dart run <path to the tool>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart generate
+dart run <path to the tool>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart generate --rebuild
 git diff --exit-code -- <output directories>
 ```
 

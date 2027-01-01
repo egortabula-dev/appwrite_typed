@@ -19,6 +19,7 @@ import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
+import 'package:appwrite_typed_gen/src/package_writer.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/schema_plan.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -827,11 +828,17 @@ dev_dependencies:
 
 /// Reads the spec file at [specPath]. What is wrong in it is reported with
 /// the path and the line.
-ProjectSpec readProjectSpec(String specPath) => ProjectSpec.fromYaml(
+///
+/// [onRead] is told the path of every file the spec is in.
+ProjectSpec readProjectSpec(
+  String specPath, {
+  void Function(String path)? onRead,
+}) => ProjectSpec.fromYaml(
   File(specPath).readAsStringSync(),
   sourceUrl: p.toUri(specPath),
   readFile: (path) {
     final file = File(p.join(p.dirname(specPath), path.value));
+    onRead?.call(file.path);
     if (!file.existsSync()) {
       throw GenerationException(
         'There is no file ${file.path}.',
@@ -871,11 +878,12 @@ final class GeneratedPackage {
   /// after: `--check` does not compare it.
   final Map<String, String> scaffold;
 
-  /// The directories a run empties before writing: a file in one that
+  /// The directories that are the generator's alone: a file in one that
   /// [files] does not give is removed.
   final List<String> owned;
 
-  /// The commands of `--build`, run in the package.
+  /// The commands of `--build`, run in the package: the one that resolves
+  /// the dependencies, and what builds the models.
   final List<List<String>> build;
 }
 
@@ -886,19 +894,15 @@ final class GeneratedPackage {
 /// faster with, when there are any. It is called before anything is written,
 /// and stops the run when it throws.
 ///
-/// Returns the packages by their directories.
-///
-/// With [keepModels] a `*.mapper.dart` that build_runner wrote is kept when
-/// the file it was built from comes out the same: a run that does not build
-/// leaves the packages that did not change compiling. One whose file changed
-/// is removed, and build_runner has to write it again.
+/// Returns the packages by their directories. Only what differs is written,
+/// see [writePackage]; [isAnew] is for all to be built again.
 ///
 /// [only], when given, names the packages to write, by the name of their
 /// directory; the others are left as they are.
-Map<String, GeneratedPackage> generateToDisk(
+Map<String, WrittenPackage> generateToDisk(
   String specPath, {
   void Function(List<MissingIndex> missing)? onMissingIndexes,
-  bool keepModels = false,
+  bool isAnew = false,
   Set<String>? only,
 }) {
   final generated = generateProject(
@@ -918,10 +922,10 @@ Map<String, GeneratedPackage> generateToDisk(
     }
     generated.removeWhere((output, _) => !only.contains(p.basename(output)));
   }
-  for (final MapEntry(key: output, value: package) in generated.entries) {
-    _write(output, package, keepModels: keepModels);
-  }
-  return generated;
+  return {
+    for (final MapEntry(key: output, value: package) in generated.entries)
+      output: writePackage(output, package, isAnew: isAnew),
+  };
 }
 
 /// Generates every package the spec at [specPath] describes, and writes
@@ -1462,55 +1466,6 @@ void _checkPubspec(
     'is none; change it, or delete it to have it written again.',
     span: span,
   );
-}
-
-void _write(
-  String output,
-  GeneratedPackage package, {
-  required bool keepModels,
-}) {
-  // The parts build_runner wrote, by the path of the file each was built
-  // from, with what that file was when it was built.
-  final models = <String, ({String source, String mapper})>{};
-  for (final owned in package.owned) {
-    final directory = Directory(p.join(output, owned));
-    if (!directory.existsSync()) continue;
-    if (keepModels) {
-      for (final mapper in directory.listSync(recursive: true)) {
-        if (mapper is! File || !mapper.path.endsWith('.mapper.dart')) continue;
-        final source = File(
-          mapper.path.replaceFirst(RegExp(r'\.mapper\.dart$'), '.dart'),
-        );
-        if (!source.existsSync()) continue;
-        final path = p.posix.joinAll(
-          p.split(p.relative(source.path, from: output)),
-        );
-        models[path] = (
-          source: source.readAsStringSync(),
-          mapper: mapper.readAsStringSync(),
-        );
-      }
-    }
-    directory.deleteSync(recursive: true);
-  }
-  for (final MapEntry(key: path, value: content) in package.files.entries) {
-    File(p.join(output, path))
-      ..createSync(recursive: true)
-      ..writeAsStringSync(content);
-    final model = models[path];
-    if (model != null && model.source == content) {
-      File(
-        p.join(output, path.replaceFirst(RegExp(r'\.dart$'), '.mapper.dart')),
-      ).writeAsStringSync(model.mapper);
-    }
-  }
-  for (final MapEntry(key: path, value: content) in package.scaffold.entries) {
-    final file = File(p.join(output, path));
-    if (file.existsSync()) continue;
-    file
-      ..createSync(recursive: true)
-      ..writeAsStringSync(content);
-  }
 }
 
 /// [source], the client of [table], with the id of the one row of the table
