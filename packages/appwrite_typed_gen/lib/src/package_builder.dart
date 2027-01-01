@@ -55,8 +55,7 @@ Future<int> buildPackages(
       err.writeln(
         'If pub cannot get appwrite_typed, appwrite_typed_server or '
         'appwrite_functions_router: they are not on pub.dev yet, so '
-        '$output/pubspec.yaml has to take them by `path:` or `git:`, and '
-        'git has to be let into the repository, which is private. The '
+        '$output/pubspec.yaml has to take them by `path:` or `git:`. The '
         'generator does not rewrite that file.',
       );
     }

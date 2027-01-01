@@ -680,7 +680,7 @@ details in
 | `To read the schema from the server the spec needs: endpoint, project, database.` | spec incomplete | fill from the app code or the variables |
 | server of another release line | tool and server lines differ | stop; the user decides |
 | `pubspec.yaml does not fit the generated code: ...` | manifest check | fix the named dependency or delete the file to regenerate it |
-| `pub get` cannot get `appwrite_typed` | a pubspec with a pub.dev version, or git has no access to the private repository | switch to `git:` or `path:`; the user gives git the access |
+| `pub get` cannot get `appwrite_typed` | a pubspec with a pub.dev version, or an `ssh` address on a machine without a key | switch to `git:` with the `https` address (the repository is public) or to `path:` |
 | `The spec is for awgen ..., and this is awgen ...` | the key `awgen` of the spec | run the version it wants, see [Invoking it](#invoking-it) |
 | `... .fvmrc says the project has its own Flutter, and ... is not there` | FVM has not installed it | the user runs `fvm install`, or sets `AWGEN_FLUTTER_ROOT` |
 | `Warning: the snapshot has no index for some queries ...` | missing indexes | `indexes`, then `sync`; or leave it for tiny tables |
