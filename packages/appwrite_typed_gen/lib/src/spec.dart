@@ -1,6 +1,7 @@
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/function_spec.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/schema_spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
 import 'package:appwrite_typed_gen/src/struct_spec.dart';
 import 'package:appwrite_typed_gen/src/taken_names.dart';
@@ -540,6 +541,7 @@ class TableSpec {
     this.files = const {},
     this.json = const {},
     this.conversions = const {},
+    this.inherited = const {},
     this.row,
     this.span,
   });
@@ -639,6 +641,128 @@ class TableSpec {
   /// The columns read as another Dart type than their server type gives,
   /// column key to that type: the `convert` key.
   final Map<String, ConversionSpec> conversions;
+
+  /// The keys of [files], [json] and [conversions] that come from the
+  /// `schema` of the spec and not from the package. Such a column may not be
+  /// on the server yet, and is then left out.
+  final Set<String> inherited;
+
+  /// This table with what [declared], the same table of the `schema`, says
+  /// of its columns.
+  ///
+  /// [buckets] are the ids of the buckets of the package: a column with the
+  /// ids of the files of another one stays plain text there. What the package
+  /// says too is told in [problems] when it is something else, and in
+  /// [notes] when it is the same.
+  TableSpec inherit(
+    DeclaredTable? declared, {
+    required Set<String> buckets,
+    required Problems problems,
+    required List<Problem> notes,
+  }) {
+    if (declared == null) return this;
+    final inherited = <String>{};
+    final files = {...this.files};
+    final json = {...this.json};
+    final conversions = {...this.conversions};
+    void tell(
+      String section,
+      DeclaredColumn column,
+      SourceSpan? here, {
+      required bool isSame,
+    }) {
+      final place = switch (column.span) {
+        final span? =>
+          ' (line ${span.start.line + 1}'
+              '${span.sourceUrl == here?.sourceUrl ? '' : ' of '
+                        '${p.basename('${span.sourceUrl}')}'})',
+        null => '',
+      };
+      final at = 'Table `$id`, `$section`, column `${column.key}`';
+      if (isSame) {
+        notes.add(
+          Problem(
+            '$at: the schema says the same$place. It can be removed here.',
+            span: here,
+          ),
+        );
+      } else {
+        problems.add(
+          Problem(
+            '$at: the schema says something else of the column$place. What a '
+            'column holds is the same for every package: keep it in the '
+            'schema alone.',
+            span: here,
+          ),
+        );
+      }
+    }
+
+    for (final column in declared.columns) {
+      final key = column.key;
+      final own = [
+        if (files[key] case final file?)
+          ('files', file.span, file.value == column.file?.value),
+        if (json[key] case final own?)
+          (
+            'json',
+            own.span,
+            own.type == column.json?.type && own.isList == column.json?.isList,
+          ),
+        if (conversions[key] case final own?)
+          (
+            'convert',
+            own.span,
+            own.type == column.conversion?.type &&
+                own.unit == column.conversion?.unit,
+          ),
+      ];
+      final isSaid =
+          column.file != null ||
+          column.json != null ||
+          column.conversion != null;
+      if (!isSaid) continue;
+      if (own.isNotEmpty) {
+        for (final (section, span, isSame) in own) {
+          tell(section, column, span, isSame: isSame);
+        }
+        continue;
+      }
+      if (!(columns?.any((listed) => listed.value == key) ?? true)) continue;
+      if (column.file case final file? when buckets.contains(file.value)) {
+        files[key] = file;
+        inherited.add(key);
+      }
+      if (column.json case final own?) {
+        json[key] = own;
+        inherited.add(key);
+      }
+      if (column.conversion case final own?) {
+        conversions[key] = own;
+        inherited.add(key);
+      }
+    }
+    if (inherited.isEmpty) return this;
+    return TableSpec(
+      id: id,
+      model: model,
+      plural: plural,
+      operations: operations,
+      columns: columns,
+      relations: relations,
+      queries: queries,
+      permissions: permissions,
+      where: where,
+      aggregates: aggregates,
+      streams: streams,
+      files: files,
+      json: json,
+      conversions: conversions,
+      inherited: inherited,
+      row: row,
+      span: span,
+    );
+  }
 
   /// Whether a client is generated, or only the models.
   bool get hasClient =>
@@ -1823,6 +1947,8 @@ class ProjectSpec {
     required this.packages,
     this.environments = const [],
     this.pullFrom,
+    this.schema,
+    this.notes = const [],
   });
 
   /// Parses the YAML spec file.
@@ -1830,7 +1956,14 @@ class ProjectSpec {
   /// [sourceUrl] is the address of the file, which the problems found in it
   /// are reported with. Everything that is wrong with the spec itself is
   /// found in one go and thrown together.
-  factory ProjectSpec.fromYaml(String source, {Uri? sourceUrl}) {
+  ///
+  /// [readFile] returns the file at a path relative to the spec, with its
+  /// address: the one `schema` names.
+  factory ProjectSpec.fromYaml(
+    String source, {
+    Uri? sourceUrl,
+    ({String source, Uri url}) Function(SpecText path)? readFile,
+  }) {
     final problems = Problems();
     final yaml = readSpec(source, sourceUrl: sourceUrl, problems: problems);
     final single = yaml.contains('package') || yaml.contains('tables');
@@ -1845,7 +1978,7 @@ class ProjectSpec {
       {
         'appwrite', 'endpoint', 'project', 'database', 'environments',
         'pullFrom', 'snapshot', 'workspace', 'testing', //
-        'structs',
+        'structs', 'schema',
         // `tables`, `buckets`, `auth`, `teams`, `messaging` and `functions`
         // describe
         // the one package of the short form; next to `packages` they would
@@ -1954,6 +2087,36 @@ class ProjectSpec {
               const <(SpecText, SpecNode)>[])
         name.value,
     };
+    final schema = problems.guard<DeclaredSchema?>(
+      () => switch (yaml['schema']) {
+        null => null,
+        final SpecMap inline => DeclaredSchema.read(inline.map('Schema')),
+        final node => () {
+          final path = node.located();
+          if (readFile == null) {
+            node.fail('`schema`: there is no directory to read `$path` from.');
+          }
+          final file = readFile(path);
+          return DeclaredSchema.read(
+            readSpec(
+              file.source,
+              problems: problems,
+              sourceUrl: file.url,
+              what: 'The schema',
+            ),
+            path: path.value,
+          );
+        }(),
+      },
+    );
+    final notes = <Problem>[];
+    TableSpec inherit(TableSpec table, List<BucketSpec> buckets) =>
+        table.inherit(
+          schema?.table(table.id),
+          buckets: {for (final bucket in buckets) bucket.id},
+          problems: problems,
+          notes: notes,
+        );
     final sharedWorkspace = problems.guard(
       () => yaml['workspace']?.boolean(),
     );
@@ -2069,6 +2232,7 @@ class ProjectSpec {
               id,
               node.mapOrEmpty('Function `$id`'),
               problems,
+              inherit: inherit,
             ),
           ),
       ];
@@ -2115,7 +2279,7 @@ class ProjectSpec {
         isWorkspaceMember: isWorkspaceMember ?? sharedWorkspace ?? false,
         hasTesting: hasTesting ?? sharedTesting ?? false,
         target: target ?? Target.flutter,
-        tables: tables,
+        tables: [for (final table in tables) inherit(table, buckets)],
         buckets: buckets,
         vectors: vectors,
         structs: structs,
@@ -2245,9 +2409,21 @@ class ProjectSpec {
         ],
       ],
     ];
+    // A struct of the schema is used whether or not a package has the table.
+    final reported = {for (final column in jsonColumns) column.span};
+    for (final table in schema?.tables ?? const <DeclaredTable>[]) {
+      for (final column in table.columns) {
+        if (column.json case final json? when reported.add(json.span)) {
+          jsonColumns.add(json);
+        }
+      }
+    }
+    final unknownStructs = <SourceSpan?>{};
     for (final column in jsonColumns) {
       final name = column.struct;
       if (name == null || declaredStructs.contains(name)) continue;
+      // Several packages take a column from the one line of the schema.
+      if (column.span != null && !unknownStructs.add(column.span)) continue;
       problems.add(
         Problem(
           'There is no struct `$name`. Describe it under `structs`.',
@@ -2355,6 +2531,8 @@ class ProjectSpec {
       packages: packages,
       environments: environments,
       pullFrom: pullFrom,
+      schema: schema,
+      notes: notes,
     );
   }
 
@@ -2376,6 +2554,12 @@ class ProjectSpec {
 
   /// The packages to generate.
   final List<Spec> packages;
+
+  /// What the server has to have, when the spec says so: the `schema` key.
+  final DeclaredSchema? schema;
+
+  /// What is not wrong in the spec but can be better.
+  final List<Problem> notes;
 
   /// The servers of the project, when the spec names several under
   /// `environments`. Empty when it describes one at the top.

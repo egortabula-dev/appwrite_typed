@@ -58,6 +58,17 @@
       "type": "string",
       "description": "The name of the environment the schema is pulled from and the packages are generated for. Needed with `environments`, and only with them."
     },
+    "schema": {
+      "description": "What the server has to have: the schema itself, or the path of a file with it, relative to the spec. `awgen apply` makes the server so, `awgen pull --schema` writes it from the server.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/schema"
+        }
+      ]
+    },
     "snapshot": {
       "type": "string",
       "default": "schema.snapshot.json",
@@ -1395,6 +1406,540 @@
     }
   ],
   "$defs": {
+    "schemaRoles": {
+      "oneOf": [
+        {
+          "type": "string",
+          "description": "any, guests, users, users/verified, users/unverified, user:<id>, team:<id>, team:<id>/<role>, member:<id>, label:<name>."
+        },
+        {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "description": "any, guests, users, users/verified, users/unverified, user:<id>, team:<id>, team:<id>/<role>, member:<id>, label:<name>."
+          }
+        }
+      ]
+    },
+    "schemaColumn": {
+      "description": "A type, such as `varchar(255)`, with `[]` for a list and `?` when there may be no value; or the full form.",
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^((varchar\\([1-9][0-9]*\\)|string\\([1-9][0-9]*\\)|text|mediumtext|longtext|integer|bigint|double|boolean|datetime|email|url|ip)(\\[\\])?|point|linestring|polygon)\\??$"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ],
+          "properties": {
+            "type": {
+              "type": "string",
+              "pattern": "^((varchar\\([1-9][0-9]*\\)|string\\([1-9][0-9]*\\)|text|mediumtext|longtext|integer|bigint|double|boolean|datetime|email|url|ip|enum)(\\[\\])?|point|linestring|polygon)\\??$",
+              "description": "The type, such as `varchar(255)`. `[]` after it is a list, `?` at the end a column that may have no value. Quote a type with `[]` inside braces."
+            },
+            "values": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": [
+                  "string",
+                  "number",
+                  "boolean"
+                ]
+              },
+              "description": "The values of an enum."
+            },
+            "min": {
+              "type": "number",
+              "description": "The least value of a number."
+            },
+            "max": {
+              "type": "number",
+              "description": "The greatest value of a number."
+            },
+            "default": {
+              "description": "The value of a row created without one. Only for a type with `?`, and not for a list."
+            },
+            "encrypt": {
+              "type": "boolean",
+              "description": "Whether the server keeps the text encrypted. Cannot be changed later."
+            },
+            "description": {
+              "type": "string",
+              "description": "What the column is for."
+            },
+            "renamedFrom": {
+              "type": "string",
+              "description": "The key the column had before: `apply` renames it, with its data and indexes."
+            },
+            "file": {
+              "type": "string",
+              "description": "The id of the bucket of the files this text column holds ids of, for every package with the bucket."
+            },
+            "json": {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "pattern": "^[A-Z][A-Za-z0-9]*$",
+                  "description": "The column holds one object of this struct."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "list"
+                  ],
+                  "properties": {
+                    "list": {
+                      "type": "string",
+                      "description": "The column holds a list of this: the name of a struct, or `string`, `int`, `double`, `bool`."
+                    }
+                  }
+                }
+              ],
+              "description": "What the JSON in this text column is, for every package."
+            },
+            "convert": {
+              "oneOf": [
+                {
+                  "const": "uri",
+                  "description": "A text column read as a `Uri`."
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "type"
+                  ],
+                  "properties": {
+                    "type": {
+                      "enum": [
+                        "uri",
+                        "duration"
+                      ]
+                    },
+                    "unit": {
+                      "enum": [
+                        "milliseconds",
+                        "seconds",
+                        "minutes",
+                        "hours",
+                        "days"
+                      ],
+                      "description": "What one unit of a whole-number column read as a `Duration` stands for."
+                    }
+                  },
+                  "if": {
+                    "properties": {
+                      "type": {
+                        "const": "duration"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "unit"
+                    ]
+                  }
+                }
+              ],
+              "description": "What every package reads the column as."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "relation",
+            "kind"
+          ],
+          "properties": {
+            "relation": {
+              "type": "string",
+              "description": "The id of the related table."
+            },
+            "kind": {
+              "enum": [
+                "oneToOne",
+                "oneToMany",
+                "manyToOne",
+                "manyToMany"
+              ]
+            },
+            "onDelete": {
+              "enum": [
+                "restrict",
+                "cascade",
+                "setNull"
+              ],
+              "default": "restrict",
+              "description": "What happens to the related rows when a row is deleted."
+            },
+            "twoWay": {
+              "type": "string",
+              "description": "The key of the column on the other side. It is not described there again."
+            },
+            "description": {
+              "type": "string",
+              "description": "What the column is for."
+            },
+            "renamedFrom": {
+              "type": "string",
+              "description": "The key the column had before."
+            }
+          }
+        }
+      ]
+    },
+    "schemaIndex": {
+      "description": "An index: a column, a list of columns with `desc` after one for the reverse order, or an index of another kind.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "unique"
+          ],
+          "properties": {
+            "unique": {
+              "description": "The columns of the index.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "fulltext"
+          ],
+          "properties": {
+            "fulltext": {
+              "description": "The columns of the index.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "spatial"
+          ],
+          "properties": {
+            "spatial": {
+              "description": "The columns of the index.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "trigram"
+          ],
+          "properties": {
+            "trigram": {
+              "description": "The columns of the index.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "columns"
+          ],
+          "properties": {
+            "columns": {
+              "description": "The columns of the index.",
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              ]
+            },
+            "type": {
+              "enum": [
+                "key",
+                "unique",
+                "fulltext",
+                "spatial",
+                "trigram"
+              ],
+              "default": "key"
+            },
+            "lengths": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "description": "How many characters of each column the index holds; 0 for all."
+            },
+            "name": {
+              "type": "string",
+              "description": "The name of the index on the server."
+            }
+          }
+        }
+      ]
+    },
+    "schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What the server has to have. `awgen apply` makes it so.",
+      "properties": {
+        "database": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "type": "string",
+              "description": "The name of the database in the console."
+            }
+          }
+        },
+        "tables": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The tables by id. A table of the server that is not here is never touched.",
+          "additionalProperties": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The name in the console. A new table is called by its id."
+              },
+              "description": {
+                "type": "string",
+                "description": "What the table is for."
+              },
+              "permissions": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "description": "Who may do what with the table. Without this key `apply` leaves the permissions as they are; `{}` is none.",
+                "properties": {
+                  "read": {
+                    "$ref": "#/$defs/schemaRoles"
+                  },
+                  "create": {
+                    "$ref": "#/$defs/schemaRoles"
+                  },
+                  "update": {
+                    "$ref": "#/$defs/schemaRoles"
+                  },
+                  "delete": {
+                    "$ref": "#/$defs/schemaRoles"
+                  }
+                }
+              },
+              "rowSecurity": {
+                "type": "boolean",
+                "description": "Whether rows have permissions of their own."
+              },
+              "enabled": {
+                "type": "boolean",
+                "description": "Whether the table can be used."
+              },
+              "columns": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Every column of the table by key.",
+                "additionalProperties": {
+                  "$ref": "#/$defs/schemaColumn"
+                }
+              },
+              "indexes": {
+                "type": "array",
+                "description": "The indexes that do not follow from the queries of the spec: `apply` makes those itself.",
+                "items": {
+                  "$ref": "#/$defs/schemaIndex"
+                }
+              },
+              "queryIndexes": {
+                "type": "boolean",
+                "default": true,
+                "description": "`false` leaves only the indexes a query cannot do without: for `by` and `search`."
+              }
+            }
+          }
+        },
+        "buckets": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "description": "The buckets by id. A bucket of the server that is not here is never touched, and a setting that is not here stays as it is.",
+          "additionalProperties": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The name in the console. A new bucket is called by its id."
+              },
+              "description": {
+                "type": "string",
+                "description": "What the bucket is for."
+              },
+              "permissions": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "additionalProperties": false,
+                "description": "Who may do what with the files of the bucket. Without this key `apply` leaves the permissions as they are; `{}` is none.",
+                "properties": {
+                  "read": {
+                    "$ref": "#/$defs/schemaRoles"
+                  },
+                  "create": {
+                    "$ref": "#/$defs/schemaRoles"
+                  },
+                  "update": {
+                    "$ref": "#/$defs/schemaRoles"
+                  },
+                  "delete": {
+                    "$ref": "#/$defs/schemaRoles"
+                  }
+                }
+              },
+              "fileSecurity": {
+                "type": "boolean",
+                "description": "Whether files have permissions of their own."
+              },
+              "enabled": {
+                "type": "boolean",
+                "description": "Whether the bucket can be used."
+              },
+              "maximumFileSize": {
+                "description": "The largest file: bytes, or a number with a unit, such as `10MB`.",
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "string",
+                    "pattern": "^[0-9]+ *(B|KB|MB|GB|KiB|MiB|GiB)$"
+                  }
+                ]
+              },
+              "allowedFileExtensions": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "compression": {
+                "enum": [
+                  "none",
+                  "gzip",
+                  "zstd"
+                ]
+              },
+              "encryption": {
+                "type": "boolean"
+              },
+              "antivirus": {
+                "type": "boolean"
+              },
+              "transformations": {
+                "type": "boolean",
+                "description": "Whether the server makes previews of the images."
+              },
+              "stripMetadata": {
+                "type": "boolean",
+                "description": "Whether the server removes the metadata of the images."
+              }
+            }
+          }
+        }
+      }
+    },
     "condition": {
       "description": "A filter `<column> <operator> <value>`, where a value is a literal, a $parameter, or a $?parameter: optional, the filter is sent only when it is given; or a group: `or` or `and` with a list of filters.",
       "oneOf": [

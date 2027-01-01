@@ -196,7 +196,7 @@ A package beside a `target: server` package or a function stays on Dart
 | Domain models, joining several clients, caching, optimistic updates, repeating a write | the repository |
 | What a function route does | `lib/routes.dart` of the function package (yours; the generator creates it once) |
 | An Appwrite API that [limits.md](references/limits.md) marks as not covered | a small hand-written client beside the generated package, over the same SDK service, returning `TaskEither`; see "Escape hatch" in limits.md |
-| A table, column, bucket or permission the server lacks | the user's console, then `sync`; tell the user exactly what is needed. A missing index: `awgen indexes` (asks first) |
+| A table, column, bucket or permission the server lacks | with `schema` in the spec: write it there, `awgen apply` (asks first), then `generate`. Without: the user's console, then `sync`; tell the user exactly what is needed. A missing index: `awgen indexes` (asks first) |
 | A lint or bug in generated code | report it to the user; the fix belongs in the generator, never in the generated file |
 
 ## Pick the reference for the task

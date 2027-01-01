@@ -21,19 +21,22 @@ final class SpecText {
 /// Reads the spec [source] into a tree that can only be read by saying what
 /// is expected at each place.
 ///
+/// [what] is how messages name the file.
+///
 /// [problems] receives what is wrong but does not stop the reading, such as
 /// a key nothing reads.
 SpecMap readSpec(
   String source, {
   required Problems problems,
   Uri? sourceUrl,
+  String what = 'The spec',
 }) {
   final YamlNode root;
   try {
     root = loadYamlNode(source, sourceUrl: sourceUrl);
   } on YamlException catch (error) {
     throw GenerationException(
-      'The spec is not valid YAML: ${error.message}',
+      '$what is not valid YAML: ${error.message}',
       span: switch (error.span) {
         final SourceSpan span => _onOneLine(span),
         null => null,
@@ -42,9 +45,9 @@ SpecMap readSpec(
   }
   final start = root.span.start.pointSpan();
   if (root is! YamlMap) {
-    throw GenerationException('The spec must be a YAML mapping.', span: start);
+    throw GenerationException('$what must be a YAML mapping.', span: start);
   }
-  return SpecMap._(root, 'The spec', '', start, problems, isItem: false);
+  return SpecMap._(root, what, '', start, problems, isItem: false);
 }
 
 /// One node of the spec: a mapping, a list or a single value.

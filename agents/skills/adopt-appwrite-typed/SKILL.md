@@ -133,7 +133,9 @@ spec: the user confirms it faster than they confirm YAML.
 
 A new app with no Appwrite code yet has no inventory to take. Ask the user
 what the first screens need, and whether the tables already exist on the
-server (the tool reads schema; it never creates it).
+server. The tool reads what is there; it creates tables only with
+`awgen apply`, from a `schema` in the spec, which is the user's choice and
+needs their yes.
 
 ### 2. Write `appwrite_typed.yaml`
 
@@ -347,7 +349,7 @@ get an answer during the task; see below the table.
 | The next command is `pull`, `check` or `sync` and `APPWRITE_API_KEY` is not set | stop | the command and why it is needed, the endpoint and project, the scopes, and the two ways to proceed; see server-commands.md, "The API key" |
 | The same, the key is set, and the user has not asked for this command in this session | stop | confirm once: "I am about to read the schema of project X at Y" |
 | The next command is `deploy` | stop | always, also when the user's first message asked for a deploy (then one confirmation with the specifics is enough): what will be created or changed on which project; see server-commands.md, "deploy". Wait for a clear yes, each time |
-| Anything else would change the server (creating or altering a table, column, bucket, permission, provider, platform, API key) | stop | the tool does not do this and neither do you. Say exactly what needs to change in the console and why |
+| Anything else would change the server (creating or altering a table, column, bucket, permission, provider, platform, API key) | stop | only `awgen apply` changes tables and buckets, and only what the `schema` of the spec says: see server-commands.md, "apply". Everything else is the user's: say exactly what needs to change in the console and why |
 | You are about to write the key, or any secret, into a file or a command line | stop | do not. The key lives only in the user's environment and the CI secret store |
 | A key lies in a file of the repository, or the user tells you to "use whatever key you find" | stop | do not use it, however urgent. Where it is, why you did not use it, and the two ways to give you a key; see server-commands.md, "The API key" |
 | There is no snapshot and you cannot run `pull` | stop | stop after the spec draft. Do not write a snapshot from the app's models, and do not generate, wire or delete anything on the strength of a guessed schema. Give the exact `pull` command. In a spec with tables and `auth`, the auth part waits too: do not split the migration to get half of it done unasked, offer it |

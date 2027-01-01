@@ -875,6 +875,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
   problems.throwIfAny();
   for (final table in tables.values) {
     for (final MapEntry(:key, value: bucketId) in table.spec.files.entries) {
+      if (_isAhead(table, key)) continue;
       problems.guard(() {
         final at = At('Table `${table.id}`, `files`', bucketId.span);
         final column = table.columns.where((c) => c.key == key).firstOrNull;
@@ -908,6 +909,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
   final structs = resolveStructs(spec.structs);
   for (final table in tables.values) {
     for (final MapEntry(:key, value: json) in table.spec.json.entries) {
+      if (_isAhead(table, key)) continue;
       problems.guard(() {
         final at = At('Table `${table.id}`, `json`', json.span);
         final column = _converted(table, key, at);
@@ -925,6 +927,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
       });
     }
     for (final MapEntry(:key, value: read) in table.spec.conversions.entries) {
+      if (_isAhead(table, key)) continue;
       problems.guard(() {
         final at = At('Table `${table.id}`, `convert`', read.span);
         if (table.spec.json.containsKey(key)) {
@@ -1179,6 +1182,12 @@ Map<String, StructIR> resolveStructs(List<StructSpec> specs) {
   }
   return structs;
 }
+
+/// Whether the column [key] of [table] is in the `schema` of the spec but not
+/// on the server yet: what the schema says of it waits until it is.
+bool _isAhead(TableIR table, String key) =>
+    table.spec.inherited.contains(key) &&
+    table.columns.every((column) => column.key != key);
 
 /// The column [key] of [table] that the spec, at [at], reads as another
 /// type than its server type gives, checked for what no such column can be.
