@@ -127,6 +127,26 @@ abstract interface class FunctionServer {
     String functionId,
     String deploymentId,
   );
+
+  /// Every function of the project, each with its `vars`.
+  Future<List<Map<String, dynamic>>> functions();
+
+  /// Deletes [functionId] with its deployments, variables and executions.
+  Future<void> deleteFunction(String functionId);
+
+  /// Every deployment of [functionId].
+  Future<List<Map<String, dynamic>>> deployments(String functionId);
+
+  /// Makes the built deployment [deploymentId] of [functionId] the one that
+  /// runs.
+  Future<void> activateDeployment(String functionId, String deploymentId);
+
+  /// The ids of the runtimes the server has turned on.
+  Future<Set<String>> runtimes();
+
+  /// The ids of the specifications the server offers for executions, or
+  /// [forBuilds].
+  Future<Set<String>> specifications({required bool forBuilds});
 }
 
 /// The settings of the function as the server takes them.
@@ -468,6 +488,106 @@ class HttpFunctionServer implements FunctionServer {
     _send('GET', '/functions/$functionId/deployments/$deploymentId'),
     'Reading the deployment of $functionId',
   );
+
+  /// Every item of the list [key] at [path], page by page.
+  Future<List<Map<String, dynamic>>> _list(
+    String path,
+    String key,
+    String what,
+  ) async {
+    const size = 100;
+    final items = <Map<String, dynamic>>[];
+    while (true) {
+      final queries = [
+        {
+          'method': 'limit',
+          'values': [size],
+        },
+        if (items.isNotEmpty)
+          {
+            'method': 'cursorAfter',
+            'values': [items.last[r'$id']],
+          },
+      ];
+      final asked = [
+        for (final query in queries)
+          'queries%5B%5D=${Uri.encodeQueryComponent(jsonEncode(query))}',
+      ];
+      final page = await _expect(
+        _send(
+          'GET',
+          '$path?${asked.join('&')}',
+        ),
+        what,
+      );
+      final listed = [
+        ...(page[key] as List<dynamic>? ?? const [])
+            .cast<Map<String, dynamic>>(),
+      ];
+      items.addAll(listed);
+      if (listed.length < size) return items;
+    }
+  }
+
+  @override
+  Future<List<Map<String, dynamic>>> functions() =>
+      _list('/functions', 'functions', 'Reading the functions');
+
+  @override
+  Future<void> deleteFunction(String functionId) => _expect(
+    _send('DELETE', '/functions/$functionId'),
+    'Deleting the function $functionId',
+  );
+
+  @override
+  Future<List<Map<String, dynamic>>> deployments(String functionId) => _list(
+    '/functions/$functionId/deployments',
+    'deployments',
+    'Reading the deployments of $functionId',
+  );
+
+  @override
+  Future<void> activateDeployment(String functionId, String deploymentId) =>
+      _expect(
+        _send(
+          'PATCH',
+          '/functions/$functionId/deployment',
+          json: {'deploymentId': deploymentId},
+        ),
+        'Activating the deployment $deploymentId of $functionId',
+      );
+
+  @override
+  Future<Set<String>> runtimes() async => {
+    for (final runtime
+        in (await _expect(
+                  _send('GET', '/functions/runtimes'),
+                  'Reading the runtimes of the server',
+                ))['runtimes']
+                as List<dynamic>? ??
+            const [])
+      if (runtime case {r'$id': final String id}) id,
+  };
+
+  @override
+  Future<Set<String>> specifications({required bool forBuilds}) async => {
+    for (final specification
+        in (await _expect(
+                  _send(
+                    'GET',
+                    '/functions/specifications'
+                        '?type=${forBuilds ? 'builds' : 'runtimes'}',
+                  ),
+                  'Reading the specifications of the server',
+                ))['specifications']
+                as List<dynamic>? ??
+            const [])
+      if (specification case {
+        'slug': final String slug,
+        'enabled': true,
+      })
+        slug,
+  };
 }
 
 /// The [FunctionServer] of the project of [environment].

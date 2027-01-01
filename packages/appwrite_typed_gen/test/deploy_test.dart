@@ -36,6 +36,9 @@ class _FakeServer implements FunctionServer {
   Uint8List? uploaded;
 
   @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+
+  @override
   Future<Map<String, dynamic>?> function(String functionId) async => existing;
 
   @override

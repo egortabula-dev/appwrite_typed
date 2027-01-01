@@ -53,6 +53,8 @@ void main() {
       'generate',
       'sync',
       'deploy',
+      'rollback',
+      'apply',
     ]) {
       expect('$out', contains('  $command '));
     }

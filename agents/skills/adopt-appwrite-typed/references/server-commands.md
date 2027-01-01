@@ -38,7 +38,8 @@ worded differently when you see it.
 | `sync` | read only | yes | snapshot, then everything `generate` writes | same as `pull` |
 | `apply` | **writes** | yes | the snapshot | `--dry-run` like `pull`; the rest only after the user has seen its list and said yes to it, every time |
 | `indexes` | **writes** | yes | nothing | only after the user has seen the list of indexes and said yes to it, every time |
-| `deploy` | **writes** | yes | nothing | only after an explicit yes to this exact deploy, every time |
+| `deploy` | **writes** | yes | nothing | only after an explicit yes to this exact deploy, every time; `--delete` needs its own yes naming the function |
+| `rollback` | **writes** | yes | nothing | only after an explicit yes naming the function and the deployment |
 
 "Read only" means GET requests: the version, the columns of each table of the
 spec, the settings of each bucket, the lists of tables and buckets (`init`, `check`), the

@@ -1560,6 +1560,11 @@ class FunctionDeploySpec {
     this.logging = true,
     this.scopes = const [],
     this.commands = defaultCommands,
+    this.description,
+    this.interval,
+    this.buildSpecification,
+    this.runSpecification,
+    this.deploymentRetention,
   });
 
   /// Reads the `deploy` key of the function at [at]: [node] is null when
@@ -1582,6 +1587,10 @@ class FunctionDeploySpec {
         'logging',
         'scopes',
         'commands',
+        'description',
+        'interval',
+        'specification',
+        'deploymentRetention',
       });
     final runtimeNode = settings['runtime'];
     final runtime = runtimeNode?.text() ?? defaultRuntime;
@@ -1640,7 +1649,40 @@ class FunctionDeploySpec {
         '`$defaultCommands`.',
       );
     }
+    int? whole(String key, int least, String what) => switch (settings[key]) {
+      null => null,
+      SpecScalar(:final int value) when value >= least => value,
+      final node => node.fail('$where: `$key` is $what.'),
+    };
+    final interval = whole('interval', 1, 'a number of minutes, as `30`');
+    if (interval != null && settings['schedule'] != null) {
+      settings['interval']!.fail(
+        '$where: a function runs by `schedule` or by `interval`, not by both.',
+      );
+    }
+    final String? build;
+    final String? run;
+    switch (settings['specification']) {
+      case null:
+        build = run = null;
+      case final SpecScalar node:
+        build = run = node.name();
+      case final node:
+        final map = node.map('$where, `specification`')
+          ..keys(const {'build', 'run'});
+        build = map['build']?.name();
+        run = map['run']?.name();
+    }
     return FunctionDeploySpec(
+      description: settings['description']?.text(),
+      interval: interval,
+      buildSpecification: build,
+      runSpecification: run,
+      deploymentRetention: whole(
+        'deploymentRetention',
+        0,
+        'a number of days, as `30`; `0` keeps every deployment',
+      ),
       name: settings['name']?.text(),
       runtime: runtime,
       timeout: timeout,
@@ -1690,6 +1732,25 @@ class FunctionDeploySpec {
 
   /// The commands that build the function on the server.
   final String commands;
+
+  /// What the function is for. Null leaves it as it is on the server.
+  final String? description;
+
+  /// How many minutes are between two runs the server starts by itself, or
+  /// null. It picks the moment in each of them.
+  final int? interval;
+
+  /// The processor and the memory of the builds, such as `s-1vcpu-512mb`.
+  /// Null leaves them as they are on the server.
+  final String? buildSpecification;
+
+  /// The processor and the memory of the executions. Null leaves them as
+  /// they are on the server.
+  final String? runSpecification;
+
+  /// How many days the server keeps the deployments that are not active, 0
+  /// for ever. Null leaves it as it is on the server.
+  final int? deploymentRetention;
 }
 
 /// A role of Appwrite that may execute a function: `any`, `users`,

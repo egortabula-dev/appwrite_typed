@@ -1108,7 +1108,9 @@ functions:
       runtime: dart-3.11         # Dart 3.8 or newer; default dart-3.11
       timeout: 15                # seconds; default 15
       execute: [users]           # who may call; default nobody but API keys
-      schedule: "0 3 * * *"      # CRON
+      schedule: "0 3 * * *"      # CRON; or `interval: 30`, minutes between runs
+      specification: s-1vcpu-512mb   # or {build: .., run: ..}; the server's own without it
+      deploymentRetention: 30    # days to keep inactive deployments, 0 for ever
       events: [users.*.create]
       logging: true              # default true
       scopes: [users.read]       # key scopes beyond those `uses` needs
@@ -1123,7 +1125,7 @@ awgen deploy [--env <name>] [--function <id>] [--env-file <path>] [--dry-run] [-
   and the sign-in function if the spec needs it; `--function` repeats.
   `appwrite-typed-auth` is reserved for the sign-in function.
 - Entry point is always `lib/main.dart`. Key scopes = derived from `uses` +
-  `deploy.scopes`. Settings the spec does not describe (git connection,
+  `deploy.scopes`. Settings the spec does not give (git connection,
   `specification`) are left as they are. Without `execute`, only API keys may
   call the function; deploy warns about it.
 - `execute` roles are checked in the spec: `any`, `guests`, `users`,

@@ -32,6 +32,9 @@ class _FakeServer implements FunctionServer {
   final calls = <String>[];
   List<String> statuses = ['building', 'ready'];
   String? entrypoint;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
   String? commands;
   var _deployments = 0;
   var _polls = 0;
@@ -165,6 +168,7 @@ void main() {
         'execute': <String>[],
         'events': <String>[],
         'schedule': '',
+        'interval': 0,
         'timeout': 15,
         'enabled': true,
         'logging': true,
@@ -219,6 +223,7 @@ functions:
         'execute': ['users'],
         'events': ['users.*.create'],
         'schedule': '0 3 * * *',
+        'interval': 0,
         'timeout': 30,
         'enabled': true,
         'logging': false,
@@ -226,6 +231,48 @@ functions:
         'commands': 'dart pub get && dart run build_runner build',
         'scopes': ['rows.read', 'users.read'],
       });
+    });
+
+    test('sends what the server keeps by itself only when the spec sets '
+        'it', () async {
+      // Arrange
+      final function = _function('''
+    deploy:
+      description: Makes reports
+      interval: 30
+      specification: {run: s-1vcpu-512mb}
+      deploymentRetention: 7
+''');
+      await deploy(_function());
+      server.existing!.addAll({
+        'buildSpecification': 's-2vcpu-2gb',
+        'runtimeSpecification': 's-2vcpu-2gb',
+      });
+
+      // Act
+      final untouched = await plan(_function());
+      final changed = await plan(function);
+
+      // Assert
+      expect(untouched.lines, isEmpty);
+      expect(changed.lines, [
+        'function reports: interval 0 → 30',
+        'function reports: description unset → Makes reports',
+        'function reports: runtimeSpecification s-2vcpu-2gb → s-1vcpu-512mb',
+        'function reports: deploymentRetention unset → 7',
+      ]);
+      expect(
+        () => _function('''
+    deploy: {interval: 30, schedule: "0 3 * * *"}
+'''),
+        throwsA(
+          isA<GenerationException>().having(
+            (error) => '$error',
+            'message',
+            contains('by `schedule` or by `interval`, not by both'),
+          ),
+        ),
+      );
     });
 
     test('is up to date when nothing changed, and uploads nothing', () async {
@@ -301,6 +348,7 @@ functions:
       expect(changed.lines.single, startsWith('function reports: code '));
       expect(changed.redeploys, isTrue);
       expect(replaced.redeploys, isTrue);
+      expect(replaced.lines.single, contains('runs another deployment than'));
     });
 
     test('notices a changed secret without showing it', () async {

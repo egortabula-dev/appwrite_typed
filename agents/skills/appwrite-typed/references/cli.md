@@ -69,9 +69,10 @@ Commands and what they touch:
 | `apply` | **writes** (tables, columns, indexes, buckets) | yes | the snapshot, when the server is the one it is pulled from |
 | `indexes` | **writes** (creates indexes) | yes | nothing |
 | `deploy` | **writes** (functions) | yes | nothing |
+| `rollback` | **writes** (the active deployment of a function) | yes | nothing |
 
 Ask the user once per session before the first command that reads the
-server, and every time before `apply`, `indexes` or `deploy`, naming the endpoint and
+server, and every time before `apply`, `indexes`, `deploy` or `rollback`, naming the endpoint and
 project and what will change.
 
 ## Which command for which change
@@ -422,11 +423,23 @@ settings, scopes, variables, uploads the code and waits for the build.
 | `--env-file <path>` | `KEY=value` lines with values of the function's `env`; the process environment wins (repeatable) |
 | `--dry-run` | show what would change, write nothing (needs `functions.read` only) |
 | `--force` | upload the code even if unchanged |
+| `--delete <id>` | instead of deploying, delete this function with its deployments, variables and executions (repeatable); asks, `--yes` does not. Only one `awgen` deployed and the spec does not have |
 
 Variable values never live in the spec; a required variable without a value
 fails before any write. Secrets (`secret: true`) are never printed. A failed
 build prints the server's build log and exits 2. With nothing to deploy it
-prints so and exits 0. Ask before every run, naming the project, the
+prints so and exits 0. A runtime or a `specification` the server lacks fails
+before any write and names those it has. Functions `awgen` deployed that are
+not in the spec are named after the run and left alone: another spec may own
+them, so ask the user before `--delete`, which cannot be undone.
+
+`awgen rollback [--function <id>] [--to <deployment>]` makes the deployment
+built before the active one (or the named one) run again, with the variables
+it was built with; settings and scopes stay. `--dry-run` lists them, `--yes`
+does not ask. The next `deploy` uploads the code of the package again, so fix
+the package too.
+
+Ask before every run, naming the project, the
 functions and what changes; `--dry-run` shows that. Full rules (code upload,
 versions, scopes, `execute`): [functions.md](functions.md).
 
@@ -439,7 +452,7 @@ For a spec with `environments` (see
 |---|---|
 | `pull`, `sync` | the `pullFrom` environment; no `--env` accepted |
 | `check` | every environment, or `--env <name>` / `--env all` |
-| `apply`, `indexes`, `deploy` | `--env <name>` is required; a writing command never picks a server itself |
+| `apply`, `indexes`, `deploy`, `rollback` | `--env <name>` is required; a writing command never picks a server itself |
 | `generate` | none |
 
 `--env` on a spec without `environments` is an error. An unknown name lists
@@ -469,6 +482,7 @@ Scopes:
 | `init` | `tables.read`, `columns.read`; `databases.read` unless `--database`; `buckets.read` |
 | `apply` | `databases`, `tables`, `columns`, `indexes`, and `buckets` when the schema has them, each `.read` and `.write`; `rows.read` |
 | `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
+| `rollback`, `deploy --delete` | `functions.read`, `functions.write` |
 | `deploy` | `functions.read`, `functions.write`, and the scopes the functions get (`--dry-run`: `functions.read`) |
 
 Handling it:
