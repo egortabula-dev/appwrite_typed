@@ -431,6 +431,73 @@ class HttpSchemaSource implements SchemaSource {
   Future<void> deleteColumn(String tableId, String key) =>
       _api.delete('${_columnsPath(tableId)}/$key');
 
+  /// The VectorsDB databases of the project.
+  Future<List<Map<String, dynamic>>> vectorDatabases() =>
+      _api.all('/vectorsdb', 'databases');
+
+  /// The VectorsDB database [id], or null when it is not there.
+  Future<Map<String, dynamic>?> vectorDatabase(String id) =>
+      _unlessAbsent(() => _api.get('/vectorsdb/$id'), 'database_not_found');
+
+  /// The collections of the VectorsDB database [id].
+  Future<List<Map<String, dynamic>>> vectorCollections(String id) =>
+      _api.all('/vectorsdb/$id/collections', 'collections');
+
+  /// Creates a VectorsDB database from [settings].
+  Future<void> createVectorDatabase(Map<String, dynamic> settings) =>
+      _api.post('/vectorsdb', settings);
+
+  /// Sets every one of the [settings] of the VectorsDB database [id].
+  Future<void> updateVectorDatabase(
+    String id,
+    Map<String, dynamic> settings,
+  ) => _api.put('/vectorsdb/$id', settings);
+
+  /// Creates a collection from [settings] in the VectorsDB database
+  /// [databaseId].
+  Future<void> createVectorCollection(
+    String databaseId,
+    Map<String, dynamic> settings,
+  ) => _api.post('/vectorsdb/$databaseId/collections', settings);
+
+  /// Changes the [settings] of a vector collection. The others stay, and so
+  /// does the length of its vectors, whatever is said of it.
+  Future<void> updateVectorCollection(
+    String databaseId,
+    String collectionId,
+    Map<String, dynamic> settings,
+  ) => _api.put('/vectorsdb/$databaseId/collections/$collectionId', settings);
+
+  /// Deletes a vector collection with its documents.
+  Future<void> deleteVectorCollection(
+    String databaseId,
+    String collectionId,
+  ) => _api.delete('/vectorsdb/$databaseId/collections/$collectionId');
+
+  /// Asks the server to build [index] of a vector collection and call it
+  /// [key]. The answer comes before it is built.
+  Future<void> createVectorIndex(
+    String databaseId,
+    String collectionId,
+    String key,
+    IndexSchema index,
+  ) => _api.post('/vectorsdb/$databaseId/collections/$collectionId/indexes', {
+    'key': key,
+    'type': index.type,
+    'attributes': index.columns,
+    if (index.descending.isNotEmpty)
+      'orders': [for (final order in index.orders) order.toUpperCase()],
+  });
+
+  /// Deletes the index [key] of a vector collection.
+  Future<void> deleteVectorIndex(
+    String databaseId,
+    String collectionId,
+    String key,
+  ) => _api.delete(
+    '/vectorsdb/$databaseId/collections/$collectionId/indexes/$key',
+  );
+
   /// Creates a bucket from [settings].
   Future<void> createBucket(Map<String, dynamic> settings) =>
       _api.post('/storage/buckets', settings);
@@ -642,6 +709,7 @@ Future<PullResult> pull(
           if (raw.containsKey(key)) key: raw[key],
         // An old answer may not say which database it is from.
         'databaseId': database,
+        'dimension': vectorDimensionOf(raw),
       }),
     );
     if (raw['enabled'] == false) {
@@ -675,14 +743,39 @@ typedef ServerIndex = ({
   List<int> lengths,
 });
 
-/// The indexes of [table], a table as the server describes it.
+/// How many numbers a vector of [collection] has, a collection as the server
+/// describes it.
+///
+/// Its `dimension` is whatever an update last said, and an update does not
+/// change the vectors: the size of the attribute is the truth.
+int vectorDimensionOf(Map<String, dynamic> collection) {
+  for (final attribute
+      in collection['attributes'] as List<dynamic>? ?? const []) {
+    if (attribute case {
+      'key': 'embeddings',
+      'size': final int size,
+    } when size > 0) {
+      return size;
+    }
+  }
+  return (collection['dimension'] as num).toInt();
+}
+
+/// The indexes of [table], a table or a vector collection as the server
+/// describes it.
 List<ServerIndex> indexesOf(Map<String, dynamic> table) => [
   for (final index in table['indexes'] as List<dynamic>? ?? const [])
-    if (index case {
-      'key': final String key,
-      'type': final String type,
-      'columns': final List<dynamic> columns,
-    })
+    if (index
+        case {
+              'key': final String key,
+              'type': final String type,
+              'columns': final List<dynamic> columns,
+            } ||
+            {
+              'key': final String key,
+              'type': final String type,
+              'attributes': final List<dynamic> columns,
+            })
       (
         key: key,
         status: switch (index['status']) {

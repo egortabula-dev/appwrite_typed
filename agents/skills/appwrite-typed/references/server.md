@@ -692,8 +692,8 @@ the key scopes it needs.
   function; build them over `server.asUser` by hand.
 - Messaging providers (SMTP, FCM, APNs, Twilio) are project settings, not
   configured by the clients: `settings` of the spec, `awgen apply`.
-- VectorsDB databases, collections and indexes are not created by the clients
-  (console or CLI); bulk document operations are not supported.
+- VectorsDB databases, collections and indexes are not created by the clients:
+  `schema.vectors` of the spec and `awgen apply`, or the console.
 - Do not keep `AppwriteServer` or clients built on an execution key between
   executions; do not import `package:appwrite` in server code.
 

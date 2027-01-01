@@ -32,7 +32,10 @@ final class _Server {
 
   Map<String, _Json> buckets = {};
 
-  /// The columns that end up as `failed`.
+  /// The VectorsDB databases by id, each with its `collections` by id.
+  Map<String, _Json> vectors = {};
+
+  /// The columns and indexes that end up as `failed`.
   Set<String> unmakeable = {};
 
   /// The columns some row has no value in.
@@ -77,7 +80,91 @@ final class _Server {
     };
   }
 
+  _Json? _collection(String database, String id) =>
+      (vectors[database]?['collections'] as Map?)?[id] as _Json?;
+
+  (int, Object?) _vectors(String method, List<String> path, _Json body) {
+    const noDatabase = (404, {'message': 'no', 'type': 'database_not_found'});
+    switch ((method, path)) {
+      case ('GET', []):
+        return (200, {'databases': vectors.values.toList()});
+      case ('POST', []):
+        final id = body.remove('databaseId') as String;
+        vectors[id] = {r'$id': id, 'enabled': true, ...body}
+          ..['collections'] = <String, _Json>{};
+        return (201, vectors[id]);
+      case (_, [final id, ...]) when !vectors.containsKey(id):
+        return noDatabase;
+      case ('GET', [final id]):
+        return (200, vectors[id]);
+      case ('PUT', [final id]):
+        return (200, vectors[id]!..addAll({'enabled': true, ...body}));
+      case ('GET', [final id, 'collections']):
+        final all = vectors[id]!['collections'] as Map;
+        return (200, {'collections': all.values.toList()});
+      case ('POST', [final id, 'collections']):
+        final collection = body.remove('collectionId') as String;
+        final made = {
+          r'$id': collection,
+          r'$permissions': body.remove('permissions') ?? <Object>[],
+          'documentSecurity': false,
+          'enabled': true,
+          ...body,
+          'attributes': [
+            {'key': 'embeddings', 'size': body['dimension']},
+          ],
+          'indexes': <_Json>[
+            {
+              'key': '_key_metadata',
+              'type': 'object',
+              'attributes': ['metadata'],
+              'status': 'available',
+            },
+          ],
+        };
+        (vectors[id]!['collections'] as Map)[collection] = made;
+        return (201, made);
+      case (_, [final database, 'collections', final id, ...])
+          when _collection(database, id) == null:
+        return (404, {'message': 'no', 'type': 'collection_not_found'});
+      case ('GET', [final database, 'collections', final id]):
+        return (200, _collection(database, id));
+      case ('PUT', [final database, 'collections', final id]):
+        if (body.remove('permissions') case final Object permissions) {
+          _collection(database, id)![r'$permissions'] = permissions;
+        }
+        return (200, _collection(database, id)!..addAll(body));
+      case ('DELETE', [final database, 'collections', final id]):
+        (vectors[database]!['collections'] as Map).remove(id);
+        return (204, null);
+      case ('POST', [final database, 'collections', final id, 'indexes']):
+        final index = {...body, 'status': 'processing', 'error': ''};
+        (_collection(database, id)!['indexes'] as List).add(index);
+        return (202, index);
+      case (
+        'DELETE',
+        [final database, 'collections', final id, 'indexes', final key],
+      ):
+        (_collection(database, id)!['indexes'] as List).removeWhere(
+          (index) => (index as Map)['key'] == key,
+        );
+        return (204, null);
+    }
+    return (404, {'message': 'no route', 'type': 'general_route_not_found'});
+  }
+
   void _settle() {
+    for (final database in vectors.values) {
+      for (final collection in (database['collections'] as Map).values) {
+        for (final index
+            in ((collection as _Json)['indexes'] as List).cast<_Json>()) {
+          if (index['status'] != 'processing') continue;
+          index['status'] = unmakeable.contains(index['key'])
+              ? 'failed'
+              : 'available';
+        }
+      }
+    }
     for (final table in tables?.values ?? const <_Json>[]) {
       for (final item in [
         ...(table['columns'] as List).cast<_Json>(),
@@ -94,6 +181,8 @@ final class _Server {
   (int, Object?) _reply(String method, List<String> path, _Json body) {
     const noTable = (404, {'message': 'no', 'type': 'table_not_found'});
     switch ((method, path)) {
+      case (_, ['vectorsdb', ...final rest]):
+        return _vectors(method, rest, body);
       case (_, ['health', 'version']):
         return (200, {'version': '2.8.2'});
       case ('GET', ['storage', 'buckets']):
@@ -687,5 +776,211 @@ schema: {tables: {notes: {columns: {a: text}}}}
     expect('$out', startsWith('Environment `prod`: to change:'));
     // It is `dev` the packages are generated for.
     expect(file('schema.snapshot.json').existsSync(), isFalse);
+  });
+
+  group('VectorsDB', () {
+    const spec = '''
+structs: {Hint: {title: string!}}
+package: {name: hints_client, directory: hints_client}
+vectors: {hints: {database: search, metadata: Hint}}
+''';
+
+    void writeVectors(
+      String hints, {
+      String settings = 'name: Search',
+    }) => writeSpec('''
+${spec}schema:
+  vectors:
+    search:
+      $settings
+      collections:
+        hints: $hints   # of the shop
+''');
+
+    /// What was written, with the whole path: `writes` leave out the id of
+    /// the database.
+    List<String> written() {
+      final writes = [...server.writes];
+      server.writes.clear();
+      return writes;
+    }
+
+    test('makes databases, collections and indexes', () async {
+      // There is no database of tables, and nobody asks for one.
+      server.tables = null;
+      writeVectors(
+        '{dimension: 4, permissions: {read: [any]}, '
+        r'indexes: [hnsw_cosine, "$updatedAt desc"]}',
+      );
+      expect(await awgen(['apply', '--yes']), 0, reason: '$err');
+      expect('$out', contains('+ vectors search/hints: new collection'));
+      expect(written(), [
+        'POST  {"databaseId":"search","name":"Search"}',
+        'POST collections {"collectionId":"hints","name":"hints",'
+            r'"dimension":4,"permissions":["read(\"any\")"]}',
+        'POST collections/hints/indexes {"key":"hnsw_cosine_embeddings",'
+            '"type":"hnsw_cosine","attributes":["embeddings"]}',
+        'POST collections/hints/indexes {"key":"by_updatedAt","type":"key",'
+            r'"attributes":["$updatedAt"],"orders":["DESC"]}',
+      ]);
+      // The index the server makes itself is not one too many.
+      expect(await awgen(['apply', '--yes']), 0);
+      expect('$out', contains('Nothing to change'));
+      expect(await awgen(['check']), 0, reason: '$err');
+    });
+
+    test('a vector of another length takes a new collection', () async {
+      writeVectors('{dimension: 4, indexes: [hnsw_cosine, hnsw_dot]}');
+      await awgen(['apply', '--yes']);
+      written();
+      // What an update says of the length changes nothing in the server.
+      server._collection('search', 'hints')!['dimension'] = 8;
+      expect(await awgen(['check']), 0, reason: '$err');
+
+      writeVectors(
+        '{dimension: 8, documentSecurity: true, indexes: [hnsw_cosine]}',
+        settings: 'description: All of it',
+      );
+      expect(await awgen(['apply', '--yes']), 0, reason: '$err');
+      expect(
+        '$out',
+        contains('! - vectors search/hints: dimension 4 → 8 (the server'),
+      );
+      expect(written(), [
+        // The server would turn the database on otherwise.
+        'PUT  {"name":"Search","enabled":true,"description":"All of it"}',
+        'PUT collections/hints {"name":"hints","documentSecurity":true}',
+      ]);
+
+      expect(
+        await awgen(['apply', '--yes', '--allow-delete', '--allow-breaking']),
+        0,
+        reason: '$err',
+      );
+      expect(written(), [
+        'DELETE collections/hints',
+        'POST collections {"collectionId":"hints","name":"hints",'
+            '"dimension":8,"permissions":[],"documentSecurity":true,'
+            '"enabled":true,"description":""}',
+        'POST collections/hints/indexes {"key":"hnsw_cosine_embeddings",'
+            '"type":"hnsw_cosine","attributes":["embeddings"]}',
+      ]);
+      expect(await awgen(['check']), 0, reason: '$err');
+    });
+
+    test('an index that was not built is deleted and told', () async {
+      server.unmakeable = {'hnsw_dot_embeddings'};
+      writeVectors('{dimension: 4, indexes: [hnsw_dot]}');
+      expect(await awgen(['apply', '--yes']), 2);
+      expect(
+        '$err',
+        contains(
+          'Failed: vectors search/hints: hnsw_dot index on embeddings: the '
+          'server could not build it',
+        ),
+      );
+      expect(
+        written().last,
+        'DELETE collections/hints/indexes/hnsw_dot_embeddings',
+      );
+    });
+
+    test('pull --schema takes what the server has', () async {
+      writeVectors('{dimension: 4, indexes: [hnsw_cosine]}');
+      await awgen(['apply', '--yes']);
+      server._vectors(
+        'POST',
+        ['search', 'collections'],
+        {
+          'collectionId': 'other',
+          'name': 'Other',
+          'dimension': 3,
+        },
+      );
+      written();
+      writeVectors(
+        '{dimension: 5, enabled: false, indexes: [hnsw_dot]}',
+        settings: 'name: Find',
+      );
+      expect(await awgen(['pull', '--schema', '--yes']), 0, reason: '$err');
+      expect(
+        '$out',
+        contains('not in the schema: search/other. Add one with `--add'),
+      );
+      expect(
+        await awgen(['pull', '--schema', '--yes', '--add', 'search/other']),
+        0,
+        reason: '$err',
+      );
+      expect(
+        file('appwrite_typed.yaml').readAsStringSync(),
+        endsWith('''
+  vectors:
+    search:
+      name: Search
+      collections:
+        hints: {dimension: 4, enabled: true, indexes: [hnsw_cosine]}   # of the shop
+        other:
+          name: Other
+          dimension: 3
+          permissions: {}
+          documentSecurity: false
+'''),
+      );
+      expect(
+        await awgen(['pull', '--schema', '--yes', '--add', 'search/none']),
+        2,
+      );
+      expect('$err', contains('no vector collection `search/none`'));
+      expect(written(), isEmpty);
+    });
+
+    test('the first schema has the vector collections', () async {
+      writeVectors('{dimension: 4, indexes: [hnsw_cosine]}');
+      await awgen(['apply', '--yes']);
+      writeSpec(spec);
+      expect(await awgen(['pull', '--schema']), 0, reason: '$err');
+      expect('$out', contains('1 vector collections'));
+      expect(
+        file('schema.yaml').readAsStringSync(),
+        endsWith('''
+vectors:
+  search:
+    name: Search
+    collections:
+      hints:
+        dimension: 4
+        permissions: {}
+        documentSecurity: false
+        indexes: [hnsw_cosine]
+'''),
+      );
+      expect(await awgen(['apply', '--dry-run']), 0);
+      expect('$out', contains('Nothing to change'));
+    });
+
+    test('what the server cannot make is told before', () async {
+      for (final (hints, told) in [
+        ('{}', 'needs `dimension`'),
+        ('{dimension: 20000}', 'a number from 1 to 16000'),
+        (
+          '{dimension: 2048, indexes: [hnsw_cosine]}',
+          'more than 2000 numbers, and these have 2048',
+        ),
+        (
+          '{dimension: 4, indexes: [hnsw_cosin]}',
+          'Did you mean `hnsw_cosine`?',
+        ),
+        (
+          '{dimension: 4, indexes: [metadata.kind]}',
+          'makes no index of a key of the metadata',
+        ),
+        ('{dimension: 4, rowSecurity: true}', 'called `documentSecurity`'),
+      ]) {
+        writeVectors(hints);
+        expect(await awgen(['apply', '--dry-run']), 2, reason: hints);
+        expect('$err', contains(told));
+      }
+    });
   });
 }

@@ -16,6 +16,7 @@ final class ServerState {
   const ServerState({
     required this.tables,
     required this.buckets,
+    this.vectors = const {},
     this.hasDatabase = true,
     this.databaseName,
   });
@@ -42,18 +43,43 @@ final class ServerState {
             ],
           ),
       },
-      buckets = {for (final bucket in snapshot.buckets) bucket.id: bucket.raw};
+      buckets = {for (final bucket in snapshot.buckets) bucket.id: bucket.raw},
+      vectors = {
+        for (final id in {
+          for (final collection in snapshot.vectors) collection.database,
+        })
+          id: ServerVectorDatabase(
+            id: id,
+            collections: {
+              for (final collection in snapshot.vectors)
+                if (collection.database == id)
+                  collection.id: ServerVectorCollection(collection.raw),
+            },
+          ),
+      };
 
   /// Reads the state of the server of [source].
   ///
   /// [withBuckets] is for a schema with buckets: another one needs no scope
-  /// for them. [withName] reads the name of the database too.
+  /// for them. [withName] reads the name of the database too. [vectors] are
+  /// the ids of the VectorsDB databases to read. Without [withTables] the
+  /// database of the tables is not looked at: there may be none.
   static Future<ServerState> read(
     HttpSchemaSource source, {
     required bool withBuckets,
     bool withName = false,
+    bool withTables = true,
+    Iterable<String> vectors = const [],
   }) async {
-    final List<Map<String, dynamic>>? tables;
+    final vectorDatabases = await vectorsOf(source, vectors);
+    if (!withTables) {
+      return ServerState(
+        tables: const {},
+        buckets: withBuckets ? await _buckets(source) : const {},
+        vectors: vectorDatabases,
+      );
+    }
+    final List<Map<String, dynamic>> tables;
     try {
       tables = await source.tables();
     } on ServerRefusal catch (refusal) {
@@ -62,9 +88,11 @@ final class ServerState {
         hasDatabase: false,
         tables: const {},
         buckets: withBuckets ? await _buckets(source) : const {},
+        vectors: vectorDatabases,
       );
     }
     return ServerState(
+      vectors: vectorDatabases,
       databaseName: withName ? await source.databaseName() : null,
       tables: {
         for (final table in tables)
@@ -82,6 +110,23 @@ final class ServerState {
       buckets: withBuckets ? await _buckets(source) : const {},
     );
   }
+
+  /// The ones of the VectorsDB databases [ids] that [source] has.
+  static Future<Map<String, ServerVectorDatabase>> vectorsOf(
+    HttpSchemaSource source,
+    Iterable<String> ids,
+  ) async => {
+    for (final id in ids)
+      if (await source.vectorDatabase(id) case final database?)
+        id: ServerVectorDatabase(
+          id: id,
+          settings: database,
+          collections: {
+            for (final collection in await source.vectorCollections(id))
+              collection[r'$id'] as String: ServerVectorCollection(collection),
+          },
+        ),
+  };
 
   static Future<Map<String, Map<String, dynamic>>> _buckets(
     HttpSchemaSource source,
@@ -101,6 +146,54 @@ final class ServerState {
 
   /// The buckets the way the server describes them, by id.
   final Map<String, Map<String, dynamic>> buckets;
+
+  /// The VectorsDB databases that were asked for and are there, by id.
+  final Map<String, ServerVectorDatabase> vectors;
+}
+
+/// A VectorsDB database of a server.
+final class ServerVectorDatabase {
+  /// Creates a [ServerVectorDatabase].
+  const ServerVectorDatabase({
+    required this.id,
+    required this.collections,
+    this.settings,
+  });
+
+  /// The id of the database.
+  final String id;
+
+  /// The database the way the server describes it. Null when only a snapshot
+  /// is known.
+  final Map<String, dynamic>? settings;
+
+  /// The collections, by id.
+  final Map<String, ServerVectorCollection> collections;
+}
+
+/// A vector collection of a server.
+final class ServerVectorCollection {
+  /// Wraps [settings], the collection the way the server or a snapshot
+  /// describes it.
+  const ServerVectorCollection(this.settings);
+
+  /// The collection the way the server describes it.
+  final Map<String, dynamic> settings;
+
+  /// How many numbers a vector has.
+  int get dimension => vectorDimensionOf(settings);
+
+  /// Whether the indexes are known: a snapshot does not have them.
+  bool get hasIndexes => settings.containsKey('indexes');
+
+  /// The indexes, whatever their status, besides the one the server makes
+  /// every collection with.
+  List<ServerIndex> get indexes => [
+    for (final index in indexesOf(settings))
+      if (index.key != DeclaredVectorCollection.builtInIndex &&
+          index.status != 'deleting')
+        index,
+  ];
 }
 
 /// A table of a server.
@@ -524,6 +617,216 @@ final class ChangeBucket extends SchemaStep {
       '$setting ${_value(was)} on the server, ${_value(now)} in the schema';
 }
 
+/// A step of VectorsDB.
+sealed class VectorStep extends SchemaStep {
+  const VectorStep(
+    this.databaseId, {
+    super.hold,
+    super.reason,
+    super.breaksClient,
+  });
+
+  /// The id of the VectorsDB database.
+  final String databaseId;
+}
+
+/// A VectorsDB database is not there.
+final class CreateVectorDatabase extends VectorStep {
+  /// Creates a [CreateVectorDatabase].
+  CreateVectorDatabase(this.database) : super(database.id);
+
+  /// The database of the schema.
+  final DeclaredVectorDatabase database;
+
+  @override
+  String get sign => '+';
+  @override
+  String get place => 'vectors $databaseId';
+  @override
+  String get change => 'new vector database';
+  @override
+  String get drift => 'not on the server';
+}
+
+/// A setting of a VectorsDB database is another one.
+final class ChangeVectorDatabase extends VectorStep {
+  /// Creates a [ChangeVectorDatabase].
+  const ChangeVectorDatabase(
+    super.databaseId,
+    this.setting, {
+    required this.was,
+    required this.now,
+    super.breaksClient,
+  });
+
+  /// What the schema calls the setting.
+  final String setting;
+
+  /// The value on the server.
+  final Object? was;
+
+  /// The value of the schema.
+  final Object now;
+
+  @override
+  String get sign => '~';
+  @override
+  String get place => 'vectors $databaseId';
+  @override
+  String get change => '$setting ${_shown(was)} → ${_shown(now)}';
+  @override
+  String get drift =>
+      '$setting ${_shown(was)} on the server, ${_shown(now)} in the schema';
+}
+
+/// A step of one vector collection.
+sealed class VectorCollectionStep extends VectorStep {
+  const VectorCollectionStep(
+    super.databaseId,
+    this.collectionId, {
+    super.hold,
+    super.reason,
+    super.breaksClient,
+  });
+
+  /// The id of the collection.
+  final String collectionId;
+
+  @override
+  String get place => 'vectors $databaseId/$collectionId';
+}
+
+/// A vector collection is not there.
+final class CreateVectorCollection extends VectorCollectionStep {
+  /// Creates a [CreateVectorCollection].
+  CreateVectorCollection(String databaseId, this.collection)
+    : super(databaseId, collection.id);
+
+  /// The collection of the schema.
+  final DeclaredVectorCollection collection;
+
+  @override
+  String get sign => '+';
+  @override
+  String get change => 'new collection, dimension ${collection.dimension}';
+  @override
+  String get drift => 'the collection is not on the server';
+}
+
+/// The vectors have another length on the server, which cannot change it:
+/// the collection is deleted with its documents and made anew.
+final class RemakeVectorCollection extends VectorCollectionStep {
+  /// Creates a [RemakeVectorCollection].
+  RemakeVectorCollection(
+    String databaseId,
+    this.collection,
+    this.server, {
+    required this.kept,
+    super.breaksClient,
+  }) : super(
+         databaseId,
+         collection.id,
+         hold: Hold.loses,
+         reason:
+             'the server cannot change the length of vectors: the collection '
+             'is made anew, empty, and the documents have to be written again',
+       );
+
+  /// The collection of the schema.
+  final DeclaredVectorCollection collection;
+
+  /// The collection on the server.
+  final ServerVectorCollection server;
+
+  /// The indexes of the server the schema has too: they are made again.
+  final List<ServerIndex> kept;
+
+  @override
+  String get sign => '-';
+  @override
+  String get change =>
+      'dimension ${server.dimension} → ${collection.dimension}';
+  @override
+  String get drift =>
+      'dimension ${server.dimension} on the server, ${collection.dimension} '
+      'in the schema';
+}
+
+/// A setting of a vector collection is another one.
+final class ChangeVectorCollection extends VectorCollectionStep {
+  /// Creates a [ChangeVectorCollection].
+  const ChangeVectorCollection(
+    super.databaseId,
+    super.collectionId,
+    this.setting, {
+    required this.was,
+    required this.now,
+    super.breaksClient,
+  });
+
+  /// What the schema calls the setting, such as `documentSecurity`.
+  final String setting;
+
+  /// The value on the server.
+  final Object? was;
+
+  /// The value of the schema.
+  final Object now;
+
+  @override
+  String get sign => '~';
+  @override
+  String get change => '$setting ${_shown(was)} → ${_shown(now)}';
+  @override
+  String get drift =>
+      '$setting ${_shown(was)} on the server, ${_shown(now)} in the schema';
+}
+
+/// An index of a vector collection is not there.
+final class AddVectorIndex extends VectorCollectionStep {
+  /// Creates an [AddVectorIndex].
+  const AddVectorIndex(
+    super.databaseId,
+    super.collectionId,
+    this.key,
+    this.index, {
+    super.hold,
+    super.reason,
+  });
+
+  /// The name the index gets.
+  final String key;
+
+  /// The index.
+  final IndexSchema index;
+
+  @override
+  String get sign => '+';
+  @override
+  String get change => '$index';
+  @override
+  String get drift => '$index in the schema, not on the server';
+}
+
+/// The server has an index of a vector collection the schema does not.
+final class DropVectorIndex extends VectorCollectionStep {
+  /// Creates a [DropVectorIndex].
+  const DropVectorIndex(super.databaseId, super.collectionId, this.index)
+    : super(hold: Hold.loses);
+
+  /// The index on the server.
+  final ServerIndex index;
+
+  @override
+  String get sign => '-';
+  @override
+  String get change => index.status == 'available'
+      ? '${index.schema} (${index.key}), not in the schema'
+      : '${index.schema} (${index.key}), with the status ${index.status}';
+  @override
+  String get drift => '${index.schema} on the server, not in the schema';
+}
+
 String _shown(Object? value) => switch (value) {
   null || '' => 'none',
   final Iterable<Object?> values when values.isEmpty => 'none',
@@ -581,8 +884,148 @@ List<SchemaStep> planSchema(
         ..._bucket(bucket, server, snapshot)
       else if (!isPartial)
         CreateBucket(bucket),
+    for (final database in schema.vectors)
+      ..._vectors(database, state, snapshot, isPartial: isPartial),
   ];
 }
+
+Iterable<SchemaStep> _vectors(
+  DeclaredVectorDatabase database,
+  ServerState state,
+  Snapshot? snapshot, {
+  required bool isPartial,
+}) sync* {
+  final known = {
+    for (final collection
+        in snapshot?.vectors ?? const <VectorCollectionSchema>[])
+      if (collection.database == database.id) collection.id,
+  };
+  final server = state.vectors[database.id];
+  if (server == null) {
+    if (isPartial) return;
+    yield CreateVectorDatabase(database);
+  }
+  if (server?.settings case final settings?) {
+    for (final (key, now) in [
+      ('name', database.name),
+      ('description', database.description),
+      ('enabled', database.enabled),
+    ]) {
+      if (now == null || now == (settings[key] ?? '')) continue;
+      yield ChangeVectorDatabase(
+        database.id,
+        key,
+        was: settings[key],
+        now: now,
+        breaksClient: known.isNotEmpty && key == 'enabled' && now == false,
+      );
+    }
+  }
+  for (final collection in database.collections) {
+    final own = server?.collections[collection.id];
+    if (own == null) {
+      if (isPartial) continue;
+      yield CreateVectorCollection(database.id, collection);
+      yield* _vectorIndexes(database.id, collection, const []);
+      continue;
+    }
+    final settings = own.settings;
+    final isKnown = known.contains(collection.id);
+    final present = own.indexes;
+    final kept = [
+      for (final index in present)
+        if (isBuilt(index) &&
+            collection.indexes.any(
+              (other) => isSameIndex(index, other.schema, const []),
+            ))
+          index,
+    ];
+    if (own.dimension != collection.dimension) {
+      yield RemakeVectorCollection(
+        database.id,
+        collection,
+        own,
+        kept: kept,
+        breaksClient: isKnown,
+      );
+    }
+    for (final (key, now) in [
+      ('name', collection.name),
+      ('description', collection.description),
+      ('documentSecurity', collection.documentSecurity),
+      ('enabled', collection.enabled),
+    ]) {
+      if (now == null || now == (settings[key] ?? '')) continue;
+      // A snapshot leaves out what no client depends on.
+      if (isPartial && !settings.containsKey(key)) continue;
+      yield ChangeVectorCollection(
+        database.id,
+        collection.id,
+        key,
+        was: settings[key],
+        now: now,
+        breaksClient: isKnown && key == 'enabled' && now == false,
+      );
+    }
+    if (collection.permissions case final now?
+        when settings.containsKey(r'$permissions')) {
+      final was = permissionsOf(settings);
+      if (!_isSameSet(was, now)) {
+        yield ChangeVectorCollection(
+          database.id,
+          collection.id,
+          'permissions',
+          was: was,
+          now: now,
+        );
+      }
+    }
+    if (!own.hasIndexes) continue;
+    yield* _vectorIndexes(database.id, collection, present);
+    for (final index in present) {
+      if (!kept.contains(index)) {
+        yield DropVectorIndex(database.id, collection.id, index);
+      }
+    }
+  }
+}
+
+/// The indexes of [collection] that are not among the [present] ones.
+Iterable<AddVectorIndex> _vectorIndexes(
+  String databaseId,
+  DeclaredVectorCollection collection,
+  List<ServerIndex> present,
+) sync* {
+  final taken = {
+    DeclaredVectorCollection.builtInIndex,
+    for (final index in present) index.key.toLowerCase(),
+  };
+  for (final own in collection.indexes) {
+    if (present.any(
+      (index) => isBuilt(index) && isSameIndex(index, own.schema, const []),
+    )) {
+      continue;
+    }
+    final isTaken = taken.contains(own.name?.toLowerCase());
+    final key = own.name ?? indexKeyOf(own.schema, taken);
+    taken.add(key.toLowerCase());
+    yield AddVectorIndex(
+      databaseId,
+      collection.id,
+      key,
+      own.schema,
+      hold: isTaken ? Hold.never : Hold.none,
+      reason: isTaken
+          ? 'the server has another index called `$key`. Give this one '
+                'another `name`'
+          : null,
+    );
+  }
+}
+
+/// Whether the server has built [index], or is about to.
+bool isBuilt(ServerIndex index) =>
+    const {'available', 'processing'}.contains(index.status);
 
 Iterable<SchemaStep> _tableSettings(
   DeclaredTable table,
@@ -955,8 +1398,6 @@ Iterable<SchemaStep> _indexes(
           ),
         ),
   ];
-  bool isBuilt(ServerIndex index) =>
-      const {'available', 'processing'}.contains(index.status);
   final kept = [
     for (final (server: _, :renamed) in present)
       if (isBuilt(renamed) &&
