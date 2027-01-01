@@ -3106,7 +3106,7 @@ functions:
 |---|---|---|
 | `lib/src/generated/` | генератора | класс маршрутов, роутер, модели, отказы, переменные; папка переписывается целиком |
 | `lib/main.dart` | генератора | точка входа для Appwrite |
-| `lib/reports_function.dart` | генератора | экспорт всего, что нужно реализации: роутер, модели, клиенты `uses`, типы `fpdart`, которыми отвечает код (`Option`, `Some`, `None`, `Either`, `TaskEither`, `Unit` и `unit`), и расширения `fpdart` с их методами (`getOrElse` у `Option`, `traverseOption` у списков), а с `uses` ещё `Permission`, `Role` и `ID` из `dart_appwrite` для `permissions` |
+| `lib/reports_function.dart` | генератора | экспорт всего, что нужно реализации: роутер, модели, клиенты `uses`, а с `uses` ещё типы `fpdart`, которыми отвечают клиенты (`Option`, `Some`, `None`, `Either`, `TaskEither`, `Unit` и `unit`), расширения `fpdart` с их методами (`getOrElse` у `Option`, `traverseOption` у списков), `Permission`, `Role` и `ID` из `dart_appwrite` для `permissions` |
 | `lib/routes.dart` | ваш | `ReportsRoutesImpl`: что делает каждый маршрут. Создаётся один раз |
 | `pubspec.yaml`, `analysis_options.yaml` | ваши | создаются один раз |
 | `test/` и всё остальное | ваше | генератор не трогает |
