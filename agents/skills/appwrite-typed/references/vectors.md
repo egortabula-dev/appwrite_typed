@@ -57,7 +57,9 @@ packages:
 
 - The vector dimension is not in the spec: `awgen pull` reads it from the
   server into the snapshot and `awgen check` reports when it changed. Databases,
-  collections and indexes are created in the console or Appwrite CLI.
+  collections and indexes are created by `awgen apply` from `schema.vectors`
+  of the spec ([spec.md](spec.md#the-server-in-the-spec-schema)) or in the
+  console.
 - Example: `examples/catalog/appwrite_typed.yaml`, generated
   `examples/catalog/products_client/lib/src/product_hints_client.dart` and
   `examples/catalog/products_server/lib/src/product_hints_client.dart`
@@ -124,7 +126,8 @@ near.match(
   - `dot`: the dot product with its sign changed.
 - Search is fast when the collection has an index of the same measure
   (`hnsw_cosine`, `hnsw_dot`, `hnsw_euclidean`); without it the server compares
-  with every document. Create the index in the console or CLI.
+  with every document. Write the index in `schema.vectors`, or create it
+  in the console.
 - Paging: `offset: Some(n)` only. There is no cursor and no `orderBy`: the
   distance sets the order.
 - A vector of another length or containing `NaN`/infinity is not sent:
@@ -383,7 +386,8 @@ TaskEither<SaveHintFailure, ProductHintDocument> saveHint(ProductHint hint) =>
 - Realtime events of VectorsDB documents: not implemented (whether the
   server sends them on `vectorsdb.*` channels is unverified).
 - `createQuery` (the list as a POST for very long filters): not implemented.
-- Creating databases, collections, indexes: console or CLI; `pull` snapshots
+- Creating databases, collections, indexes from app code: `awgen apply` or the
+  console does it; `pull` snapshots
   them.
 - Bulk document operations (`createDocuments`, `upsertDocuments`,
   `updateDocuments`, `deleteDocuments`): not implemented; use a transaction

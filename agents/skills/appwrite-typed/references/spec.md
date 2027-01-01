@@ -873,7 +873,7 @@ snapshot: schema.snapshot.json
 
 ## The server in the spec: `schema`
 
-Optional. Tables, columns, indexes, permissions and buckets the server has to
+Optional. Tables, columns, indexes, permissions, buckets and vector collections the server has to
 have; `awgen apply` makes it so ([cli.md](cli.md#apply-and-the-schema-in-the-spec)).
 Packages are still generated from the snapshot. Inline, or a path:
 `schema: schema.yaml`.
@@ -899,6 +899,10 @@ schema:
       columns: {name: varchar(255)}
   buckets:
     images: {maximumFileSize: 10MB, allowedFileExtensions: [jpg, png]}
+  vectors:
+    search:                                  # id of the VectorsDB database
+      collections:
+        hints: {dimension: 768, permissions: {read: [any]}, indexes: [hnsw_cosine]}
 ```
 
 - Types: `varchar(n)`, `string(n)`, `text`, `mediumtext`, `longtext`,
@@ -922,7 +926,15 @@ schema:
   out (`permissions`, `rowSecurity`, `enabled`, a bucket setting) stays as it
   is on the server; `permissions: {}` is none.
 - List every column of a table: one that is missing is shown as to delete.
-- Not in it: vector collections, functions; project settings are in
+- Vector collections: `dimension` (required, up to 16000) is that of the
+  embedding model; also `name`, `description`, `enabled`, `permissions`,
+  `documentSecurity`. Indexes: `hnsw_cosine`, `hnsw_dot`, `hnsw_euclidean` for
+  the measure `nearest` is called with (not derived, and only up to 2000
+  numbers), `$createdAt`, `"$updatedAt desc"`, or
+  `{type: unique, attributes: [metadata], name: ..}`. The one of the metadata
+  is made by the server. Another `dimension` makes the collection anew, empty,
+  only with `--allow-delete`.
+- Not in it: functions; project settings are in
   [`settings`](#the-project-in-the-spec-settings).
 
 Do not add `schema` unasked to a spec whose tables are kept in the console;

@@ -261,6 +261,25 @@ abstract class _SpecCommand extends Command<int> {
         : null;
   }
 
+  /// What the server of [source] has of what [schema], the one of [spec],
+  /// speaks of. [vectors] are the ids of more VectorsDB databases to read.
+  Future<ServerState> stateFor(
+    ProjectSpec spec,
+    DeclaredSchema schema,
+    HttpSchemaSource source, {
+    bool withBuckets = false,
+    Iterable<String> vectors = const [],
+  }) => ServerState.read(
+    source,
+    withBuckets: withBuckets || schema.buckets.isNotEmpty,
+    withName: schema.databaseName != null,
+    withTables:
+        schema.tables.isNotEmpty ||
+        schema.databaseName != null ||
+        spec.tableIds.isNotEmpty,
+    vectors: {for (final database in schema.vectors) database.id, ...vectors},
+  );
+
   /// Asks [question] and returns whether the answer is yes.
   Future<bool> isAgreed(String question) async {
     final answer = await io.ask!(question);
@@ -874,13 +893,18 @@ abstract class _SchemaCommand extends _SpecCommand {
     required bool hasPrevious,
   }) async {
     final source = sourceFor(pullEnvironmentOf(spec, io.environment));
-    final state = await ServerState.read(
+    final added = argResults!.options.contains('add')
+        ? argResults!.multiOption('add')
+        : const <String>[];
+    final state = await stateFor(
+      spec,
+      schema,
       source,
-      withBuckets:
-          schema.buckets.isNotEmpty ||
-          (argResults!.options.contains('add') &&
-              argResults!.multiOption('add').isNotEmpty),
-      withName: schema.databaseName != null,
+      withBuckets: added.any((id) => !id.contains('/')),
+      vectors: [
+        for (final id in added)
+          if (id.contains('/')) id.split('/').first,
+      ],
     );
     final steps = [
       for (final step in planSchema(
@@ -915,9 +939,11 @@ abstract class _SchemaCommand extends _SpecCommand {
         for (final step in steps)
           // The columns of a new table go without saying.
           if (!isNew(step) &&
-              (step is CreateTable ||
-                  step is! TableStep ||
-                  state.tables.containsKey(step.tableId)))
+              switch (step) {
+                CreateTable() || CreateVectorCollection() => true,
+                TableStep(:final tableId) => state.tables.containsKey(tableId),
+                _ => true,
+              })
             step,
       ],
     );
@@ -935,6 +961,7 @@ abstract class _SchemaCommand extends _SpecCommand {
     List<SchemaStep> steps, {
     List<String> tables = const [],
     List<String> buckets = const [],
+    List<(String, String)> collections = const [],
   }) {
     final schema = spec.schema!;
     final file = File(
@@ -954,6 +981,7 @@ abstract class _SchemaCommand extends _SpecCommand {
           root: [if (schema.path == null) 'schema'],
           tables: tables,
           buckets: buckets,
+          collections: collections,
           needs: needs,
         ),
       },
@@ -962,7 +990,9 @@ abstract class _SchemaCommand extends _SpecCommand {
           steps.any(
             (taken) => taken.place == step.place && taken.drift == step.drift,
           ) ||
-          (step is TableStep && tables.contains(step.tableId)),
+          (step is TableStep && tables.contains(step.tableId)) ||
+          (step is VectorCollectionStep &&
+              collections.contains((step.databaseId, step.collectionId))),
     );
     io.out.writeln('Updated ${file.path}');
   }
@@ -1054,14 +1084,16 @@ final class _Pull extends _SchemaCommand {
         negatable: false,
         help:
             'Write what the server has into the `schema` of the spec too. '
-            'Without one, all tables and buckets go to a new schema.yaml.',
+            'Without one, all tables, buckets and vector collections go to a '
+            'new schema.yaml.',
       )
       ..addMultiOption(
         'add',
         valueHelp: 'id',
         help:
-            'With --schema: take this table or bucket of the server, which '
-            'the schema does not have, into it.',
+            'With --schema: take this table, bucket or vector collection '
+            '(database/collection) of the server, which the schema does not '
+            'have, into it.',
       )
       ..addFlag(
         'yes',
@@ -1220,6 +1252,26 @@ final class _Pull extends _SchemaCommand {
         'buckets.',
       );
     }
+    try {
+      state = ServerState(
+        tables: state.tables,
+        buckets: state.buckets,
+        hasDatabase: state.hasDatabase,
+        databaseName: state.databaseName,
+        vectors: await ServerState.vectorsOf(source, [
+          for (final database in await source.vectorDatabases())
+            database[r'$id'] as String,
+        ]),
+      );
+    } on ServerRefusal catch (refusal) {
+      // A server may have no VectorsDB at all.
+      if (refusal.isMissingScope || spec.vectorCollections.isNotEmpty) {
+        io.err.writeln(
+          'Warning: the schema has no vector collections, because they could '
+          'not be read: ${refusal.message}',
+        );
+      }
+    }
     if (!state.hasDatabase) {
       throw GenerationException(
         'The server has no database `${source.database}`.',
@@ -1249,12 +1301,19 @@ final class _Pull extends _SchemaCommand {
         ),
       },
       state,
-      isTaken: (_) => true,
+      isTaken: canTake,
     );
     io.out
       ..writeln(
-        'Wrote ${file.path}: ${state.tables.length} tables, '
-        '${state.buckets.length} buckets',
+        [
+          'Wrote ${file.path}: ${state.tables.length} tables',
+          '${state.buckets.length} buckets',
+          if (state.vectors.isNotEmpty)
+            '${[
+              for (final database in state.vectors.values) //
+              ...database.collections.keys,
+            ].length} vector collections',
+        ].join(', '),
       )
       ..writeln('Added `schema: $path` to $specPath');
     if (moves.isNotEmpty) {
@@ -1290,14 +1349,36 @@ final class _Pull extends _SchemaCommand {
       for (final id in state.buckets.keys)
         if (schema.bucket(id) == null) id,
     ];
+    final otherCollections = {
+      for (final database in state.vectors.values)
+        for (final id in database.collections.keys)
+          if (schema.vectorCollection(database.id, id) == null)
+            '${database.id}/$id': (database.id, id),
+    };
     final added = argResults!.multiOption('add').toSet();
     for (final id in added) {
-      if (others.contains(id) || otherBuckets.contains(id)) continue;
+      if (others.contains(id) ||
+          otherBuckets.contains(id) ||
+          otherCollections.containsKey(id)) {
+        continue;
+      }
+      final isThere = switch (id.split('/')) {
+        [final database, final collection] =>
+          schema.vectorCollection(database, collection) != null,
+        _ => schema.table(id) != null || schema.bucket(id) != null,
+      };
       throw GenerationException(
-        schema.table(id) != null || schema.bucket(id) != null
+        isThere
             ? '`--add`: the schema has `$id` already.'
-            : '`--add`: the server has no table and no bucket `$id`.',
-        hint: didYouMean(id, [...others, ...otherBuckets]),
+            : id.contains('/')
+            ? '`--add`: the server has no vector collection `$id`.'
+            : '`--add`: the server has no table and no bucket `$id`. A vector '
+                  'collection is written as `<database>/<collection>`.',
+        hint: didYouMean(id, [
+          ...others,
+          ...otherBuckets,
+          ...otherCollections.keys,
+        ]),
       );
     }
     if (toApply.isNotEmpty) {
@@ -1309,6 +1390,16 @@ final class _Pull extends _SchemaCommand {
       io.out.writeln(
         'Tables of the server that are not in the schema: ${left.join(', ')}. '
         'Add one with `--add <id>`.',
+      );
+    }
+    final leftCollections = otherCollections.keys.where(
+      (id) => !added.contains(id),
+    );
+    if (leftCollections.isNotEmpty) {
+      io.out.writeln(
+        'Vector collections of the server that are not in the schema: '
+        '${leftCollections.join(', ')}. Add one with `--add '
+        '<database>/<collection>`.',
       );
     }
     if (toTake.isEmpty && added.isEmpty) {
@@ -1338,6 +1429,10 @@ final class _Pull extends _SchemaCommand {
       toTake,
       tables: others.where(added.contains).toList(),
       buckets: otherBuckets.where(added.contains).toList(),
+      collections: [
+        for (final MapEntry(:key, :value) in otherCollections.entries)
+          if (added.contains(key)) value,
+      ],
     );
   }
 }
@@ -1602,11 +1697,7 @@ final class _Check extends _SpecCommand {
     Snapshot? snapshot,
   ) async {
     final source = sourceFor(environment);
-    final state = await ServerState.read(
-      source,
-      withBuckets: schema.buckets.isNotEmpty,
-      withName: schema.databaseName != null,
-    );
+    final state = await stateFor(spec, schema, source);
     return planSchema(
       schema,
       state,
@@ -2353,7 +2444,7 @@ final class _Apply extends _SpecCommand {
 
   @override
   String get description =>
-      'Make the database, the buckets and the settings of the project what '
+      'Make the databases, the buckets and the settings of the project what '
       'the spec says.';
 
   @override
@@ -2363,9 +2454,10 @@ final class _Apply extends _SpecCommand {
       'shows what is to change, asks, and changes it. Creates the indexes the\n'
       'queries of the spec need too.\n'
       '\n'
-      'Never touches a table or a bucket the schema does not have, and never\n'
-      'makes a column anew: what the server cannot change in place is told\n'
-      'and left alone.\n'
+      'Never touches a table, a bucket or a vector collection the schema does\n'
+      'not have, and never makes a column anew: what the server cannot change\n'
+      'in place is told and left alone. A vector collection with another\n'
+      '`dimension` is made anew, empty, only with --allow-delete.\n'
       '\n'
       'Secrets of the settings come from variables, are never shown, and are\n'
       'sent with another change of the same thing, or with --send-secrets.\n'
@@ -2374,8 +2466,9 @@ final class _Apply extends _SpecCommand {
       '\n'
       'Writes to the server. Needs the scopes databases, tables, columns and\n'
       'indexes, and buckets for a schema with them, each with .read and\n'
-      '.write; rows.read to look for rows without a value. Each section of\n'
-      'the settings needs its own, such as project, platforms or webhooks.';
+      '.write; rows.read to look for rows without a value. Vector collections\n'
+      'need vectorsdb, vectorsdb.collections and vectorsdb.indexes. Each\n'
+      'section of the settings needs its own, such as project or webhooks.';
 
   @override
   Future<int> run() async {
@@ -2411,7 +2504,7 @@ final class _Apply extends _SpecCommand {
       scopes: schema == null
           ? 'project.read, project.write and the ones of each section of the '
                 'settings'
-          : 'databases, tables, columns, indexes and buckets, read and write,',
+          : _scopesOf(schema),
     );
     lineOf(await api.version());
     final planned = schema == null
@@ -2537,6 +2630,11 @@ final class _Apply extends _SpecCommand {
     return failures.isEmpty ? code : exitFailed;
   }
 
+  static String _scopesOf(DeclaredSchema schema) => schema.vectors.isEmpty
+      ? 'databases, tables, columns, indexes and buckets, read and write,'
+      : 'databases, tables, columns, indexes, buckets, vectorsdb, '
+            'vectorsdb.collections and vectorsdb.indexes, read and write,';
+
   Future<({HttpSchemaSource source, ServerState state, List<SchemaStep> steps})>
   _planSchema(
     ProjectSpec spec,
@@ -2546,15 +2644,10 @@ final class _Apply extends _SpecCommand {
     final source = sourceFor(
       environment,
       purpose: 'change the server',
-      scopes:
-          'databases, tables, columns, indexes and buckets, read and write,',
+      scopes: _scopesOf(schema),
     );
     final snapshot = snapshotOf(spec);
-    final state = await ServerState.read(
-      source,
-      withBuckets: schema.buckets.isNotEmpty,
-      withName: schema.databaseName != null,
-    );
+    final state = await stateFor(spec, schema, source);
     final steps = await checkRows(
       planSchema(
         schema,

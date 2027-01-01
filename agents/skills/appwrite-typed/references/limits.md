@@ -252,7 +252,7 @@ Flutter `AuthClient` covers 60 of the 62 Account methods of self-hosted 2.8
 | Transactions | Yes |
 | `createQuery` (list via POST) | Yes: `list` and `nearest` always send their queries by POST, so long vectors fit |
 | Bulk document operations on the server | Yes: `bulk` of a server client, `VectorBulk` (vectors.md) |
-| Databases, collections, indexes on the server | **No**: create collections in the console; `awgen pull` reads them |
+| Databases, collections, indexes on the server | From app code **no**: `awgen apply` from `vectors` of the `schema` ([cli.md](cli.md#apply-and-the-schema-in-the-spec)), or the console |
 | Text to vector | Server only: `TextEmbeddingsClient` (`createTextEmbeddings`) |
 
 ## Avatars and Locale

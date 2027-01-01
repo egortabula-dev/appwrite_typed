@@ -14,6 +14,7 @@ final class DeclaredSchema {
   const DeclaredSchema({
     required this.tables,
     required this.buckets,
+    this.vectors = const [],
     this.databaseName,
     this.path,
   });
@@ -22,11 +23,8 @@ final class DeclaredSchema {
   /// the spec itself.
   factory DeclaredSchema.read(SpecMap yaml, {String? path}) {
     yaml.keys(
-      const {'database', 'tables', 'buckets'},
-      hints: const {
-        'collections': 'It is called `tables`.',
-        'vectors': 'Vector collections are not part of the schema yet.',
-      },
+      const {'database', 'tables', 'buckets', 'vectors'},
+      hints: const {'collections': 'It is called `tables`.'},
     );
     final problems = yaml.problems;
     final databaseName = problems.guard(() {
@@ -56,10 +54,20 @@ final class DeclaredSchema {
           ),
         ),
     ];
+    final vectors = [
+      for (final (id, node) in _entriesOf(yaml, 'vectors'))
+        ?problems.guard(
+          () => DeclaredVectorDatabase.read(
+            id,
+            node.mapOrEmpty('Schema, vector database `$id`'),
+          ),
+        ),
+    ];
     return DeclaredSchema(
       databaseName: databaseName,
       tables: tables,
       buckets: buckets,
+      vectors: vectors,
       path: path,
     ).._checkRelations(problems);
   }
@@ -73,6 +81,9 @@ final class DeclaredSchema {
   /// The buckets, in the order of the file.
   final List<DeclaredBucket> buckets;
 
+  /// The VectorsDB databases, in the order of the file.
+  final List<DeclaredVectorDatabase> vectors;
+
   /// The path of the file the schema is in, as the spec writes it. Null when
   /// the schema is in the spec itself.
   final String? path;
@@ -84,6 +95,15 @@ final class DeclaredSchema {
   /// The bucket [id], when the schema has it.
   DeclaredBucket? bucket(String id) =>
       buckets.where((bucket) => bucket.id == id).firstOrNull;
+
+  /// The collection [id] of the VectorsDB database [database], when the
+  /// schema has it.
+  DeclaredVectorCollection? vectorCollection(String database, String id) => [
+    for (final own in vectors)
+      if (own.id == database)
+        for (final collection in own.collections)
+          if (collection.id == id) collection,
+  ].firstOrNull;
 
   /// The columns of [table] as the server would describe them, with the
   /// other sides of the relationships other tables describe.
@@ -883,6 +903,290 @@ final class DeclaredBucket {
   final Map<String, Object> settings;
 
   /// Where the bucket is named in the file.
+  final SourceSpan? span;
+}
+
+/// A VectorsDB database of the schema.
+final class DeclaredVectorDatabase {
+  /// Creates a [DeclaredVectorDatabase].
+  const DeclaredVectorDatabase({
+    required this.id,
+    required this.collections,
+    this.name,
+    this.description,
+    this.enabled,
+    this.span,
+  });
+
+  /// Reads the database [id].
+  factory DeclaredVectorDatabase.read(SpecText id, SpecMap yaml) {
+    _checkId(id, 'vector database');
+    yaml.keys(
+      const {'name', 'description', 'enabled', 'collections'},
+      hints: const {
+        'dimension':
+            'A collection goes under `collections` of its database: `vectors: '
+            '{<database>: {collections: {<collection>: {dimension: 768}}}}`.',
+      },
+    );
+    final problems = yaml.problems;
+    return DeclaredVectorDatabase(
+      id: id.value,
+      span: id.span,
+      name: problems.guard<String?>(() => yaml['name']?.name()),
+      description: problems.guard<String?>(() => yaml['description']?.text()),
+      enabled: problems.guard<bool?>(() => yaml['enabled']?.boolean()),
+      collections: [
+        for (final (collection, node) in _entriesOf(yaml, 'collections'))
+          ?problems.guard(
+            () => DeclaredVectorCollection.read(
+              id.value,
+              collection,
+              node.mapOrEmpty('Schema, vector collection `$id/$collection`'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The id of the database.
+  final String id;
+
+  /// The name the console shows. Null leaves it as it is; a new database is
+  /// called by its id.
+  final String? name;
+
+  /// What the database is for. Null leaves it as it is.
+  final String? description;
+
+  /// Whether the database can be used. Null leaves it as it is.
+  final bool? enabled;
+
+  /// The collections, in the order of the file.
+  final List<DeclaredVectorCollection> collections;
+
+  /// Where the database is named in the file.
+  final SourceSpan? span;
+}
+
+/// A vector collection of the schema.
+final class DeclaredVectorCollection {
+  /// Creates a [DeclaredVectorCollection].
+  const DeclaredVectorCollection({
+    required this.id,
+    required this.dimension,
+    this.indexes = const [],
+    this.name,
+    this.description,
+    this.permissions,
+    this.documentSecurity,
+    this.enabled,
+    this.span,
+  });
+
+  /// Reads the collection [id] of the database [database].
+  factory DeclaredVectorCollection.read(
+    String database,
+    SpecText id,
+    SpecMap yaml,
+  ) {
+    _checkId(id, 'vector collection');
+    yaml.keys(
+      const {
+        'name', 'description', 'permissions', 'documentSecurity', //
+        'enabled', 'dimension', 'indexes',
+      },
+      hints: const {
+        'dimensions': 'It is called `dimension`.',
+        'rowSecurity': 'It is called `documentSecurity`.',
+        'columns': 'A vector collection has no columns of its own.',
+        'metadata':
+            'What the metadata holds is said in `vectors` of a package.',
+      },
+    );
+    final problems = yaml.problems;
+    final at = 'Schema, vector collection `$database/$id`';
+    final node = yaml.need(
+      'dimension',
+      '$at needs `dimension`: how many numbers a vector has. It is that of '
+          'the model that makes the vectors.',
+    );
+    final dimension = switch (node) {
+      SpecScalar(:final int value) when value >= 1 && value <= 16000 => value,
+      _ => node.fail('$at: `dimension` is a number from 1 to 16000.'),
+    };
+    return DeclaredVectorCollection(
+      id: id.value,
+      span: id.span,
+      dimension: dimension,
+      name: problems.guard<String?>(() => yaml['name']?.name()),
+      description: problems.guard<String?>(() => yaml['description']?.text()),
+      permissions: problems.guard<Set<String>?>(
+        () => _permissions(yaml, 'permissions'),
+      ),
+      documentSecurity: problems.guard<bool?>(
+        () => yaml['documentSecurity']?.boolean(),
+      ),
+      enabled: problems.guard<bool?>(() => yaml['enabled']?.boolean()),
+      indexes: [
+        for (final node
+            in problems.guard<List<SpecNode>?>(
+                  () => yaml['indexes']?.list().items,
+                ) ??
+                const <SpecNode>[])
+          ?problems.guard(() => _index(at, node, dimension)),
+      ],
+    );
+  }
+
+  static DeclaredIndex _index(String at, SpecNode node, int dimension) {
+    if (node case SpecScalar(
+      :final String value,
+    ) when value.startsWith('hnsw')) {
+      if (!measures.contains(value)) {
+        node.fail(
+          '$at: an index of vectors is one of ${measures.join(', ')}, not '
+          '`$value`.',
+          hint: didYouMean(value, measures),
+        );
+      }
+      // The server takes it and then fails to build it, without a word.
+      if (dimension > maxIndexedDimension) {
+        node.fail(
+          '$at: the server cannot build an index of vectors with more than '
+          '$maxIndexedDimension numbers, and these have $dimension. Without '
+          'one a search compares with every document.',
+        );
+      }
+      return DeclaredIndex(
+        IndexSchema(const [embeddings], type: value),
+        span: node.span,
+      );
+    }
+    var type = IndexSchema.key;
+    String? name;
+    var listed = node;
+    if (node is SpecMap) {
+      final yaml = node.map('$at, an index')
+        ..keys(const {'type', 'attributes', 'name'});
+      listed = yaml.need('attributes', '$at: an index needs `attributes`.');
+      name = yaml['name']?.name();
+      if (yaml['type'] case final node?) {
+        type = node.name();
+        if (!types.contains(type)) {
+          node.fail(
+            '$at: `type` of an index is one of ${types.join(', ')}, not '
+            '`$type`.',
+            hint: didYouMean(type, types),
+          );
+        }
+        if (measures.contains(type) && dimension > maxIndexedDimension) {
+          node.fail(
+            '$at: the server cannot build an index of vectors with more than '
+            '$maxIndexedDimension numbers, and these have $dimension.',
+          );
+        }
+      }
+    }
+    final keys = <String>[];
+    final descending = <String>{};
+    final items = listed is SpecList ? listed.names() : [listed.located()];
+    final known = measures.contains(type)
+        ? const {embeddings}
+        : type == 'object'
+        ? const {'metadata'}
+        : const {r'$id', r'$createdAt', r'$updatedAt', 'metadata'};
+    for (final item in items) {
+      final [key, ...rest] = item.value.trim().split(RegExp(r'\s+'));
+      if (!known.contains(key)) {
+        throw GenerationException(
+          key.startsWith('metadata.')
+              ? '$at: the server makes no index of a key of the metadata, such '
+                    'as `$key`. The one it makes of all of them serves the '
+                    'filters.'
+              : '$at: an index of the type `$type` takes ${known.join(', ')}, '
+                    'not `$key`.',
+          span: item.span,
+          hint: didYouMean(key, {...known, ...measures}),
+        );
+      }
+      if (keys.contains(key)) {
+        throw GenerationException(
+          '$at, an index lists `$key` twice.',
+          span: item.span,
+        );
+      }
+      if (rest.length > 1 ||
+          (rest.isNotEmpty && !const {'asc', 'desc'}.contains(rest.single))) {
+        throw GenerationException(
+          '$at: the reverse order of an index is `desc` after the key: '
+          '`$key desc`.',
+          span: item.span,
+        );
+      }
+      keys.add(key);
+      if (rest.firstOrNull == 'desc') descending.add(key);
+    }
+    if (keys.isEmpty) listed.fail('$at: an index needs something to be of.');
+    return DeclaredIndex(
+      IndexSchema(keys, type: type, descending: descending),
+      name: name,
+      span: node.span,
+    );
+  }
+
+  /// What the server calls the vector of a document.
+  static const embeddings = 'embeddings';
+
+  /// The name of the index of the metadata every collection is made with.
+  static const builtInIndex = '_key_metadata';
+
+  /// The longest vector the server can build an index of.
+  static const maxIndexedDimension = 2000;
+
+  /// The types of an index of vectors, one for each measure.
+  static const Set<String> measures = {
+    'hnsw_cosine',
+    'hnsw_dot',
+    'hnsw_euclidean',
+  };
+
+  /// The types of an index.
+  static const Set<String> types = {
+    ...measures,
+    IndexSchema.key,
+    IndexSchema.unique,
+    'object',
+  };
+
+  /// The id of the collection.
+  final String id;
+
+  /// How many numbers a vector has.
+  final int dimension;
+
+  /// The name the console shows. Null leaves it as it is; a new collection is
+  /// called by its id.
+  final String? name;
+
+  /// What the collection is for. Null leaves it as it is.
+  final String? description;
+
+  /// The permissions the way the server writes them. Null leaves them as
+  /// they are.
+  final Set<String>? permissions;
+
+  /// Whether documents have permissions of their own. Null leaves it as it
+  /// is.
+  final bool? documentSecurity;
+
+  /// Whether the collection can be used. Null leaves it as it is.
+  final bool? enabled;
+
+  /// The indexes besides the one of the metadata the server makes.
+  final List<DeclaredIndex> indexes;
+
+  /// Where the collection is named in the file.
   final SourceSpan? span;
 }
 

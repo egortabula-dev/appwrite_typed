@@ -119,6 +119,11 @@ String schemaToYaml(
     for (final MapEntry(:key, :value) in state.buckets.entries)
       ..._entry(key, bucketValue(value), 1),
   ],
+  if (state.vectors.isNotEmpty) ...[
+    'vectors:',
+    for (final MapEntry(:key, :value) in state.vectors.entries)
+      ..._entry(key, vectorDatabaseValue(value), 1),
+  ],
   '',
 ].join('\n');
 
@@ -221,6 +226,58 @@ Map<String, Object> bucketValue(Map<String, dynamic> raw) => {
       key: bucketSettingValue(key, value),
 };
 
+/// What the schema says of the VectorsDB database [database] of the server.
+Map<String, Object> vectorDatabaseValue(ServerVectorDatabase database) {
+  final settings = database.settings ?? const {};
+  return {
+    if (settings['name'] case final String name when name != database.id)
+      'name': name,
+    if (settings['description'] case final String text when text.isNotEmpty)
+      'description': text,
+    if (settings['enabled'] == false) 'enabled': false,
+    'collections': {
+      for (final MapEntry(:key, :value) in database.collections.entries)
+        key: vectorCollectionValue(value),
+    },
+  };
+}
+
+/// What the schema says of a vector collection of the server.
+Map<String, Object> vectorCollectionValue(ServerVectorCollection collection) {
+  final settings = collection.settings;
+  final indexes = <String, Object>{
+    for (final index in collection.indexes)
+      if (const {'available', 'processing'}.contains(index.status))
+        '${index.schema}': vectorIndexValue(index.schema),
+  };
+  return {
+    if (settings['name'] case final String name when name != settings[r'$id'])
+      'name': name,
+    if (settings['description'] case final String text when text.isNotEmpty)
+      'description': text,
+    'dimension': collection.dimension,
+    'permissions': permissionsValue(permissionsOf(settings)),
+    'documentSecurity': settings['documentSecurity'] == true,
+    if (settings['enabled'] == false) 'enabled': false,
+    if (indexes.isNotEmpty) 'indexes': indexes.values.toList(),
+  };
+}
+
+/// What the schema says of an [index] of a vector collection.
+Object vectorIndexValue(IndexSchema index) {
+  if (DeclaredVectorCollection.measures.contains(index.type)) {
+    return index.type;
+  }
+  final attributes = [
+    for (final key in index.columns)
+      if (index.descending.contains(key)) '$key desc' else key,
+  ];
+  if (index.type == IndexSchema.key) {
+    return attributes.length == 1 ? attributes.single : attributes;
+  }
+  return _Flow({'type': index.type, 'attributes': attributes});
+}
+
 /// The [value] of the setting [key] of a bucket as the schema writes it.
 Object bucketSettingValue(String key, Object value) => switch ((key, value)) {
   ('maximumFileSize', final int bytes) => switch (writeFileSize(bytes)) {
@@ -319,15 +376,22 @@ bool canTake(SchemaStep step) => switch (step) {
   ChangeTable() ||
   ChangeColumn() ||
   DropColumn() ||
-  DropIndex() ||
-  ChangeBucket() => true,
+  ChangeBucket() ||
+  ChangeVectorDatabase() ||
+  RemakeVectorCollection() ||
+  ChangeVectorCollection() ||
+  AddVectorIndex() => true,
+  // One the server failed to build is nothing to ask for.
+  DropIndex(:final index) || DropVectorIndex(:final index) => isBuilt(index),
   AddColumn(:final column) => column.renamedFrom == null,
   // An index that follows from a query is not in the schema.
   AddIndex(:final queries) => queries.isEmpty,
   RenameColumn() ||
   CreateDatabase() ||
   CreateTable() ||
-  CreateBucket() => false,
+  CreateBucket() ||
+  CreateVectorDatabase() ||
+  CreateVectorCollection() => false,
 };
 
 /// The text of the file with the schema, [source], after [steps] are taken
@@ -335,7 +399,8 @@ bool canTake(SchemaStep step) => switch (step) {
 ///
 /// Only what differs is written anew, so the comments and the order stay.
 /// [root] are the keys that lead to the schema in the file. [tables] and
-/// [buckets] are added to the schema whole.
+/// [buckets] are added to the schema whole, and so are [collections], the
+/// vector ones, each with the id of its database.
 String takeIntoSchema(
   String source,
   List<SchemaStep> steps,
@@ -344,6 +409,7 @@ String takeIntoSchema(
   List<String> root = const [],
   Iterable<String> tables = const [],
   Iterable<String> buckets = const [],
+  Iterable<(String, String)> collections = const [],
   List<IndexNeed> needs = const [],
   Map<(String, String), ColumnFact> facts = const {},
 }) {
@@ -379,6 +445,24 @@ String takeIntoSchema(
   void remove(List<Object> path) {
     if (at(path) != null) editor.remove(path);
   }
+
+  /// Adds [value] to the indexes at [path].
+  void addIndex(List<Object> path, Object value) {
+    if (at(path) case YamlList()) {
+      editor.appendToList(path, _node(value));
+    } else {
+      set(path, [value]);
+    }
+  }
+
+  List<Object> ofCollection(VectorCollectionStep step, String key) => [
+    ...root,
+    'vectors',
+    step.databaseId,
+    'collections',
+    step.collectionId,
+    key,
+  ];
 
   for (final step in steps) {
     switch (step) {
@@ -424,13 +508,7 @@ String takeIntoSchema(
           });
         }
       case DropIndex(:final tableId, :final index):
-        final path = [...root, 'tables', tableId, 'indexes'];
-        final value = indexValue(index);
-        if (at(path) case YamlList()) {
-          editor.appendToList(path, _node(value));
-        } else {
-          set(path, [value]);
-        }
+        addIndex([...root, 'tables', tableId, 'indexes'], indexValue(index));
       case AddIndex(:final tableId, :final index, :final lengths):
         final path = [...root, 'tables', tableId, 'indexes'];
         final own = schema.table(tableId)!.indexes;
@@ -459,10 +537,49 @@ String takeIntoSchema(
             final value => bucketSettingValue(setting, value),
           },
         );
+      case ChangeVectorDatabase(
+        :final databaseId,
+        :final setting,
+        :final was,
+      ):
+        set([...root, 'vectors', databaseId, setting], was ?? '');
+      case RemakeVectorCollection(:final server):
+        set(ofCollection(step, 'dimension'), server.dimension);
+      case ChangeVectorCollection(:final setting, :final was):
+        set(
+          ofCollection(step, setting),
+          switch (was) {
+            final Set<String> permissions => permissionsValue(permissions),
+            final value => value ?? '',
+          },
+        );
+      case DropVectorIndex(:final index):
+        addIndex(ofCollection(step, 'indexes'), vectorIndexValue(index.schema));
+      case AddVectorIndex(:final databaseId, :final collectionId, :final index):
+        final listed = [
+          for (final own
+              in schema.vectorCollection(databaseId, collectionId)!.indexes)
+            '${own.schema}',
+        ];
+        for (final other in steps.takeWhile((other) => other != step)) {
+          if (other is AddVectorIndex && other.place == step.place) {
+            listed.remove('${other.index}');
+          }
+        }
+        final i = listed.indexOf('$index');
+        if (i < 0) break;
+        final path = ofCollection(step, 'indexes');
+        if (at(path) case YamlList(length: 1)) {
+          editor.remove(path);
+        } else {
+          editor.remove([...path, i]);
+        }
       case RenameColumn() ||
           CreateDatabase() ||
           CreateTable() ||
-          CreateBucket():
+          CreateBucket() ||
+          CreateVectorDatabase() ||
+          CreateVectorCollection():
         throw StateError('`$step` cannot be taken into the schema.');
     }
   }
@@ -471,6 +588,15 @@ String takeIntoSchema(
   }
   for (final id in buckets) {
     set([...root, 'buckets', id], const <String, Object>{});
+  }
+  for (final (database, id) in collections) {
+    set([
+      ...root,
+      'vectors',
+      database,
+      'collections',
+      id,
+    ], const <String, Object>{});
   }
   var text = '$editor';
   for (final id in tables) {
@@ -485,6 +611,13 @@ String takeIntoSchema(
       text,
       [...root, 'buckets', id],
       bucketValue(state.buckets[id]!),
+    );
+  }
+  for (final (database, id) in collections) {
+    text = _unfold(
+      text,
+      [...root, 'vectors', database, 'collections', id],
+      vectorCollectionValue(state.vectors[database]!.collections[id]!),
     );
   }
   return text;

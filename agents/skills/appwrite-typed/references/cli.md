@@ -341,7 +341,7 @@ there is nothing to apply.
 | `--dry-run` | show the changes, make none; exit 0 |
 | `--only schema`, `--only settings` | that part of the spec alone |
 | `--send-secrets` | send every secret of `settings` anew |
-| `--allow-delete` | also delete columns and indexes the schema does not have, and narrow a column (`size`, `min`, `max`, enum values) |
+| `--allow-delete` | also delete columns and indexes the schema does not have, narrow a column (`size`, `min`, `max`, enum values), and make a vector collection with another `dimension` anew, **without its documents** |
 | `--allow-breaking` | do not ask about changes marked `!`; needed for them with `--yes` |
 | `--yes`, `-y` | do not ask; without a terminal and without it the command changes nothing and exits 2 |
 
@@ -359,7 +359,7 @@ Only with `--allow-delete`, because something is lost:
   apply after their yes. Ask separately before `--allow-delete` and
   `--allow-breaking`, naming each such line.
 - It also creates the indexes the queries of the spec need.
-- It never touches a table or bucket the schema lacks and never deletes a
+- It never touches a table, bucket or vector collection the schema lacks and never deletes a
   column to make it anew. Another type, list or not, `encrypt`, or another
   relationship is listed under "Not done by `awgen apply`" and the command
   exits 2: move the data by hand, through a new column.
@@ -375,9 +375,10 @@ silently:
   the schema. Without a terminal they leave it alone and exit 1 (the snapshot
   is written all the same).
 - `pull --schema` does it explicitly and edits only what differs; comments
-  stay. It reports a new table of the server and adds it with `--add <id>`.
+  stay. It reports a new table of the server and adds it with `--add <id>`, a vector collection with
+  `--add <database>/<collection>`.
 - On a spec without `schema`, `pull --schema` writes `schema.yaml` with every
-  table and bucket of the server, adds `schema: schema.yaml` to the spec, and
+  table, bucket and vector collection of the server, adds `schema: schema.yaml` to the spec, and
   lists what can now be removed from the packages.
 
 `generate` warns when the schema is ahead of the snapshot, and `check`
