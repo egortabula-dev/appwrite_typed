@@ -831,6 +831,59 @@ settings:
       ]);
     });
 
+    test('an entry can be for one environment alone', () async {
+      write('''
+settings:
+  webhooks:
+    crm:
+      url: {prod: "https://a.com"}
+      events: {prod: [users.*.create]}
+''', hasEnvironments: true);
+      const environment = {
+        'APPWRITE_API_KEY_DEV': 'the-key',
+        'APPWRITE_API_KEY_PROD': 'the-key',
+      };
+      expect(
+        await awgen([
+          'apply',
+          '--env',
+          'dev',
+          '--yes',
+        ], environment: environment),
+        0,
+        reason: '$err',
+      );
+      expect(server.writes, isEmpty);
+      expect(
+        await awgen([
+          'apply',
+          '--env',
+          'prod',
+          '--yes',
+        ], environment: environment),
+        0,
+        reason: '$err',
+      );
+      expect(server.writes, [contains('"url":"https://a.com"')]);
+    });
+
+    test('a variable that is not set stops a change, not a look', () async {
+      write('settings: {auth: {policies: {session-limit: {env: LIMIT}}}}\n');
+      expect(await awgen(['apply', '--yes']), 2);
+      expect('$err', contains('is read from `LIMIT`, which is not set'));
+      expect(await awgen(['apply', '--dry-run']), 0, reason: '$err');
+      expect(
+        '$out',
+        contains(
+          'Not compared: `auth.policies.session-limit` is read from '
+          '`LIMIT`, which is not set.',
+        ),
+      );
+      expect(await awgen(['check']), 0, reason: '$err');
+      expect('$out', contains('Not compared: `auth.policies.session-limit`'));
+      expect(server.writes, isEmpty);
+    });
+
     test('--only looks at one part', () async {
       write('settings: {auth: {policies: {session-limit: 3}}}\n');
       expect(await awgen(['apply', '--only', 'schema', '--dry-run']), 2);

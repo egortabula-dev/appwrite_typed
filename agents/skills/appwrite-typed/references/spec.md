@@ -934,9 +934,9 @@ schema:
 - **A new table**: write it in `schema` and, if it gets a client, under
   `tables` of the package, in one edit. Then `apply`, which puts it into the
   snapshot, then `generate`. Until `apply` has run, `generate` stops with
-  `Table ... is in the spec but not in the schema snapshot. Pull the schema
-  again.`: here a pull cannot help, `apply` does. Do not comment the client
-  out meanwhile: `apply --dry-run` works with it. The same for a new vector
+  `the table ... is in the `schema` of the spec and not in the schema
+  snapshot ... Run `awgen apply`, then `awgen generate`.` Do not comment the
+  client out meanwhile: `apply --dry-run` works with it. The same for a new vector
   collection.
 - A table that a table of a package points at, or gets a `twoWay` key from,
   has to be under `tables` of that package too (`client: false` is enough),
@@ -960,10 +960,11 @@ schema:
 Do not add `schema` unasked to a spec whose tables are kept in the console;
 `awgen pull --schema` writes it when the user wants it. Do not write a table
 or collection that is already on the server from memory either: the command
-takes it from the server (`--add <id>` for one more). It writes every table,
-bucket and vector collection of the server, also the ones no package names:
-delete from the file what this app does not own, `apply` never touches what
-the schema lacks.
+takes it from the server (`--add <id>` for one more). It writes every table
+and bucket of the server, and the vector collections the packages name; the
+other collections it only names (`--add <database>/<collection>` takes one).
+Delete from the file a table this app does not own: `apply` never touches
+what the schema lacks.
 
 A table, bucket or vector collection that is in the schema and not applied
 yet is left whole by `pull`, `sync` and `pull --schema`. A column or an index
@@ -1020,19 +1021,19 @@ settings:
   is missing (`url` of a webhook); `apply --dry-run` does.
 - **A secret is written only as `{env: NAME}`**; as text it is an error. Any
   other value may be `{env: NAME}` too. With environments `NAME_<ENV>` is
-  read first, then `NAME`. A variable that is not set stops `apply` and
-  `check` before anything is changed (`... is read from `NAME`, which is not
-  set`, exit 2), a secret's only when the secret is really sent. So a value
-  that is no secret is better written as text.
+  read first, then `NAME`. A variable that is not set stops `apply` before
+  anything is changed (`... is read from `NAME`, which is not set`, exit 2),
+  a secret's only when the secret is really sent. `check` and
+  `apply --dry-run` go on without it and say `Not compared: ...`.
 - `{dev: ..., prod: ...}` gives each environment its own; one that is left
   out is not touched there. It stands in place of one value, or of a whole
   list of `platforms.<kind>`, `auth.mockPhones` and `domains`.
 - An entry of the other lists (a webhook, a variable, a provider, a topic, a
-  monitor) is there on every environment; only its fields can differ. One
-  that every field of is written for `prod` alone stops `apply --env dev`:
-  `... is not on the server, and to make it `url` ... are needed`. Give the
-  other environment values of its own, or `enabled: {dev: false, prod: true}`
-  where the entry has `enabled`.
+  monitor) is for one environment alone when every value of it is written
+  for that one: `crm: {url: {prod: ...}, events: {prod: [...]}}`. On the
+  others it is not a part of the settings: not made there, and one the
+  server has under this id is shown as to delete, as anything a complete
+  list lacks. A single plain value puts the entry on every environment.
 - `{file: path}` reads a text from a file, relative to the spec. The file has
   to be there: every command that reads the spec opens it.
 - Row events of a webhook: `databases.<database>.tables.<table>.rows.*.create`

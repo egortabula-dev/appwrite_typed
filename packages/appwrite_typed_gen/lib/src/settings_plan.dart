@@ -49,19 +49,25 @@ typedef SettingsPlan = ({List<SettingsStep> steps, List<String> notes});
 /// [environment] is the one of the spec the server is, [variables] those of
 /// the process. With [sendSecrets] every secret of the settings is sent, as
 /// the server does not tell whether it has another one.
+///
+/// With [isLookOnly] nothing is going to be changed, so a value that is read
+/// from a variable which is not set is left out of the comparison and told in
+/// the notes; otherwise it is an error.
 Future<SettingsPlan> planSettings(
   DeclaredSettings settings,
   AppwriteApi api, {
   required String? environment,
   required Map<String, String> variables,
   bool sendSecrets = false,
+  bool isLookOnly = false,
 }) async {
   final reader = SettingsReader(api);
   final problems = Problems();
   final resolver = _Resolver(environment, variables);
   final resolved = {
     for (final item in settings.items)
-      if (item.environment == null || item.environment == environment)
+      if ((item.environment == null || item.environment == environment) &&
+          !_isForOthers(item, environment))
         item: ?problems.guard(() => resolver.resolve(item)),
   };
   // Before the first request: no server can give what is missing here.
@@ -77,7 +83,19 @@ Future<SettingsPlan> planSettings(
     for (final MapEntry(key: item, :value) in resolved.entries) {
       if (item.section != section) continue;
       final step = problems.guard(
-        () => _stepOf(item, value, server[item.id], sendSecrets: sendSecrets),
+        () => _stepOf(
+          item,
+          value,
+          server[item.id],
+          sendSecrets: sendSecrets,
+          onUnset: isLookOnly
+              ? (names) => notes.add(
+                  'Not compared: `${item.place}` is read from '
+                  '${names.map((name) => '`$name`').join(', ')}, which '
+                  '${names.length == 1 ? 'is' : 'are'} not set.',
+                )
+              : null,
+        ),
       );
       if (step != null) steps.add(step);
     }
@@ -145,12 +163,27 @@ Future<List<String>> applySettings(
   return failures;
 }
 
+/// Whether [item] is written for other environments than [environment]
+/// alone: each of its values is one for each environment, and none of them is
+/// for this one. Such an item is not a part of the settings here.
+bool _isForOthers(DeclaredSetting item, String? environment) =>
+    environment != null &&
+    item.values.isNotEmpty &&
+    item.values.values.every(
+      (value) =>
+          value is EnvironmentValue && !value.values.containsKey(environment),
+    );
+
 /// The step that makes [was] what [item] says, or null when it is so.
+///
+/// A value that is compared and read from a variable which is not set is
+/// told to [onUnset] and left out; without [onUnset] it is an error.
 SettingsStep? _stepOf(
   DeclaredSetting item,
   _Resolved resolved,
   ServerSetting? was, {
   required bool sendSecrets,
+  void Function(Set<String> variables)? onUnset,
 }) {
   final section = item.section;
   final fields = item.fields;
@@ -257,7 +290,10 @@ SettingsStep? _stepOf(
     for (final MapEntry(key: name, value: variable) in resolved.missing.entries)
       if (!hidden.contains(name)) variable,
   };
-  if (missing.isNotEmpty) throw _unset(missing, item);
+  if (missing.isNotEmpty) {
+    if (onUnset == null) throw _unset(missing, item);
+    onUnset(missing);
+  }
   final changed = {
     for (final MapEntry(key: name, :value) in desired.entries)
       if (hidden.contains(name)

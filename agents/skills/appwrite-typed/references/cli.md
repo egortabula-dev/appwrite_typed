@@ -438,11 +438,13 @@ silently:
   stay. It reports a new table of the server and adds it with `--add <id>`, a vector collection with
   `--add <database>/<collection>`.
 - On a spec without `schema`, `pull --schema` writes `schema.yaml` with every
-  table, bucket and vector collection of the server, adds `schema: schema.yaml` to the spec, and
-  lists what can now be removed from the packages. Delete from the file what
-  this app does not own (tables and vector collections no package names).
-  `apply --dry-run` right after it has nothing to change, except an index the
-  server failed to build, which it lists as to delete.
+  table and bucket of the server and the vector collections the packages
+  name, adds `schema: schema.yaml` to the spec, and lists what can now be
+  removed from the packages. Vector collections no package names are only
+  named. Delete from the file a table this app does not own.
+  `apply --dry-run` right after it has nothing to change, except an index of
+  a vector collection the server failed to build, which it lists as to
+  delete.
 
 `generate` warns when the schema is ahead of the snapshot, and `check`
 compares every server with the schema too.
@@ -466,9 +468,9 @@ use it.
   from the server and `settings: settings.yaml` into the spec, with
   `{env: ...}` for every secret, and lists those variables. `apply --dry-run`
   right after it has nothing to change.
-- A variable of `{env: NAME}` that is not set stops `apply` and `check`
-  before anything is changed, exit 2; a secret's only when the secret is
-  sent. With `--send-secrets` every secret is sent, so every such variable
+- A variable of `{env: NAME}` that is not set stops `apply` before anything
+  is changed, exit 2; a secret's only when the secret is sent. `check` and
+  `apply --dry-run` leave such a value out and say `Not compared: ...`. With `--send-secrets` every secret is sent, so every such variable
   has to be set. To rotate one secret: the user sets its variable, then
   `apply --only settings --send-secrets --dry-run`, show it, and the same
   without `--dry-run`.
@@ -669,9 +671,10 @@ details in
 |---|---|---|
 | `Cannot open file: appwrite_typed.yaml` | no spec in the working directory | `cd` to it or pass `--spec` |
 | `appwrite_typed.yaml:L:C: ...` with a caret and `Did you mean ...` | spec error | fix all listed; a second pass may list more; [spec.md](spec.md#what-the-generator-rejects) |
-| `Table ... is in the spec but not in the schema snapshot. Pull the schema again.` | spec names a table not pulled | `sync`; a new table of `schema` is not on the server yet: `apply`, then `generate` |
-| `... is read from `NAME`, which is not set.` | a value of `settings` written as `{env: NAME}` | the user sets `NAME` (or `NAME_<ENV>`); never ask for the value |
-| `... is not on the server, and to make it ... are needed` | an entry of `settings` without its needed fields, often one written for another environment alone | give the fields for this environment too |
+| `Table ... is in the spec but not in the schema snapshot. Pull the schema again.` | spec names a table not pulled | `sync` |
+| `the table ... is in the `schema` of the spec and not in the schema snapshot` | a new table, bucket or vector collection of `schema` is not on the server yet | `apply` (asks), then `generate` |
+| `... is read from `NAME`, which is not set.` | `apply` needs a value of `settings` written as `{env: NAME}` | the user sets `NAME` (or `NAME_<ENV>`); never ask for the value |
+| `... is not on the server, and to make it ... are needed` | an entry of `settings` without a needed field, or with one written for another environment alone beside a plain value | give the field, for this environment too |
 | `No schema snapshot at <path>` | never pulled | `pull` (asks the user first) |
 | `Set the APPWRITE_API_KEY... environment variable ...` | no key | [the API key](#the-api-key) |
 | `To read the schema from the server the spec needs: endpoint, project, database.` | spec incomplete | fill from the app code or the variables |
