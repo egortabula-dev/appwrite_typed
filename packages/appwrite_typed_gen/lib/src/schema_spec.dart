@@ -949,19 +949,20 @@ Set<String>? _permissions(SpecMap yaml, String key) {
       if (map[action] case final roles?)
         for (final role
             in roles is SpecList ? roles.names() : [roles.located()])
-          known.hasMatch(role.value)
-              ? '$action("$role")'
-              : throw GenerationException(
-                  '${map.subject}: cannot read the role `$role`. Known roles: '
-                  'any, guests, users, users/verified, users/unverified, '
-                  'user:<id>, team:<id>, team:<id>/<role>, member:<id>, '
-                  'label:<name>.',
-                  span: role.span,
-                  hint: role.value.contains(r'$') || role.value == 'owner'
-                      ? 'The schema is of the whole table: a role of one row '
-                            'goes to `permissions` of the table of a package.'
-                      : null,
-                ),
+          if (known.hasMatch(role.value))
+            '$action("$role")'
+          else
+            throw GenerationException(
+              '${map.subject}: cannot read the role `$role`. Known roles: '
+              'any, guests, users, users/verified, users/unverified, '
+              'user:<id>, team:<id>, team:<id>/<role>, member:<id>, '
+              'label:<name>.',
+              span: role.span,
+              hint: role.value.contains(r'$') || role.value == 'owner'
+                  ? 'The schema is of the whole table: a role of one row '
+                        'goes to `permissions` of the table of a package.'
+                  : null,
+            ),
   };
 }
 
