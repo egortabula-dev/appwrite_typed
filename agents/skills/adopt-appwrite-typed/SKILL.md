@@ -96,8 +96,9 @@ anything unasked. In every case the key `awgen: ^<version>` of the spec keeps
 everybody on a version that fits; `init` writes it. awgen 3.0.0 does not know
 the key.
 
-Commands: `generate` (offline), `init`, `pull`, `check`, `sync`, `indexes`,
-`deploy` (all but the first contact the server). Options, output and exit codes:
+Commands: `generate` and `schema` (offline), `init`, `pull`, `check`, `sync`,
+`doctor`, and the ones that write to the server: `apply`, `indexes`, `deploy`,
+`rollback`. Options, output and exit codes:
 [references/server-commands.md](references/server-commands.md).
 
 ## Phases

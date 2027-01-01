@@ -447,7 +447,7 @@ use it.
 - Scopes, `.read` and `.write`, for the sections written: `project`,
   `platforms`, `keys`, `project.oauth2`, `project.policies`, `mocks`,
   `templates`, `webhooks`, `rules`, `providers`, `topics`, `teams`,
-  `project.videos.profiles`.
+  `project.videos.profiles`, `monitors`.
 - Server 2.8.2: `host` and `secure` of SMTP can be replaced but not cleared;
   letters need SMTP on, and the default letter comes back only in the console.
 
