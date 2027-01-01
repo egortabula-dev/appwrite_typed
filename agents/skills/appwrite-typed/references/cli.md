@@ -24,6 +24,7 @@ of the adoption skill; this file does not repeat it.
 - [pull and sync](#pull-and-sync)
 - [check](#check)
 - [apply and the schema in the spec](#apply-and-the-schema-in-the-spec)
+- [Settings of the project](#settings-of-the-project)
 - [indexes](#indexes)
 - [deploy](#deploy)
 - [Environments and `pullFrom`](#environments-and-pullfrom)
@@ -84,6 +85,7 @@ project and what will change.
 | a column, table, index or enum on the server | `sync` |
 | `schema` of the spec | `apply --dry-run`, show it, `apply` (asks), then `generate` |
 | the server, in the console, and the spec has a `schema` | `pull --schema` (asks), then `generate` |
+| `settings` of the spec | `apply --only settings --dry-run`, show it, `apply` (asks) |
 | a query that needs an index | `indexes` (asks), then `sync`; with the table in `schema`: `apply`, then `generate` |
 | a function's code or `deploy` settings | `deploy` (asks) |
 | want to know what a spec edit moves | `generate --dry-run --diff` |
@@ -329,13 +331,16 @@ what no longer compiles, run tests, commit snapshot and packages together.
 
 A spec may have `schema`: what the server has to have, its tables, columns,
 indexes, permissions and buckets ([spec.md](spec.md#the-server-in-the-spec-schema)).
-`apply` makes the server so. Without `schema` the command stops: there is
-nothing to apply.
+`apply` makes the server so, and the project as
+[`settings`](#settings-of-the-project) says. Without both the command stops:
+there is nothing to apply.
 
 | Flag | Meaning |
 |---|---|
 | `--env <name>`, `-e` | required with `environments` |
 | `--dry-run` | show the changes, make none; exit 0 |
+| `--only schema`, `--only settings` | that part of the spec alone |
+| `--send-secrets` | send every secret of `settings` anew |
 | `--allow-delete` | also delete columns and indexes the schema does not have, and narrow a column (`size`, `min`, `max`, enum values) |
 | `--allow-breaking` | do not ask about changes marked `!`; needed for them with `--yes` |
 | `--yes`, `-y` | do not ask; without a terminal and without it the command changes nothing and exits 2 |
@@ -345,9 +350,9 @@ $ awgen apply --dry-run
 To change:
     + posts.summary: text?
   ! + posts.kind: enum
-Only with `--allow-delete`, because it loses data or an index:
+Only with `--allow-delete`, because something is lost:
   ! - posts.legacy: varchar(64)?, not in the schema
-`!` marks what a client generated from the snapshot may not survive.
+`!` marks what a client in use may not survive.
 ```
 
 - Run `--dry-run`, show the user the list with the endpoint and project, and
@@ -377,6 +382,32 @@ silently:
 
 `generate` warns when the schema is ahead of the snapshot, and `check`
 compares every server with the schema too.
+
+### Settings of the project
+
+`settings` of the spec ([spec.md](spec.md#the-project-in-the-spec-settings))
+goes with the same `apply`, `check` compares it too, and `generate` does not
+use it.
+
+- A secret is read from the user's environment and never printed. The server
+  does not tell secrets, so a changed one is not noticed: it is sent with
+  another change of the same thing, or with `--send-secrets`. Never ask the
+  user to paste one; tell them the names of the variables to set.
+- `!` here: switching something off, a stricter policy, a deletion, another
+  mail server. Another type of the same provider or domain means delete and
+  make anew, so it needs `--allow-delete`.
+- An API key that is missing is named and the command exits 2: the user makes
+  it in the console. awgen does not change the key it works with.
+- `pull --settings`, for a spec without `settings`, writes `settings.yaml`
+  from the server and `settings: settings.yaml` into the spec, with
+  `{env: ...}` for every secret, and lists those variables. `apply --dry-run`
+  right after it has nothing to change.
+- Scopes, `.read` and `.write`, for the sections written: `project`,
+  `platforms`, `keys`, `project.oauth2`, `project.policies`, `mocks`,
+  `templates`, `webhooks`, `rules`, `providers`, `topics`, `teams`,
+  `project.videos.profiles`.
+- Server 2.8.2: `host` and `secure` of SMTP can be replaced but not cleared;
+  letters need SMTP on, and the default letter comes back only in the console.
 
 ## indexes
 

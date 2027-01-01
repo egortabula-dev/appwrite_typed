@@ -2,6 +2,7 @@ import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/function_spec.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
+import 'package:appwrite_typed_gen/src/settings_spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
 import 'package:appwrite_typed_gen/src/struct_spec.dart';
 import 'package:appwrite_typed_gen/src/taken_names.dart';
@@ -1948,6 +1949,7 @@ class ProjectSpec {
     this.environments = const [],
     this.pullFrom,
     this.schema,
+    this.settings,
     this.notes = const [],
   });
 
@@ -1958,7 +1960,7 @@ class ProjectSpec {
   /// found in one go and thrown together.
   ///
   /// [readFile] returns the file at a path relative to the spec, with its
-  /// address: the one `schema` names.
+  /// address: the ones `schema` and `settings` name.
   factory ProjectSpec.fromYaml(
     String source, {
     Uri? sourceUrl,
@@ -1978,7 +1980,7 @@ class ProjectSpec {
       {
         'appwrite', 'endpoint', 'project', 'database', 'environments',
         'pullFrom', 'snapshot', 'workspace', 'testing', //
-        'structs', 'schema',
+        'structs', 'schema', 'settings',
         // `tables`, `buckets`, `auth`, `teams`, `messaging` and `functions`
         // describe
         // the one package of the short form; next to `packages` they would
@@ -2109,6 +2111,38 @@ class ProjectSpec {
         }(),
       },
     );
+    final settings = problems.guard<DeclaredSettings?>(() {
+      DeclaredSettings read(SpecMap map, {String? path}) =>
+          DeclaredSettings.read(
+            map,
+            path: path,
+            environments: {for (final it in environments) it.name},
+            readText: readFile == null ? null : (path) => readFile(path).source,
+          );
+      switch (yaml['settings']) {
+        case null:
+          return null;
+        case final SpecMap inline:
+          return read(inline.map('Settings'));
+        case final node:
+          final path = node.located();
+          if (readFile == null) {
+            node.fail(
+              '`settings`: there is no directory to read `$path` from.',
+            );
+          }
+          final file = readFile(path);
+          return read(
+            readSpec(
+              file.source,
+              problems: problems,
+              sourceUrl: file.url,
+              what: 'Settings',
+            ),
+            path: path.value,
+          );
+      }
+    });
     final notes = <Problem>[];
     TableSpec inherit(TableSpec table, List<BucketSpec> buckets) =>
         table.inherit(
@@ -2532,6 +2566,7 @@ class ProjectSpec {
       environments: environments,
       pullFrom: pullFrom,
       schema: schema,
+      settings: settings,
       notes: notes,
     );
   }
@@ -2557,6 +2592,10 @@ class ProjectSpec {
 
   /// What the server has to have, when the spec says so: the `schema` key.
   final DeclaredSchema? schema;
+
+  /// How the project is to be set up, when the spec says so: the `settings`
+  /// key.
+  final DeclaredSettings? settings;
 
   /// What is not wrong in the spec but can be better.
   final List<Problem> notes;

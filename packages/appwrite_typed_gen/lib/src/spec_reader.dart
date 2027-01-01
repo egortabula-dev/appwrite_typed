@@ -212,6 +212,27 @@ sealed class SpecNode {
     SpecScalar(:final bool value) => value,
     _ => _mismatch('`true` or `false`'),
   };
+
+  /// This node as a whole number.
+  int integer() => switch (this) {
+    SpecScalar(:final int value) => value,
+    _ => _mismatch('a whole number'),
+  };
+
+  /// This node as JSON that is passed on without a look at what is in it.
+  Object json() => switch (this) {
+    SpecMap(:final entries) => {
+      for (final (key, node) in entries()) key.value: node._jsonOrNull(),
+    },
+    SpecList(:final items) => [for (final node in items) node._jsonOrNull()],
+    SpecScalar(:final Object value) => value,
+    _ => _mismatch('JSON'),
+  };
+
+  Object? _jsonOrNull() => switch (this) {
+    SpecScalar(value: null) => null,
+    _ => json(),
+  };
 }
 
 /// A mapping of the spec.

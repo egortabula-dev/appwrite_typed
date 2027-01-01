@@ -69,6 +69,17 @@
         }
       ]
     },
+    "settings": {
+      "description": "How the project is to be set up: the settings themselves, or the path of a file with them, relative to the spec. `awgen apply` makes the project so, `awgen pull --settings` writes them from the server.",
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/settings"
+        }
+      ]
+    },
     "snapshot": {
       "type": "string",
       "default": "schema.snapshot.json",
@@ -3376,6 +3387,3552 @@
           }
         }
       }
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "How the project is to be set up. What is not written is not touched.",
+      "properties": {
+        "project": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "labels": {
+              "description": "The labels of the project.",
+              "$ref": "#/$defs/settingsTexts"
+            },
+            "prefs": {
+              "description": "The preferences of the project: any JSON.",
+              "type": "object"
+            }
+          }
+        },
+        "platforms": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "android": {
+              "description": "The Android apps, by application id. A written list is complete: what the server has besides goes with `--allow-delete`.",
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "fingerprints": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "$ref": "#/$defs/settingsText"
+                          },
+                          "fingerprints": {
+                            "$ref": "#/$defs/settingsTexts"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "description": "For each environment.",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "$ref": "#/$defs/settingsText"
+                              },
+                              "fingerprints": {
+                                "$ref": "#/$defs/settingsTexts"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "$ref": "#/$defs/settingsText"
+                                },
+                                "fingerprints": {
+                                  "$ref": "#/$defs/settingsTexts"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "apple": {
+              "description": "The Apple apps, by bundle identifier. A written list is complete: what the server has besides goes with `--allow-delete`.",
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "$ref": "#/$defs/settingsText"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "description": "For each environment.",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "$ref": "#/$defs/settingsText"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "$ref": "#/$defs/settingsText"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "web": {
+              "description": "The sites, by host name. A written list is complete: what the server has besides goes with `--allow-delete`.",
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "$ref": "#/$defs/settingsText"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "description": "For each environment.",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "$ref": "#/$defs/settingsText"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "$ref": "#/$defs/settingsText"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "linux": {
+              "description": "The Linux apps, by package name. A written list is complete: what the server has besides goes with `--allow-delete`.",
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "$ref": "#/$defs/settingsText"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "description": "For each environment.",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "$ref": "#/$defs/settingsText"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "$ref": "#/$defs/settingsText"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            "windows": {
+              "description": "The Windows apps, by identifier. A written list is complete: what the server has besides goes with `--allow-delete`.",
+              "anyOf": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "name": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      },
+                      "required": [
+                        "id"
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "$ref": "#/$defs/settingsText"
+                          }
+                        },
+                        "required": [
+                          "id"
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "description": "For each environment.",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "oneOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "$ref": "#/$defs/settingsText"
+                              }
+                            },
+                            "required": [
+                              "id"
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "array",
+                        "items": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "properties": {
+                                "id": {
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "$ref": "#/$defs/settingsText"
+                                }
+                              },
+                              "required": [
+                                "id"
+                              ]
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mockPhones": {
+              "description": "Phone numbers that take a fixed code. A written list is complete: what the server has besides goes with `--allow-delete`.",
+              "anyOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": {
+                    "anyOf": [
+                      {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                          "otp": {
+                            "$ref": "#/$defs/settingsText"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "description": "For each environment.",
+                  "additionalProperties": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "anyOf": [
+                        {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "properties": {
+                            "otp": {
+                              "$ref": "#/$defs/settingsText"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            },
+            "oauth2": {
+              "description": "The OAuth2 providers, with the fields named as the API names them. `false` switches one off.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "amazon": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "apple": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "serviceId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "p8File": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "keyId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "teamId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "nativeClientIds": {
+                          "$ref": "#/$defs/settingsTexts"
+                        },
+                        "nativeEnabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "appwrite": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "atlassian": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "auth0": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "endpoint": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "authentik": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "endpoint": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "autodesk": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "bird": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "bitbucket": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "key": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "secret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "bitly": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "box": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "clerk": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "endpoint": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "cloudflare": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "dailymotion": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "apiKey": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "apiSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "discord": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "disqus": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "publicKey": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "secretKey": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "dropbox": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "appKey": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "appSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "etsy": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "keyString": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "sharedSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "facebook": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "appId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "appSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "figma": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "fusionauth": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "endpoint": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "github": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "gitlab": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "applicationId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "secret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "endpoint": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "google": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        },
+                        "nativeClientIds": {
+                          "$ref": "#/$defs/settingsTexts"
+                        },
+                        "nativeEnabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "huggingface": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "instagram": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "kakao": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "keycloak": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "endpoint": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "realmName": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "kick": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "line": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "linear": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "linkedin": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "primaryClientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "microsoft": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "applicationId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "applicationSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "tenant": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "naver": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "netlify": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "notion": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "oauthClientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "oauthClientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "oidc": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "wellKnownURL": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "authorizationURL": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "tokenURL": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "userInfoURL": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        },
+                        "maxAge": {
+                          "$ref": "#/$defs/settingsInteger"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "okta": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "domain": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "authorizationServerId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "patreon": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "paypal": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "secretKey": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "paypalSandbox": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "secretKey": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "podio": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "railway": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "reddit": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "resend": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "roblox": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "salesforce": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "customerKey": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "customerSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "slack": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "spotify": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "strava": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "stripe": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "apiSecretKey": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "supabase": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "tiktok": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "tradeshift": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "oauth2ClientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "oauth2ClientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "tradeshiftBox": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "oauth2ClientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "oauth2ClientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "twitch": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "vercel": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "vipps": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "vippsSandbox": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "vk": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "webflow": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "wordpress": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "workos": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "x": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "customerKey": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "secretKey": {
+                          "$ref": "#/$defs/settingsSecret"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "yahoo": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "yandex": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                },
+                "zoho": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "clientId": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "clientSecret": {
+                          "$ref": "#/$defs/settingsSecret"
+                        },
+                        "prompt": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "zoom": {
+                  "$ref": "#/$defs/settingsOAuth2"
+                }
+              }
+            },
+            "policies": {
+              "description": "The policies, named as the API names them.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "session-alert": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "session-invalidation": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "deny-aliased-email": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "deny-disposable-email": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "deny-free-email": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "deny-corporate-email": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "deny-realtime-guests": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "account-devices": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "password-dictionary": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "denyList": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "password-personal-data": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "denyList": {
+                          "$ref": "#/$defs/settingsTexts"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "password-history": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsInteger"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "total": {
+                          "$ref": "#/$defs/settingsInteger"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "session-limit": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsInteger"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "total": {
+                          "$ref": "#/$defs/settingsInteger"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "user-limit": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsInteger"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "total": {
+                          "$ref": "#/$defs/settingsInteger"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "password-strength": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "min": {
+                      "$ref": "#/$defs/settingsInteger"
+                    },
+                    "uppercase": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "lowercase": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "number": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "symbols": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    }
+                  }
+                },
+                "password-pwned": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "sessions": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "users": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "password-rotation": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        },
+                        "maxAge": {
+                          "$ref": "#/$defs/settingsInteger"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "session-duration": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsInteger"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "duration": {
+                          "$ref": "#/$defs/settingsInteger"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "membership-privacy": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "userId": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "userEmail": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "userPhone": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "userName": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "userMFA": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "userAccessedAt": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    }
+                  }
+                },
+                "mfa-factors": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "totp": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "email": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "phone": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "custom": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    }
+                  }
+                },
+                "passkey": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "rpId": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "methods": {
+              "description": "Which ways to sign in are on.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "email-password": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "magic-url": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "email-otp": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "anonymous": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "invites": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "jwt": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "phone": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "passkey": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "mail": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "smtp": {
+              "description": "The SMTP server of the project. `false` switches it off.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/settingsBoolean"
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "enabled": {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    "host": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "port": {
+                      "$ref": "#/$defs/settingsInteger"
+                    },
+                    "username": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "password": {
+                      "$ref": "#/$defs/settingsSecret"
+                    },
+                    "secure": {
+                      "anyOf": [
+                        {
+                          "enum": [
+                            "tls",
+                            "ssl"
+                          ]
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    },
+                    "senderName": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "senderEmail": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "replyToName": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "replyToEmail": {
+                      "$ref": "#/$defs/settingsText"
+                    }
+                  }
+                }
+              ]
+            },
+            "templates": {
+              "description": "The letters, by type and language. They need `mail.smtp` to be on.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "subject": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "message": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "senderName": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "senderEmail": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "replyToName": {
+                      "$ref": "#/$defs/settingsText"
+                    },
+                    "replyToEmail": {
+                      "$ref": "#/$defs/settingsText"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "variables": {
+          "description": "The variables every function and site of the project gets. One from `{env: NAME}` is a secret unless `secret: false`. A written list is complete: what the server has besides goes with `--allow-delete`.",
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/settingsText"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "value": {
+                    "$ref": "#/$defs/settingsText"
+                  },
+                  "secret": {
+                    "$ref": "#/$defs/settingsBoolean"
+                  },
+                  "description": {
+                    "$ref": "#/$defs/settingsText"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "webhooks": {
+          "description": "The webhooks, by id. A written list is complete: what the server has besides goes with `--allow-delete`.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/settingsText"
+              },
+              "url": {
+                "$ref": "#/$defs/settingsText"
+              },
+              "events": {
+                "$ref": "#/$defs/settingsTexts"
+              },
+              "enabled": {
+                "$ref": "#/$defs/settingsBoolean"
+              },
+              "tls": {
+                "$ref": "#/$defs/settingsBoolean"
+              },
+              "authUsername": {
+                "$ref": "#/$defs/settingsText"
+              },
+              "authPassword": {
+                "$ref": "#/$defs/settingsSecret"
+              },
+              "secret": {
+                "$ref": "#/$defs/settingsSecret"
+              },
+              "description": {
+                "$ref": "#/$defs/settingsText"
+              }
+            }
+          }
+        },
+        "domains": {
+          "description": "The domains, by name. A written list is complete: what the server has besides goes with `--allow-delete`.",
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "api"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "function"
+                      },
+                      "function": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "branch": {
+                        "$ref": "#/$defs/settingsText"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "site"
+                      },
+                      "site": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "branch": {
+                        "$ref": "#/$defs/settingsText"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "redirect"
+                      },
+                      "url": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "statusCode": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              301,
+                              302,
+                              307,
+                              308
+                            ]
+                          },
+                          {
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "function": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "site": {
+                        "$ref": "#/$defs/settingsText"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "type": "object",
+              "description": "For each environment.",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "const": "api"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "const": "function"
+                        },
+                        "function": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "branch": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "const": "site"
+                        },
+                        "site": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "branch": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "type": {
+                          "const": "redirect"
+                        },
+                        "url": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "statusCode": {
+                          "anyOf": [
+                            {
+                              "enum": [
+                                301,
+                                302,
+                                307,
+                                308
+                              ]
+                            },
+                            {
+                              "type": "object"
+                            }
+                          ]
+                        },
+                        "function": {
+                          "$ref": "#/$defs/settingsText"
+                        },
+                        "site": {
+                          "$ref": "#/$defs/settingsText"
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        },
+        "messaging": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "providers": {
+              "description": "The providers of messages, by id. A written list is complete: what the server has besides goes with `--allow-delete`.",
+              "type": "object",
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "apns"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "authKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      },
+                      "authKeyId": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "teamId": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "bundleId": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "sandbox": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "appwrite"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "qos": {
+                        "$ref": "#/$defs/settingsInteger"
+                      },
+                      "expiry": {
+                        "$ref": "#/$defs/settingsInteger"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "bird-email"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "apiKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      },
+                      "fromName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "fromEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "bird-sms"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "from": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "apiKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "fcm"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "serviceAccountJSON": {
+                        "$ref": "#/$defs/settingsSecret"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "mailgun"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "apiKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      },
+                      "domain": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "isEuRegion": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "fromName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "fromEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "msg91"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "templateId": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "senderId": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "authKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "resend"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "apiKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      },
+                      "fromName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "fromEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "sendgrid"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "apiKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      },
+                      "fromName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "fromEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "ses"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "accessKey": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "secretKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      },
+                      "region": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "fromName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "fromEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "smtp"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "host": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "port": {
+                        "$ref": "#/$defs/settingsInteger"
+                      },
+                      "username": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "password": {
+                        "$ref": "#/$defs/settingsSecret"
+                      },
+                      "encryption": {
+                        "anyOf": [
+                          {
+                            "enum": [
+                              "none",
+                              "ssl",
+                              "tls"
+                            ]
+                          },
+                          {
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "autoTLS": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "mailer": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "fromName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "fromEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToName": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "replyToEmail": {
+                        "$ref": "#/$defs/settingsText"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "telesign"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "from": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "customerId": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "apiKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "textmagic"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "from": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "username": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "apiKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "twilio"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "from": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "accountSid": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "authToken": {
+                        "$ref": "#/$defs/settingsSecret"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "properties": {
+                      "type": {
+                        "const": "vonage"
+                      },
+                      "name": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "enabled": {
+                        "$ref": "#/$defs/settingsBoolean"
+                      },
+                      "from": {
+                        "$ref": "#/$defs/settingsText"
+                      },
+                      "apiKey": {
+                        "$ref": "#/$defs/settingsSecret"
+                      },
+                      "apiSecret": {
+                        "$ref": "#/$defs/settingsSecret"
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ]
+                  }
+                ]
+              }
+            },
+            "topics": {
+              "description": "The topics, by id. A written list is complete: what the server has besides goes with `--allow-delete`.",
+              "type": "object",
+              "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/settingsText"
+                  },
+                  "subscribe": {
+                    "$ref": "#/$defs/settingsTexts"
+                  },
+                  "qos": {
+                    "$ref": "#/$defs/settingsInteger"
+                  },
+                  "expiry": {
+                    "$ref": "#/$defs/settingsInteger"
+                  },
+                  "description": {
+                    "$ref": "#/$defs/settingsText"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "teams": {
+          "description": "The teams the app always has, by id, with the name. Members are not here, and no team is ever deleted.",
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/settingsText"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/settingsText"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "videoProfiles": {
+          "description": "The video profiles, by id. A written list is complete: what the server has besides goes with `--allow-delete`.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/settingsText"
+              },
+              "videoBitRate": {
+                "$ref": "#/$defs/settingsInteger"
+              },
+              "audioBitRate": {
+                "$ref": "#/$defs/settingsInteger"
+              },
+              "width": {
+                "$ref": "#/$defs/settingsInteger"
+              },
+              "height": {
+                "$ref": "#/$defs/settingsInteger"
+              },
+              "codec": {
+                "$ref": "#/$defs/settingsText"
+              }
+            }
+          }
+        },
+        "api": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "services": {
+              "description": "Which services answer clients. `project` stays on.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "account": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "avatars": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "databases": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "tablesdb": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "locale": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "health": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "project": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "storage": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "teams": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "users": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "vcs": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "sites": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "functions": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "proxy": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "graphql": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "migrations": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "messaging": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "advisor": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "protocols": {
+              "description": "Which protocols are on. `rest` stays on.",
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "rest": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "graphql": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                },
+                "websocket": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/$defs/settingsBoolean"
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "properties": {
+                        "enabled": {
+                          "$ref": "#/$defs/settingsBoolean"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "keys": {
+          "description": "API keys by id: changed and never created or deleted. A key is made in the console.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "$ref": "#/$defs/settingsText"
+              },
+              "scopes": {
+                "$ref": "#/$defs/settingsTexts"
+              },
+              "expire": {
+                "$ref": "#/$defs/settingsText"
+              },
+              "description": {
+                "$ref": "#/$defs/settingsText"
+              }
+            }
+          }
+        }
+      }
+    },
+    "settingsOAuth2": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/settingsBoolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "enabled": {
+              "$ref": "#/$defs/settingsBoolean"
+            },
+            "clientId": {
+              "$ref": "#/$defs/settingsText"
+            },
+            "clientSecret": {
+              "$ref": "#/$defs/settingsSecret"
+            }
+          }
+        }
+      ]
+    },
+    "settingsSecret": {
+      "description": "A secret: never written in the spec.",
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "env"
+          ],
+          "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+          "properties": {
+            "env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "env"
+            ],
+            "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+            "properties": {
+              "env": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "settingsText": {
+      "anyOf": [
+        {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "env"
+          ],
+          "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+          "properties": {
+            "env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file"
+          ],
+          "description": "The text of a file, relative to the spec.",
+          "properties": {
+            "file": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "For each environment: {dev: ..., prod: ...}.",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "env"
+                ],
+                "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+                "properties": {
+                  "env": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "settingsInteger": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "env"
+          ],
+          "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+          "properties": {
+            "env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "For each environment: {dev: ..., prod: ...}.",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "env"
+                ],
+                "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+                "properties": {
+                  "env": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "settingsBoolean": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "env"
+          ],
+          "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+          "properties": {
+            "env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "For each environment: {dev: ..., prod: ...}.",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "env"
+                ],
+                "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+                "properties": {
+                  "env": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "settingsTexts": {
+      "anyOf": [
+        {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "env"
+          ],
+          "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+          "properties": {
+            "env": {
+              "type": "string",
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "description": "For each environment: {dev: ..., prod: ...}.",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "env"
+                ],
+                "description": "Read from a variable: NAME_<ENVIRONMENT> first, then NAME.",
+                "properties": {
+                  "env": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ]
     }
   },
   "allOf": [

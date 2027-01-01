@@ -19,6 +19,8 @@ import 'package:appwrite_typed_gen/src/schema_import.dart';
 import 'package:appwrite_typed_gen/src/schema_plan.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
+import 'package:appwrite_typed_gen/src/settings_import.dart';
+import 'package:appwrite_typed_gen/src/settings_plan.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 import 'package:args/args.dart';
 import 'package:args/command_runner.dart';
@@ -284,6 +286,20 @@ abstract class _SpecCommand extends Command<int> {
       io.err.writeln('Warning: ${environment.label}$warning');
     }
     return result;
+  }
+
+  /// The server of [environment] for what needs no database.
+  AppwriteApi apiFor(
+    ServerEnvironment environment, {
+    String purpose = 'read the settings of the project',
+    String scopes = 'project.read',
+  }) {
+    final server = environment.access(purpose: purpose, scopes: scopes);
+    return AppwriteApi(
+      endpoint: server.endpoint,
+      project: server.project,
+      apiKey: server.apiKey,
+    );
   }
 
   Future<void> pullSnapshot() async {
@@ -1052,6 +1068,13 @@ final class _Pull extends _SchemaCommand {
         abbr: 'y',
         negatable: false,
         help: 'With --schema: change the schema without asking.',
+      )
+      ..addFlag(
+        'settings',
+        negatable: false,
+        help:
+            'Write how the project is set up into a new settings.yaml, and '
+            'nothing else. Without secrets. For a spec without `settings`.',
       );
   }
 
@@ -1075,6 +1098,13 @@ final class _Pull extends _SchemaCommand {
   Future<int> run() async {
     final options = argResults!;
     final spec = readSpec();
+    if (options.flag('settings')) {
+      if (options.flag('schema')) {
+        usageException('`--settings` and `--schema` go one at a time.');
+      }
+      await _settings(spec);
+      return 0;
+    }
     if (!options.flag('schema')) {
       if (options.flag('yes') || options.multiOption('add').isNotEmpty) {
         usageException('`--yes` and `--add` go with `--schema`.');
@@ -1096,6 +1126,72 @@ final class _Pull extends _SchemaCommand {
     }
     await pullSnapshot();
     return 0;
+  }
+
+  /// Writes the first settings of [spec].
+  Future<void> _settings(ProjectSpec spec) async {
+    const path = 'settings.yaml';
+    if (spec.settings != null) {
+      throw const GenerationException(
+        'The spec has `settings` already, and `pull --settings` does not '
+        'change them. `awgen check` shows how the server differs from them.',
+      );
+    }
+    final file = File(p.join(p.dirname(p.absolute(specPath)), path));
+    if (file.existsSync()) {
+      throw GenerationException(
+        '${file.path} is already there, and the spec does not name it. Add '
+        '`settings: $path` to the spec, or remove the file.',
+      );
+    }
+    final environment = pullEnvironmentOf(spec, io.environment);
+    final api = apiFor(environment);
+    lineOf(await api.version());
+    final (:yaml, :notes) = await importSettings(api);
+    final before = File(specPath).readAsStringSync();
+    file.writeAsStringSync(
+      '# How the project is set up. `awgen apply` brings a change here to '
+      'the server.\n'
+      '$yaml',
+    );
+    File(specPath).writeAsStringSync(
+      nameSchemaFile(before, path, key: 'settings'),
+    );
+    final Set<String> secrets;
+    try {
+      // What was written has to read, and to say what the server has.
+      final written = readProjectSpec(specPath).settings!;
+      secrets = written.variables;
+      final (:steps, notes: _) = await planSettings(
+        written,
+        api,
+        environment: environment.name,
+        variables: io.environment,
+      );
+      if (steps.isNotEmpty) {
+        throw GenerationException(
+          'The settings cannot say this of the server:\n'
+          '${steps.map((step) => '  ${step.place}: ${step.drift}').join('\n')}'
+          '\nNothing was written.',
+        );
+      }
+    } on GenerationException {
+      file.deleteSync();
+      File(specPath).writeAsStringSync(before);
+      rethrow;
+    }
+    for (final note in notes) {
+      io.err.writeln('Warning: $note');
+    }
+    io.out
+      ..writeln('Wrote ${file.path}')
+      ..writeln('Added `settings: $path` to $specPath');
+    if (secrets.isNotEmpty) {
+      io.out.writeln(
+        'The server does not give secrets. `awgen apply` reads them from: '
+        '${secrets.join(', ')}',
+      );
+    }
   }
 
   /// Writes the first schema of [spec].
@@ -1269,8 +1365,8 @@ final class _Check extends _SpecCommand {
 
   @override
   String get description =>
-      'Fail if the server differs from the snapshot, or from the schema of '
-      'the spec.';
+      'Fail if the server differs from the snapshot, or from the schema or '
+      'the settings of the spec.';
 
   @override
   String get usageFooter =>
@@ -1309,10 +1405,13 @@ final class _Check extends _SpecCommand {
         if (function.deploy != null) function,
     ];
     final hasFunction = hasAuth || deployed.isNotEmpty;
-    if (!hasSchema(spec) && !hasFunction && declared == null) {
+    final settings = spec.settings;
+    final hasServer = hasSchema(spec) || hasFunction;
+    if (!hasServer && declared == null && settings == null) {
       io.out.writeln(
-        'Nothing to check: the spec has no tables, no buckets, no function '
-        'to deploy and no provider that signs in through the function.',
+        'Nothing to check: the spec has no tables, no buckets, no settings, '
+        'no function to deploy and no provider that signs in through the '
+        'function.',
       );
       return 0;
     }
@@ -1340,6 +1439,7 @@ final class _Check extends _SpecCommand {
       final List<SchemaChange> schema;
       final List<String> function;
       final List<SchemaStep> ahead;
+      final SettingsPlan? project;
       try {
         schema = snapshot == null
             ? const []
@@ -1350,6 +1450,14 @@ final class _Check extends _SpecCommand {
         ahead = declared == null
             ? const []
             : await _againstSchema(spec, declared, environment, snapshot);
+        project = settings == null
+            ? null
+            : await planSettings(
+                settings,
+                apiFor(environment),
+                environment: environment.name,
+                variables: io.environment,
+              );
         function = [
           if (hasAuth)
             ...await checkAuthFunction(spec, functionServerFor(environment)),
@@ -1392,7 +1500,7 @@ final class _Check extends _SpecCommand {
           );
         }
       }
-      if (schema.isEmpty && function.isEmpty) {
+      if (hasServer && schema.isEmpty && function.isEmpty) {
         io.out.writeln(
           _sentence(environment, 'the server schema matches the snapshot'),
         );
@@ -1415,6 +1523,29 @@ final class _Check extends _SpecCommand {
               '`awgen apply` brings the server to the schema, `awgen pull '
               '--schema` the schema to the server.',
             );
+        }
+      }
+      if (project case (:final steps, :final notes)) {
+        for (final note in notes) {
+          io.out.writeln(_sentence(environment, note));
+        }
+        if (steps.isEmpty) {
+          io.out.writeln(
+            _sentence(environment, 'the project is set up as the spec says'),
+          );
+        } else {
+          differs = true;
+          io.err
+            ..writeln(
+              _sentence(
+                environment,
+                'the project is not set up as the spec says:',
+              ),
+            )
+            ..writeAll([
+              for (final step in steps) '    ${step.place}: ${step.drift}\n',
+            ])
+            ..writeln('`awgen apply` brings the project to the spec.');
         }
       }
       if (schema.isEmpty && function.isEmpty) continue;
@@ -2187,8 +2318,20 @@ final class _Apply extends _SpecCommand {
         'allow-delete',
         negatable: false,
         help:
-            'Also make the changes that lose data or an index: delete what '
-            'the schema does not have, and narrow a column.',
+            'Also make the changes that lose data, an index or a setting: '
+            'delete what the spec does not have, and narrow a column.',
+      )
+      ..addOption(
+        'only',
+        allowed: const ['schema', 'settings'],
+        help: 'Look at this part of the spec alone.',
+      )
+      ..addFlag(
+        'send-secrets',
+        negatable: false,
+        help:
+            'Send every secret of the settings, to replace the ones the '
+            'server has: it does not tell whether they differ.',
       )
       ..addFlag(
         'allow-breaking',
@@ -2210,69 +2353,86 @@ final class _Apply extends _SpecCommand {
 
   @override
   String get description =>
-      'Make the database and the buckets what the schema of the spec says.';
+      'Make the database, the buckets and the settings of the project what '
+      'the spec says.';
 
   @override
   String get usageFooter =>
       '\n'
-      'Compares the `schema` of the spec with the server, shows what is to\n'
-      'change, asks, and changes it. Creates the indexes the queries of the\n'
-      'spec need too.\n'
+      'Compares the `schema` and the `settings` of the spec with the server,\n'
+      'shows what is to change, asks, and changes it. Creates the indexes the\n'
+      'queries of the spec need too.\n'
       '\n'
       'Never touches a table or a bucket the schema does not have, and never\n'
       'makes a column anew: what the server cannot change in place is told\n'
       'and left alone.\n'
       '\n'
-      '`!` marks what a client generated from the snapshot may not survive.\n'
+      'Secrets of the settings come from variables, are never shown, and are\n'
+      'sent with another change of the same thing, or with --send-secrets.\n'
+      '\n'
+      '`!` marks what a client in use may not survive.\n'
       '\n'
       'Writes to the server. Needs the scopes databases, tables, columns and\n'
       'indexes, and buckets for a schema with them, each with .read and\n'
-      '.write; rows.read to look for rows without a value.';
+      '.write; rows.read to look for rows without a value. Each section of\n'
+      'the settings needs its own, such as project, platforms or webhooks.';
 
   @override
   Future<int> run() async {
     final options = argResults!;
     final spec = readSpec();
-    final schema = spec.schema;
-    if (schema == null) {
-      throw const GenerationException(
-        'The spec has no `schema`, so there is nothing to apply. `awgen pull '
-        '--schema` writes one from what the server has.',
+    final only = options.option('only');
+    final schema = only == 'settings' ? null : spec.schema;
+    final settings = only == 'schema' ? null : spec.settings;
+    if (schema == null && settings == null) {
+      throw GenerationException(
+        switch (only) {
+          null =>
+            'The spec has no `schema` and no `settings`, so there is nothing '
+                'to apply. `awgen pull --schema` and `awgen pull --settings` '
+                'write them from what the server has.',
+          _ =>
+            'The spec has no `$only`, so there is nothing to apply. `awgen '
+                'pull --$only` writes it from what the server has.',
+        },
       );
+    }
+    if (settings == null && options.flag('send-secrets')) {
+      usageException('`--send-secrets` goes with `settings` in the spec.');
     }
     final environment = environmentOf(
       spec,
       io.environment,
       selected: options.option('env'),
     );
-    final source = sourceFor(
+    final api = apiFor(
       environment,
       purpose: 'change the server',
-      scopes:
-          'databases, tables, columns, indexes and buckets, read and write,',
+      scopes: schema == null
+          ? 'project.read, project.write and the ones of each section of the '
+                'settings'
+          : 'databases, tables, columns, indexes and buckets, read and write,',
     );
-    lineOf(await source.version());
-    final snapshot = snapshotOf(spec);
-    final state = await ServerState.read(
-      source,
-      withBuckets: schema.buckets.isNotEmpty,
-      withName: schema.databaseName != null,
-    );
-    final steps = await checkRows(
-      planSchema(
-        schema,
-        state,
-        databaseId: source.database,
-        needs: needsAfter(spec, schema, state, snapshot),
-        snapshot: snapshot,
-      ),
-      source,
-    );
+    lineOf(await api.version());
+    final planned = schema == null
+        ? null
+        : await _planSchema(spec, schema, environment);
+    final project = settings == null
+        ? null
+        : await planSettings(
+            settings,
+            api,
+            environment: environment.name,
+            variables: io.environment,
+            sendSecrets: options.flag('send-secrets'),
+          );
+    final steps = <ServerStep>[...?planned?.steps, ...?project?.steps];
+    project?.notes.forEach(io.out.writeln);
     if (steps.isEmpty) {
       io.out.writeln(
         _sentence(
           environment,
-          'nothing to change: the server is what the schema says',
+          'nothing to change: the server is what the spec says',
         ),
       );
       return 0;
@@ -2291,7 +2451,7 @@ final class _Apply extends _SpecCommand {
       for (final step in steps)
         if (step.hold == Hold.never) step,
     ];
-    void tell(String title, List<SchemaStep> steps) {
+    void tell(String title, List<ServerStep> steps) {
       if (steps.isEmpty) return;
       io.out
         ..writeln(title)
@@ -2303,14 +2463,14 @@ final class _Apply extends _SpecCommand {
     }
 
     tell(_sentence(environment, 'to change:'), made);
-    tell('Only with `--allow-delete`, because it loses data or an index:', [
+    tell('Only with `--allow-delete`, because something is lost:', [
       ...losing,
     ]);
     tell('Not done by `awgen apply`:', byHand);
     final breaking = made.where((step) => step.breaksClient).length;
     if (breaking > 0) {
       io.out.writeln(
-        '`!` marks what a client generated from the snapshot may not survive.',
+        '`!` marks what a client in use may not survive.',
       );
     }
     // What is left for a person is not done, whatever else is.
@@ -2320,18 +2480,38 @@ final class _Apply extends _SpecCommand {
       io.out.writeln('Nothing was changed.');
       return code;
     }
+    final unset = {
+      for (final step in made)
+        if (step is SettingsStep) ...step.missing,
+    };
+    if (unset.isNotEmpty) {
+      throw GenerationException(
+        'These changes need secrets from variables that are not set: '
+        '${unset.join(', ')}. Nothing was changed.',
+      );
+    }
     if (!await _isAgreed(made.length, breaking, environment)) {
       io.out.writeln('Nothing was changed.');
       return 0;
     }
     final List<String> failures;
     try {
-      failures = await applySchema(
-        made,
-        state,
-        source,
-        onDone: (step) => io.out.writeln('Done: $step'),
-      );
+      void tellDone(ServerStep step) => io.out.writeln('Done: $step');
+      failures = [
+        if (planned != null)
+          ...await applySchema(
+            made.whereType<SchemaStep>().toList(),
+            planned.state,
+            planned.source,
+            onDone: tellDone,
+          ),
+        if (project != null)
+          ...await applySettings(
+            made.whereType<SettingsStep>().toList(),
+            api,
+            onDone: tellDone,
+          ),
+      ];
     } on ServerRefusal catch (refusal) {
       if (!refusal.isMissingScope) rethrow;
       throw GenerationException(
@@ -2343,7 +2523,8 @@ final class _Apply extends _SpecCommand {
     for (final failure in failures) {
       io.err.writeln('Failed: $failure');
     }
-    if (environment.name == spec.pullFrom) {
+    if (made.any((step) => step is SchemaStep) &&
+        environment.name == spec.pullFrom) {
       try {
         await pullSnapshot();
         io.out.writeln('Next: run `awgen generate`.');
@@ -2356,6 +2537,37 @@ final class _Apply extends _SpecCommand {
     return failures.isEmpty ? code : exitFailed;
   }
 
+  Future<({HttpSchemaSource source, ServerState state, List<SchemaStep> steps})>
+  _planSchema(
+    ProjectSpec spec,
+    DeclaredSchema schema,
+    ServerEnvironment environment,
+  ) async {
+    final source = sourceFor(
+      environment,
+      purpose: 'change the server',
+      scopes:
+          'databases, tables, columns, indexes and buckets, read and write,',
+    );
+    final snapshot = snapshotOf(spec);
+    final state = await ServerState.read(
+      source,
+      withBuckets: schema.buckets.isNotEmpty,
+      withName: schema.databaseName != null,
+    );
+    final steps = await checkRows(
+      planSchema(
+        schema,
+        state,
+        databaseId: source.database,
+        needs: needsAfter(spec, schema, state, snapshot),
+        snapshot: snapshot,
+      ),
+      source,
+    );
+    return (source: source, state: state, steps: steps);
+  }
+
   Future<bool> _isAgreed(
     int count,
     int breaking,
@@ -2366,8 +2578,8 @@ final class _Apply extends _SpecCommand {
     if (!isAsked) {
       if (!isBreakingAsked) return true;
       throw const GenerationException(
-        'Some of the changes are marked `!`: a client generated from the '
-        'snapshot may not survive them. Pass `--allow-breaking` with `--yes` '
+        'Some of the changes are marked `!`: a client in use may not '
+        'survive them. Pass `--allow-breaking` with `--yes` '
         'to make them. Nothing was changed.',
       );
     }
