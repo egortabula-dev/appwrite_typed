@@ -7,6 +7,7 @@ import 'dart:math' as math;
 import 'package:appwrite_typed_gen/src/deploy.dart';
 import 'package:appwrite_typed_gen/src/deploy/functions.dart';
 import 'package:appwrite_typed_gen/src/deploy/manage.dart';
+import 'package:appwrite_typed_gen/src/editor_schema.dart';
 import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/file_watch.dart';
@@ -137,6 +138,7 @@ final class _Runner extends CommandRunner<int> {
     addCommand(_Check(_io));
     addCommand(_Generate(_io));
     addCommand(_Sync(_io));
+    addCommand(_EditorSchema(_io));
     addCommand(_Apply(_io));
     addCommand(_Indexes(_io));
     addCommand(_Deploy(_io));
@@ -349,6 +351,7 @@ abstract class _SpecCommand extends Command<int> {
         'Nothing to pull: the spec has no tables, no buckets and no vector '
         'collections, so it needs no snapshot.',
       );
+      writeEditorSchema(spec);
       return;
     }
     final environment = pullEnvironmentOf(spec, io.environment);
@@ -385,6 +388,35 @@ abstract class _SpecCommand extends Command<int> {
           ? 'Updated ${file.path}$origin'
           : 'The snapshot is up to date$origin',
     );
+    writeEditorSchema(spec);
+  }
+
+  /// The schema an editor checks the spec with, and where it goes.
+  ({File file, String content}) editorSchema(ProjectSpec spec) => (
+    file: File(editorSchemaPath(specPath)),
+    content: editorSchemaOf(spec, snapshotOf(spec)),
+  );
+
+  /// Writes the schema an editor checks [spec] with, when it is not that
+  /// already. Returns whether it was written.
+  ///
+  /// The first time also tells how the editor gets to know of it.
+  bool writeEditorSchema(ProjectSpec spec, {bool tellsHow = false}) {
+    final (:file, :content) = editorSchema(spec);
+    final isNew = !file.existsSync();
+    final changed = isNew || file.readAsStringSync() != content;
+    if (changed) {
+      file.writeAsStringSync(content);
+      io.out.writeln('${isNew ? 'Wrote' : 'Updated'} ${file.path}');
+    }
+    if ((isNew || tellsHow) &&
+        !namesEditorSchema(File(specPath).readAsStringSync())) {
+      io.out.writeln(
+        'For hints in the editor put this on the first line of $specPath:\n'
+        '${editorSchemaComment(specPath)}',
+      );
+    }
+    return changed;
   }
 
   /// Warns about the indexes the queries lack, or fails with `--strict`.
@@ -450,6 +482,7 @@ abstract class _SpecCommand extends Command<int> {
       isAnew: isAnew,
       only: only.isEmpty ? null : only.toSet(),
     );
+    writeEditorSchema(spec);
     final width = written.keys.fold(
       0,
       (width, output) => math.max(width, p.basename(output).length),
@@ -677,7 +710,6 @@ final class _Init extends _SpecCommand {
       );
     }
 
-    final checkout = await findCheckout();
     final content = FirstSpec(
       endpoint: endpoint,
       project: project,
@@ -697,7 +729,7 @@ final class _Init extends _SpecCommand {
                   : ''),
         ),
       ),
-      schemaPath: checkout == null ? null : _relative(checkout.schema, root),
+      editorComment: editorSchemaComment(specPath),
     ).toYaml();
     final spec = ProjectSpec.fromYaml(content, sourceUrl: p.toUri(specPath));
     final pulled = await pull(spec, source);
@@ -711,6 +743,7 @@ final class _Init extends _SpecCommand {
     io.out
       ..writeln('Wrote $specPath: ${_counted(spec)}')
       ..writeln('Wrote ${snapshot.path}');
+    writeEditorSchema(spec);
 
     for (final package in spec.packages) {
       if (!Directory(p.join(root, package.directory)).existsSync()) continue;
@@ -865,16 +898,6 @@ final class _Init extends _SpecCommand {
       for (final item in items)
         if (listed.contains(item.id)) item,
     ];
-  }
-
-  /// [path] as the spec in [root] writes it: relative to it, unless the two
-  /// have nothing in common but the root of the disk.
-  static String _relative(String path, String root) {
-    final relative = p.split(p.relative(path, from: root));
-    final ups = relative.takeWhile((part) => part == '..').length;
-    return p.posix.joinAll(
-      ups > 0 && ups == p.split(root).length - 1 ? p.split(path) : relative,
-    );
   }
 
   static String _counted(ProjectSpec spec) => [
@@ -1195,6 +1218,7 @@ final class _Pull extends _SchemaCommand {
     final (:yaml, :notes) = await importSettings(api);
     final before = File(specPath).readAsStringSync();
     file.writeAsStringSync(
+      '${editorSchemaComment(specPath, part: 'settings')}\n'
       '# How the project is set up. `awgen apply` brings a change here to '
       'the server.\n'
       '$yaml',
@@ -1304,6 +1328,7 @@ final class _Pull extends _SchemaCommand {
     _write(
       {
         file:
+            '${editorSchemaComment(specPath, part: 'schema')}\n'
             '# What the server has to have. `awgen apply` brings a change '
             'here to the\n'
             '# server, `awgen pull --schema` a change of the server here.\n'
@@ -1822,7 +1847,8 @@ final class _Generate extends _SpecCommand {
 
   /// Prints what a run would change. Returns the exit code.
   int _preview({required bool isCheck}) {
-    tellAheadOfSnapshot(readSpec());
+    final spec = readSpec();
+    tellAheadOfSnapshot(spec);
     final root = p.dirname(p.absolute(specPath));
     final changes = {
       for (final MapEntry(key: output, value: package) in generateProject(
@@ -1836,9 +1862,21 @@ final class _Generate extends _SpecCommand {
           owned: package.owned,
         ),
     }..removeWhere((_, changes) => changes.isEmpty);
-    if (changes.isEmpty) {
+    final (file: editorFile, content: editorContent) = editorSchema(spec);
+    final editorChange = !editorFile.existsSync()
+        ? FileChangeKind.added
+        : editorFile.readAsStringSync() != editorContent
+        ? FileChangeKind.changed
+        : null;
+    if (changes.isEmpty && editorChange == null) {
       io.out.writeln('Nothing to change: the packages match the spec');
       return 0;
+    }
+    if (editorChange != null) {
+      // Without a diff: the file is one long line.
+      final line =
+          '${editorChange.name.padRight(7)}  ${p.basename(editorFile.path)}';
+      io.out.writeln(io.color ? editorChange.ink(line) : line);
     }
     for (final MapEntry(key: package, value: files) in changes.entries) {
       io.out.writeln(io.color ? Ink.bold(package) : package);
@@ -1857,7 +1895,7 @@ final class _Generate extends _SpecCommand {
     }
     if (!isCheck) return 0;
     io.err.writeln(
-      'The packages are not what this awgen makes of the spec and the '
+      'The files are not what this awgen makes of the spec and the '
       'snapshot. Run `awgen generate` and commit the result. A change made '
       'by hand in a generated file is lost then: make it in the spec.',
     );
@@ -1884,6 +1922,45 @@ final class _Sync extends _SchemaCommand {
     await pullSnapshot();
     final code = await generatePackages(tellsSchema: false);
     return code == 0 && differs ? exitDiffers : code;
+  }
+}
+
+final class _EditorSchema extends _SpecCommand {
+  _EditorSchema(super.io) {
+    argParser.addFlag(
+      'print',
+      negatable: false,
+      help:
+          'Print the schema of any spec instead, without the names of this '
+          'project.',
+    );
+  }
+
+  @override
+  String get name => 'schema';
+
+  @override
+  String get description =>
+      'Write the JSON schema an editor checks and completes the spec with.';
+
+  @override
+  String get usageFooter =>
+      '\n'
+      'The schema has the tables, the columns and the relationships of the\n'
+      'snapshot. init, pull, sync and generate write it too; commit it. It\n'
+      'needs neither the server nor a key.';
+
+  @override
+  int run() {
+    if (argResults!.flag('print')) {
+      io.out.write(baseSpecSchema());
+      return 0;
+    }
+    final file = editorSchemaPath(specPath);
+    if (!writeEditorSchema(readSpec(), tellsHow: true)) {
+      io.out.writeln('$file is up to date');
+    }
+    return 0;
   }
 }
 

@@ -171,10 +171,9 @@ is the full list. Once the app is adopted, the sibling skill
 work with the generated packages, one reference file per area. An unknown key at any level, a misspelt one
 included, stops the generator with a message that lists the known keys.
 `endpoint` and `project` may be left out of the spec and given through
-`APPWRITE_ENDPOINT` and `APPWRITE_PROJECT` instead. The examples start with a `# yaml-language-server:
-$schema=` line for editors; add one only if a path to
-`<AWT>/packages/appwrite_typed_gen/spec.schema.json` exists that is the same
-on every machine.
+`APPWRITE_ENDPOINT` and `APPWRITE_PROJECT` instead. Start the spec with
+`# $schema: ./appwrite_typed.schema.json`, as the examples do: `generate`
+writes that file next to the spec for the editor, and it is committed.
 
 **Where generated packages take the runtime core from.** Every generated
 package depends on `appwrite_typed`, and that package is not on pub.dev. The

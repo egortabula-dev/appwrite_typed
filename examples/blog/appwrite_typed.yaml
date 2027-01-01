@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# $schema: ./appwrite_typed.schema.json
 # Один проект — одна спека. Настройки сервера и снимок схемы общие, а на
 # пакеты клиенты разложены по смыслу. Команда sync обновляет все пакеты.
 

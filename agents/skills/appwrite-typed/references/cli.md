@@ -62,9 +62,10 @@ Commands and what they touch:
 
 | Command | Server | Key | Writes locally |
 |---|---|---|---|
-| `generate` | no | no | every package's owned files (below) |
-| `init` | reads | yes | a new spec and snapshot; never replaces either |
-| `pull` | reads | yes | the snapshot |
+| `generate` | no | no | every package's owned files (below), and the schema for the editor |
+| `schema` | no | no | the schema for the editor only |
+| `init` | reads | yes | a new spec, snapshot and schema for the editor; never replaces the first two |
+| `pull` | reads | yes | the snapshot and the schema for the editor |
 | `sync` | reads | yes | snapshot, then what `generate` writes |
 | `check` | reads | yes | nothing |
 | `apply` | **writes** (tables, columns, indexes, buckets) | yes | the snapshot, when the server is the one it is pulled from |
@@ -117,6 +118,11 @@ awgen generate --check                 # exit 1 if packages differ from the spec
 
 What a run owns and does:
 
+- **The schema for the editor**, `appwrite_typed.schema.json` next to the
+  spec, is written with the packages and compared by `--check`. It is one long
+  line with the tables, columns and relationships of the project: commit it,
+  never edit or read it. `awgen schema` writes it alone and tells which first
+  line the spec lacks; `awgen schema --print` prints the schema of any spec.
 - **All packages are generated first, then written.** A spec error in one
   package leaves every package untouched.
 - **Only what changed is written and built.** `pub get` runs in a package

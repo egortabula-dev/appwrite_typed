@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# $schema: ./appwrite_typed.schema.json
 # Вторая таблица: проверка, что генератор не привязан к orders.
 # Ключи в snake_case, значения по умолчанию, enum с дефисом, без связей,
 # клиент только на чтение. Второй пакет — та же таблица на сервере.

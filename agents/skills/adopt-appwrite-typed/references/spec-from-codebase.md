@@ -371,8 +371,8 @@ and the evidence from the inventory.
    package is analysed after a full build.
 
 4. **JSON schema**, `<AWT>/packages/appwrite_typed_gen/spec.schema.json`
-   (the examples reference it in a first-line `# yaml-language-server:
-   $schema=…` comment). Use a validator only if one is already installed. It
+   (`awgen schema` writes it next to the spec with the names of the project in
+   it, for the editor). Use a validator only if one is already installed. It
    describes both shapes of the spec and every example passes it. If it
    and the generator disagree, the generator is right: report the
    difference.

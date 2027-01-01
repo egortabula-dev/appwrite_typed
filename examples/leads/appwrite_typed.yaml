@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# $schema: ./appwrite_typed.schema.json
 # Спека пакета leads_client: колонки своих типов.
 #
 # Сервер хранит `messengers` и `settings` как текст с JSON внутри, `website`

@@ -1,0 +1,87 @@
+# The mappings of a spec that no example has, for `spec_schema_test.dart`. It
+# is only read: no package is generated from it.
+
+$schema: ../../spec.schema.json
+appwrite: "2.8"
+pullFrom: dev
+environments:
+  dev: {endpoint: https://dev.example.com/v1, project: shop, database: main}
+
+schema:
+  database: {name: Shop}
+  tables:
+    users:
+      columns:
+        name: varchar(64)
+    notes:
+      permissions: {read: any}
+      columns:
+        title: varchar(64)
+        views: {type: integer, min: 0}
+        place: point
+        line: {type: text, json: {list: Line}}
+        minutes: {type: integer, convert: {type: duration, unit: minutes}}
+        photo: {type: varchar(36)?, file: photos}
+        author: {relation: users, kind: manyToOne}
+      indexes:
+        - unique: title
+        - fulltext: title
+        - spatial: place
+        - trigram: title
+        - columns: [views desc]
+  buckets:
+    photos:
+      permissions: {read: any}
+  vectors:
+    search:
+      collections:
+        pages:
+          dimension: 3
+          permissions: {read: any}
+          indexes:
+            - {type: key, attributes: [$createdAt]}
+
+structs:
+  Line: {text: string!}
+
+packages:
+  app_client:
+    tables:
+      users: {client: false}
+      notes:
+        permissions: {read: [any], update: [owner]}
+        queries:
+          findNotes:
+            where:
+              - or: [views > 1, title == $title]
+            allRows: {pageSize: 50}
+    buckets:
+      photos:
+        permissions: {read: [any]}
+    auth:
+      methods:
+        - emailPassword
+        - oauthBrowser: [github]
+        - oauthNative: [google, {yandex: {clientId: abc}}]
+  notes_server:
+    target: server
+    functions:
+      notes:
+        cors: {origins: ["*"]}
+        package: {name: notes_function}
+        deploy:
+          specification: {build: s-1vcpu-512mb}
+        uses:
+          buckets:
+            photos:
+              operations: [upload]
+              permissions: {read: [any]}
+          users:
+            prefs: {theme: {type: enum, values: [light, dark]}}
+          messaging:
+            push:
+              newNote: {kind: {type: enum, values: [a, b]}}
+          teams:
+            prefs: {plan: {type: enum, values: [free, paid]}}
+        routes:
+          ping: {}

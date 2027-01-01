@@ -122,7 +122,7 @@ ${more.replaceAll(RegExp('^(?=.)', multiLine: true), '    ')}
         'posts: $build',
       ]),
     );
-    expect('$out', startsWith('Building people, posts\n'));
+    expect('$out', contains('\nBuilding people, posts\n'));
 
     final client = file('people/lib/src/users_client.dart');
     final written = client.lastModifiedSync();

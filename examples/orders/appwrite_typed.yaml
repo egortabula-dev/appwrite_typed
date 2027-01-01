@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# $schema: ./appwrite_typed.schema.json
 # Спека пакета orders_client.
 #
 # Модели, типы и стандартные методы выводятся из схемы сервера

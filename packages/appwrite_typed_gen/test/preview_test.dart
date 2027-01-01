@@ -104,7 +104,7 @@ void main() {
     test('lists a package that is not there yet, and writes nothing', () async {
       final before = disk();
       expect(await generate(['--dry-run']), 0);
-      expect('$out', startsWith('orders_client\n  added '));
+      expect('$out', contains('\norders_client\n  added '));
       expect('$out', contains('  added    pubspec.yaml\n'));
       expect('$out', isNot(contains('+++')));
       expect('$err', isNot(contains('awgen generate')));
