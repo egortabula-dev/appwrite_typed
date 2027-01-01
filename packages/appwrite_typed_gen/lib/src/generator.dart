@@ -834,7 +834,7 @@ ProjectSpec readProjectSpec(String specPath) => ProjectSpec.fromYaml(
     final file = File(p.join(p.dirname(specPath), path.value));
     if (!file.existsSync()) {
       throw GenerationException(
-        '`schema`: there is no file ${file.path}.',
+        'There is no file ${file.path}.',
         span: path.span,
       );
     }

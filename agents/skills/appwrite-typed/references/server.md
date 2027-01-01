@@ -691,7 +691,7 @@ the key scopes it needs.
 - Table and bucket clients acting as the caller are not generated inside a
   function; build them over `server.asUser` by hand.
 - Messaging providers (SMTP, FCM, APNs, Twilio) are project settings, not
-  configured by the clients (FRL-665).
+  configured by the clients: `settings` of the spec, `awgen apply`.
 - VectorsDB databases, collections and indexes are not created by the clients
   (console or CLI); bulk document operations are not supported.
 - Do not keep `AppwriteServer` or clients built on an execution key between

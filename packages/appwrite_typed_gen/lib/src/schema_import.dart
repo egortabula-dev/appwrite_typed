@@ -109,7 +109,8 @@ String schemaToYaml(
   List<IndexNeed> needs = const [],
   Map<(String, String), ColumnFact> facts = const {},
 }) => [
-  if (state.databaseName case final name?) 'database: {name: ${_scalar(name)}}',
+  if (state.databaseName case final name?)
+    'database: {name: ${yamlScalar(name)}}',
   'tables:${state.tables.isEmpty ? ' {}' : ''}',
   for (final table in state.tables.values)
     ..._entry(table.id, tableValue(table, needs: needs, facts: facts), 1),
@@ -238,7 +239,7 @@ final class _Flow {
 
 /// [key] with [value], [depth] levels deep, as lines of YAML.
 List<String> _entry(String key, Object value, int depth) {
-  final start = '${'  ' * depth}${_scalar(key)}:';
+  final start = '${'  ' * depth}${yamlScalar(key)}:';
   return switch (value) {
     final Map<String, Object> map when map.isNotEmpty => [
       start,
@@ -263,24 +264,24 @@ String _inline(Object value) {
     case final Map<Object?, Object?> map:
       final entries = [
         for (final MapEntry(:key, :value) in map.entries)
-          '${_scalar(key!)}: ${_inInline(value!)}',
+          '${yamlScalar(key!)}: ${_inInline(value!)}',
       ];
       return '{${entries.join(', ')}}';
     case final List<Object?> items:
       return '[${[for (final item in items) _inInline(item!)].join(', ')}]';
     default:
-      return _scalar(value);
+      return yamlScalar(value);
   }
 }
 
 String _inInline(Object value) => switch (value) {
-  final String text => _scalar(text, isInFlow: true),
+  final String text => yamlScalar(text, isInFlow: true),
   _ => _inline(value),
 };
 
 /// [value] as YAML reads it back. Text is left without quotes where it
 /// reads as the same text.
-String _scalar(Object value, {bool isInFlow = false}) {
+String yamlScalar(Object value, {bool isInFlow = false}) {
   if (value is! String) return '$value';
   final isPlain =
       RegExp(
@@ -513,7 +514,7 @@ String _unfold(String source, List<String> path, Map<String, Object> value) {
             lines.first,
             for (final line in lines.skip(1)) '$indent$line',
           ].join('\n')
-        : '${_scalar(path.last)}: ${_inline(value)}',
+        : '${yamlScalar(path.last)}: ${_inline(value)}',
   );
 }
 
@@ -587,9 +588,9 @@ void _takeColumn(
   }
 }
 
-/// [spec], the text of a spec file, with the file [path] named under `schema`
+/// [spec], the text of a spec file, with the file [path] named under [key]
 /// among its first lines.
-String nameSchemaFile(String spec, String path) {
+String nameSchemaFile(String spec, String path, {String key = 'schema'}) {
   final root = loadYamlNode(spec) as YamlMap;
   final lines = spec.split('\n');
   final before = [
@@ -600,12 +601,13 @@ String nameSchemaFile(String spec, String path) {
       'database',
       'pullFrom',
       'snapshot',
+      'schema',
     ])
       if (root.nodes[key] case final node?) node.span.end.line,
   ]..sort();
   if (before.isEmpty) {
     throw const GenerationException('The spec needs a `appwrite` value.');
   }
-  lines.insert(before.last + 1, 'schema: ${_scalar(path)}');
+  lines.insert(before.last + 1, '$key: ${yamlScalar(path)}');
   return lines.join('\n');
 }

@@ -33,6 +33,7 @@ for completion in the editor, as every example does.
 - [One table in several packages](#one-table-in-several-packages)
 - [Several servers: `environments`](#several-servers-environments)
 - [The server in the spec: `schema`](#the-server-in-the-spec-schema)
+- [The project in the spec: `settings`](#the-project-in-the-spec-settings)
 - [Other sections, in brief](#other-sections-in-brief)
 - [How spec errors look](#how-spec-errors-look)
 - [What the generator rejects](#what-the-generator-rejects)
@@ -117,6 +118,7 @@ packages:
 | `pullFrom` | environment name | required with `environments`, only with them |
 | `snapshot` | path | default `schema.snapshot.json`, relative to the spec |
 | `schema` | mapping or path | optional: what the server has to have, for `awgen apply`; see [below](#the-server-in-the-spec-schema) |
+| `settings` | mapping or path | optional: how the project is set up (platforms, sign-in, mail, webhooks, providers), for `awgen apply`; see [below](#the-project-in-the-spec-settings) |
 | `workspace` | bool | packages are pub workspace members (`resolution: workspace`); see [cli.md](cli.md) |
 | `testing` | bool | adds `lib/testing.dart` with `fakePost()`-style builders; see [testing.md](testing.md) |
 | `structs` | `{<ClassName>: {<key>: <field>}}` | JSON shapes for `json` columns, function bodies, vector metadata |
@@ -920,10 +922,70 @@ schema:
   out (`permissions`, `rowSecurity`, `enabled`, a bucket setting) stays as it
   is on the server; `permissions: {}` is none.
 - List every column of a table: one that is missing is shown as to delete.
-- Not in it: vector collections, functions, project settings.
+- Not in it: vector collections, functions; project settings are in
+  [`settings`](#the-project-in-the-spec-settings).
 
 Do not add `schema` unasked to a spec whose tables are kept in the console;
 `awgen pull --schema` writes it when the user wants it.
+
+## The project in the spec: `settings`
+
+Optional. How the project is set up; `awgen apply` makes it so
+([cli.md](cli.md#settings-of-the-project)). Inline, or a path:
+`settings: settings.yaml`. What is not written is not touched.
+
+```yaml
+settings:
+  platforms:
+    web: {dev: [localhost], prod: [app.example.com]}
+    android: {id: com.example.app, name: App}
+  auth:
+    methods: {email-password: true, phone: false}
+    oauth2:
+      google: {clientId: {env: GOOGLE_ID}, clientSecret: {env: GOOGLE_SECRET}}
+      github: false
+    policies: {session-limit: 5, password-strength: {min: 10}}
+    mockPhones: {"+15005550100": "123456"}
+  mail:
+    smtp: {host: smtp.example.com, port: 587, secure: tls, username: u, password: {env: SMTP_PASSWORD}, senderEmail: a@example.com}
+    templates: {verification: {en: {subject: Hello, message: {file: verify.html}}}}
+  variables: {MODE: {dev: debug, prod: release}, PAY_KEY: {env: PAY_KEY}}
+  webhooks:
+    orders: {url: https://example.com/h, events: [users.*.create], secret: {env: HOOK}}
+  domains:
+    api.example.com: {type: api}
+    fn.example.com: {type: function, function: orders}
+    old.example.com: {type: redirect, url: https://example.com, statusCode: 301, site: web}
+  messaging:
+    providers: {mail: {type: resend, apiKey: {env: RESEND}, fromEmail: a@example.com}}
+    topics: {news: {name: News}}
+  teams: {admins: Admins}
+  api: {protocols: {graphql: false}}
+  keys: {backend: {scopes: [users.read]}}
+```
+
+- Also: `project.labels`, `project.prefs` (any JSON), `api.services`,
+  `videoProfiles`, `platforms.apple`, `.linux`, `.windows`. Every name and
+  field is as the API has it; `spec.schema.json` lists them all, and a wrong
+  one is an error that lists the known ones.
+- **A secret is written only as `{env: NAME}`**; as text it is an error. Any
+  other value may be `{env: NAME}` too. With environments `NAME_<ENV>` is
+  read first, then `NAME`.
+- `{dev: ..., prod: ...}` gives each environment its own; one that is left
+  out is not touched there. `{file: path}` reads a text from a file,
+  relative to the spec.
+- **A written list is complete**: `platforms.<kind>`, `auth.mockPhones`,
+  `variables`, `webhooks`, `domains`, `messaging.providers`,
+  `messaging.topics`, `videoProfiles`. What the server has besides is shown
+  as to delete. `{}` or `[]` is an empty list, a key with nothing under it is
+  not written at all.
+- A project variable from `{env: ...}` is a secret one unless `secret: false`.
+- `teams` holds ids and names only; no team is ever deleted. `keys` are
+  changed, never created or deleted: a key is made in the console.
+- Not there: monitors, escalations, and what only Appwrite Cloud has
+  (`auth.ldap`, `auth.oauth2Server`, `waf`, `backups`, `dns`, `analytics`).
+
+Do not add `settings` unasked to a spec whose project is kept in the console.
 
 ## Other sections, in brief
 

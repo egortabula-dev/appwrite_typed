@@ -430,6 +430,11 @@ server described in the repository, `awgen pull --schema` writes it from what
 is there, and `apply --dry-run` right after it must say there is nothing to
 change.
 
+The same goes for the settings of the project (platforms, sign-in, mail,
+webhooks, providers): only when the user wants them in the repository,
+`awgen pull --settings` writes them, without secrets, and `apply` brings the
+`settings` of the spec to the server.
+
 ## indexes
 
 `indexes` creates the indexes that the named queries and the aggregates of the

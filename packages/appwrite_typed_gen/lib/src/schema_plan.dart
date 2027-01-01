@@ -5,7 +5,10 @@ import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
+import 'package:appwrite_typed_gen/src/server_step.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
+
+export 'package:appwrite_typed_gen/src/server_step.dart';
 
 /// What a server has, as far as the `schema` of a spec can say it.
 final class ServerState {
@@ -138,53 +141,10 @@ final class ServerTable {
   );
 }
 
-/// Whether `apply` makes a change.
-enum Hold {
-  /// It does.
-  none,
-
-  /// Only with `--allow-delete`: data or an index is lost.
-  loses,
-
-  /// Never: it takes a decision or a migration by hand.
-  never,
-}
-
 /// One difference between a server and the `schema` of the spec, as the step
 /// that makes the server what the schema says.
-sealed class SchemaStep {
-  const SchemaStep({
-    this.hold = Hold.none,
-    this.reason,
-    this.breaksClient = false,
-  });
-
-  /// Whether `apply` makes the change.
-  final Hold hold;
-
-  /// Why [hold] is what it is, or what to know of the change.
-  final String? reason;
-
-  /// Whether a client generated from the snapshot of the repository may not
-  /// survive the change.
-  final bool breaksClient;
-
-  /// What the change is of, such as `posts.title`.
-  String get place;
-
-  /// What changes on the server.
-  String get change;
-
-  /// What differs, said of the server.
-  String get drift;
-
-  /// `+` for what appears, `-` for what goes, `~` for what changes.
-  String get sign;
-
-  /// The change on one line: `+ posts.title: varchar(255)`.
-  @override
-  String toString() =>
-      '$sign $place: $change${reason == null ? '' : ' ($reason)'}';
+sealed class SchemaStep extends ServerStep {
+  const SchemaStep({super.hold, super.reason, super.breaksClient});
 }
 
 /// The database is not there.

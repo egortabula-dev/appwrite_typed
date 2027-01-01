@@ -201,7 +201,7 @@ Flutter `AuthClient` covers 60 of the 62 Account methods of self-hosted 2.8
 | Team app installations | **No**: Appwrite Cloud only |
 | Subscribe / unsubscribe a target to a topic | Yes, both client methods (messaging.md) |
 | Send email, SMS, push; manage topics and subscribers | Server only: `ProjectMessagingClient`, `ProjectMessages`, `ProjectTopics` (messaging.md) |
-| Manage messaging providers | **No** (FRL-665): console |
+| Manage messaging providers | From app code **no**; `awgen apply` from the `settings` of the spec ([cli.md](cli.md#settings-of-the-project)) |
 | Receive Appwrite's own pushes over MQTT, no FCM/APNs (server 2.8) | Yes: `PushClient` (messaging.md); background setup stays with the SDK's `Push` |
 | Presence: list, set, update, clear, online, live list | Yes: `PresenceClient`; server `ProjectPresences` |
 | Presence by record id on the client, list `ttl`, `purge` | **No**: one record per user, read with `getOf(userId:)` |
@@ -226,7 +226,7 @@ Flutter `AuthClient` covers 60 of the 62 Account methods of self-hosted 2.8
 | Read and delete renditions; add, read, update, delete captions | Yes: all 20 client methods |
 | Player URLs and bytes of manifests, captions, timeline, thumbnails | Yes: `url` and `read` with `VideoLink` |
 | Create renditions | Server only, with a key: `VideosClient.createRendition` of `appwrite_typed_server`; `uses.videos` in a function |
-| Create video profiles | **No**: console (project configuration) |
+| Create video profiles | From app code **no**; `awgen apply` from the `settings` of the spec ([cli.md](cli.md#settings-of-the-project)) |
 | Realtime events of videos | **No** |
 
 ## Functions
@@ -275,13 +275,14 @@ All need a package with `target: server` or the `appwrite_typed_server` core
 | Tables with a key, bulk ops, permissions, transactions | Yes (no Realtime) |
 | Users: create, block, labels, prefs, sessions, tokens, JWT, MFA, targets, identities, memberships, passkeys, import with hashes | Yes: `users` → `ProjectUsersClient`. User logs: **no** (not in the SDK) |
 | Storage (13 methods), tokens (5) | Yes |
-| Messaging (19 methods) | Yes; providers **no** |
+| Messaging (19 methods) | Yes; providers: `settings` of the spec |
 | Teams (the 13 methods of self-hosted 2.8) | Yes: `ProjectTeamsClient`, `ProjectTeams` |
 | Locale (8), Avatars (10 of 11), Presences (5) | Yes |
 | Videos (21 methods) | Yes: `VideosClient` of `appwrite_typed_server` (videos.md) |
 | Function executions (4) | Yes: function client or `FunctionExecutions` |
 | Schema (databases, tables, columns, indexes) | From app code **no**; `awgen apply` from the `schema` of the spec, console or CLI; `awgen pull` snapshots it |
-| Project, Webhooks, Proxy, Migrations, Functions/Sites management, messaging providers | **No**: project setup; planned through `awgen` |
+| Project settings, webhooks, domains, messaging providers, video profiles | From app code **no**; `awgen apply` from the `settings` of the spec ([cli.md](cli.md#settings-of-the-project)). API keys are changed, not created |
+| Migrations, monitors, escalations, Sites management | **No** |
 
 ## Generator and tooling
 
@@ -325,11 +326,9 @@ server Backups, Domains, Waf, Activities, dedicated Mongo/MySQL/PostgreSQL
 databases, Project environments, and failover, replicas, status and
 operations of TablesDB, VectorsDB and DocumentsDB databases.
 
-Project settings that self-hosted 2.8 does serve (usage monitors, Alerts,
-Organization projects, keys and escalations, video profiles, the Bird
-provider, new OAuth2 providers, the webhook signing secret) are not runtime
-clients: they belong to `awgen` (project settings from the spec), not yet
-built.
+Usage monitors, Alerts, Organization projects, keys and escalations are
+served by self-hosted 2.8 but are project setup, not runtime clients: they
+belong to `awgen` and are not built yet (FRL-792).
 
 ## Not confirmed on a live server
 

@@ -406,7 +406,7 @@ Make these 8 changes? [y/N]
         contains('''
 To change:
   ! + notes.kind: text
-Only with `--allow-delete`, because it loses data or an index:
+Only with `--allow-delete`, because something is lost:
   ! - notes.body: text?, not in the schema
 '''),
       );
