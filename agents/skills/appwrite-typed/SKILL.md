@@ -273,8 +273,8 @@ the generated API already offers starts at step 5.
    you are unsure what moves, then `generate`. A spec error names the key at
    fault, with line and column, and exits 2: fix the spec and run again (a
    clean first pass can reveal errors of the second, against the snapshot).
-   `generate` runs `pub get` and `build_runner` in **every** package of the
-   spec, not only the changed one: tens of seconds per package is expected.
+   `generate` writes and builds only what changed: seconds as a rule, up to a
+   minute or more for the first build of a package. `--rebuild` builds all.
    `--no-build` only for a quick check of the spec; build before analyzing.
    Then run `dart analyze` (or `flutter analyze`) in each changed package and
    in the code that uses it; a removed operation or a renamed query surfaces
@@ -308,7 +308,7 @@ the generated API already offers starts at step 5.
 | Keeping function clients or `AppwriteServer` in a global | the execution key lives one execution | build them per execution (`clients(request)`) |
 | Language features newer than Dart 3.8 in a function or `target: server` package | an Appwrite runtime on Dart 3.8 cannot build it | keep to 3.8 there |
 | Editing a file under a generated `lib/`, or the snapshot | the next `generate` / `pull` deletes the edit | change the spec, or the server and `pull` |
-| `generate --no-build` and stopping there after a change of models | the mapper of each changed model is gone: the package does not compile | run the build (`--only <package>` for one), commit the mapper files |
+| `generate --no-build` and stopping there after a change of models | the mapper of each changed model is gone: the package does not compile | run `generate` without the flag, commit the mapper files |
 | Unquoted `appwrite: 2.8`, or a numeric id unquoted | YAML reads a number (`2.10` becomes `2.1`) | quote it: `"2.8"` |
 
 ## Rules that protect the user

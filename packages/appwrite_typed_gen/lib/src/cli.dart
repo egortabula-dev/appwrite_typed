@@ -2,16 +2,20 @@
 // ignore_for_file: no_adjacent_strings_in_list
 
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:appwrite_typed_gen/src/deploy.dart';
 import 'package:appwrite_typed_gen/src/deploy/functions.dart';
 import 'package:appwrite_typed_gen/src/deploy/manage.dart';
 import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/file_watch.dart';
 import 'package:appwrite_typed_gen/src/generator.dart';
 import 'package:appwrite_typed_gen/src/index_builder.dart';
 import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/init.dart';
+import 'package:appwrite_typed_gen/src/package_builder.dart';
+import 'package:appwrite_typed_gen/src/package_writer.dart';
 import 'package:appwrite_typed_gen/src/preview.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/schema_apply.dart';
@@ -50,7 +54,8 @@ typedef Ask = Future<String?> Function(String question, {bool isSecret});
 /// [out] and [err] take what the commands print, [environment] is where the
 /// API key and the server come from. [color] says whether [err] may be in
 /// color, [colorOut] whether [out] may. [ask] is null when there is nobody to
-/// ask: no command waits for an answer then.
+/// ask: no command waits for an answer then. [run] runs the tools that build
+/// a package, [waitForChange] is what `generate --watch` waits with.
 Future<int> runAwgen(
   List<String> arguments, {
   required StringSink out,
@@ -59,8 +64,12 @@ Future<int> runAwgen(
   bool color = false,
   bool colorOut = false,
   Ask? ask,
+  RunCommand run = runProcess,
+  WaitForChange waitForChange = changedFiles,
 }) async {
-  final runner = _Runner(_Io(out, err, environment, ask, color: colorOut));
+  final runner = _Runner(
+    _Io(out, err, environment, ask, run, waitForChange, color: colorOut),
+  );
   try {
     return await runner.run(arguments) ?? 0;
   } on UsageException catch (error) {
@@ -94,7 +103,9 @@ final class _Io {
     this.out,
     this.err,
     this.environment,
-    this.ask, {
+    this.ask,
+    this.run,
+    this.waitForChange, {
     required this.color,
   });
 
@@ -102,6 +113,8 @@ final class _Io {
   final StringSink err;
   final Map<String, String> environment;
   final Ask? ask;
+  final RunCommand run;
+  final WaitForChange waitForChange;
 
   /// Whether what goes to [out] may be in color.
   final bool color;
@@ -210,11 +223,19 @@ abstract class _SpecCommand extends Command<int> {
         'column.',
   );
 
-  void addBuildFlag() => argParser.addFlag(
-    'build',
-    defaultsTo: true,
-    help: 'Run pub get and build_runner in the generated package.',
-  );
+  void addBuildFlag() => argParser
+    ..addFlag(
+      'build',
+      defaultsTo: true,
+      help:
+          'Run pub get and build_runner in the packages whose dependencies or '
+          'models changed.',
+    )
+    ..addFlag(
+      'rebuild',
+      negatable: false,
+      help: 'Build every package, whether it changed or not.',
+    );
 
   void addStrictFlag() => argParser.addFlag(
     'strict',
@@ -415,52 +436,44 @@ abstract class _SpecCommand extends Command<int> {
   Future<int> generatePackages({bool tellsSchema = true}) async {
     final spec = readSpec();
     if (tellsSchema) tellAheadOfSnapshot(spec);
-    final build = argResults!.flag('build');
+    final isBuilt = argResults!.flag('build');
+    final isAnew = argResults!.flag('rebuild');
+    if (isAnew && !isBuilt) {
+      usageException('`--rebuild` does not go with `--no-build`.');
+    }
     final only = argResults!.options.contains('only')
         ? argResults!.multiOption('only')
         : const <String>[];
-    for (final MapEntry(key: output, value: package) in generateToDisk(
+    final written = generateToDisk(
       specPath,
       onMissingIndexes: tellMissingIndexes,
-      keepModels: !build,
+      isAnew: isAnew,
       only: only.isEmpty ? null : only.toSet(),
-    ).entries) {
-      io.out.writeln('Generated $output');
-      if (!build) continue;
-      for (final command in package.build) {
-        io.out.writeln('Running ${command.join(' ')}');
-        final ProcessResult result;
-        try {
-          result = await Process.run(
-            command.first,
-            command.skip(1).toList(),
-            workingDirectory: output,
-          );
-        } on ProcessException catch (error) {
-          throw GenerationException(
-            'Cannot run `${command.first}` to build $output: '
-            '${error.message}. The package is written; pass `--no-build` to '
-            'stop there.',
-          );
-        }
-        if (result.exitCode != 0) {
-          io.err
-            ..writeln(result.stdout)
-            ..writeln(result.stderr);
-          if (command.contains('pub')) {
-            io.err.writeln(
-              'If pub cannot find appwrite_typed, appwrite_typed_server or '
-              'appwrite_functions_router, they are not on pub.dev yet: in '
-              '$output/pubspec.yaml take them by `path:` or `git:`, then run '
-              '`awgen generate` again. The generator does not rewrite that '
-              'file.',
-            );
-          }
-          return result.exitCode;
-        }
-      }
+    );
+    final width = written.keys.fold(
+      0,
+      (width, output) => math.max(width, p.basename(output).length),
+    );
+    void tell(String output, WrittenPackage package, [Duration? took]) =>
+        io.out.writeln(
+          summaryOf(
+            output,
+            package,
+            width: width,
+            took: took,
+            isLeft: !isBuilt,
+          ),
+        );
+    if (!isBuilt) {
+      written.forEach(tell);
+      return 0;
     }
-    return 0;
+    final due = [
+      for (final MapEntry(key: output, value: package) in written.entries)
+        if (package.needsBuild) p.basename(output),
+    ];
+    if (due.isNotEmpty) io.out.writeln('Building ${due.join(', ')}');
+    return buildPackages(written, run: io.run, err: io.err, onDone: tell);
   }
 }
 
@@ -1721,6 +1734,13 @@ final class _Generate extends _SpecCommand {
             'directory. The others are left as they are.',
       )
       ..addFlag(
+        'watch',
+        negatable: false,
+        help:
+            'Stay, and generate again whenever the spec, its files or the '
+            'snapshot change. Ctrl+C stops it.',
+      )
+      ..addFlag(
         'dry-run',
         negatable: false,
         help: 'List the files a run would change, and write nothing.',
@@ -1758,13 +1778,46 @@ final class _Generate extends _SpecCommand {
   @override
   Future<int> run() async {
     final isCheck = argResults!.flag('check');
+    final isWatch = argResults!.flag('watch');
     if (isCheck || argResults!.flag('dry-run')) {
+      if (isWatch) {
+        usageException('`--watch` writes: it goes without --dry-run, --check.');
+      }
       return _preview(isCheck: isCheck);
     }
     if (argResults!.flag('diff')) {
       usageException('`--diff` goes with `--dry-run` or `--check`.');
     }
-    return generatePackages();
+    return isWatch ? _watch() : generatePackages();
+  }
+
+  /// Generates, and again after every change, until there is no more to wait
+  /// for.
+  Future<int> _watch() async {
+    var paths = {specPath};
+    while (true) {
+      // Before the run: what changes meanwhile is for the next one.
+      var since = statesOf(paths);
+      try {
+        final read = {specPath};
+        final spec = readProjectSpec(specPath, onRead: read.add);
+        paths = {...read, snapshotFile(spec).path};
+        since = {...statesOf(paths), ...since}
+          ..removeWhere((path, _) => !paths.contains(path));
+        await generatePackages();
+      } on GenerationException catch (error) {
+        io.err.writeln(renderProblems(error.problems));
+      } on FileSystemException catch (error) {
+        io.err.writeln('${error.message}: ${error.path}');
+      }
+      final root = p.dirname(specPath);
+      String shown(Iterable<String> paths) =>
+          [for (final path in paths) p.relative(path, from: root)].join(', ');
+      io.out.writeln('Watching ${shown(paths)}. Ctrl+C stops.');
+      final changed = await io.waitForChange(since);
+      if (changed.isEmpty) return 0;
+      io.out.writeln('\nChanged: ${shown(changed)}');
+    }
   }
 
   /// Prints what a run would change. Returns the exit code.

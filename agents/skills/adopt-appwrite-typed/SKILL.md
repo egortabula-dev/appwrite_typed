@@ -242,8 +242,8 @@ Read README section «Как пользоваться» for what it does. What m
   under a new name, migrate, then delete the old package. If the user wants
   the old name, generate into it only once the old code is committed and
   nothing in it is still needed.
-- **It runs `flutter pub get` and `build_runner`** in each package, about half
-  a minute per package. `--no-build` skips that and leaves the package without
+- **It runs `flutter pub get` and `build_runner`** in each package whose models
+  or dependencies changed; the first build of one may take a minute or more. `--no-build` skips that and leaves the package without
   its `*.mapper.dart` files, so it does not compile; use it only to see spec
   errors quickly.
 - **`generate --dry-run` shows what a run would do first**, and writes nothing;

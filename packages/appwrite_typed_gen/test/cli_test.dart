@@ -133,7 +133,7 @@ void main() {
       '../../examples/orders/schema.snapshot.json',
     ).copySync(p.join(directory.path, 'schema.snapshot.json'));
     expect(await awgen(['generate', '--no-build', '--spec', path]), 0);
-    expect('$out', contains('Generated '));
+    expect('$out', contains('files changed, not built'));
     expect(
       File(
         p.join(directory.path, 'orders_client', 'pubspec.yaml'),

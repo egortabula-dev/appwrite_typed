@@ -65,7 +65,7 @@ Read a generated `pubspec.yaml` first: it is the truth for versions.
   settings differ from theirs, exclude those directories.
 - **`generate --no-build`** keeps the `*.mapper.dart` of the models that came
   out the same and removes the others: a package whose models changed does
-  not compile until `dart run build_runner build` runs in it. `dart analyze`
+  not compile until the next `generate` builds it. `dart analyze`
   of a *dependent* package stays green; only tests or a build show it.
 - **Generated files carry `// dart format off`**, so the app's format check
   passes on them whatever its Dart version.

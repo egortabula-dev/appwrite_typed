@@ -668,12 +668,12 @@ void main() {
       );
     });
 
-    test('without a build, keeps the models build_runner wrote for files '
+    test('keeps the models build_runner wrote for files '
         'that did not change', () {
       // Arrange
       final spec = specFile(_reports);
       final output = p.join(directory.path, 'reports_function');
-      final package = generateToDisk(spec)[output]!;
+      final package = generateToDisk(spec)[output]!.package;
       // What build_runner would write next to each model.
       final models = [
         for (final path in package.files.keys)
@@ -701,7 +701,7 @@ void main() {
       );
 
       // Act
-      generateToDisk(spec, keepModels: true);
+      generateToDisk(spec);
 
       // Assert
       expect(report.readAsStringSync(), contains('// built from'));
