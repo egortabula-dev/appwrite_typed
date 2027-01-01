@@ -375,9 +375,14 @@ abstract class _SpecCommand extends Command<int> {
       for (final path in pulled.missingVectors) 'the vector collection `$path`',
     ];
     if (absent.isNotEmpty) {
+      final pending = notAppliedYet(spec, null);
+      final isPending = absent.every(pending.contains);
       throw GenerationException(
         '${environment.label}the server does not have ${absent.join(', ')}, '
-        'which the spec names. Nothing was written.',
+        'which the spec names. Nothing was written.'
+        '${isPending ? ' The `schema` of the spec has '
+                  '${absent.length == 1 ? 'it' : 'them'}: `awgen apply` '
+                  'makes ${absent.length == 1 ? 'it' : 'them'}.' : ''}',
       );
     }
     final content = pulled.snapshot.toJson();
@@ -423,14 +428,18 @@ abstract class _SpecCommand extends Command<int> {
     return changed;
   }
 
+  static const _applyThenGenerate =
+      'Run `awgen apply` to create them, then `awgen generate`.';
+  static const _indexesThenSync =
+      'Run `awgen indexes` to create them, then `awgen sync`.';
+
   /// Warns about the indexes the queries lack, or fails with `--strict`.
   void tellMissingIndexes(List<MissingIndex> missing) {
     final text =
         'the snapshot has no index for some queries, so the server looks '
         'through the whole table for them:\n'
         '${missing.map((index) => '  $index\n').join()}'
-        'Run `awgen ${_hasDeclaredSchema ? 'apply' : 'indexes'}` to create '
-        'them, then `awgen sync`.';
+        '${_hasDeclaredSchema ? _applyThenGenerate : _indexesThenSync}';
     if (argResults!.flag('strict')) {
       throw GenerationException(
         'With `--strict`: $text\nNothing was generated.',
@@ -463,7 +472,7 @@ abstract class _SpecCommand extends Command<int> {
       'differs from it:\n'
       '${lines.join()}'
       'Run `awgen apply` to bring the schema to the server, then `awgen '
-      'sync`.',
+      'generate`.',
     );
   }
 
@@ -1337,16 +1346,43 @@ final class _Pull extends _SchemaCommand {
         'buckets.',
       );
     }
+    // The tables are those of the database of the spec. A server may hold
+    // the vector collections of other apps too: only the ones a package
+    // names are taken, and the others are told.
+    final leftOut = <String>[];
     try {
+      final named = {
+        for (final (:database, :id) in spec.vectorCollections) '$database/$id',
+      };
+      final all = await ServerState.vectorsOf(source, [
+        for (final database in await source.vectorDatabases())
+          database[r'$id'] as String,
+      ]);
+      final taken = <String, ServerVectorDatabase>{};
+      for (final database in all.values) {
+        final own = <String, ServerVectorCollection>{};
+        for (final MapEntry(key: id, value: collection)
+            in database.collections.entries) {
+          final path = '${database.id}/$id';
+          if (named.contains(path)) {
+            own[id] = collection;
+          } else {
+            leftOut.add(path);
+          }
+        }
+        if (own.isEmpty) continue;
+        taken[database.id] = ServerVectorDatabase(
+          id: database.id,
+          settings: database.settings,
+          collections: own,
+        );
+      }
       state = ServerState(
         tables: state.tables,
         buckets: state.buckets,
         hasDatabase: state.hasDatabase,
         databaseName: state.databaseName,
-        vectors: await ServerState.vectorsOf(source, [
-          for (final database in await source.vectorDatabases())
-            database[r'$id'] as String,
-        ]),
+        vectors: taken,
       );
     } on ServerRefusal catch (refusal) {
       // A server may have no VectorsDB at all.
@@ -1402,6 +1438,13 @@ final class _Pull extends _SchemaCommand {
         ].join(', '),
       )
       ..writeln('Added `schema: $path` to $specPath');
+    if (leftOut.isNotEmpty) {
+      io.out.writeln(
+        'Vector collections of the server that no package of the spec names '
+        'are not in the schema: ${leftOut.join(', ')}. Add one with `awgen '
+        'pull --schema --add <database>/<collection>`.',
+      );
+    }
     if (moves.isNotEmpty) {
       io.out
         ..writeln(
@@ -1638,6 +1681,7 @@ final class _Check extends _SpecCommand {
                 apiFor(environment),
                 environment: environment.name,
                 variables: io.environment,
+                isLookOnly: true,
               );
         function = [
           if (hasAuth)
@@ -2696,6 +2740,7 @@ final class _Apply extends _SpecCommand {
             environment: environment.name,
             variables: io.environment,
             sendSecrets: options.flag('send-secrets'),
+            isLookOnly: options.flag('dry-run'),
           );
     final steps = <ServerStep>[...?planned?.steps, ...?project?.steps];
     project?.notes.forEach(io.out.writeln);

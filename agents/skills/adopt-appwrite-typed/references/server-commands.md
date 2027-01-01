@@ -430,9 +430,9 @@ An app that already has its tables needs no `schema`. When the user wants the
 server described in the repository, `awgen pull --schema` writes it from what
 is there, and `apply --dry-run` right after it must say there is nothing to
 change (an index the server failed to build is the exception: it is listed as
-to delete). The file holds every table, bucket and vector collection of the
-server: delete what this app does not own, `apply` never touches what the
-schema lacks.
+to delete). The file holds every table and bucket of the server, and the
+vector collections the packages name: delete a table this app does not own,
+`apply` never touches what the schema lacks.
 
 The same goes for the settings of the project (platforms, sign-in, mail,
 webhooks, providers): only when the user wants them in the repository,

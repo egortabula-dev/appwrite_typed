@@ -667,6 +667,33 @@ Take it into the schema? [y/N]
         expect('$err', contains('has `extra` already'));
       });
 
+      test(
+        'generate and pull name apply for a table not applied yet',
+        () async {
+          writeSpec('''
+$package
+tables: {notes: {}, reactions: {}}
+schema:
+$schema    reactions:
+      columns: {kind: varchar(20)}
+''');
+          expect(await awgen(['generate', '--no-build']), 2);
+          expect(
+            '$err',
+            allOf(
+              contains(
+                'the table `reactions` is in the `schema` of the spec and not '
+                'in the schema snapshot',
+              ),
+              contains('Run `awgen apply`, then `awgen generate`.'),
+              isNot(contains('Pull the schema again')),
+            ),
+          );
+          expect(await awgen(['pull']), 2);
+          expect('$err', contains('`awgen apply` makes it.'));
+        },
+      );
+
       test('what a table not applied yet has is never taken away', () async {
         const reactions = '''
     reactions:
@@ -990,9 +1017,24 @@ ${spec}schema:
     test('the first schema has the vector collections', () async {
       writeVectors('{dimension: 4, indexes: [hnsw_cosine]}');
       await awgen(['apply', '--yes']);
+      // A collection of another app, which no package of the spec names.
+      server._vectors(
+        'POST',
+        ['search', 'collections'],
+        {'collectionId': 'other', 'name': 'Other', 'dimension': 3},
+      );
       writeSpec(spec);
       expect(await awgen(['pull', '--schema']), 0, reason: '$err');
-      expect('$out', contains('1 vector collections'));
+      expect(
+        '$out',
+        allOf(
+          contains('1 vector collections'),
+          contains(
+            'that no package of the spec names are not in the schema: '
+            'search/other. Add one with',
+          ),
+        ),
+      );
       expect(
         file('schema.yaml').readAsStringSync(),
         endsWith('''
