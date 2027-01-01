@@ -197,7 +197,7 @@ Object indexValue(ServerIndex index) {
   final schema = index.schema;
   final columns = [
     for (final column in schema.columns)
-      schema.descending.contains(column) ? '$column desc' : column,
+      if (schema.descending.contains(column)) '$column desc' else column,
   ];
   if (index.lengths.isNotEmpty) {
     return _Flow({
@@ -437,12 +437,11 @@ String takeIntoSchema(
         final listed = [
           for (final index in own) '${index.schema} ${index.lengths}',
         ];
-        final gone = [
-          for (final other in steps.takeWhile((other) => other != step))
-            if (other is AddIndex && other.tableId == tableId)
-              '${other.index} ${other.lengths}',
-        ];
-        gone.forEach(listed.remove);
+        for (final other in steps.takeWhile((other) => other != step)) {
+          if (other is AddIndex && other.tableId == tableId) {
+            listed.remove('${other.index} ${other.lengths}');
+          }
+        }
         final i = listed.indexOf('$index $lengths');
         if (i < 0) break;
         if (at(path) case YamlList(length: 1)) {
