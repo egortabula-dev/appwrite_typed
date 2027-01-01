@@ -34,8 +34,9 @@ its own checkout, called `<AWT>` below.
 2. Confirm `<AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart`
    exists. If not, ask the user for the checkout path; do not clone anything.
 3. Make sure the checkout is at the release you move to:
-   `git -C <AWT> describe --tags` (the cores are tagged `vX.Y.Z`, the packages
-   for functions `<package>-vX.Y.Z`). `appwriteServerVersion` in
+   `git -C <AWT> describe --tags --match 'v[0-9]*'` (the cores are tagged `vX.Y.Z`, the packages
+   for functions `<package>-vX.Y.Z`); `awgen --version` prints the version of
+   awgen itself. `appwriteServerVersion` in
    `<AWT>/packages/appwrite_typed_gen/lib/src/generator.dart` names its
    Appwrite line. If it is behind, ask the user before you
    pull or check out another tag.

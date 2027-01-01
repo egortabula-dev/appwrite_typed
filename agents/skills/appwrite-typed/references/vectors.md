@@ -59,7 +59,8 @@ packages:
   server into the snapshot and `awgen check` reports when it changed. Databases,
   collections and indexes are created by `awgen apply` from `schema.vectors`
   of the spec ([spec.md](spec.md#the-server-in-the-spec-schema)) or in the
-  console.
+  console. A new collection of `schema.vectors` goes into the package in the
+  same edit; `apply` puts it into the snapshot, then `generate`.
 - Example: `examples/catalog/appwrite_typed.yaml`, generated
   `examples/catalog/products_client/lib/src/product_hints_client.dart` and
   `examples/catalog/products_server/lib/src/product_hints_client.dart`
@@ -385,13 +386,15 @@ TaskEither<SaveHintFailure, ProductHintDocument> saveHint(ProductHint hint) =>
 - Cursor paging and `orderBy` in `nearest`: use `offset`.
 - Realtime events of VectorsDB documents: not implemented (whether the
   server sends them on `vectorsdb.*` channels is unverified).
-- `createQuery` (the list as a POST for very long filters): not implemented.
 - Creating databases, collections, indexes from app code: `awgen apply` or the
   console does it; `pull` snapshots
   them.
-- Bulk document operations (`createDocuments`, `upsertDocuments`,
-  `updateDocuments`, `deleteDocuments`): not implemented; use a transaction
-  `commit` for several writes.
+- Bulk document operations in a Flutter package: `bulk` is of a server
+  client only; use a transaction `commit` for several writes.
+- An index of vectors longer than 2000 numbers: the server cannot build it,
+  and awgen rejects `hnsw_*` in `schema` for such a collection. `nearest`
+  then compares with every document; where the collection will be large,
+  prefer a model that gives 2000 numbers or fewer.
 - A row of a table and a vector document in one transaction: impossible on
   the server.
 - Embeddings on Flutter: server only.

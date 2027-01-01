@@ -28,6 +28,7 @@ of the adoption skill; this file does not repeat it.
 - [Settings of the project](#settings-of-the-project)
 - [indexes](#indexes)
 - [deploy](#deploy)
+- [rollback](#rollback)
 - [Environments and `pullFrom`](#environments-and-pullfrom)
 - [The API key](#the-api-key)
 - [Exit codes](#exit-codes)
@@ -79,7 +80,7 @@ Commands and what they touch:
 | `pull` | reads | yes | the snapshot and the schema for the editor |
 | `sync` | reads | yes | snapshot, then what `generate` writes |
 | `check` | reads | yes | nothing |
-| `apply` | **writes** (tables, columns, indexes, buckets) | yes | the snapshot, when the server is the one it is pulled from |
+| `apply` | **writes** (tables, columns, indexes, buckets, vector collections, settings of the project) | yes | the snapshot, when the server is the one it is pulled from |
 | `indexes` | **writes** (creates indexes) | yes | nothing |
 | `deploy` | **writes** (functions) | yes | nothing |
 | `rollback` | **writes** (the active deployment of a function) | yes | nothing |
@@ -97,8 +98,12 @@ project and what will change.
 | the spec now names a table, bucket or vector collection not in the snapshot | `sync` (or `pull` then `generate`) |
 | a column, table, index or enum on the server | `sync` |
 | `schema` of the spec | `apply --dry-run`, show it, `apply` (asks), then `generate` |
+| a new table or vector collection, with `schema` in the spec | write it in `schema` and in the package at once, then as the row above. Before `apply`, `generate` stops: the table is not in the snapshot yet |
 | the server, in the console, and the spec has a `schema` | `pull --schema` (asks), then `generate` |
-| `settings` of the spec | `apply --only settings --dry-run`, show it, `apply` (asks) |
+| `settings` of the spec | `generate --dry-run` checks what you wrote; `apply --only settings --dry-run`, show it, `apply` (asks) |
+| a secret of `settings` (rotated) | set the variable, `apply --only settings --send-secrets` (asks) |
+| several environments | one at a time: `apply --dry-run --env dev`, `apply --env dev`, `check --env dev`, then the same for the next |
+| a deploy broke a function | `rollback --dry-run`, show it, `rollback` (asks); then fix the package |
 | a query that needs an index | `indexes` (asks), then `sync`; with the table in `schema`: `apply`, then `generate` |
 | a function's code or `deploy` settings | `deploy` (asks) |
 | want to know what a spec edit moves | `generate --dry-run --diff` |
@@ -268,9 +273,18 @@ has something for. They come from the list of keys when the key has
 `keys.read`; of another key the scopes to read are tried by harmless `GET`
 requests, and the ones to write cannot be told (`!`, not an error).
 
+Its parts are Spec, Tools, Snapshot, Packages and Server. What it cannot
+tell: why `pub get` failed (it does not run it; read the output of `pub get`
+and [Common failures](#common-failures)), and anything of the key while
+neither the spec nor `APPWRITE_ENDPOINT` names a server (`!`). Without
+`--offline` it reads the server, so the rule of asking first holds; on a
+machine without Flutter `cannot run flutter` is always `✗`.
+
 The Flutter and the Dart a build uses, here and in `generate`:
 `AWGEN_FLUTTER_ROOT`, else `.fvm/flutter_sdk` above the package, else `PATH`.
-A `.fvmrc` without `.fvm/flutter_sdk` stops the build.
+A `.fvmrc` without `.fvm/flutter_sdk` stops the build, and only the build:
+`generate --check`, `--dry-run` and `--no-build` need no Flutter, so a CI
+check works without `fvm install`.
 
 ## init
 
@@ -384,7 +398,10 @@ there is nothing to apply.
 | `--send-secrets` | send every secret of `settings` anew |
 | `--allow-delete` | also delete columns and indexes the schema does not have, narrow a column (`size`, `min`, `max`, enum values), and make a vector collection with another `dimension` anew, **without its documents** |
 | `--allow-breaking` | do not ask about changes marked `!`; needed for them with `--yes` |
-| `--yes`, `-y` | do not ask; without a terminal and without it the command changes nothing and exits 2 |
+| `--yes`, `-y` | do not ask; without a terminal and without it the command changes nothing and exits 2. With a line marked `!` and no `--allow-breaking` it changes nothing either, and exits 2 |
+
+Without `--allow-delete` the lines under "Only with `--allow-delete`" are
+left undone and the rest is made.
 
 ```text
 $ awgen apply --dry-run
@@ -399,6 +416,8 @@ Only with `--allow-delete`, because something is lost:
 - Run `--dry-run`, show the user the list with the endpoint and project, and
   apply after their yes. Ask separately before `--allow-delete` and
   `--allow-breaking`, naming each such line.
+- The list names a new column by its type alone, and a new table without its
+  permissions: show the user the text of the schema with it.
 - It also creates the indexes the queries of the spec need.
 - It never touches a table, bucket or vector collection the schema lacks and never deletes a
   column to make it anew. Another type, list or not, `encrypt`, or another
@@ -420,7 +439,10 @@ silently:
   `--add <database>/<collection>`.
 - On a spec without `schema`, `pull --schema` writes `schema.yaml` with every
   table, bucket and vector collection of the server, adds `schema: schema.yaml` to the spec, and
-  lists what can now be removed from the packages.
+  lists what can now be removed from the packages. Delete from the file what
+  this app does not own (tables and vector collections no package names).
+  `apply --dry-run` right after it has nothing to change, except an index the
+  server failed to build, which it lists as to delete.
 
 `generate` warns when the schema is ahead of the snapshot, and `check`
 compares every server with the schema too.
@@ -444,10 +466,27 @@ use it.
   from the server and `settings: settings.yaml` into the spec, with
   `{env: ...}` for every secret, and lists those variables. `apply --dry-run`
   right after it has nothing to change.
-- Scopes, `.read` and `.write`, for the sections written: `project`,
-  `platforms`, `keys`, `project.oauth2`, `project.policies`, `mocks`,
-  `templates`, `webhooks`, `rules`, `providers`, `topics`, `teams`,
-  `project.videos.profiles`, `monitors`.
+- A variable of `{env: NAME}` that is not set stops `apply` and `check`
+  before anything is changed, exit 2; a secret's only when the secret is
+  sent. With `--send-secrets` every secret is sent, so every such variable
+  has to be set. To rotate one secret: the user sets its variable, then
+  `apply --only settings --send-secrets --dry-run`, show it, and the same
+  without `--dry-run`.
+- Scopes for the sections written, `.read` and `.write` for `apply`, `.read`
+  for `check`:
+
+  | Section | Scope |
+  |---|---|
+  | `platforms` | `platforms` |
+  | `auth.oauth2` | `project.oauth2` |
+  | `auth.policies` | `project.policies` |
+  | `auth.mockPhones` | `mocks` |
+  | `mail.templates` | `templates` |
+  | `domains` | `rules` |
+  | `messaging.providers`, `messaging.topics` | `providers`, `topics` |
+  | `videoProfiles` | `project.videos.profiles` |
+  | `keys`, `webhooks`, `teams`, `monitors` | the same name |
+  | the rest: `auth.methods`, `mail.smtp`, `variables`, `api`, `project` | `project` |
 - Server 2.8.2: `host` and `secure` of SMTP can be replaced but not cleared;
   letters need SMTP on, and the default letter comes back only in the console.
 
@@ -496,7 +535,7 @@ settings, scopes, variables, uploads the code and waits for the build.
 | `--env-file <path>` | `KEY=value` lines with values of the function's `env`; the process environment wins (repeatable) |
 | `--dry-run` | show what would change, write nothing (needs `functions.read` only) |
 | `--force` | upload the code even if unchanged |
-| `--delete <id>` | instead of deploying, delete this function with its deployments, variables and executions (repeatable); asks, `--yes` does not. Only one `awgen` deployed and the spec does not have |
+| `--delete <id>` | instead of deploying, delete this function with its deployments, variables and executions (repeatable). Only a function that `awgen` deployed and the spec no longer has. It asks; `--yes` skips the question; without a terminal and without `--yes` nothing is deleted, exit 2. With `--dry-run` it only lists |
 
 Variable values never live in the spec; a required variable without a value
 fails before any write. Secrets (`secret: true`) are never printed. A failed
@@ -506,15 +545,33 @@ before any write and names those it has. Functions `awgen` deployed that are
 not in the spec are named after the run and left alone: another spec may own
 them, so ask the user before `--delete`, which cannot be undone.
 
-`awgen rollback [--function <id>] [--to <deployment>]` makes the deployment
-built before the active one (or the named one) run again, with the variables
-it was built with; settings and scopes stay. `--dry-run` lists them, `--yes`
-does not ask. The next `deploy` uploads the code of the package again, so fix
-the package too.
-
 Ask before every run, naming the project, the
 functions and what changes; `--dry-run` shows that. Full rules (code upload,
 versions, scopes, `execute`): [functions.md](functions.md).
+
+## rollback
+
+Makes an earlier deployment of a function run again, when a deploy broke it.
+
+| Flag | Meaning |
+|---|---|
+| `--env <name>`, `-e` | required with `environments` |
+| `--function <id>`, `-f` | the function; may be left out when the spec deploys one |
+| `--to <deployment>` | the deployment to run; the one built before the active one when left out |
+| `--dry-run` | list the deployments, change nothing (needs `functions.read` only) |
+| `--yes`, `-y` | do not ask |
+
+- Only for a function this spec deploys (it has `package`), or
+  `appwrite-typed-auth`. Another one is refused with the list of the known;
+  the user activates its deployment in the console.
+- Run `--dry-run`, show the list with the endpoint and project, and after the
+  user's yes pass the id they saw: `rollback --function <id> --to <id> --yes`.
+- The deployment runs with the variables it was built with. Settings and
+  scopes stay as the last `deploy` left them.
+- Tell the user what is left to do: the next `deploy` uploads the code of the
+  package again, so the package has to be fixed or reverted first, also where
+  CI deploys; what the broken version wrote is not undone; `check` shows a
+  difference until a fixed version is deployed.
 
 ## Environments and `pullFrom`
 
@@ -530,8 +587,8 @@ For a spec with `environments` (see
 
 `--env` on a spec without `environments` is an error. An unknown name lists
 the known ones. When `check` finds that a non-`pullFrom` environment differs,
-that environment has to catch up (via the console, `indexes --env`,
-`deploy --env`); `sync` regenerates only from `pullFrom`.
+that environment has to catch up (`apply --env` when the spec has `schema`
+or `settings`, else the console and `indexes --env`; `deploy --env`); `sync` regenerates only from `pullFrom`.
 
 ## The API key
 
@@ -553,7 +610,7 @@ Scopes:
 | vector collections in the spec | also `vectorsdb.collections.read` |
 | `check` with functions or a sign-in provider via the function | also `functions.read` |
 | `init` | `tables.read`, `columns.read`; `databases.read` unless `--database`; `buckets.read` |
-| `apply` | `databases`, `tables`, `columns`, `indexes`, and `buckets` when the schema has them, each `.read` and `.write`; `rows.read` |
+| `apply` | `databases`, `tables`, `columns`, `indexes`, and `buckets` when the schema has them, each `.read` and `.write`; `rows.read`. With vector collections also `vectorsdb`, `vectorsdb.collections`, `vectorsdb.indexes`. With `settings`: [the scopes of its sections](#settings-of-the-project) |
 | `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
 | `rollback`, `deploy --delete` | `functions.read`, `functions.write` |
 | `deploy` | `functions.read`, `functions.write`, and the scopes the functions get (`--dry-run`: `functions.read`) |
@@ -612,7 +669,9 @@ details in
 |---|---|---|
 | `Cannot open file: appwrite_typed.yaml` | no spec in the working directory | `cd` to it or pass `--spec` |
 | `appwrite_typed.yaml:L:C: ...` with a caret and `Did you mean ...` | spec error | fix all listed; a second pass may list more; [spec.md](spec.md#what-the-generator-rejects) |
-| `Table ... is in the spec but not in the schema snapshot. Pull the schema again.` | spec names a table not pulled | `sync` |
+| `Table ... is in the spec but not in the schema snapshot. Pull the schema again.` | spec names a table not pulled | `sync`; a new table of `schema` is not on the server yet: `apply`, then `generate` |
+| `... is read from `NAME`, which is not set.` | a value of `settings` written as `{env: NAME}` | the user sets `NAME` (or `NAME_<ENV>`); never ask for the value |
+| `... is not on the server, and to make it ... are needed` | an entry of `settings` without its needed fields, often one written for another environment alone | give the fields for this environment too |
 | `No schema snapshot at <path>` | never pulled | `pull` (asks the user first) |
 | `Set the APPWRITE_API_KEY... environment variable ...` | no key | [the API key](#the-api-key) |
 | `To read the schema from the server the spec needs: endpoint, project, database.` | spec incomplete | fill from the app code or the variables |
@@ -622,14 +681,14 @@ details in
 | `The spec is for awgen ..., and this is awgen ...` | the key `awgen` of the spec | run the version it wants, see [Invoking it](#invoking-it) |
 | `... .fvmrc says the project has its own Flutter, and ... is not there` | FVM has not installed it | the user runs `fvm install`, or sets `AWGEN_FLUTTER_ROOT` |
 | `Warning: the snapshot has no index for some queries ...` | missing indexes | `indexes`, then `sync`; or leave it for tiny tables |
-| `The spec has several environments: say which one with --env <name>` | `indexes`/`deploy` without `--env` | pass `--env` |
+| `The spec has several environments: say which one with --env <name>` | `apply`, `indexes`, `deploy` or `rollback` without `--env` | pass `--env` |
 | `awgen 3.0.0: internal error. This is a bug in awgen` | generator bug | report the command and spec |
 
 ## Not supported / limits
 
 - Only `apply`, `indexes`, `deploy` and `rollback` write to the server. What
-  the `schema` of the spec does not hold is changed in the console, then
-  `sync`.
+  the `schema` and the `settings` of the spec do not hold is changed in the
+  console; after a change of a table, `sync`.
 - `pull`/`sync` against an environment other than `pullFrom`: change
   `pullFrom` in the spec instead (and know the packages follow it).
 - `generate` does not delete the directory of a package removed from the

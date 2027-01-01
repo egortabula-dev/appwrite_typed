@@ -208,7 +208,7 @@ table of contents.
 | Task | Read |
 |---|---|
 | Add or change a table, operation, named query, filter, sort, `where`, `columns`, slice, relation, custom column type, index, environment; understand a spec error | [spec.md](references/spec.md) |
-| Run `generate`, `pull`, `sync`, `check`, `indexes`, `deploy`, `init`; CI checks; where generated packages get `appwrite_typed` from | [cli.md](references/cli.md) |
+| Run `generate`, `pull`, `sync`, `check`, `apply`, `indexes`, `deploy`, `rollback`, `doctor`, `init`; CI checks; where generated packages get `appwrite_typed` from | [cli.md](references/cli.md) |
 | Read, list, page, create, update, upsert, increment, delete rows; relations; aggregations; transactions; row permissions; bulk writes on the server | [tables.md](references/tables.md) |
 | Watch rows live; reconnects and missed events; team, account and execution events; Presence | [realtime.md](references/realtime.md) |
 | Sign-in and sign-up of every kind, auth state stream, `AuthStore`, sessions, several accounts on one device, JWT, MFA, passkeys, OAuth, identities, verification, recovery, prefs and labels | [auth.md](references/auth.md) |
@@ -232,6 +232,10 @@ Frequent tasks, straight to the section:
 | Show the author's name with each post | [spec.md, relations](references/spec.md#what-to-read-from-related-rows-relations) |
 | Find a row by a unique column, or read-or-create it | [spec.md, `by` and `orCreate`](references/spec.md#one-row-by-a-unique-column-by-orcreate) |
 | A column was added or changed on the server | [cli.md, pull and sync](references/cli.md#pull-and-sync) |
+| A new table or column, with `schema` in the spec | [spec.md, `schema`](references/spec.md#the-server-in-the-spec-schema), then [cli.md, apply](references/cli.md#apply-and-the-schema-in-the-spec) |
+| A platform, sign-in method, webhook or monitor, with `settings` in the spec | [spec.md, `settings`](references/spec.md#the-project-in-the-spec-settings) |
+| A deploy broke a function | [cli.md, rollback](references/cli.md#rollback) |
+| A command fails and the cause is unclear | [cli.md, doctor](references/cli.md#doctor) |
 | Count, sum or group rows | [tables.md, Aggregations](references/tables.md#aggregations) |
 | A counter, or a change two users must not lose | [tables.md, Counters](references/tables.md#counters-increment--decrement) and the section after it |
 | Several writes, all or nothing | [tables.md, Transactions](references/tables.md#transactions) |
@@ -263,8 +267,10 @@ the generated API already offers starts at step 5.
    workaround from "Generated or hand-written?" before writing code.
 2. **Check the server has it.** The snapshot lists the tables, columns,
    indexes and buckets. A column the spec needs but the snapshot lacks means
-   the server must change first, and that is the user's console, not yours;
-   then `pull`. Function routes, `structs` and `env` are not server schema:
+   the server must change first. With `schema` in the spec: write it there,
+   `awgen apply --dry-run`, show it, and `apply` after the user's yes; the
+   snapshot follows. Without: that is the user's console, not yours; then
+   `pull`. Function routes, `structs` and `env` are not server schema:
    the spec alone defines them, so skip this step for them (a table or bucket
    in the function's `uses` still needs it).
 3. **Edit `appwrite_typed.yaml`.** Follow the nearest example in
@@ -315,9 +321,11 @@ the generated API already offers starts at step 5.
 
 - **The server is the user's.** `pull`, `check`, `sync` and `init` read it
   with an API key: ask once before the first such command in a session.
-  `deploy` and `indexes` change it: ask each time, saying what will change on
-  which project. Creating tables, columns, buckets, permissions or keys is
-  done in the console by the user; tell them exactly what is needed.
+  `apply`, `deploy`, `indexes` and `rollback` change it: ask each time,
+  saying what will change on which project. Without `schema` in the spec,
+  creating tables, columns, buckets and permissions is done in the console
+  by the user, and without `settings` the setup of the project is; an API key
+  is always made there. Tell them exactly what is needed.
 - **No secret reaches the transcript or a file.** The key lives in
   `APPWRITE_API_KEY` in the user's environment or the CI secret store. Check
   it is set with `[ -n "$APPWRITE_API_KEY" ] && echo set`, never by printing

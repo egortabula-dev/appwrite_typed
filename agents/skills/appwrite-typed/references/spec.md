@@ -928,6 +928,24 @@ schema:
   out (`permissions`, `rowSecurity`, `enabled`, a bucket setting) stays as it
   is on the server; `permissions: {}` is none.
 - List every column of a table: one that is missing is shown as to delete.
+  The same for `indexes`, of a table and of a vector collection: the list is
+  complete, also when the key is left out. An index of the server that is not
+  written and serves no query is shown as to delete (`--allow-delete`).
+- **A new table**: write it in `schema` and, if it gets a client, under
+  `tables` of the package, in one edit. Then `apply`, which puts it into the
+  snapshot, then `generate`. Until `apply` has run, `generate` stops with
+  `Table ... is in the spec but not in the schema snapshot. Pull the schema
+  again.`: here a pull cannot help, `apply` does. Do not comment the client
+  out meanwhile: `apply --dry-run` works with it. The same for a new vector
+  collection.
+- A table that a table of a package points at, or gets a `twoWay` key from,
+  has to be under `tables` of that package too (`client: false` is enough),
+  or `apply` stops with `Column ... points at table ..., which is not in the
+  spec`.
+- `renamedFrom` may stay after the rename is made: `apply` then does nothing.
+  Remove it when every environment has the new key.
+- A separate `schema.yaml` gets the editor's hints from the first line
+  `# $schema: ./appwrite_typed.schema.json#/$defs/schema`.
 - Vector collections: `dimension` (required, up to 16000) is that of the
   embedding model; also `name`, `description`, `enabled`, `permissions`,
   `documentSecurity`. Indexes: `hnsw_cosine`, `hnsw_dot`, `hnsw_euclidean` for
@@ -940,7 +958,12 @@ schema:
   [`settings`](#the-project-in-the-spec-settings).
 
 Do not add `schema` unasked to a spec whose tables are kept in the console;
-`awgen pull --schema` writes it when the user wants it.
+`awgen pull --schema` writes it when the user wants it. Do not write a table
+or collection that is already on the server from memory either: the command
+takes it from the server (`--add <id>` for one more). It writes every table,
+bucket and vector collection of the server, also the ones no package names:
+delete from the file what this app does not own, `apply` never touches what
+the schema lacks.
 
 ## The project in the spec: `settings`
 
@@ -983,14 +1006,31 @@ settings:
 
 - Also: `project.labels`, `project.prefs` (any JSON), `api.services`,
   `videoProfiles`, `platforms.apple`, `.linux`, `.windows`. Every name and
-  field is as the API has it; `spec.schema.json` lists them all, and a wrong
-  one is an error that lists the known ones.
+  field is as the API has it. `$defs.settings` of the project's
+  `appwrite_typed.schema.json` lists them all (search it for one name, do not
+  read it whole), and a wrong one is an error that lists the known ones.
+- `generate` validates `settings` too, without a server: the way to check
+  what you wrote. It does not tell that a field needed to make something new
+  is missing (`url` of a webhook); `apply --dry-run` does.
 - **A secret is written only as `{env: NAME}`**; as text it is an error. Any
   other value may be `{env: NAME}` too. With environments `NAME_<ENV>` is
-  read first, then `NAME`.
+  read first, then `NAME`. A variable that is not set stops `apply` and
+  `check` before anything is changed (`... is read from `NAME`, which is not
+  set`, exit 2), a secret's only when the secret is really sent. So a value
+  that is no secret is better written as text.
 - `{dev: ..., prod: ...}` gives each environment its own; one that is left
-  out is not touched there. `{file: path}` reads a text from a file,
-  relative to the spec.
+  out is not touched there. It stands in place of one value, or of a whole
+  list of `platforms.<kind>`, `auth.mockPhones` and `domains`.
+- An entry of the other lists (a webhook, a variable, a provider, a topic, a
+  monitor) is there on every environment; only its fields can differ. One
+  that every field of is written for `prod` alone stops `apply --env dev`:
+  `... is not on the server, and to make it `url` ... are needed`. Give the
+  other environment values of its own, or `enabled: {dev: false, prod: true}`
+  where the entry has `enabled`.
+- `{file: path}` reads a text from a file, relative to the spec. The file has
+  to be there: every command that reads the spec opens it.
+- Row events of a webhook: `databases.<database>.tables.<table>.rows.*.create`
+  (`update`, `delete`), see [functions.md](functions.md).
 - **A written list is complete**: `platforms.<kind>`, `auth.mockPhones`,
   `variables`, `webhooks`, `domains`, `messaging.providers`,
   `messaging.topics`, `videoProfiles`, `monitors`. What the server has besides is shown
@@ -1002,11 +1042,16 @@ settings:
 - `monitors` are those of usage: `when` is a metric, `>`, `>=`, `<` or `<=`
   and a number (sizes take `5GB`, `1GiB`), for the whole project or for one
   `database`, `bucket`, `function` or `site`, which has to be there already.
-  `window` and `cooldown` are in seconds, `notify` holds `owner` and
-  `developer`. An escalation is made in the console and named in
+  `window` (over how long the metric is counted, 3600 when left out) and
+  `cooldown` are in seconds, `notify` holds `owner` and `developer` (`owner`
+  when left out), `severity` is `info`, `warning`, `error` or `critical`. A
+  metric that is not known is an error that lists all 37. An escalation is made in the console and named in
   `escalationId`.
 - Not there: escalations, alerts, and what only Appwrite Cloud has
   (`auth.ldap`, `auth.oauth2Server`, `waf`, `backups`, `dns`, `analytics`).
+
+A separate `settings.yaml` gets the editor's hints from the first line
+`# $schema: ./appwrite_typed.schema.json#/$defs/settings`.
 
 Do not add `settings` unasked to a spec whose project is kept in the console.
 
@@ -1080,8 +1125,9 @@ point parsing stopped.
 - Editing generated files: every `generate` rewrites `lib/`. Change the spec.
 - Choosing columns per call: the result type is fixed at generation; declare
   a slice.
-- Creating tables, columns, buckets or changing their settings from the spec:
-  the spec only reads schema. Do it in the console, then `pull`.
+- Creating tables, columns or buckets from a spec without `schema`: such a
+  spec only reads the server. Do it in the console, then `pull`; with
+  [`schema`](#the-server-in-the-spec-schema), write it there and `awgen apply`.
 - Relations deeper than two levels; sorting by a related column; narrowing a
   relation to one row.
 - Filtering inside JSON; arrays, free-key maps, discriminated unions,
@@ -1105,7 +1151,8 @@ point parsing stopped.
   «Срезы: своя модель у именованного запроса», «Что читать у связанной
   строки», «Свои типы колонок», «Именованные запросы», «Индексы под запросы»,
   «Новое значение enum на сервере», «Что генератор отклоняет».
-- Examples: `examples/blog/appwrite_typed.yaml` (the fullest),
+- Examples: `examples/blog/appwrite_typed.yaml` (the fullest; its `schema`
+  and `settings` are in `schema.yaml` and `settings.yaml` beside it),
   `examples/catalog`, `examples/orders`, `examples/leads`, `examples/reports`.
 
 <!-- app-names: ClassName GetOrCreate PostUserCompanyDocument -->
