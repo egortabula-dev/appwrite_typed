@@ -32,6 +32,7 @@ for completion in the editor, as every example does.
 - [A new enum value on the server](#a-new-enum-value-on-the-server)
 - [One table in several packages](#one-table-in-several-packages)
 - [Several servers: `environments`](#several-servers-environments)
+- [The server in the spec: `schema`](#the-server-in-the-spec-schema)
 - [Other sections, in brief](#other-sections-in-brief)
 - [How spec errors look](#how-spec-errors-look)
 - [What the generator rejects](#what-the-generator-rejects)
@@ -115,6 +116,7 @@ packages:
 | `environments` | `{<name>: {endpoint, project, database}}` | several servers; see [environments](#several-servers-environments) |
 | `pullFrom` | environment name | required with `environments`, only with them |
 | `snapshot` | path | default `schema.snapshot.json`, relative to the spec |
+| `schema` | mapping or path | optional: what the server has to have, for `awgen apply`; see [below](#the-server-in-the-spec-schema) |
 | `workspace` | bool | packages are pub workspace members (`resolution: workspace`); see [cli.md](cli.md) |
 | `testing` | bool | adds `lib/testing.dart` with `fakePost()`-style builders; see [testing.md](testing.md) |
 | `structs` | `{<ClassName>: {<key>: <field>}}` | JSON shapes for `json` columns, function bodies, vector metadata |
@@ -866,6 +868,62 @@ snapshot: schema.snapshot.json
   read for such a spec. Details: [cli.md](cli.md).
 - The generated clients take the database id at construction, so the app
   chooses the environment at run time.
+
+## The server in the spec: `schema`
+
+Optional. Tables, columns, indexes, permissions and buckets the server has to
+have; `awgen apply` makes it so ([cli.md](cli.md#apply-and-the-schema-in-the-spec)).
+Packages are still generated from the snapshot. Inline, or a path:
+`schema: schema.yaml`.
+
+```yaml
+schema:
+  tables:
+    posts:
+      permissions: {read: [any], create: [users]}
+      rowSecurity: true
+      columns:
+        title: varchar(255)                  # required
+        body: mediumtext?                    # may have no value
+        tags: varchar(32)[]?                 # a list
+        views: {type: integer?, min: 0, default: 0}
+        kind: {type: enum, values: [text, image]}
+        imageId: {type: varchar(36)?, file: images}
+        website: {type: url?, convert: uri}
+        author: {relation: users, kind: manyToOne, onDelete: setNull}
+      indexes:
+        - unique: [title]
+    users:
+      columns: {name: varchar(255)}
+  buckets:
+    images: {maximumFileSize: 10MB, allowedFileExtensions: [jpg, png]}
+```
+
+- Types: `varchar(n)`, `string(n)`, `text`, `mediumtext`, `longtext`,
+  `integer`, `bigint`, `double`, `boolean`, `datetime`, `email`, `url`, `ip`,
+  `enum`, `point`, `linestring`, `polygon`; then `[]`, then `?`. Inside `{}`
+  quote a type with `[]`: `{type: "varchar(32)[]"}`.
+- Full form: `type`, `values`, `min`, `max`, `default` (only with `?`, not
+  for a list), `encrypt`, `description`, `renamedFrom`.
+- A relationship is written on one side: `relation`, `kind`, `onDelete`
+  (default `restrict`), `twoWay: <key on the other side>`. A table pointing
+  at itself: `oneToMany` or `manyToMany` only, the server cannot create the
+  other two; write `children: {relation: t, kind: oneToMany, twoWay: parent}`.
+- `file`, `json`, `convert` at a column go to every package with the table.
+  Repeating the same in a package is a warning, something else an error.
+- Indexes for the queries of the spec are not written here: `apply` derives
+  them (`queryIndexes: false` keeps only those `by` and `search` need).
+  Written ones: `a`, `[a, b desc]`, `{unique: [..]}`, `{fulltext: [..]}`,
+  `{spatial: [..]}`, `{trigram: [..]}`, or
+  `{columns: [..], type: key, lengths: [..], name: ..}`.
+- Permissions: `read`, `create`, `update`, `delete`, no `write`. What is left
+  out (`permissions`, `rowSecurity`, `enabled`, a bucket setting) stays as it
+  is on the server; `permissions: {}` is none.
+- List every column of a table: one that is missing is shown as to delete.
+- Not in it: vector collections, functions, project settings.
+
+Do not add `schema` unasked to a spec whose tables are kept in the console;
+`awgen pull --schema` writes it when the user wants it.
 
 ## Other sections, in brief
 

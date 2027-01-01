@@ -23,6 +23,7 @@ of the adoption skill; this file does not repeat it.
 - [init](#init)
 - [pull and sync](#pull-and-sync)
 - [check](#check)
+- [apply and the schema in the spec](#apply-and-the-schema-in-the-spec)
 - [indexes](#indexes)
 - [deploy](#deploy)
 - [Environments and `pullFrom`](#environments-and-pullfrom)
@@ -65,11 +66,12 @@ Commands and what they touch:
 | `pull` | reads | yes | the snapshot |
 | `sync` | reads | yes | snapshot, then what `generate` writes |
 | `check` | reads | yes | nothing |
+| `apply` | **writes** (tables, columns, indexes, buckets) | yes | the snapshot, when the server is the one it is pulled from |
 | `indexes` | **writes** (creates indexes) | yes | nothing |
 | `deploy` | **writes** (functions) | yes | nothing |
 
 Ask the user once per session before the first command that reads the
-server, and every time before `indexes` or `deploy`, naming the endpoint and
+server, and every time before `apply`, `indexes` or `deploy`, naming the endpoint and
 project and what will change.
 
 ## Which command for which change
@@ -79,7 +81,9 @@ project and what will change.
 | only the spec (new query, operation, slice, relation, struct) | `generate` |
 | the spec now names a table, bucket or vector collection not in the snapshot | `sync` (or `pull` then `generate`) |
 | a column, table, index or enum on the server | `sync` |
-| a query that needs an index | `indexes` (asks), then `sync` |
+| `schema` of the spec | `apply --dry-run`, show it, `apply` (asks), then `generate` |
+| the server, in the console, and the spec has a `schema` | `pull --schema` (asks), then `generate` |
+| a query that needs an index | `indexes` (asks), then `sync`; with the table in `schema`: `apply`, then `generate` |
 | a function's code or `deploy` settings | `deploy` (asks) |
 | want to know what a spec edit moves | `generate --dry-run --diff` |
 | want CI to catch drift | `check` (server vs snapshot) and `generate --check` (packages vs spec) |
@@ -265,6 +269,8 @@ names, across all packages, and writes the snapshot. `sync` is `pull` then
 |---|---|---|---|
 | `--data` | yes | yes | check every required column for empty values, one query per column (needs `rows.read`); default checks only columns that became required since the last snapshot |
 | `--build`/`--no-build`, `--strict` | no | yes | as for `generate` |
+| `--schema` | yes | no | take what the server has into the `schema` of the spec, see [apply](#apply-and-the-schema-in-the-spec) |
+| `--add <id>`, `--yes` | with `--schema` | no | also add this table or bucket of the server (repeatable); do not ask |
 
 - Before anything, it asks `/health/version` and refuses a server of another
   release line.
@@ -318,10 +324,64 @@ key, no connection) does not stop the others, but the command then exits 2.
 After a reported difference: show it to the user; if intended, `sync`, fix
 what no longer compiles, run tests, commit snapshot and packages together.
 
+## apply and the schema in the spec
+
+A spec may have `schema`: what the server has to have, its tables, columns,
+indexes, permissions and buckets ([spec.md](spec.md#the-server-in-the-spec-schema)).
+`apply` makes the server so. Without `schema` the command stops: there is
+nothing to apply.
+
+| Flag | Meaning |
+|---|---|
+| `--env <name>`, `-e` | required with `environments` |
+| `--dry-run` | show the changes, make none; exit 0 |
+| `--allow-delete` | also delete columns and indexes the schema does not have, and narrow a column (`size`, `min`, `max`, enum values) |
+| `--allow-breaking` | do not ask about changes marked `!`; needed for them with `--yes` |
+| `--yes`, `-y` | do not ask; without a terminal and without it the command changes nothing and exits 2 |
+
+```text
+$ awgen apply --dry-run
+To change:
+    + posts.summary: text?
+  ! + posts.kind: enum
+Only with `--allow-delete`, because it loses data or an index:
+  ! - posts.legacy: varchar(64)?, not in the schema
+`!` marks what a client generated from the snapshot may not survive.
+```
+
+- Run `--dry-run`, show the user the list with the endpoint and project, and
+  apply after their yes. Ask separately before `--allow-delete` and
+  `--allow-breaking`, naming each such line.
+- It also creates the indexes the queries of the spec need.
+- It never touches a table or bucket the schema lacks and never deletes a
+  column to make it anew. Another type, list or not, `encrypt`, or another
+  relationship is listed under "Not done by `awgen apply`" and the command
+  exits 2: move the data by hand, through a new column.
+- A column that becomes required is checked for rows without a value first.
+- A rename is `renamedFrom: <old key>` at the new key. Without it `apply`
+  sees a new column and one to delete.
+- After it, run `generate`.
+
+When the server was changed in the console, the schema is never edited
+silently:
+
+- `sync` and `pull` list the differences and ask whether to take them into
+  the schema. Without a terminal they leave it alone and exit 1 (the snapshot
+  is written all the same).
+- `pull --schema` does it explicitly and edits only what differs; comments
+  stay. It reports a new table of the server and adds it with `--add <id>`.
+- On a spec without `schema`, `pull --schema` writes `schema.yaml` with every
+  table and bucket of the server, adds `schema: schema.yaml` to the spec, and
+  lists what can now be removed from the packages.
+
+`generate` warns when the schema is ahead of the snapshot, and `check`
+compares every server with the schema too.
+
 ## indexes
 
-Creates on the server the indexes the named queries and aggregates need and
-the server lacks. Compares with the server itself, not the snapshot, and
+For a table that is in `schema` this only shows which index serves which
+query; `apply` creates them. For the others it creates on the
+server the indexes the named queries and aggregates need and it lacks. Compares with the server itself, not the snapshot, and
 copies a matching snapshot index so environments stay alike.
 
 | Flag | Meaning |
@@ -379,7 +439,7 @@ For a spec with `environments` (see
 |---|---|
 | `pull`, `sync` | the `pullFrom` environment; no `--env` accepted |
 | `check` | every environment, or `--env <name>` / `--env all` |
-| `indexes`, `deploy` | `--env <name>` is required; a writing command never picks a server itself |
+| `apply`, `indexes`, `deploy` | `--env <name>` is required; a writing command never picks a server itself |
 | `generate` | none |
 
 `--env` on a spec without `environments` is an error. An unknown name lists
@@ -407,6 +467,7 @@ Scopes:
 | vector collections in the spec | also `vectorsdb.collections.read` |
 | `check` with functions or a sign-in provider via the function | also `functions.read` |
 | `init` | `tables.read`, `columns.read`; `databases.read` unless `--database`; `buckets.read` |
+| `apply` | `databases`, `tables`, `columns`, `indexes`, and `buckets` when the schema has them, each `.read` and `.write`; `rows.read` |
 | `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
 | `deploy` | `functions.read`, `functions.write`, and the scopes the functions get (`--dry-run`: `functions.read`) |
 
@@ -429,7 +490,7 @@ Handling it:
 | Code | Meaning |
 |---|---|
 | 0 | done; for `check` and `generate --check`, no difference |
-| 1 | `check`: server differs from the snapshot (with `--breaking`: a `!` difference). `generate --check`: packages differ from the spec |
+| 1 | `check`: server differs from the snapshot (with `--breaking`: a `!` difference) or from the `schema` of the spec. `pull`, `sync` without a terminal: the server differs from the `schema`. `generate --check`: packages differ from the spec |
 | 2 | could not do the work: spec error, no key, no snapshot, no connection, wrong server line, an environment that could not be checked, an index that failed to build, a failed function build |
 | 64 | command line not understood: unknown command or option, option of another command, no command, `--diff` without `--dry-run`/`--check` |
 | 70 | a bug in awgen (printed with a stack trace); not a spec mistake: report it as is |

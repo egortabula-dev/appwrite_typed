@@ -52,40 +52,40 @@ final class IndexPlan {
               .add((server: same, index: index));
           continue;
         }
-        final key = _keyOf(index.schema, taken);
+        final key = indexKeyOf(index.schema, taken);
         taken.add(key.toLowerCase());
         create.add((key: key, index: index));
       }
     }
     return IndexPlan._(create: create, building: building, broken: broken);
   }
+}
 
-  /// A name that says what the index is, and that is not one of [taken].
-  static String _keyOf(IndexSchema index, Set<String> taken) {
-    final name = [
-      switch (index.type) {
-        IndexSchema.key => 'by',
-        IndexSchema.fulltext => 'search',
-        final type => type,
-      },
-      ...index.columns,
-    ].join('_').replaceAll(RegExp('[^A-Za-z0-9_]'), '');
-    String cut(String suffix) {
-      final length = _maxKeyLength - suffix.length;
-      return '${name.length > length ? name.substring(0, length) : name}'
-          '$suffix';
-    }
-
-    var key = cut('');
-    for (var i = 2; taken.contains(key.toLowerCase()); i++) {
-      key = cut('_$i');
-    }
-    return key;
+/// A name that says what the index is, and that is not one of [taken].
+String indexKeyOf(IndexSchema index, Set<String> taken) {
+  final name = [
+    switch (index.type) {
+      IndexSchema.key => 'by',
+      IndexSchema.fulltext => 'search',
+      final type => type,
+    },
+    ...index.columns,
+  ].join('_').replaceAll(RegExp('[^A-Za-z0-9_]'), '');
+  String cut(String suffix) {
+    final length = _maxKeyLength - suffix.length;
+    return '${name.length > length ? name.substring(0, length) : name}'
+        '$suffix';
   }
 
-  /// The longest name the server takes.
-  static const _maxKeyLength = 36;
+  var key = cut('');
+  for (var i = 2; taken.contains(key.toLowerCase()); i++) {
+    key = cut('_$i');
+  }
+  return key;
 }
+
+/// The longest name the server takes.
+const _maxKeyLength = 36;
 
 /// Creates the indexes of [plan] with [source] and waits until the server
 /// has built them, the ones it was building before included.

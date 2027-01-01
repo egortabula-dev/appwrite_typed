@@ -1,6 +1,6 @@
 # Commands that touch the server
 
-How to run `pull`, `sync`, `check`, `indexes` and `deploy`, what they need, what they
+How to run `pull`, `sync`, `check`, `apply`, `indexes` and `deploy`, what they need, what they
 print, and which of them an agent may run without asking.
 
 `<AWT>` is the path of the appwrite_typed checkout (see SKILL.md, "Locate the
@@ -21,6 +21,7 @@ worded differently when you see it.
 - [pull and sync](#pull-and-sync)
 - [check](#check)
 - [check in CI](#check-in-ci)
+- [apply](#apply)
 - [indexes](#indexes)
 - [deploy](#deploy)
 - [Exit codes](#exit-codes)
@@ -35,6 +36,7 @@ worded differently when you see it.
 | `pull` | read only | yes | the snapshot file | only with the key already in the environment and the user's go-ahead for this server |
 | `check` | read only | yes | nothing | same as `pull` |
 | `sync` | read only | yes | snapshot, then everything `generate` writes | same as `pull` |
+| `apply` | **writes** | yes | the snapshot | `--dry-run` like `pull`; the rest only after the user has seen its list and said yes to it, every time |
 | `indexes` | **writes** | yes | nothing | only after the user has seen the list of indexes and said yes to it, every time |
 | `deploy` | **writes** | yes | nothing | only after an explicit yes to this exact deploy, every time |
 
@@ -266,9 +268,11 @@ Rules:
   warning beforehand. Offer the user `pull --data` (one query per required
   column, needs `rows.read`). If it is not run, write "required columns not
   checked for empty values" under "Not verified".
-- Tables and buckets must exist on the server before `pull`. The tool reads
-  schema; it does not create tables, columns or buckets. If the app is new and
-  the backend is not set up, stop and ask the user to create the schema first.
+- Tables and buckets must exist on the server before `pull`. `pull`
+  does not create tables, columns or buckets. If the app is new and the
+  backend is not set up, stop and ask the user: they create the tables in the
+  console, or you describe them in the `schema` of the spec and run
+  `awgen apply` after their yes.
 - Commit the snapshot. It holds column definitions and bucket settings, no
   data and no credentials.
 - Run `pull` again whenever a table or bucket is added to the spec: a table
@@ -404,6 +408,26 @@ git diff --exit-code -- <output directories>
 needs Flutter on the runner, because `generate` runs `flutter pub get` and
 `build_runner`. Do not use `--no-build` here: it removes the `*.mapper.dart`
 of every model that changed, and the diff would fail.
+
+## apply
+
+Makes the database and the buckets of the server what the `schema` of the
+spec says, and creates the indexes its queries need. What to write there and
+every flag: the appwrite-typed skill, `references/spec.md` and
+`references/cli.md`.
+
+1. `awgen apply --dry-run` (with `--env <name>` when the spec has
+   `environments`), and show the user the list with the endpoint and project.
+2. After their yes, `awgen apply --yes`. Lines marked `!` may break the
+   clients in use and need `--allow-breaking`; lines under "Only with
+   `--allow-delete`" lose data or an index. Ask about each of the two
+   separately; never add either flag on your own.
+3. `awgen generate`.
+
+An app that already has its tables needs no `schema`. When the user wants the
+server described in the repository, `awgen pull --schema` writes it from what
+is there, and `apply --dry-run` right after it must say there is nothing to
+change.
 
 ## indexes
 

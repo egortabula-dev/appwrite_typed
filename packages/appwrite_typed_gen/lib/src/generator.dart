@@ -20,6 +20,7 @@ import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
+import 'package:appwrite_typed_gen/src/schema_plan.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 import 'package:appwrite_typed_gen/src/taken_names.dart';
 import 'package:dart_style/dart_style.dart';
@@ -829,6 +830,16 @@ dev_dependencies:
 ProjectSpec readProjectSpec(String specPath) => ProjectSpec.fromYaml(
   File(specPath).readAsStringSync(),
   sourceUrl: p.toUri(specPath),
+  readFile: (path) {
+    final file = File(p.join(p.dirname(specPath), path.value));
+    if (!file.existsSync()) {
+      throw GenerationException(
+        '`schema`: there is no file ${file.path}.',
+        span: path.span,
+      );
+    }
+    return (source: file.readAsStringSync(), url: p.toUri(file.path));
+  },
 );
 
 /// A package a run of the generator writes, by path relative to its root.
@@ -1004,9 +1015,12 @@ Map<String, GeneratedPackage> generateProject(
           ),
   };
   problems.throwIfAny();
-  final missing = missingIndexes([
-    for (final spec in project.querySpecs) ...indexNeedsOf(spec, snapshot),
-  ], snapshot);
+  final missing = missingIndexes(
+    wantedNeeds(project.schema, [
+      for (final spec in project.querySpecs) ...indexNeedsOf(spec, snapshot),
+    ]),
+    snapshot,
+  );
   if (missing.isNotEmpty) onMissingIndexes?.call(missing);
   return generated.map((output, package) => MapEntry(output, package!));
 }

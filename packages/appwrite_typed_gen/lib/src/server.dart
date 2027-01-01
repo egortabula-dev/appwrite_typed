@@ -85,6 +85,14 @@ final class AppwriteApi {
   Future<Map<String, dynamic>> post(String path, Map<String, dynamic> body) =>
       _send('POST', path, body: body);
 
+  /// The answer of the server to a `PUT` of [body] to [path].
+  Future<Map<String, dynamic>> put(String path, Map<String, dynamic> body) =>
+      _send('PUT', path, body: body);
+
+  /// The answer of the server to a `PATCH` of [body] to [path].
+  Future<Map<String, dynamic>> patch(String path, Map<String, dynamic> body) =>
+      _send('PATCH', path, body: body);
+
   /// Deletes what is at [path].
   Future<void> delete(String path) => _send('DELETE', path);
 
@@ -301,13 +309,19 @@ class HttpSchemaSource implements SchemaSource {
   /// [key]. The answer comes before it is built: its `status` tells.
   ///
   /// The key needs the `indexes.write` or the `tables.write` scope.
-  Future<void> createIndex(String tableId, String key, IndexSchema index) =>
-      _api.post('/tablesdb/$database/tables/$tableId/indexes', {
-        'key': key,
-        'type': index.type,
-        'columns': index.columns,
-        if (index.type != IndexSchema.fulltext) 'orders': index.orders,
-      });
+  Future<void> createIndex(
+    String tableId,
+    String key,
+    IndexSchema index, {
+    List<int> lengths = const [],
+  }) => _api.post('/tablesdb/$database/tables/$tableId/indexes', {
+    'key': key,
+    'type': index.type,
+    'columns': index.columns,
+    if (const {IndexSchema.key, IndexSchema.unique}.contains(index.type))
+      'orders': index.orders,
+    if (lengths.isNotEmpty) 'lengths': lengths,
+  });
 
   /// Deletes the index [key] of the table [tableId].
   Future<void> deleteIndex(String tableId, String key) =>
@@ -339,6 +353,102 @@ class HttpSchemaSource implements SchemaSource {
       return null;
     }
   }
+
+  /// Whether the table [tableId] has any rows, or null when the server could
+  /// not tell.
+  Future<bool?> hasRows(String tableId) async {
+    try {
+      final page = await _api
+          .get(
+            '/tablesdb/$database/tables/$tableId/rows',
+            queries: [
+              jsonEncode({
+                'method': 'select',
+                'values': [r'$id'],
+              }),
+              jsonEncode({
+                'method': 'limit',
+                'values': [1],
+              }),
+            ],
+          )
+          .timeout(dataCheckTimeout);
+      return (page['rows'] as List<dynamic>).isNotEmpty;
+    } on GenerationException {
+      return null;
+    } on TimeoutException {
+      return null;
+    }
+  }
+
+  /// The name of the database, or null when the key has no `databases.read`
+  /// scope to read it with.
+  Future<String?> databaseName() async {
+    try {
+      return (await _api.get('/tablesdb/$database'))['name'] as String?;
+    } on ServerRefusal catch (refusal) {
+      if (refusal.isMissingScope) return null;
+      rethrow;
+    }
+  }
+
+  /// Creates the database and calls it [name].
+  Future<void> createDatabase(String name) =>
+      _api.post('/tablesdb', {'databaseId': database, 'name': name});
+
+  /// Calls the database [name].
+  Future<void> renameDatabase(String name) =>
+      _api.put('/tablesdb/$database', {'name': name});
+
+  /// Creates a table without columns from [settings], the way the server
+  /// takes them.
+  Future<void> createTable(Map<String, dynamic> settings) =>
+      _api.post('/tablesdb/$database/tables', settings);
+
+  /// Changes the [settings] of the table [tableId]. The others stay.
+  Future<void> updateTable(String tableId, Map<String, dynamic> settings) =>
+      _api.put('/tablesdb/$database/tables/$tableId', settings);
+
+  /// Creates a column of [type] in the table [tableId].
+  Future<void> createColumn(
+    String tableId,
+    String type,
+    Map<String, dynamic> settings,
+  ) => _api.post('${_columnsPath(tableId)}/${_columnRoute(type)}', settings);
+
+  /// Changes the column [key] of [type] of the table [tableId].
+  Future<void> updateColumn(
+    String tableId,
+    String type,
+    String key,
+    Map<String, dynamic> settings,
+  ) => _api.patch(
+    '${_columnsPath(tableId)}/${_columnRoute(type)}/$key',
+    settings,
+  );
+
+  /// Deletes the column [key] of the table [tableId] with what is in it.
+  Future<void> deleteColumn(String tableId, String key) =>
+      _api.delete('${_columnsPath(tableId)}/$key');
+
+  /// Creates a bucket from [settings].
+  Future<void> createBucket(Map<String, dynamic> settings) =>
+      _api.post('/storage/buckets', settings);
+
+  /// Sets every one of the [settings] of the bucket [bucketId]. The server
+  /// puts a setting that is left out back to what a new bucket has.
+  Future<void> updateBucket(String bucketId, Map<String, dynamic> settings) =>
+      _api.put('/storage/buckets/$bucketId', settings);
+
+  String _columnsPath(String tableId) =>
+      '/tablesdb/$database/tables/$tableId/columns';
+
+  /// What the address of a column of [type] calls it.
+  static String _columnRoute(String type) => switch (type) {
+    'double' => 'float',
+    'linestring' => 'line',
+    _ => type,
+  };
 
   @override
   Future<String> version() => _api.version();
@@ -562,6 +672,7 @@ typedef ServerIndex = ({
   String status,
   String error,
   IndexSchema schema,
+  List<int> lengths,
 });
 
 /// The indexes of [table], a table as the server describes it.
@@ -581,6 +692,13 @@ List<ServerIndex> indexesOf(Map<String, dynamic> table) => [
         error: switch (index['error']) {
           final String error => error,
           _ => '',
+        },
+        // Zero is no limit. Without any there is nothing to say.
+        lengths: switch (index['lengths']) {
+          final List<dynamic> lengths
+              when lengths.any((length) => length != null && length != 0) =>
+            [for (final length in lengths) (length as num? ?? 0).toInt()],
+          _ => const [],
         },
         schema: IndexSchema(
           columns.cast(),
@@ -732,7 +850,7 @@ List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
         if (old == current) continue;
         add(
           '${table.id}.$key: $property $old → $current',
-          breaksClient: !_columnStillFits(
+          breaksClient: !columnStillFits(
             property,
             was[property],
             now[property],
@@ -794,7 +912,7 @@ List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
       if (old == current) continue;
       add(
         'bucket ${bucket.id}: $property $old → $current',
-        breaksClient: !_bucketStillFits(
+        breaksClient: !bucketStillFits(
           property,
           known.raw[property],
           bucket.raw[property],
@@ -858,7 +976,7 @@ const _interchangeableTypes = [
 ///
 /// Only what is known to be harmless is: a property this does not name
 /// counts as breaking.
-bool _columnStillFits(String property, Object? was, Object? now) =>
+bool columnStillFits(String property, Object? was, Object? now) =>
     switch ((property, was, now)) {
       // What the column is for, in words.
       ('description', _, _) => true,
@@ -886,8 +1004,8 @@ bool _columnStillFits(String property, Object? was, Object? now) =>
       _ => false,
     };
 
-/// The same as [_columnStillFits] for a property of a bucket.
-bool _bucketStillFits(String property, Object? was, Object? now) =>
+/// The same as [columnStillFits] for a property of a bucket.
+bool bucketStillFits(String property, Object? was, Object? now) =>
     switch ((property, was, now)) {
       // How the server keeps a file does not show to a client.
       ('antivirus' || 'compression' || 'encryption', _, _) => true,

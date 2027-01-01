@@ -92,7 +92,7 @@ errors.md). Do not edit generated files: the next `generate` overwrites them.
 | Bulk `createRows`, `upsertRows`, `updateRows`, `deleteRows` | Server packages only (`target: server`), and **not** on tables with relationship columns (server refuses). Flutter: loop or a transaction |
 | JSON in a text column, `Uri`, `Duration` columns | Yes: `json`, `structs`, `convert` (spec.md) |
 | Geometry columns and spatial filters | Yes: `GeoPoint`, `GeoLine`, `GeoPolygon` (tables.md); not in `orderBy`, `by`, table `where`, aggregates, `groupBy`, or as spec literals: pass as parameters |
-| Create databases, tables, columns, indexes from the app | **No**: console or Appwrite CLI; `awgen indexes` creates only the indexes the spec's queries need |
+| Create databases, tables, columns, indexes from the app | **No**: `awgen apply` from the `schema` of the spec ([cli.md](cli.md#apply-and-the-schema-in-the-spec)), the console or the Appwrite CLI |
 | Old Databases/documents API | **No** (planned, FRL-662). Use TablesDB |
 | DocumentsDB | **No** (planned after 3.0.0, FRL-659). Raw SDK |
 | Add hand-written methods next to generated code | **No**: write extensions or a repository in your own package |
@@ -280,7 +280,7 @@ All need a package with `target: server` or the `appwrite_typed_server` core
 | Locale (8), Avatars (10 of 11), Presences (5) | Yes |
 | Videos (21 methods) | Yes: `VideosClient` of `appwrite_typed_server` (videos.md) |
 | Function executions (4) | Yes: function client or `FunctionExecutions` |
-| Schema (databases, tables, columns, indexes) | **No**: console / CLI; `awgen pull` snapshots it |
+| Schema (databases, tables, columns, indexes) | From app code **no**; `awgen apply` from the `schema` of the spec, console or CLI; `awgen pull` snapshots it |
 | Project, Webhooks, Proxy, Migrations, Functions/Sites management, messaging providers | **No**: project setup; planned through `awgen` |
 
 ## Generator and tooling

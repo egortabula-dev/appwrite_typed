@@ -33,12 +33,14 @@ class FunctionSpec {
     this.span,
   });
 
-  /// Reads the function [id] of the `functions` section.
+  /// Reads the function [id] of the `functions` section. [inherit] adds to a
+  /// table of `uses` what the `schema` of the spec says of its columns.
   factory FunctionSpec.read(
     SpecText id,
     SpecMap yaml,
-    Problems problems,
-  ) {
+    Problems problems, {
+    TableSpec Function(TableSpec table, List<BucketSpec> buckets)? inherit,
+  }) {
     final at = 'Function `$id`';
     if (!RegExp(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$').hasMatch(id.value)) {
       throw GenerationException(
@@ -385,7 +387,9 @@ class FunctionSpec {
       env: env,
       logsRequests:
           problems.guard<bool?>(() => yaml['logRequests']?.boolean()) ?? false,
-      uses: uses,
+      uses: [
+        for (final table in uses) inherit?.call(table, usedBuckets) ?? table,
+      ],
       usedBuckets: usedBuckets,
       usedUsers: usedUsers,
       usedMessaging: usedMessaging,

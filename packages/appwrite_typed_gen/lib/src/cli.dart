@@ -13,6 +13,10 @@ import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/init.dart';
 import 'package:appwrite_typed_gen/src/preview.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
+import 'package:appwrite_typed_gen/src/schema_apply.dart';
+import 'package:appwrite_typed_gen/src/schema_import.dart';
+import 'package:appwrite_typed_gen/src/schema_plan.dart';
+import 'package:appwrite_typed_gen/src/schema_spec.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 import 'package:args/args.dart';
@@ -117,6 +121,7 @@ final class _Runner extends CommandRunner<int> {
     addCommand(_Check(_io));
     addCommand(_Generate(_io));
     addCommand(_Sync(_io));
+    addCommand(_Apply(_io));
     addCommand(_Indexes(_io));
     addCommand(_Deploy(_io));
   }
@@ -126,8 +131,8 @@ final class _Runner extends CommandRunner<int> {
   @override
   String get usageFooter =>
       '\n'
-      'init, pull, check, sync, indexes and deploy read the API key from\n'
-      'APPWRITE_API_KEY; init asks for it when it is not set.\n'
+      'init, pull, check, sync, apply, indexes and deploy read the API key\n'
+      'from APPWRITE_API_KEY; init asks for it when it is not set.\n'
       'endpoint, project and database come from the spec, or from\n'
       'APPWRITE_ENDPOINT, APPWRITE_PROJECT and APPWRITE_DATABASE when the '
       'spec\n'
@@ -139,7 +144,10 @@ final class _Runner extends CommandRunner<int> {
       '\n'
       'Exit codes: 0 done; 1 check found a difference between the server and '
       'the\n'
-      'snapshot, or generate --check one between the packages and the spec; '
+      'snapshot or the schema, generate --check one between the packages and '
+      'the\n'
+      'spec, or sync and pull one between the server and the schema with no\n'
+      'terminal to ask in; '
       '2 the command could not do its work (a wrong spec, no key, '
       'no\n'
       'snapshot, no connection); 64 wrong usage; 70 a bug in awgen.';
@@ -224,6 +232,37 @@ abstract class _SpecCommand extends Command<int> {
   void addEnvOption({required String help}) =>
       argParser.addOption('env', abbr: 'e', valueHelp: 'name', help: help);
 
+  /// Whether the spec has a `schema`, once [readSpec] has read it.
+  bool _hasDeclaredSchema = false;
+
+  /// Whether the notes of the spec are printed already.
+  bool _isNoted = false;
+
+  /// The spec, with what can be better in it printed.
+  ProjectSpec readSpec() {
+    final spec = readProjectSpec(specPath);
+    _hasDeclaredSchema = spec.schema != null;
+    if (spec.notes.isNotEmpty && !_isNoted) {
+      _isNoted = true;
+      io.err.writeln('Warning: ${renderProblems(spec.notes)}');
+    }
+    return spec;
+  }
+
+  /// The snapshot of [spec] as the last `pull` left it, if there is one.
+  Snapshot? snapshotOf(ProjectSpec spec) {
+    final file = snapshotFile(spec);
+    return file.existsSync()
+        ? Snapshot.fromJson(file.readAsStringSync())
+        : null;
+  }
+
+  /// Asks [question] and returns whether the answer is yes.
+  Future<bool> isAgreed(String question) async {
+    final answer = await io.ask!(question);
+    return const {'y', 'yes'}.contains(answer?.trim().toLowerCase());
+  }
+
   /// The schema of the server of [environment], with its warnings printed.
   Future<PullResult> fromServer(
     ProjectSpec spec,
@@ -234,7 +273,10 @@ abstract class _SpecCommand extends Command<int> {
       spec,
       sourceFor(environment),
       previous: previous,
-      dataCheck: argResults!.flag('data') ? DataCheck.all : DataCheck.changed,
+      dataCheck:
+          argResults!.options.contains('data') && argResults!.flag('data')
+          ? DataCheck.all
+          : DataCheck.changed,
     );
     for (final warning in result.warnings) {
       io.err.writeln('Warning: ${environment.label}$warning');
@@ -293,7 +335,8 @@ abstract class _SpecCommand extends Command<int> {
         'the snapshot has no index for some queries, so the server looks '
         'through the whole table for them:\n'
         '${missing.map((index) => '  $index\n').join()}'
-        'Run `awgen indexes` to create them, then `awgen sync`.';
+        'Run `awgen ${_hasDeclaredSchema ? 'apply' : 'indexes'}` to create '
+        'them, then `awgen sync`.';
     if (argResults!.flag('strict')) {
       throw GenerationException(
         'With `--strict`: $text\nNothing was generated.',
@@ -302,9 +345,39 @@ abstract class _SpecCommand extends Command<int> {
     io.err.writeln('Warning: $text');
   }
 
+  /// Warns when the snapshot is not what the schema of [spec] says: the
+  /// packages are generated from the snapshot.
+  void tellAheadOfSnapshot(ProjectSpec spec) {
+    final schema = spec.schema;
+    final snapshot = snapshotOf(spec);
+    if (schema == null || snapshot == null) return;
+    final lines = [
+      for (final step in planSchema(
+        schema,
+        ServerState.ofSnapshot(snapshot),
+        databaseId: '',
+        isPartial: true,
+      ))
+        // An index a query lacks is told on its own.
+        if (step is! AddIndex && step is! DropIndex)
+          '  ${step.place}: '
+              '${step.drift.replaceAll('on the server', 'in the snapshot')}\n',
+    ];
+    if (lines.isEmpty) return;
+    io.err.writeln(
+      'Warning: the packages are generated from the snapshot, and the schema '
+      'differs from it:\n'
+      '${lines.join()}'
+      'Run `awgen apply` to bring the schema to the server, then `awgen '
+      'sync`.',
+    );
+  }
+
   /// Writes the packages and, with `--build`, builds each. Returns the exit
   /// code.
-  Future<int> generatePackages() async {
+  Future<int> generatePackages({bool tellsSchema = true}) async {
+    final spec = readSpec();
+    if (tellsSchema) tellAheadOfSnapshot(spec);
     final build = argResults!.flag('build');
     final only = argResults!.options.contains('only')
         ? argResults!.multiOption('only')
@@ -764,9 +837,220 @@ final class _Init extends _SpecCommand {
   ].join(', ');
 }
 
-final class _Pull extends _SpecCommand {
+/// What a command makes of a server that is not what the schema says.
+abstract class _SchemaCommand extends _SpecCommand {
+  _SchemaCommand(super.io);
+
+  /// How [schema], the one of [spec], and the server it is pulled from
+  /// differ. The first list is what can be taken into the schema, the second
+  /// what is for `apply`.
+  ///
+  /// With [hasPrevious] a difference the snapshot of the last pull has too
+  /// is for `apply`: the server did not change since, so the schema did.
+  Future<
+    ({ServerState state, List<SchemaStep> toTake, List<SchemaStep> toApply})
+  >
+  _differences(
+    ProjectSpec spec,
+    DeclaredSchema schema, {
+    required bool hasPrevious,
+  }) async {
+    final source = sourceFor(pullEnvironmentOf(spec, io.environment));
+    final state = await ServerState.read(
+      source,
+      withBuckets:
+          schema.buckets.isNotEmpty ||
+          (argResults!.options.contains('add') &&
+              argResults!.multiOption('add').isNotEmpty),
+      withName: schema.databaseName != null,
+    );
+    final steps = [
+      for (final step in planSchema(
+        schema,
+        state,
+        databaseId: source.database,
+        needs: needsNow(spec, state),
+      ))
+        // An index a query lacks is no difference from the schema.
+        if (step is! AddIndex || step.queries.isEmpty) step,
+    ];
+    final previous = hasPrevious ? snapshotOf(spec) : null;
+    final before = <String>{};
+    if (previous != null) {
+      final was = ServerState.ofSnapshot(previous);
+      for (final step in planSchema(
+        schema,
+        was,
+        databaseId: source.database,
+        needs: needsNow(spec, was),
+        isPartial: true,
+      )) {
+        before.add('${step.place}: ${step.drift}');
+      }
+    }
+    bool isNew(SchemaStep step) =>
+        canTake(step) && !before.contains('${step.place}: ${step.drift}');
+    return (
+      state: state,
+      toTake: steps.where(isNew).toList(),
+      toApply: [
+        for (final step in steps)
+          // The columns of a new table go without saying.
+          if (!isNew(step) &&
+              (step is CreateTable ||
+                  step is! TableStep ||
+                  state.tables.containsKey(step.tableId)))
+            step,
+      ],
+    );
+  }
+
+  void _list(StringSink to, List<SchemaStep> steps) => to.writeAll([
+    for (final step in steps) '  ${step.place}: ${step.drift}\n',
+  ]);
+
+  /// Writes [steps] and the whole [tables] and [buckets] of [state] into
+  /// the file with the schema of [spec].
+  void _take(
+    ProjectSpec spec,
+    ServerState state,
+    List<SchemaStep> steps, {
+    List<String> tables = const [],
+    List<String> buckets = const [],
+  }) {
+    final schema = spec.schema!;
+    final file = File(
+      schema.path == null
+          ? specPath
+          : p.join(p.dirname(p.absolute(specPath)), schema.path),
+    );
+    final before = file.readAsStringSync();
+    final needs = needsNow(spec, state);
+    _write(
+      {
+        file: takeIntoSchema(
+          before,
+          steps,
+          state,
+          schema: schema,
+          root: [if (schema.path == null) 'schema'],
+          tables: tables,
+          buckets: buckets,
+          needs: needs,
+        ),
+      },
+      state,
+      isTaken: (step) =>
+          steps.any(
+            (taken) => taken.place == step.place && taken.drift == step.drift,
+          ) ||
+          (step is TableStep && tables.contains(step.tableId)),
+    );
+    io.out.writeln('Updated ${file.path}');
+  }
+
+  /// Writes [files], and puts them back unless the schema then says of the
+  /// server with [state] what [isTaken] is asked about.
+  void _write(
+    Map<File, String> files,
+    ServerState state, {
+    required bool Function(SchemaStep step) isTaken,
+  }) {
+    final before = {
+      for (final file in files.keys)
+        file: file.existsSync() ? file.readAsStringSync() : null,
+    };
+    files.forEach((file, content) => file.writeAsStringSync(content));
+    void restore() => before.forEach(
+      (file, content) =>
+          content == null ? file.deleteSync() : file.writeAsStringSync(content),
+    );
+    final List<SchemaStep> left;
+    try {
+      final spec = readProjectSpec(specPath);
+      left = [
+        for (final step in planSchema(
+          spec.schema!,
+          state,
+          databaseId: '',
+          needs: needsNow(spec, state),
+        ))
+          if ((step is! AddIndex || step.queries.isEmpty) && isTaken(step))
+            step,
+      ];
+    } on GenerationException {
+      restore();
+      rethrow;
+    }
+    if (left.isEmpty) return;
+    restore();
+    throw GenerationException(
+      'The schema cannot say this of the server, and was left as it was:\n'
+      '${left.map((step) => '  ${step.place}: ${step.drift}').join('\n')}',
+    );
+  }
+
+  /// Tells how the server differs from the schema of [spec], if it has one,
+  /// and asks whether to take it. Returns whether the two differ and there
+  /// was nobody to ask.
+  Future<bool> settleSchema(ProjectSpec spec) async {
+    final schema = spec.schema;
+    if (schema == null) return false;
+    final (:state, :toTake, :toApply) = await _differences(
+      spec,
+      schema,
+      hasPrevious: true,
+    );
+    final isSilent = io.ask == null;
+    final out = isSilent ? io.err : io.out;
+    if (toTake.isNotEmpty) {
+      out.writeln('The server differs from the schema:');
+      _list(out, toTake);
+      if (!isSilent && await isAgreed('Take it into the schema? [y/N] ')) {
+        _take(spec, state, toTake);
+      } else {
+        out.writeln(
+          'The schema is left as it is. `awgen pull --schema` takes this '
+          'into it, `awgen apply` brings the server back to the schema.',
+        );
+      }
+    }
+    if (toApply.isNotEmpty) {
+      out.writeln('In the schema, and not on the server yet:');
+      _list(out, toApply);
+      out.writeln(
+        'Run `awgen apply` to bring it to the server, or `awgen pull '
+        '--schema` to take what the server has instead.',
+      );
+    }
+    return isSilent && (toTake.isNotEmpty || toApply.isNotEmpty);
+  }
+}
+
+final class _Pull extends _SchemaCommand {
   _Pull(super.io) {
     addDataFlag();
+    argParser
+      ..addFlag(
+        'schema',
+        negatable: false,
+        help:
+            'Write what the server has into the `schema` of the spec too. '
+            'Without one, all tables and buckets go to a new schema.yaml.',
+      )
+      ..addMultiOption(
+        'add',
+        valueHelp: 'id',
+        help:
+            'With --schema: take this table or bucket of the server, which '
+            'the schema does not have, into it.',
+      )
+      ..addFlag(
+        'yes',
+        abbr: 'y',
+        negatable: false,
+        help: 'With --schema: change the schema without asking.',
+      );
   }
 
   @override
@@ -777,9 +1061,186 @@ final class _Pull extends _SpecCommand {
       'Read the schema from the server and write the snapshot.';
 
   @override
+  String get usageFooter =>
+      '\n'
+      'With a `schema` in the spec also shows how the server differs from it\n'
+      'and asks whether to take that into the schema. Without a terminal the\n'
+      'schema is left as it is, and a difference ends the command with 1.\n'
+      '\n'
+      '--schema edits only what differs: comments and the order stay.';
+
+  @override
   Future<int> run() async {
+    final options = argResults!;
+    final spec = readSpec();
+    if (!options.flag('schema')) {
+      if (options.flag('yes') || options.multiOption('add').isNotEmpty) {
+        usageException('`--yes` and `--add` go with `--schema`.');
+      }
+      final differs = await settleSchema(spec);
+      await pullSnapshot();
+      return differs ? exitDiffers : 0;
+    }
+    if (spec.schema == null) {
+      if (options.multiOption('add').isNotEmpty) {
+        usageException(
+          '`--add` goes with a spec that has a `schema`. The first `pull '
+          '--schema` takes every table and bucket.',
+        );
+      }
+      await _first(spec);
+    } else {
+      await _again(spec, spec.schema!);
+    }
     await pullSnapshot();
     return 0;
+  }
+
+  /// Writes the first schema of [spec].
+  Future<void> _first(ProjectSpec spec) async {
+    const path = 'schema.yaml';
+    final file = File(p.join(p.dirname(p.absolute(specPath)), path));
+    if (file.existsSync()) {
+      throw GenerationException(
+        '${file.path} is already there, and the spec does not name it. Add '
+        '`schema: $path` to the spec, or remove the file.',
+      );
+    }
+    final source = sourceFor(pullEnvironmentOf(spec, io.environment));
+    ServerState state;
+    try {
+      state = await ServerState.read(source, withBuckets: true, withName: true);
+    } on ServerRefusal catch (refusal) {
+      if (!refusal.isMissingScope) rethrow;
+      state = await ServerState.read(
+        source,
+        withBuckets: false,
+        withName: true,
+      );
+      io.err.writeln(
+        'Warning: the key has no buckets.read scope, so the schema has no '
+        'buckets.',
+      );
+    }
+    if (!state.hasDatabase) {
+      throw GenerationException(
+        'The server has no database `${source.database}`.',
+      );
+    }
+    final moves = <String>[];
+    final stays = <String>[];
+    final facts = columnFactsOf(spec, moves: moves.add, stays: stays.add)
+      ..removeWhere(
+        (place, _) => state.tables[place.$1]?.column(place.$2) == null,
+      );
+    final content = schemaToYaml(
+      state,
+      needs: needsNow(spec, state),
+      facts: facts,
+    );
+    _write(
+      {
+        file:
+            '# What the server has to have. `awgen apply` brings a change '
+            'here to the\n'
+            '# server, `awgen pull --schema` a change of the server here.\n'
+            '$content',
+        File(specPath): nameSchemaFile(
+          File(specPath).readAsStringSync(),
+          path,
+        ),
+      },
+      state,
+      isTaken: (_) => true,
+    );
+    io.out
+      ..writeln(
+        'Wrote ${file.path}: ${state.tables.length} tables, '
+        '${state.buckets.length} buckets',
+      )
+      ..writeln('Added `schema: $path` to $specPath');
+    if (moves.isNotEmpty) {
+      io.out
+        ..writeln(
+          'What these say is in the schema now. They can be removed from the '
+          'spec:',
+        )
+        ..writeAll([for (final place in moves) '  $place\n']);
+    }
+    if (stays.isNotEmpty) {
+      io.out
+        ..writeln(
+          'These are not the same in every package with the column, so they '
+          'stay where they are:',
+        )
+        ..writeAll([for (final place in stays) '  $place\n']);
+    }
+  }
+
+  /// Takes what changed on the server into the [schema] of [spec].
+  Future<void> _again(ProjectSpec spec, DeclaredSchema schema) async {
+    final (:state, :toTake, :toApply) = await _differences(
+      spec,
+      schema,
+      hasPrevious: false,
+    );
+    final others = [
+      for (final id in state.tables.keys)
+        if (schema.table(id) == null) id,
+    ];
+    final otherBuckets = [
+      for (final id in state.buckets.keys)
+        if (schema.bucket(id) == null) id,
+    ];
+    final added = argResults!.multiOption('add').toSet();
+    for (final id in added) {
+      if (others.contains(id) || otherBuckets.contains(id)) continue;
+      throw GenerationException(
+        schema.table(id) != null || schema.bucket(id) != null
+            ? '`--add`: the schema has `$id` already.'
+            : '`--add`: the server has no table and no bucket `$id`.',
+        hint: didYouMean(id, [...others, ...otherBuckets]),
+      );
+    }
+    if (toApply.isNotEmpty) {
+      io.out.writeln('Only `awgen apply` can settle these:');
+      _list(io.out, toApply);
+    }
+    final left = others.where((id) => !added.contains(id));
+    if (left.isNotEmpty) {
+      io.out.writeln(
+        'Tables of the server that are not in the schema: ${left.join(', ')}. '
+        'Add one with `--add <id>`.',
+      );
+    }
+    if (toTake.isEmpty && added.isEmpty) {
+      io.out.writeln('Nothing to take: the schema has what the server has');
+      return;
+    }
+    if (toTake.isNotEmpty) {
+      io.out.writeln('The server differs from the schema:');
+      _list(io.out, toTake);
+    }
+    if (added.isNotEmpty) io.out.writeln('To add: ${added.join(', ')}');
+    if (!argResults!.flag('yes')) {
+      if (io.ask == null) {
+        throw const GenerationException(
+          'There is no terminal to ask in: pass `--yes` to change the '
+          'schema. Nothing was written.',
+        );
+      }
+      if (!await isAgreed('Take it into the schema? [y/N] ')) {
+        io.out.writeln('The schema is left as it is.');
+        return;
+      }
+    }
+    _take(
+      spec,
+      state,
+      toTake,
+      tables: others.where(added.contains).toList(),
+      buckets: otherBuckets.where(added.contains).toList(),
+    );
   }
 }
 
@@ -806,7 +1267,8 @@ final class _Check extends _SpecCommand {
 
   @override
   String get description =>
-      'Fail if the server schema differs from the snapshot.';
+      'Fail if the server differs from the snapshot, or from the schema of '
+      'the spec.';
 
   @override
   String get usageFooter =>
@@ -832,7 +1294,8 @@ final class _Check extends _SpecCommand {
 
   @override
   Future<int> run() async {
-    final spec = readProjectSpec(specPath);
+    final spec = readSpec();
+    final declared = spec.schema;
     final checked = checkedEnvironmentsOf(
       spec,
       io.environment,
@@ -844,7 +1307,7 @@ final class _Check extends _SpecCommand {
         if (function.deploy != null) function,
     ];
     final hasFunction = hasAuth || deployed.isNotEmpty;
-    if (!hasSchema(spec) && !hasFunction) {
+    if (!hasSchema(spec) && !hasFunction && declared == null) {
       io.out.writeln(
         'Nothing to check: the spec has no tables, no buckets, no function '
         'to deploy and no provider that signs in through the function.',
@@ -868,11 +1331,13 @@ final class _Check extends _SpecCommand {
         ? Snapshot.fromJson(file.readAsStringSync())
         : null;
     var differs = false;
+    var differsFromSnapshot = false;
     var breaks = false;
     var failed = false;
     for (final environment in checked) {
       final List<SchemaChange> schema;
       final List<String> function;
+      final List<SchemaStep> ahead;
       try {
         schema = snapshot == null
             ? const []
@@ -880,6 +1345,9 @@ final class _Check extends _SpecCommand {
                 snapshot,
                 await fromServer(spec, environment, previous: snapshot),
               );
+        ahead = declared == null
+            ? const []
+            : await _againstSchema(spec, declared, environment, snapshot);
         function = [
           if (hasAuth)
             ...await checkAuthFunction(spec, functionServerFor(environment)),
@@ -926,9 +1394,30 @@ final class _Check extends _SpecCommand {
         io.out.writeln(
           _sentence(environment, 'the server schema matches the snapshot'),
         );
-        continue;
       }
+      if (declared != null) {
+        if (ahead.isEmpty) {
+          io.out.writeln(
+            _sentence(environment, 'the server is what the schema says'),
+          );
+        } else {
+          differs = true;
+          io.err
+            ..writeln(
+              _sentence(environment, 'the server is not what the schema says:'),
+            )
+            ..writeAll([
+              for (final step in ahead) '    ${step.place}: ${step.drift}\n',
+            ])
+            ..writeln(
+              '`awgen apply` brings the server to the schema, `awgen pull '
+              '--schema` the schema to the server.',
+            );
+        }
+      }
+      if (schema.isEmpty && function.isEmpty) continue;
       differs = true;
+      differsFromSnapshot = true;
       // A function that is not what the spec needs is one sign-in fails
       // with.
       breaks =
@@ -948,7 +1437,7 @@ final class _Check extends _SpecCommand {
           for (final difference in function) '  ! $difference\n',
         ]);
     }
-    if (differs) {
+    if (differsFromSnapshot) {
       if (breaks) {
         io.err.writeln(
           '`!` marks what a client generated from the snapshot may not '
@@ -970,6 +1459,28 @@ final class _Check extends _SpecCommand {
     }
     if (failed) return exitFailed;
     return (argResults!.flag('breaking') ? breaks : differs) ? exitDiffers : 0;
+  }
+
+  /// What `apply` would change on the server of [environment].
+  Future<List<SchemaStep>> _againstSchema(
+    ProjectSpec spec,
+    DeclaredSchema schema,
+    ServerEnvironment environment,
+    Snapshot? snapshot,
+  ) async {
+    final source = sourceFor(environment);
+    final state = await ServerState.read(
+      source,
+      withBuckets: schema.buckets.isNotEmpty,
+      withName: schema.databaseName != null,
+    );
+    return planSchema(
+      schema,
+      state,
+      databaseId: source.database,
+      needs: needsAfter(spec, schema, state, snapshot),
+      snapshot: snapshot,
+    );
   }
 }
 
@@ -1034,6 +1545,7 @@ final class _Generate extends _SpecCommand {
 
   /// Prints what a run would change. Returns the exit code.
   int _preview({required bool isCheck}) {
+    tellAheadOfSnapshot(readSpec());
     final root = p.dirname(p.absolute(specPath));
     final changes = {
       for (final MapEntry(key: output, value: package) in generateProject(
@@ -1076,7 +1588,7 @@ final class _Generate extends _SpecCommand {
   }
 }
 
-final class _Sync extends _SpecCommand {
+final class _Sync extends _SchemaCommand {
   _Sync(super.io) {
     addDataFlag();
     addBuildFlag();
@@ -1091,8 +1603,10 @@ final class _Sync extends _SpecCommand {
 
   @override
   Future<int> run() async {
+    final differs = await settleSchema(readSpec());
     await pullSnapshot();
-    return generatePackages();
+    final code = await generatePackages(tellsSchema: false);
+    return code == 0 && differs ? exitDiffers : code;
   }
 }
 
@@ -1274,6 +1788,8 @@ final class _Indexes extends _SpecCommand {
       'Compares the named queries and the aggregates of the spec with the\n'
       'indexes of the server, shows what is missing, asks, and creates it.\n'
       'Never changes or deletes an index that was there before.\n'
+      'With a `schema` in the spec it writes nothing: `awgen apply` creates\n'
+      'the indexes, and this command says which query each one is for.\n'
       '\n'
       'Writes to the server. Needs the tables.read, columns.read and\n'
       'indexes.write scopes; tables.write does instead of the last one.';
@@ -1309,6 +1825,9 @@ final class _Indexes extends _SpecCommand {
         ...?problems.guard(() => indexNeedsOf(package, pulled.snapshot)),
     ];
     problems.throwIfAny();
+    if (spec.schema case final schema?) {
+      return _report(environment, source, pulled.snapshot, schema, needs);
+    }
     final file = snapshotFile(spec);
     final missing = missingIndexes(
       needs,
@@ -1393,6 +1912,49 @@ final class _Indexes extends _SpecCommand {
     return broken.isEmpty && failures.isEmpty ? 0 : exitFailed;
   }
 
+  /// Says what each index of the server is for, and which ones are missing.
+  Future<int> _report(
+    ServerEnvironment environment,
+    HttpSchemaSource source,
+    Snapshot snapshot,
+    DeclaredSchema schema,
+    List<IndexNeed> needs,
+  ) async {
+    final wanted = wantedNeeds(schema, needs);
+    io.out.writeln(_sentence(environment, 'the indexes and their queries:'));
+    for (final table in snapshot.tables) {
+      for (final index in indexesOf(await source.table(table.id) ?? const {})) {
+        final queries = {
+          for (final need in needs)
+            if (need.tableId == table.id && need.isServedBy(index.schema))
+              need.query,
+        };
+        final isDeclared =
+            schema
+                .table(table.id)
+                ?.indexes
+                .any((own) => isSameIndex(index, own.schema, own.lengths)) ??
+            false;
+        io.out.writeln(
+          '  ${table.id}: ${index.schema} (${index.key})\n'
+          '    ${queries.isNotEmpty
+              ? 'for ${queries.join(', ')}'
+              : isDeclared
+              ? 'in the schema, for no query'
+              : 'for no query'}',
+        );
+      }
+    }
+    final missing = missingIndexes(wanted, snapshot);
+    if (missing.isNotEmpty) {
+      io.out
+        ..writeln(_sentence(environment, 'missing on the server:'))
+        ..writeAll([for (final index in missing) '  $index\n'])
+        ..writeln('Run `awgen apply` to create them.');
+    }
+    return 0;
+  }
+
   Future<bool> _isAgreed(int count, ServerEnvironment environment) async {
     if (argResults!.flag('yes')) return true;
     final ask = io.ask;
@@ -1410,5 +1972,230 @@ final class _Indexes extends _SpecCommand {
       'Create ${count == 1 ? 'it' : 'these $count'}$where? [y/N] ',
     );
     return const {'y', 'yes'}.contains(answer?.trim().toLowerCase());
+  }
+}
+
+final class _Apply extends _SpecCommand {
+  _Apply(super.io) {
+    addEnvOption(
+      help:
+          'The environment of the spec whose server to change. Only for a '
+          'spec with `environments`, which needs it.',
+    );
+    argParser
+      ..addFlag(
+        'dry-run',
+        negatable: false,
+        help: 'Show what would change on the server, and change nothing.',
+      )
+      ..addFlag(
+        'allow-delete',
+        negatable: false,
+        help:
+            'Also make the changes that lose data or an index: delete what '
+            'the schema does not have, and narrow a column.',
+      )
+      ..addFlag(
+        'allow-breaking',
+        negatable: false,
+        help:
+            'Do not ask about the changes marked `!`. Needed for them with '
+            '--yes.',
+      )
+      ..addFlag(
+        'yes',
+        abbr: 'y',
+        negatable: false,
+        help: 'Change the server without asking.',
+      );
+  }
+
+  @override
+  String get name => 'apply';
+
+  @override
+  String get description =>
+      'Make the database and the buckets what the schema of the spec says.';
+
+  @override
+  String get usageFooter =>
+      '\n'
+      'Compares the `schema` of the spec with the server, shows what is to\n'
+      'change, asks, and changes it. Creates the indexes the queries of the\n'
+      'spec need too.\n'
+      '\n'
+      'Never touches a table or a bucket the schema does not have, and never\n'
+      'makes a column anew: what the server cannot change in place is told\n'
+      'and left alone.\n'
+      '\n'
+      '`!` marks what a client generated from the snapshot may not survive.\n'
+      '\n'
+      'Writes to the server. Needs the scopes databases, tables, columns and\n'
+      'indexes, and buckets for a schema with them, each with .read and\n'
+      '.write; rows.read to look for rows without a value.';
+
+  @override
+  Future<int> run() async {
+    final options = argResults!;
+    final spec = readSpec();
+    final schema = spec.schema;
+    if (schema == null) {
+      throw const GenerationException(
+        'The spec has no `schema`, so there is nothing to apply. `awgen pull '
+        '--schema` writes one from what the server has.',
+      );
+    }
+    final environment = environmentOf(
+      spec,
+      io.environment,
+      selected: options.option('env'),
+    );
+    final source = sourceFor(
+      environment,
+      purpose: 'change the server',
+      scopes:
+          'databases, tables, columns, indexes and buckets, read and write,',
+    );
+    lineOf(await source.version());
+    final snapshot = snapshotOf(spec);
+    final state = await ServerState.read(
+      source,
+      withBuckets: schema.buckets.isNotEmpty,
+      withName: schema.databaseName != null,
+    );
+    final steps = await checkRows(
+      planSchema(
+        schema,
+        state,
+        databaseId: source.database,
+        needs: needsAfter(spec, schema, state, snapshot),
+        snapshot: snapshot,
+      ),
+      source,
+    );
+    if (steps.isEmpty) {
+      io.out.writeln(
+        _sentence(
+          environment,
+          'nothing to change: the server is what the schema says',
+        ),
+      );
+      return 0;
+    }
+    final allowed = options.flag('allow-delete');
+    final made = [
+      for (final step in steps)
+        if (step.hold == Hold.none || (allowed && step.hold == Hold.loses))
+          step,
+    ];
+    final losing = [
+      for (final step in steps)
+        if (!allowed && step.hold == Hold.loses) step,
+    ];
+    final byHand = [
+      for (final step in steps)
+        if (step.hold == Hold.never) step,
+    ];
+    void tell(String title, List<SchemaStep> steps) {
+      if (steps.isEmpty) return;
+      io.out
+        ..writeln(title)
+        ..writeAll([
+          for (final step in steps)
+            '  ${step.breaksClient && step.hold != Hold.never ? '!' : ' '} '
+                '$step\n',
+        ]);
+    }
+
+    tell(_sentence(environment, 'to change:'), made);
+    tell('Only with `--allow-delete`, because it loses data or an index:', [
+      ...losing,
+    ]);
+    tell('Not done by `awgen apply`:', byHand);
+    final breaking = made.where((step) => step.breaksClient).length;
+    if (breaking > 0) {
+      io.out.writeln(
+        '`!` marks what a client generated from the snapshot may not survive.',
+      );
+    }
+    // What is left for a person is not done, whatever else is.
+    final code = byHand.isEmpty ? 0 : exitFailed;
+    if (options.flag('dry-run')) return 0;
+    if (made.isEmpty) {
+      io.out.writeln('Nothing was changed.');
+      return code;
+    }
+    if (!await _isAgreed(made.length, breaking, environment)) {
+      io.out.writeln('Nothing was changed.');
+      return 0;
+    }
+    final List<String> failures;
+    try {
+      failures = await applySchema(
+        made,
+        state,
+        source,
+        onDone: (step) => io.out.writeln('Done: $step'),
+      );
+    } on ServerRefusal catch (refusal) {
+      if (!refusal.isMissingScope) rethrow;
+      throw GenerationException(
+        '${refusal.message}\n'
+        'The key in ${environment.keyVariable} lacks a scope. What is listed '
+        'as done is done: give it the scope and run the command again.',
+      );
+    }
+    for (final failure in failures) {
+      io.err.writeln('Failed: $failure');
+    }
+    if (environment.name == spec.pullFrom) {
+      try {
+        await pullSnapshot();
+        io.out.writeln('Next: run `awgen generate`.');
+      } on GenerationException catch (error) {
+        io.err.writeln(
+          'Warning: the snapshot was not updated: ${error.message}',
+        );
+      }
+    }
+    return failures.isEmpty ? code : exitFailed;
+  }
+
+  Future<bool> _isAgreed(
+    int count,
+    int breaking,
+    ServerEnvironment environment,
+  ) async {
+    final isAsked = !argResults!.flag('yes');
+    final isBreakingAsked = breaking > 0 && !argResults!.flag('allow-breaking');
+    if (!isAsked) {
+      if (!isBreakingAsked) return true;
+      throw const GenerationException(
+        'Some of the changes are marked `!`: a client generated from the '
+        'snapshot may not survive them. Pass `--allow-breaking` with `--yes` '
+        'to make them. Nothing was changed.',
+      );
+    }
+    if (io.ask == null) {
+      throw const GenerationException(
+        'There is no terminal to ask in: pass `--yes` to change the server. '
+        'Nothing was changed.',
+      );
+    }
+    final where = switch (environment.name) {
+      final name? => ' in `$name`',
+      null => '',
+    };
+    if (!await isAgreed(
+      'Make ${count == 1 ? 'this change' : 'these $count changes'}$where? '
+      '[y/N] ',
+    )) {
+      return false;
+    }
+    return !isBreakingAsked ||
+        await isAgreed(
+          '$breaking of them may break the clients in use. Make '
+          '${breaking == 1 ? 'it' : 'them'} anyway? [y/N] ',
+        );
   }
 }
