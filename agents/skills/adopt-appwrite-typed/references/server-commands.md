@@ -82,9 +82,9 @@ deploy --no-build` is wrong usage. `awgen --help` lists the commands, `awgen
 Paths inside the spec (`snapshot`, `directory`) resolve against the
 directory of the spec file, not against the working directory *(seen)*.
 
-The README also describes a global `awgen` command. Its own text says that
-installation is not verified; prefer `dart run`. Do not run
-`dart pub global activate` on your own: it changes the user's machine.
+Do not run `dart pub global activate` on your own: it changes the user's
+machine. `awgen doctor` tells what a key lacks for the commands the spec
+needs.
 
 ## What the spec must contain
 

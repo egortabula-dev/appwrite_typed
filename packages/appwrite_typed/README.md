@@ -131,22 +131,72 @@ YAML-спеки рабочий пакет.
 
 ## Как пользоваться
 
-Из каталога `packages/appwrite_typed_gen`:
+### Как поставить генератор
 
-```bash
-dart run bin/appwrite_typed_gen.dart sync --spec ../../examples/blog/appwrite_typed.yaml
+Зависимостью Flutter-приложения генератор быть не может: его `analyzer`
+требует другую версию `meta`, чем закрепляет Flutter. Способов два:
+
+| Способ | Кому |
+|---|---|
+| Пакет `tool/awgen` в репозитории приложения | команде и CI: версия записана в репозитории |
+| `dart pub global activate` | одному разработчику |
+
+**Пакет `tool/awgen`.** Это один файл `tool/awgen/pubspec.yaml`. Его пишет
+`awgen init --tool`, а можно и руками:
+
+```yaml
+name: awgen_tool
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  appwrite_typed_gen:
+    git:
+      url: https://github.com/egortabula-dev/appwrite_typed.git
+      ref: v3.0.0
+      path: packages/appwrite_typed_gen
 ```
 
-Чтобы вызывать генератор короткой командой `awgen` из любого каталога, его
-нужно один раз установить:
+```bash
+cd tool/awgen
+dart pub get
+dart run appwrite_typed_gen generate --spec ../../appwrite_typed.yaml
+```
+
+**Команда `awgen` на своей машине:**
 
 ```bash
-dart pub global activate --source path packages/appwrite_typed_gen
+dart pub global activate --source git https://github.com/egortabula-dev/appwrite_typed.git \
+  --git-path packages/appwrite_typed_gen --git-ref v3.0.0
 ```
 
 После этого `awgen sync`, `awgen check`, `awgen deploy` работают в каталоге со
-спекой `appwrite_typed.yaml`. Установка командой `awgen` пока не проверена:
-все прогоны шли через `dart run`.
+спекой `appwrite_typed.yaml`. Репозиторий закрытый: в обоих случаях у git на
+этой машине должен быть к нему доступ.
+
+Из чекаута этого репозитория генератор запускается без установки:
+
+```bash
+cd packages/appwrite_typed_gen
+dart run bin/appwrite_typed_gen.dart sync --spec ../../examples/blog/appwrite_typed.yaml
+```
+
+**Одна версия у всех: ключ `awgen`.** Каким бы способом генератор ни
+поставили, спека может сказать, какая версия ей нужна:
+
+```yaml
+appwrite: "2.8"
+awgen: ^3.1.0
+```
+
+Генератор другой версии останавливается раньше, чем читает остальную спеку, и
+говорит, какая версия запущена, какую хочет спека и как её поставить. Ключ
+необязательный, `init` пишет его с текущей версией. Диапазон с `>` берут в
+кавычки: `awgen: ">=3.1.0 <3.3.0"`. Версия 3.0.0 и старше этого ключа не знает.
+
+### Команды генератора
 
 | Команда | Что делает |
 |---|---|
@@ -159,6 +209,7 @@ dart pub global activate --source path packages/appwrite_typed_gen
 | `indexes` | Создаёт на сервере индексы, которых не хватает запросам спеки: показывает список, спрашивает, создаёт. Пишет на сервер, см. [«Индексы под запросы»](#индексы-под-запросы) |
 | `deploy` | Создаёт или обновляет на сервере функции спеки с `package` и функцию входа, если в спеке есть провайдер, который входит через неё. С `--dry-run` только показывает, что изменится. Пишет на сервер, см. [«Выкатка функции: `awgen deploy`»](#выкатка-функции-awgen-deploy) |
 | `rollback` | Включает прежнюю выкладку функции. Пишет на сервер, см. там же |
+| `doctor` | Проверяет спеку, инструменты, снимок, пакеты и права ключа и говорит, что не в порядке. Ничего не меняет, см. [«Всё ли в порядке: `awgen doctor`»](#всё-ли-в-порядке-awgen-doctor) |
 
 На сервер пишут только `apply`, `indexes`, `deploy` и `rollback`.
 
@@ -169,7 +220,7 @@ dart pub global activate --source path packages/appwrite_typed_gen
 | Код выхода | Что значит |
 |---|---|
 | 0 | сделано; у `check` и `generate --check` — расхождений нет |
-| 1 | `check` нашёл расхождение сервера со снимком; с `--breaking` — расхождение, помеченное `!`. `check`, `pull` и `sync` нашли расхождение сервера со `schema` спеки, а спросить о нём некого. `generate --check` нашёл расхождение пакетов со спекой |
+| 1 | `check` нашёл расхождение сервера со снимком; с `--breaking` — расхождение, помеченное `!`. `check`, `pull` и `sync` нашли расхождение сервера со `schema` спеки, а спросить о нём некого. `generate --check` нашёл расхождение пакетов со спекой. `doctor` нашёл то, что не в порядке |
 | 2 | команда не смогла отработать: ошибка в спеке, нет ключа, нет снимка, нет связи |
 | 64 | командную строку не удалось прочитать: неизвестная команда или параметр |
 | 70 | ошибка в самом генераторе; печатается со стеком |
@@ -201,6 +252,7 @@ dart pub global activate --source path packages/appwrite_typed_gen
 
 ```
 Building users_client
+Flutter 3.44.0 from PATH
 posts_client  nothing changed, no build needed
 users_client  6 files changed, built in 14 s
 ```
@@ -225,21 +277,38 @@ users_client  6 files changed, built in 14 s
 экспорт пакета и `lib/src/generated/`, см.
 [«Функции: пакет самой функции»](#функции-пакет-самой-функции).
 
+**Какой Flutter.** `flutter` и `dart` для сборки ищутся так:
+
+1. `AWGEN_FLUTTER_ROOT`, если эта переменная задана: каталог Flutter, в
+   котором лежит `bin/flutter`;
+2. FVM: от каталога пакета вверх ищется `.fvm/flutter_sdk`. Если рядом с
+   `.fvmrc` его нет, `generate` останавливается и просит запустить
+   `fvm install`: собрать чужим Flutter молча он не может;
+3. иначе то, что в `PATH`.
+
+Какой взят, печатается перед сборкой. Ключа в спеке для этого нет: версию
+Flutter проекта уже говорит `.fvmrc`.
+
 **`pubspec.yaml` — файл пакета, а не спеки.** Генератор пишет его, только
-когда его нет, с версиями с pub.dev: `appwrite` точной версией,
-`appwrite_typed: ^<версия генератора>`, у пакета с `target: server`
-`dart_appwrite` точной версией и `appwrite_typed_server` той же
-`^<версия генератора>`, у пакета функции `appwrite_functions_router: ^0.5.0`. Дальше файл ваш: версия пакета, свои
-зависимости и то, откуда брать наши пакеты, вы меняете сами. Пока пакеты не
-опубликованы, после первого `generate` нужно заменить версию на `path:` или
-`git:`, как в любом Dart-проекте:
+когда его нет: `appwrite` точной версией и `appwrite_typed`, у пакета с
+`target: server` `dart_appwrite` точной версией и `appwrite_typed_server`, у
+пакета функции `appwrite_functions_router`. Наших пакетов на pub.dev пока нет,
+поэтому берутся они оттуда же, откуда сам генератор:
+
+- генератор запущен из чекаута этого репозитория — по `path:` из него. На
+  другой машине такой путь не сработает: если пакеты приложения собирает
+  кто-то ещё, замените его на `git:`;
+- генератор поставлен через git — по `git:` с тегом той же версии.
+
+Дальше файл ваш: версия пакета, свои зависимости и то, откуда брать наши
+пакеты, вы меняете сами:
 
 ```yaml
 dependencies:
   appwrite_typed:
     git:
       url: https://github.com/egortabula-dev/appwrite_typed.git
-      ref: main
+      ref: v3.0.0
       path: packages/appwrite_typed
 ```
 
@@ -314,6 +383,58 @@ posts_client
   тоже не удаляет.
 - Ошибка в спеке — код 2, как и без этих параметров. `--strict` работает и здесь.
 
+### Всё ли в порядке: `awgen doctor`
+
+Смотрит на всё, с чем работает генератор, и ничего не меняет ни на диске, ни
+на сервере. Без ключа проверяет то, что можно без него.
+
+```
+awgen 3.1.0, Appwrite 2.8
+
+Spec
+  ✓ appwrite_typed.yaml reads
+  ✓ awgen: ^3.1.0 allows 3.1.0
+
+Tools
+  ✓ Flutter 3.44.0 from /work/shop/.fvm/flutter_sdk
+  ✓ Dart 3.12.0 from /work/shop/.fvm/flutter_sdk
+
+Snapshot
+  ✓ schema.snapshot.json, Appwrite 2.8, last changed 3 days ago
+  ✓ appwrite_typed.schema.json is up to date
+
+Packages
+  ✓ posts_client: as the spec says, appwrite 29.0.0
+  ✗ auth_client: 2 files differ from the spec: run `awgen generate`
+
+Server prod
+  ✓ https://example.com/v1 runs Appwrite 2.8.2
+  ✓ the key in APPWRITE_API_KEY_PROD is accepted
+  ✓ pull, sync: the key has the scopes
+  ✗ apply: the key lacks tables.write, columns.write
+```
+
+`✓` в порядке, `✗` не в порядке, `!` стоит знать, `-` не смотрели или не
+нужно. Код выхода 1, если есть хотя бы один `✗`.
+
+| Группа | Что проверяется |
+|---|---|
+| Spec | спека читается; версия генератора подходит под ключ `awgen`; первая строка спеки называет схему для редактора |
+| Tools | какой Flutter и Dart возьмёт `generate`; Dart не старше 3.12, а если в спеке только серверные пакеты — 3.8 |
+| Snapshot | снимок есть и той же линейки; когда он менялся: по git, а если файл не в git или изменён — по диску; схема для редактора свежая |
+| Packages | то же, что `generate --check`; `pubspec.yaml` подходит; модели собраны; версия SDK в `pubspec.lock` та, под которую написан код |
+| Server | для каждого окружения: сервер отвечает и нужной линейки; ключ принят; каких прав ключу не хватает для команд, которым в этой спеке есть что делать |
+
+| Параметр | Что делает |
+|---|---|
+| `--env <имя>` | спрашивает только этот сервер |
+| `--offline` | не ходит на серверы |
+
+Права ключа `doctor` берёт из списка ключей проекта, если у ключа есть
+`keys.read`. Если нет, он пробует прочитать по одному списку на каждое право
+чтения, а о правах на запись говорит, что проверить их нельзя: для этого
+пришлось бы что-то записать. Ключ не печатается.
+
 ### Первая спека
 
 Писать первую спеку руками не нужно. В корне приложения:
@@ -357,6 +478,7 @@ tables:
 
 | Параметр | Что задаёт |
 |---|---|
+| `--tool` | заодно пишет `tool/awgen/pubspec.yaml`, см. [«Как поставить генератор»](#как-поставить-генератор) |
 | `--tables a,b` | только эти таблицы. Таблицы, на которые они ссылаются, попадут в спеку с `client: false`: без них связь не сгенерировать |
 | `--buckets a,b` | только эти бакеты |
 | `--split single` | один пакет на всё; так по умолчанию. Имя задаёт `--package`, без него `appwrite_client` |
@@ -6791,8 +6913,8 @@ final product = await products.getProductBySku(sku: 'T-1').run();
 - В пакете для сервера таблицы, бакеты, векторы, `users`, `teams`,
   `messaging` и `functions`; `auth` генератор отклоняет, `watch` у бакета
   тоже.
-- Новый `pubspec.yaml` берёт `appwrite_typed_server` с pub.dev, где его ещё
-  нет: возьмите его через `path:` или `git:`, как в
+- Новый `pubspec.yaml` берёт `appwrite_typed_server` оттуда же, откуда сам
+  генератор: по `path:` из чекаута или по `git:`. Пример —
   [`examples/catalog/products_server`](../../examples/catalog/products_server).
   Генератор проверяет, что в нём есть `appwrite_typed_server`, `dart_appwrite
   32.0.0`, `dart_mappable` и `fpdart`.
@@ -9122,6 +9244,22 @@ Appwrite 2.8.0, 18.12.2026, с ключом. Тест создаёт двух п
 секретами, провайдер FCM, изменение чужого ключа API, домен сайта, второе
 настоящее окружение, монитор функции, сайта и бакета и `escalationId` с
 настоящей эскалацией.
+
+### Установка генератора и `awgen doctor`
+
+01.01.2027, тестовый проект на Appwrite 2.8.2, только чтение.
+
+- `init --tool` в пустом каталоге, затем `generate` и `doctor`: пакет собрался
+  без правок `pubspec.yaml`, с Flutter из `.fvm/flutter_sdk`, замечаний нет.
+- Пакет `tool/awgen` и `dart pub global activate` через git с тегом `v3.0.0`:
+  генератор запускается. Серверное ядро и роутер по `git:` с одним тегом
+  разрешаются вместе.
+- Каждое право чтения, о котором спрашивает `doctor`: без него сервер отвечает
+  `general_unauthorized_scope`. Проверено запросом без ключа.
+
+Ключ без `keys.read` и ключ, которому прав не хватает, проверены только на
+подставном сервере. Windows и сам FVM не проверялись: вместо него была ссылка
+`.fvm/flutter_sdk`, какую он создаёт.
 
 ### Не подтверждено
 

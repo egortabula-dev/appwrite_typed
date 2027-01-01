@@ -20,6 +20,7 @@ of the adoption skill; this file does not repeat it.
 - [Which command for which change](#which-command-for-which-change)
 - [generate](#generate)
 - [Where a generated package takes appwrite_typed from](#where-a-generated-package-takes-appwrite_typed-from)
+- [doctor](#doctor)
 - [init](#init)
 - [pull and sync](#pull-and-sync)
 - [check](#check)
@@ -41,11 +42,21 @@ of the adoption skill; this file does not repeat it.
 dart run <AWT>/packages/appwrite_typed_gen/bin/appwrite_typed_gen.dart <command> [options]
 ```
 
-This works from any directory. The README also describes a global command
-after `dart pub global activate --source path packages/appwrite_typed_gen`;
-its own text says that install is unverified. Use whatever the app already
-uses (a `tool/awgen` package, a script, a global `awgen`), and do not install
-anything globally on your own. Below, `awgen` stands for either form.
+This works from any directory. An app can bring awgen in two more ways:
+
+| Way | Run it | For |
+|---|---|---|
+| a package `tool/awgen` with `appwrite_typed_gen` by `git:` at a tag; `awgen init --tool` writes it | `cd tool/awgen && dart pub get && dart run appwrite_typed_gen <command> --spec ../../appwrite_typed.yaml` | a team and CI |
+| `dart pub global activate --source git https://github.com/egortabula-dev/appwrite_typed.git --git-path packages/appwrite_typed_gen --git-ref v<version>` | `awgen <command>` | one developer |
+
+Use whatever the app already uses, and do not install anything globally on
+your own. awgen cannot be a `dev_dependency` of a Flutter app: its `analyzer`
+wants another `meta` than Flutter pins. Below, `awgen` stands for any form.
+
+The spec key `awgen: ^3.1.0` (optional, `init` writes it) says which versions
+may run. Another one stops with `The spec is for awgen ^3.1.0, and this is
+awgen ...`: install the version it names, do not edit the key unless the user
+asks to move the project. awgen 3.0.0 does not know the key.
 
 | Option | Commands | Meaning |
 |---|---|---|
@@ -72,6 +83,7 @@ Commands and what they touch:
 | `indexes` | **writes** (creates indexes) | yes | nothing |
 | `deploy` | **writes** (functions) | yes | nothing |
 | `rollback` | **writes** (the active deployment of a function) | yes | nothing |
+| `doctor` | reads; nothing with `--offline` | when set | nothing |
 
 Ask the user once per session before the first command that reads the
 server, and every time before `apply`, `indexes`, `deploy` or `rollback`, naming the endpoint and
@@ -186,34 +198,32 @@ and the version checks below are skipped for members.
 ## Where a generated package takes appwrite_typed from
 
 `pubspec.yaml` is the package's, not the spec's. `generate` writes it only
-when it is missing, with pub.dev versions:
+when it is missing:
 
 | Package kind | Dependencies written |
 |---|---|
-| Flutter (`target: flutter`) | `appwrite: 29.0.0` (exact), `appwrite_typed: "^<generator version>"`, `dart_mappable`, `fpdart`, `flutter`; dev `build_runner`, `dart_mappable_builder` |
-| `target: server` | `dart_appwrite: 32.0.0` (exact), `appwrite_typed_server: "^<generator version>"`, `dart_mappable`, `fpdart` |
-| function package | `appwrite_functions_router` (constraint `^0.5.0` in the generator source), `dart_mappable` |
+| Flutter (`target: flutter`) | `appwrite: 29.0.0` (exact), `appwrite_typed`, `dart_mappable`, `fpdart`, `flutter`; dev `build_runner`, `dart_mappable_builder` |
+| `target: server` | `dart_appwrite: 32.0.0` (exact), `appwrite_typed_server`, `dart_mappable`, `fpdart` |
+| function package | `appwrite_functions_router`, `dart_mappable` |
 
-Nothing is on pub.dev yet, so after the first `generate` replace the version
-by `path:` or `git:`; `generate` then fails at `pub get` and says so until
-you do. In the repository's own examples it is `path:`:
+Nothing of this repository is on pub.dev yet, so its packages are taken from
+where awgen itself comes from, and the first build works as it is:
 
-```yaml
-dependencies:
-  appwrite_typed:
-    path: ../../../packages/appwrite_typed
-```
-
-In an app outside the repository, `git:` pinned to a commit:
+- awgen run from a checkout: `path:` into that checkout. It holds on this
+  machine only; for a package other machines or CI build, change it to `git:`
+  by hand and tell the user;
+- awgen installed by pub from git: `git:` with `ref: v<version of awgen>`.
 
 ```yaml
 dependencies:
   appwrite_typed:
     git:
       url: https://github.com/egortabula-dev/appwrite_typed.git
-      ref: <commit>
+      ref: v<version>
       path: packages/appwrite_typed
 ```
+
+The file is then the user's: `generate` does not write it again.
 
 A function package that `awgen deploy` uploads must use `git:`: the server
 builds only what is uploaded, so `deploy` refuses `path:` dependencies
@@ -238,6 +248,29 @@ Every run checks the existing `pubspec.yaml` and stops (exit 2) when:
 
 Where a dependency comes from is not checked. `description` and `version` go
 only into a new file; to get the file written again, delete it.
+
+## doctor
+
+Tells what is not in order with the spec, the tools, the snapshot, the
+packages and the key. Changes nothing, never prints a key. Run it first when
+something does not work and the cause is not clear.
+
+| Flag | Meaning |
+|---|---|
+| `--env <name>`, `-e` | ask this server alone; all of `environments` when left out |
+| `--offline` | ask no server |
+
+Marks: `✓` in order, `✗` not in order (exit 1), `!` worth knowing, `-` not
+looked at or not needed. Each `✗` says what to run.
+
+For each server it says which scopes the key lacks for the commands the spec
+has something for. They come from the list of keys when the key has
+`keys.read`; of another key the scopes to read are tried by harmless `GET`
+requests, and the ones to write cannot be told (`!`, not an error).
+
+The Flutter and the Dart a build uses, here and in `generate`:
+`AWGEN_FLUTTER_ROOT`, else `.fvm/flutter_sdk` above the package, else `PATH`.
+A `.fvmrc` without `.fvm/flutter_sdk` stops the build.
 
 ## init
 
@@ -524,6 +557,7 @@ Scopes:
 | `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
 | `rollback`, `deploy --delete` | `functions.read`, `functions.write` |
 | `deploy` | `functions.read`, `functions.write`, and the scopes the functions get (`--dry-run`: `functions.read`) |
+| `doctor` | none of its own; with `keys.read` it can also tell the scopes to write |
 
 Handling it:
 
@@ -544,7 +578,7 @@ Handling it:
 | Code | Meaning |
 |---|---|
 | 0 | done; for `check` and `generate --check`, no difference |
-| 1 | `check`: server differs from the snapshot (with `--breaking`: a `!` difference) or from the `schema` of the spec. `pull`, `sync` without a terminal: the server differs from the `schema`. `generate --check`: packages differ from the spec |
+| 1 | `check`: server differs from the snapshot (with `--breaking`: a `!` difference) or from the `schema` of the spec. `pull`, `sync` without a terminal: the server differs from the `schema`. `generate --check`: packages differ from the spec. `doctor`: something is not in order |
 | 2 | could not do the work: spec error, no key, no snapshot, no connection, wrong server line, an environment that could not be checked, an index that failed to build, a failed function build |
 | 64 | command line not understood: unknown command or option, option of another command, no command, `--diff` without `--dry-run`/`--check` |
 | 70 | a bug in awgen (printed with a stack trace); not a spec mistake: report it as is |
@@ -584,7 +618,9 @@ details in
 | `To read the schema from the server the spec needs: endpoint, project, database.` | spec incomplete | fill from the app code or the variables |
 | server of another release line | tool and server lines differ | stop; the user decides |
 | `pubspec.yaml does not fit the generated code: ...` | manifest check | fix the named dependency or delete the file to regenerate it |
-| `pub get` fails to find `appwrite_typed` | still a pub.dev version | switch to `git:` or `path:` |
+| `pub get` cannot get `appwrite_typed` | a pubspec with a pub.dev version, or git has no access to the private repository | switch to `git:` or `path:`; the user gives git the access |
+| `The spec is for awgen ..., and this is awgen ...` | the key `awgen` of the spec | run the version it wants, see [Invoking it](#invoking-it) |
+| `... .fvmrc says the project has its own Flutter, and ... is not there` | FVM has not installed it | the user runs `fvm install`, or sets `AWGEN_FLUTTER_ROOT` |
 | `Warning: the snapshot has no index for some queries ...` | missing indexes | `indexes`, then `sync`; or leave it for tiny tables |
 | `The spec has several environments: say which one with --env <name>` | `indexes`/`deploy` without `--env` | pass `--env` |
 | `awgen 3.0.0: internal error. This is a bug in awgen` | generator bug | report the command and spec |
@@ -601,7 +637,6 @@ details in
 - `--check` does not compare `*.mapper.dart`; a full byte check of the build
   output needs `generate --rebuild` plus `git diff --exit-code` with Flutter on the
   runner.
-- The global `awgen` install is described but unverified; prefer `dart run`.
 
 ## See also
 

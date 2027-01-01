@@ -16,6 +16,10 @@
       "pattern": "^\\d+\\.\\d+$",
       "description": "The Appwrite release line of the server, as major.minor. Must be the line of the generator."
     },
+    "awgen": {
+      "type": "string",
+      "description": "The versions of awgen the spec is for, such as ^3.0.0. Another version stops at once. Any version may run without it."
+    },
     "endpoint": {
       "type": "string",
       "description": "The API endpoint the schema is pulled from, such as https://example.com/v1. Read from APPWRITE_ENDPOINT when left out. Not with `environments`."

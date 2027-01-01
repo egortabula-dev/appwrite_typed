@@ -5,8 +5,10 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
+import 'package:appwrite_typed_gen/src/delivery.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 
 const _key = 'the-right-key';
 
@@ -505,6 +507,41 @@ void main() {
 
       expect(await init(), 0);
       expect('$err', contains('appwrite_client is already there'));
+    });
+
+    test('writes which awgen the spec is for', () async {
+      await init();
+
+      expect(
+        File(specPath).readAsStringSync(),
+        contains('\nawgen: ^$generatorVersion\n'),
+      );
+    });
+
+    test('brings awgen with `--tool`, and keeps what is there', () async {
+      await init(['--tool']);
+
+      final tool = toolFile(specPath);
+      expect('$out', contains('Wrote ${tool.path}'));
+      final pubspec = loadYaml(tool.readAsStringSync()) as Map;
+      expect(pubspec['dependencies'], {
+        'appwrite_typed_gen': {
+          'git': {
+            'url': repositoryUrl,
+            'ref': 'v$generatorVersion',
+            'path': 'packages/appwrite_typed_gen',
+          },
+        },
+      });
+
+      tool.writeAsStringSync('mine');
+      File(specPath).deleteSync();
+      File(
+        p.join(directory.path, 'schema.snapshot.json'),
+      ).deleteSync();
+      expect(await init(['--tool']), 0);
+      expect('$err', contains('${tool.path} is already there'));
+      expect(tool.readAsStringSync(), 'mine');
     });
 
     test(

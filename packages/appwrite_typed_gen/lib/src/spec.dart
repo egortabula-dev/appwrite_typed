@@ -1,3 +1,4 @@
+import 'package:appwrite_typed_gen/src/delivery.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/function_spec.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
@@ -7,6 +8,7 @@ import 'package:appwrite_typed_gen/src/spec_reader.dart';
 import 'package:appwrite_typed_gen/src/struct_spec.dart';
 import 'package:appwrite_typed_gen/src/taken_names.dart';
 import 'package:path/path.dart' as p;
+import 'package:pub_semver/pub_semver.dart';
 import 'package:source_span/source_span.dart';
 
 export 'package:appwrite_typed_gen/src/function_spec.dart';
@@ -1946,6 +1948,7 @@ class ProjectSpec {
     required this.database,
     required this.snapshot,
     required this.packages,
+    this.awgen,
     this.environments = const [],
     this.pullFrom,
     this.schema,
@@ -1970,17 +1973,12 @@ class ProjectSpec {
     final yaml = readSpec(source, sourceUrl: sourceUrl, problems: problems);
     final single = yaml.contains('package') || yaml.contains('tables');
     final many = yaml.contains('packages');
-    if (single == many) {
-      yaml.fail(
-        'The spec needs either `package` with `tables`, for one package, or '
-        '`packages`, for several. It cannot have both.',
-      );
-    }
     yaml.keys(
       {
         // For the editor: which schema the file is checked with.
         r'$schema',
-        'appwrite', 'endpoint', 'project', 'database', 'environments',
+        'appwrite', 'awgen', 'endpoint', 'project', 'database',
+        'environments',
         'pullFrom', 'snapshot', 'workspace', 'testing', //
         'structs', 'schema', 'settings',
         // `tables`, `buckets`, `auth`, `teams`, `messaging` and `functions`
@@ -2010,6 +2008,18 @@ class ProjectSpec {
         ..._sourceHints,
       },
     );
+    // Before anything else is read: to another version the rest may say another
+    // thing, or nothing at all.
+    final awgen = switch (yaml['awgen']?.located()) {
+      null => null,
+      final written => checkGenerator(written),
+    };
+    if (single == many) {
+      yaml.fail(
+        'The spec needs either `package` with `tables`, for one package, or '
+        '`packages`, for several. It cannot have both.',
+      );
+    }
     // Every package is generated for this line, so without it none is read.
     final appwrite = yaml
         .need('appwrite', 'The spec needs a `appwrite` value.')
@@ -2560,6 +2570,7 @@ class ProjectSpec {
     problems.throwIfAny();
     return ProjectSpec(
       appwrite: appwrite.value,
+      awgen: awgen,
       endpoint: endpoint,
       project: project,
       database: database,
@@ -2575,6 +2586,9 @@ class ProjectSpec {
 
   /// The Appwrite release line the packages are generated for.
   final String appwrite;
+
+  /// The versions of awgen the spec allows; null for any.
+  final VersionConstraint? awgen;
 
   /// The API endpoint of the server the schema is pulled from.
   final String? endpoint;

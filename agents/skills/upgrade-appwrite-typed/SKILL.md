@@ -64,6 +64,9 @@ its own checkout, called `<AWT>` below.
   so move every `git:` dependency on it at once. The same goes for `path:`;
   a path outside the application repository works on this machine only: say
   so in the report.
+- awgen moves with them: `ref:` in `tool/awgen/pubspec.yaml` or a new global
+  install, and then the key `awgen` of every spec, if it has one. Until both
+  are moved awgen stops and names the two versions.
 - `appwrite` and `dart_appwrite` are pinned exactly; take the versions from
   the README table «Таблица совместимости».
 - Generated `pubspec.yaml` files are written once and then kept by hand:

@@ -72,10 +72,7 @@ WrittenPackage writePackage(
     }
     _deleteEmpty(directory);
   }
-  final models = [
-    for (final MapEntry(key: path, value: source) in package.files.entries)
-      if (source.contains("$_mapper';")) path,
-  ];
+  final models = _modelsOf(package);
   final needsPub = isAnew || !stamp.isCurrent;
   final needsBuild =
       needsPub ||
@@ -84,9 +81,7 @@ WrittenPackage writePackage(
             change.kind == FileChangeKind.removed &&
             (change.before?.contains("$_mapper';") ?? false),
       ) ||
-      models.any(
-        (path) => !File(p.join(output, _mapperOf(path))).existsSync(),
-      ) ||
+      missingMappers(output, package).isNotEmpty ||
       _reaches(package.files, models, changed);
   // Until the build is through, the next run has to know it is due.
   if (needsBuild) stamp.clear();
@@ -97,6 +92,18 @@ WrittenPackage writePackage(
     needsBuild: needsBuild,
   );
 }
+
+/// The files of [package] that build_runner writes a mapper for.
+List<String> _modelsOf(GeneratedPackage package) => [
+  for (final MapEntry(key: path, value: source) in package.files.entries)
+    if (source.contains("$_mapper';")) path,
+];
+
+/// The `*.mapper.dart` files [package] needs and [output] does not have.
+List<String> missingMappers(String output, GeneratedPackage package) => [
+  for (final path in _modelsOf(package).map(_mapperOf))
+    if (!File(p.join(output, path)).existsSync()) path,
+];
 
 const _mapper = '.mapper.dart';
 

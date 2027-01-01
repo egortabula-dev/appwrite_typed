@@ -3,6 +3,7 @@
 
 $schema: ../../spec.schema.json
 appwrite: "2.8"
+awgen: ">=3.0.0"
 pullFrom: dev
 environments:
   dev: {endpoint: https://dev.example.com/v1, project: shop, database: main}

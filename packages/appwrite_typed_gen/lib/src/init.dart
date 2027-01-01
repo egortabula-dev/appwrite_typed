@@ -115,6 +115,7 @@ final class FirstSpec {
       '# get a client, what each can do and which queries it has.',
       '',
       'appwrite: "$appwriteServerVersion"',
+      'awgen: ^$generatorVersion',
       'endpoint: ${_scalar(endpoint)}',
       'project: ${_scalar(project)}',
       'database: ${_scalar(database)}',

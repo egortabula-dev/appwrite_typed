@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:appwrite_typed_gen/src/delivery.dart';
 import 'package:appwrite_typed_gen/src/emit/aggregates.dart';
 import 'package:appwrite_typed_gen/src/emit/auth.dart';
 import 'package:appwrite_typed_gen/src/emit/buckets.dart';
@@ -940,6 +941,7 @@ Map<String, GeneratedPackage> generateProject(
 }) {
   final root = p.dirname(p.absolute(specPath));
   final project = readProjectSpec(specPath);
+  final checkout = checkoutOfAwgen();
   final snapshotFile = File(p.join(root, project.snapshot));
   // A spec with no tables and no buckets, such as one with `auth` alone,
   // reads nothing from the schema, so it needs no snapshot.
@@ -997,7 +999,11 @@ Map<String, GeneratedPackage> generateProject(
         );
         return GeneratedPackage(
           files,
-          scaffold: {'pubspec.yaml': pubspec},
+          scaffold: {
+            'pubspec.yaml': isOnPubDev
+                ? pubspec
+                : deliver(pubspec, output: output, checkout: checkout),
+          },
           build: spec.target.isServer
               ? GeneratedPackage.functionBuild
               : GeneratedPackage.clientBuild,
@@ -1015,6 +1021,7 @@ Map<String, GeneratedPackage> generateProject(
               output: p.normalize(p.join(root, served.directory)),
               snapshot: snapshot,
               database: project.generatedDatabase,
+              checkout: checkout,
             ),
           ),
   };
@@ -1039,6 +1046,7 @@ GeneratedPackage _functionPackage(
   required String output,
   required Snapshot snapshot,
   required String? database,
+  required String? checkout,
 }) {
   final served = function.package!;
   final clients = function.hasClients
@@ -1093,6 +1101,8 @@ GeneratedPackage _functionPackage(
       for (final MapEntry(key: path, value: source) in emitted.scaffold.entries)
         path: path.endsWith('.dart')
             ? _format(formatter, path, source)
+            : path == 'pubspec.yaml' && !isOnPubDev
+            ? deliver(source, output: output, checkout: checkout)
             : source,
     },
     owned: const [functionGeneratedDir],

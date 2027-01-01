@@ -509,7 +509,7 @@ void main() {
       (
         'no server core',
         (String pubspec) => pubspec.replaceFirst(
-          RegExp('  appwrite_typed_server: .*\n'),
+          RegExp(r'  appwrite_typed_server:\n    path: .*\n'),
           '',
         ),
         '`appwrite_typed_server` is not a dependency',
