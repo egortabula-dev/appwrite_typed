@@ -989,8 +989,12 @@ abstract class _SchemaCommand extends _SpecCommand {
         databaseId: source.database,
         needs: needsNow(spec, state),
       ))
-        // An index a query lacks is no difference from the schema.
-        if (step is! AddIndex || step.queries.isEmpty) step,
+        // An index a query lacks is no difference from the schema. The
+        // columns and indexes of a table that is not there go with the table:
+        // taken on their own, they would be removed from the schema.
+        if ((step is! AddIndex || step.queries.isEmpty) &&
+            !_isPartOfNew(step, state))
+          step,
     ];
     final previous = hasPrevious ? snapshotOf(spec) : null;
     final before = <String>{};
@@ -1013,17 +1017,21 @@ abstract class _SchemaCommand extends _SpecCommand {
       toTake: steps.where(isNew).toList(),
       toApply: [
         for (final step in steps)
-          // The columns of a new table go without saying.
-          if (!isNew(step) &&
-              switch (step) {
-                CreateTable() || CreateVectorCollection() => true,
-                TableStep(:final tableId) => state.tables.containsKey(tableId),
-                _ => true,
-              })
-            step,
+          if (!isNew(step)) step,
       ],
     );
   }
+
+  /// Whether [step] makes a part of a table or a vector collection that the
+  /// server with [state] does not have.
+  bool _isPartOfNew(SchemaStep step, ServerState state) => switch (step) {
+    CreateTable() || CreateVectorCollection() => false,
+    TableStep(:final tableId) => !state.tables.containsKey(tableId),
+    VectorCollectionStep(:final databaseId, :final collectionId) =>
+      !(state.vectors[databaseId]?.collections.containsKey(collectionId) ??
+          false),
+    _ => false,
+  };
 
   void _list(StringSink to, List<SchemaStep> steps) => to.writeAll([
     for (final step in steps) '  ${step.place}: ${step.drift}\n',
