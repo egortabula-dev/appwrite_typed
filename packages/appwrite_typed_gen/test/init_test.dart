@@ -227,6 +227,16 @@ void main() {
 
       expect(written(), contains('endpoint: ${server.address}/v1\n'));
       expect(written(), contains('project: demo\ndatabase: main\n'));
+      expect(
+        written(),
+        startsWith('${r'# $schema: ./appwrite_typed.schema.json'}\n'),
+      );
+      expect(
+        File(
+          p.join(directory.path, 'appwrite_typed.schema.json'),
+        ).readAsStringSync(),
+        contains('"columns.authors":'),
+      );
       expect(written(), isNot(contains(_key)));
       expect(spec().tableIds, ['authors', 'posts', 'notes']);
       expect(spec().bucketIds, ['images']);

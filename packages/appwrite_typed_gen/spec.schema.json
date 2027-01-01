@@ -7,6 +7,10 @@
   ],
   "additionalProperties": false,
   "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "The JSON schema an editor checks this file with. awgen does not read it."
+    },
     "appwrite": {
       "type": "string",
       "pattern": "^\\d+\\.\\d+$",
@@ -158,464 +162,19 @@
             }
           },
           "buckets": {
-            "type": "object",
-            "description": "The storage buckets to generate clients for, by bucket id. Their settings (size limit, allowed extensions) come from the server into the schema snapshot.",
-            "additionalProperties": {
-              "type": [
-                "object",
-                "null"
-              ],
-              "additionalProperties": false,
-              "properties": {
-                "model": {
-                  "type": "string",
-                  "pattern": "^[A-Z][A-Za-z0-9]*$",
-                  "description": "The singular name of a file of the bucket: PostImage gives PostImageId, PostImageFile and uploadPostImage. Defaults to the singular of the bucket id."
-                },
-                "plural": {
-                  "type": "string",
-                  "pattern": "^[A-Z][A-Za-z0-9]*$",
-                  "description": "The plural name: PostImages gives PostImagesClient and getPostImages. Defaults to the bucket id."
-                },
-                "operations": {
-                  "type": "array",
-                  "uniqueItems": true,
-                  "items": {
-                    "enum": [
-                      "upload",
-                      "get",
-                      "list",
-                      "update",
-                      "delete",
-                      "download",
-                      "view",
-                      "preview",
-                      "watch",
-                      "tokens"
-                    ]
-                  },
-                  "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime; a package with `target: server` has no watch. tokens, only with `target: server`, adds the file tokens and makes the client take a Tokens. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
-                },
-                "permissions": {
-                  "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",
-                  "oneOf": [
-                    {
-                      "enum": [
-                        "private",
-                        "publicRead",
-                        "usersRead",
-                        "teamRead",
-                        "team",
-                        "readOnly"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "minProperties": 1,
-                      "properties": {
-                        "read": {
-                          "type": "array",
-                          "minItems": 1,
-                          "items": {
-                            "type": "string",
-                            "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
-                          }
-                        },
-                        "update": {
-                          "type": "array",
-                          "minItems": 1,
-                          "items": {
-                            "type": "string",
-                            "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
-                          }
-                        },
-                        "delete": {
-                          "type": "array",
-                          "minItems": 1,
-                          "items": {
-                            "type": "string",
-                            "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
-                          }
-                        },
-                        "write": {
-                          "type": "array",
-                          "minItems": 1,
-                          "items": {
-                            "type": "string",
-                            "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
-                          },
-                          "description": "Shorthand for update and delete."
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            }
+            "$ref": "#/$defs/buckets"
           },
           "vectors": {
             "$ref": "#/$defs/vectors"
           },
           "auth": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "methods"
-            ],
-            "description": "The client of the account of the user: signing up, in and out, the stream of the state, and what the user changes about the account. Nothing of it is pulled from the server.",
-            "properties": {
-              "methods": {
-                "type": "array",
-                "minItems": 1,
-                "uniqueItems": true,
-                "description": "The ways to sign in the client offers: an email and a password, a code sent by email, a code sent by SMS, a link sent by email, an anonymous account, OAuth providers through the browser, ID tokens of Google and Apple obtained natively, a token issued by a server of the application, and a passkey of the device (passkey).",
-                "items": {
-                  "oneOf": [
-                    {
-                      "enum": [
-                        "emailPassword",
-                        "emailOtp",
-                        "phoneOtp",
-                        "magicUrl",
-                        "anonymous",
-                        "customToken",
-                        "passkey"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "oauthBrowser"
-                      ],
-                      "properties": {
-                        "oauthBrowser": {
-                          "description": "Sign-in through the BROWSER of the system: the page of the provider opens, the user signs in there and comes back. Adds `signInWithOAuth` and the enum `AuthOAuthProvider` of the listed providers. Each must be turned on in the project. For the native sign-in, without a browser, use `oauthNative`; a provider may be listed under both.",
-                          "type": "array",
-                          "minItems": 1,
-                          "uniqueItems": true,
-                          "items": {
-                            "enum": [
-                              "amazon",
-                              "apple",
-                              "appwrite",
-                              "auth0",
-                              "authentik",
-                              "autodesk",
-                              "bitbucket",
-                              "bitly",
-                              "box",
-                              "cloudflare",
-                              "dailymotion",
-                              "discord",
-                              "disqus",
-                              "dropbox",
-                              "etsy",
-                              "facebook",
-                              "figma",
-                              "fusionauth",
-                              "github",
-                              "gitlab",
-                              "google",
-                              "huggingface",
-                              "kakao",
-                              "keycloak",
-                              "kick",
-                              "linkedin",
-                              "microsoft",
-                              "naver",
-                              "notion",
-                              "oidc",
-                              "okta",
-                              "paypal",
-                              "paypalSandbox",
-                              "podio",
-                              "resend",
-                              "salesforce",
-                              "slack",
-                              "spotify",
-                              "stripe",
-                              "tiktok",
-                              "tradeshift",
-                              "tradeshiftBox",
-                              "twitch",
-                              "vipps",
-                              "vippsSandbox",
-                              "webflow",
-                              "wordpress",
-                              "x",
-                              "yahoo",
-                              "yammer",
-                              "yandex",
-                              "zoho",
-                              "zoom"
-                            ]
-                          }
-                        }
-                      }
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "oauthNative"
-                      ],
-                      "properties": {
-                        "oauthNative": {
-                          "type": "array",
-                          "minItems": 1,
-                          "uniqueItems": true,
-                          "items": {
-                            "oneOf": [
-                              {
-                                "enum": [
-                                  "google",
-                                  "apple"
-                                ],
-                                "description": "The server takes the ID tokens of this provider by itself."
-                              },
-                              {
-                                "type": "object",
-                                "additionalProperties": false,
-                                "minProperties": 1,
-                                "maxProperties": 1,
-                                "properties": {
-                                  "yandex": {
-                                    "type": "object",
-                                    "additionalProperties": false,
-                                    "required": [
-                                      "clientId"
-                                    ],
-                                    "properties": {
-                                      "clientId": {
-                                        "type": "string",
-                                        "minLength": 1,
-                                        "description": "The id of the application at Yandex OAuth. The deployed function refuses the tokens issued for any other application."
-                                      }
-                                    },
-                                    "description": "Yandex. The server does not take its tokens, so the client sends the token to the function `appwrite-typed-auth`: run `awgen deploy` to put it on the server. Adds `signInWithYandex`."
-                                  }
-                                }
-                              }
-                            ]
-                          },
-                          "description": "NATIVE sign-in, without a browser: the application shows the system sheet of the provider with its own package, gets a token and gives it to the client. Adds one method per provider: `signInWithGoogle`, `signInWithApple`, `signInWithYandex`. google and apple are written as names, and native sign-in must be turned on for each in the project. yandex is written with its settings, `- yandex: {clientId: ...}`, and needs `awgen deploy`. For the sign-in through the browser use `oauthBrowser`; a provider may be listed under both."
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "labels": {
-                "type": "array",
-                "uniqueItems": true,
-                "items": {
-                  "type": "string"
-                },
-                "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
-              },
-              "prefs": {
-                "type": "object",
-                "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
-                "additionalProperties": {
-                  "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
-                  "oneOf": [
-                    {
-                      "enum": [
-                        "string",
-                        "int",
-                        "double",
-                        "bool"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "type"
-                      ],
-                      "properties": {
-                        "type": {
-                          "enum": [
-                            "string",
-                            "int",
-                            "double",
-                            "bool",
-                            "enum"
-                          ]
-                        },
-                        "values": {
-                          "type": "array",
-                          "minItems": 1,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string"
-                          },
-                          "description": "The values of an enum."
-                        },
-                        "default": {
-                          "description": "The value for an account that has not set the preference."
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "features": {
-                "type": "array",
-                "uniqueItems": true,
-                "items": {
-                  "enum": [
-                    "emailVerification",
-                    "phoneVerification",
-                    "passwordRecovery",
-                    "mfa",
-                    "identities",
-                    "jwt",
-                    "passkeys",
-                    "push",
-                    "watch"
-                  ]
-                },
-                "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), the passkeys of the account: listing, adding, renaming, removing (passkeys), registering the device for push notifications (push), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
-              }
-            }
+            "$ref": "#/$defs/auth"
           },
           "users": {
-            "type": "object",
-            "additionalProperties": false,
-            "description": "The users of the project, managed with an API key: ProjectUsersClient finds, creates, blocks and deletes users and changes their labels and prefs. Only in a package with `target: server`; the account of the signed-in user is `auth`.",
-            "properties": {
-              "labels": {
-                "type": "array",
-                "uniqueItems": true,
-                "items": {
-                  "type": "string"
-                },
-                "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
-              },
-              "prefs": {
-                "type": "object",
-                "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
-                "additionalProperties": {
-                  "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
-                  "oneOf": [
-                    {
-                      "enum": [
-                        "string",
-                        "int",
-                        "double",
-                        "bool"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "type"
-                      ],
-                      "properties": {
-                        "type": {
-                          "enum": [
-                            "string",
-                            "int",
-                            "double",
-                            "bool",
-                            "enum"
-                          ]
-                        },
-                        "values": {
-                          "type": "array",
-                          "minItems": 1,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string"
-                          },
-                          "description": "The values of an enum."
-                        },
-                        "default": {
-                          "description": "The value for an account that has not set the preference."
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "readOnly": {
-                "type": "boolean",
-                "default": false,
-                "description": "Only read users: the client has no method that changes a user, and a function that uses it asks its key for `users.read` alone, instead of the write scopes too."
-              }
-            }
+            "$ref": "#/$defs/users"
           },
           "teams": {
-            "type": "object",
-            "additionalProperties": false,
-            "description": "Teams. In a package with `target: flutter`: the client of the teams of the signed-in account (creating them, the members, the roles and the invitations), `TeamsClient`, which needs `auth` in the same package and adds `acceptTeamInvitation` to the auth client. In a package with `target: server`: `ProjectTeamsClient`, which manages any team of the project with an API key and adds members without an invitation. Both generate the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`. `teams: {}` is enough: the only role is then `owner`.",
-            "properties": {
-              "roles": {
-                "type": "array",
-                "uniqueItems": true,
-                "description": "The roles of the members besides `owner`, which is always there and manages the team. A role a member has and this list lacks is kept apart in `unknownRoles`. Roles written in the `permissions` of tables and buckets, as in `team:support/agent`, must be listed here.",
-                "items": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9._-]{1,32}$"
-                }
-              },
-              "prefs": {
-                "type": "object",
-                "description": "The preferences of a team, shared by its members: the class `TeamPrefs` instead of a map, with the same grammar as `auth.prefs`. A preference without a default is an `Option`. The enum of a preference with `values` is named `Team` and the name, as `TeamPlan`, so it cannot be one the package has already: `role`, `id` and `member` are taken.",
-                "additionalProperties": {
-                  "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
-                  "oneOf": [
-                    {
-                      "enum": [
-                        "string",
-                        "int",
-                        "double",
-                        "bool"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "type"
-                      ],
-                      "properties": {
-                        "type": {
-                          "enum": [
-                            "string",
-                            "int",
-                            "double",
-                            "bool",
-                            "enum"
-                          ]
-                        },
-                        "values": {
-                          "type": "array",
-                          "minItems": 1,
-                          "uniqueItems": true,
-                          "items": {
-                            "type": "string"
-                          },
-                          "description": "The values of an enum."
-                        },
-                        "default": {
-                          "description": "The value for a team that has not set the preference."
-                        }
-                      }
-                    }
-                  ]
-                }
-              },
-              "readOnly": {
-                "type": "boolean",
-                "default": false,
-                "description": "Only read teams and their members, in a package with `target: server` or in `uses` of a function: the client has no method that changes a team or a member, and a function that uses it asks its key for `teams.read` alone."
-              }
-            }
+            "$ref": "#/$defs/teams"
           },
           "workspace": {
             "type": "boolean",
@@ -633,95 +192,7 @@
             "description": "Where the package runs. `flutter`, the default, is a package for a Flutter app on `appwrite`. `server` is a package for a cloud function or a backend on `dart_appwrite` and Dart 3.8: it has table clients without `watch` and `streams`, bucket clients without `watch`, the client of the users of the project, `ProjectMessagingClient` for `messaging` and `ProjectTeamsClient` for `teams`, but no `auth` or `functions`; only it offers the operations on many rows and on the permissions of a row."
           },
           "messaging": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "topics"
-            ],
-            "description": "Messaging. In a package with `target: flutter`: `MessagingClient`, which subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. In a package with `target: server`: `ProjectMessagingClient`, which sends emails, text messages and pushes and manages the topics and their subscribers with an API key. Both generate the enum `MessagingTopic`, and `PushData` when `push` lists kinds of push.",
-            "properties": {
-              "topics": {
-                "type": "array",
-                "minItems": 1,
-                "uniqueItems": true,
-                "description": "The ids of the topics on the server, each once, as text: an id that reads as a number goes in quotes. Two ids that come to one name in Dart, such as `in-progress` and `in_progress`, are rejected.",
-                "items": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
-                }
-              },
-              "push": {
-                "type": "object",
-                "minProperties": 1,
-                "description": "The kinds of push the application gets, each with the values it carries: the sealed class `PushData` with a class a kind, such as `NewCommentPush` for `newComment`. The server sends one as the data of a push; the application reads the data with `PushData.fromData`. The key `type` carries the kind, and every value travels as text.",
-                "propertyNames": {
-                  "pattern": "^[a-z][A-Za-z0-9]*$"
-                },
-                "additionalProperties": {
-                  "oneOf": [
-                    {
-                      "type": "null"
-                    },
-                    {
-                      "type": "object",
-                      "propertyNames": {
-                        "pattern": "^[a-z][A-Za-z0-9]*$",
-                        "not": {
-                          "enum": [
-                            "type",
-                            "toData",
-                            "hashCode",
-                            "runtimeType"
-                          ]
-                        }
-                      },
-                      "additionalProperties": {
-                        "oneOf": [
-                          {
-                            "enum": [
-                              "string",
-                              "int",
-                              "double",
-                              "bool"
-                            ]
-                          },
-                          {
-                            "type": "object",
-                            "additionalProperties": false,
-                            "required": [
-                              "type"
-                            ],
-                            "properties": {
-                              "type": {
-                                "enum": [
-                                  "string",
-                                  "int",
-                                  "double",
-                                  "bool",
-                                  "enum"
-                                ]
-                              },
-                              "values": {
-                                "type": "array",
-                                "minItems": 1,
-                                "items": {
-                                  "type": "string"
-                                },
-                                "description": "The values of an `enum`."
-                              },
-                              "optional": {
-                                "type": "boolean",
-                                "description": "Whether a push may come without the value: the field is then an `Option`. False unless set."
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  ]
-                }
-              }
-            }
+            "$ref": "#/$defs/messaging"
           },
           "functions": {
             "$ref": "#/$defs/functions"
@@ -730,464 +201,19 @@
       }
     },
     "buckets": {
-      "type": "object",
-      "description": "The storage buckets to generate clients for, by bucket id. Their settings (size limit, allowed extensions) come from the server into the schema snapshot.",
-      "additionalProperties": {
-        "type": [
-          "object",
-          "null"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "model": {
-            "type": "string",
-            "pattern": "^[A-Z][A-Za-z0-9]*$",
-            "description": "The singular name of a file of the bucket: PostImage gives PostImageId, PostImageFile and uploadPostImage. Defaults to the singular of the bucket id."
-          },
-          "plural": {
-            "type": "string",
-            "pattern": "^[A-Z][A-Za-z0-9]*$",
-            "description": "The plural name: PostImages gives PostImagesClient and getPostImages. Defaults to the bucket id."
-          },
-          "operations": {
-            "type": "array",
-            "uniqueItems": true,
-            "items": {
-              "enum": [
-                "upload",
-                "get",
-                "list",
-                "update",
-                "delete",
-                "download",
-                "view",
-                "preview",
-                "watch",
-                "tokens"
-              ]
-            },
-            "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime; a package with `target: server` has no watch. tokens, only with `target: server`, adds the file tokens and makes the client take a Tokens. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
-          },
-          "permissions": {
-            "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",
-            "oneOf": [
-              {
-                "enum": [
-                  "private",
-                  "publicRead",
-                  "usersRead",
-                  "teamRead",
-                  "team",
-                  "readOnly"
-                ]
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "minProperties": 1,
-                "properties": {
-                  "read": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "string",
-                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
-                    }
-                  },
-                  "update": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "string",
-                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
-                    }
-                  },
-                  "delete": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "string",
-                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
-                    }
-                  },
-                  "write": {
-                    "type": "array",
-                    "minItems": 1,
-                    "items": {
-                      "type": "string",
-                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
-                    },
-                    "description": "Shorthand for update and delete."
-                  }
-                }
-              }
-            ]
-          }
-        }
-      }
+      "$ref": "#/$defs/buckets"
     },
     "vectors": {
       "$ref": "#/$defs/vectors"
     },
     "auth": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "methods"
-      ],
-      "description": "The client of the account of the user: signing up, in and out, the stream of the state, and what the user changes about the account. Nothing of it is pulled from the server.",
-      "properties": {
-        "methods": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "The ways to sign in the client offers: an email and a password, a code sent by email, a code sent by SMS, a link sent by email, an anonymous account, OAuth providers through the browser, ID tokens of Google and Apple obtained natively, a token issued by a server of the application, and a passkey of the device (passkey).",
-          "items": {
-            "oneOf": [
-              {
-                "enum": [
-                  "emailPassword",
-                  "emailOtp",
-                  "phoneOtp",
-                  "magicUrl",
-                  "anonymous",
-                  "customToken",
-                  "passkey"
-                ]
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "oauthBrowser"
-                ],
-                "properties": {
-                  "oauthBrowser": {
-                    "description": "Sign-in through the BROWSER of the system: the page of the provider opens, the user signs in there and comes back. Adds `signInWithOAuth` and the enum `AuthOAuthProvider` of the listed providers. Each must be turned on in the project. For the native sign-in, without a browser, use `oauthNative`; a provider may be listed under both.",
-                    "type": "array",
-                    "minItems": 1,
-                    "uniqueItems": true,
-                    "items": {
-                      "enum": [
-                        "amazon",
-                        "apple",
-                        "appwrite",
-                        "auth0",
-                        "authentik",
-                        "autodesk",
-                        "bitbucket",
-                        "bitly",
-                        "box",
-                        "cloudflare",
-                        "dailymotion",
-                        "discord",
-                        "disqus",
-                        "dropbox",
-                        "etsy",
-                        "facebook",
-                        "figma",
-                        "fusionauth",
-                        "github",
-                        "gitlab",
-                        "google",
-                        "huggingface",
-                        "kakao",
-                        "keycloak",
-                        "kick",
-                        "linkedin",
-                        "microsoft",
-                        "naver",
-                        "notion",
-                        "oidc",
-                        "okta",
-                        "paypal",
-                        "paypalSandbox",
-                        "podio",
-                        "resend",
-                        "salesforce",
-                        "slack",
-                        "spotify",
-                        "stripe",
-                        "tiktok",
-                        "tradeshift",
-                        "tradeshiftBox",
-                        "twitch",
-                        "vipps",
-                        "vippsSandbox",
-                        "webflow",
-                        "wordpress",
-                        "x",
-                        "yahoo",
-                        "yammer",
-                        "yandex",
-                        "zoho",
-                        "zoom"
-                      ]
-                    }
-                  }
-                }
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "oauthNative"
-                ],
-                "properties": {
-                  "oauthNative": {
-                    "type": "array",
-                    "minItems": 1,
-                    "uniqueItems": true,
-                    "items": {
-                      "oneOf": [
-                        {
-                          "enum": [
-                            "google",
-                            "apple"
-                          ],
-                          "description": "The server takes the ID tokens of this provider by itself."
-                        },
-                        {
-                          "type": "object",
-                          "additionalProperties": false,
-                          "minProperties": 1,
-                          "maxProperties": 1,
-                          "properties": {
-                            "yandex": {
-                              "type": "object",
-                              "additionalProperties": false,
-                              "required": [
-                                "clientId"
-                              ],
-                              "properties": {
-                                "clientId": {
-                                  "type": "string",
-                                  "minLength": 1,
-                                  "description": "The id of the application at Yandex OAuth. The deployed function refuses the tokens issued for any other application."
-                                }
-                              },
-                              "description": "Yandex. The server does not take its tokens, so the client sends the token to the function `appwrite-typed-auth`: run `awgen deploy` to put it on the server. Adds `signInWithYandex`."
-                            }
-                          }
-                        }
-                      ]
-                    },
-                    "description": "NATIVE sign-in, without a browser: the application shows the system sheet of the provider with its own package, gets a token and gives it to the client. Adds one method per provider: `signInWithGoogle`, `signInWithApple`, `signInWithYandex`. google and apple are written as names, and native sign-in must be turned on for each in the project. yandex is written with its settings, `- yandex: {clientId: ...}`, and needs `awgen deploy`. For the sign-in through the browser use `oauthBrowser`; a provider may be listed under both."
-                  }
-                }
-              }
-            ]
-          }
-        },
-        "labels": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "type": "string"
-          },
-          "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
-        },
-        "prefs": {
-          "type": "object",
-          "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
-          "additionalProperties": {
-            "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
-            "oneOf": [
-              {
-                "enum": [
-                  "string",
-                  "int",
-                  "double",
-                  "bool"
-                ]
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "type"
-                ],
-                "properties": {
-                  "type": {
-                    "enum": [
-                      "string",
-                      "int",
-                      "double",
-                      "bool",
-                      "enum"
-                    ]
-                  },
-                  "values": {
-                    "type": "array",
-                    "minItems": 1,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string"
-                    },
-                    "description": "The values of an enum."
-                  },
-                  "default": {
-                    "description": "The value for an account that has not set the preference."
-                  }
-                }
-              }
-            ]
-          }
-        },
-        "features": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "emailVerification",
-              "phoneVerification",
-              "passwordRecovery",
-              "mfa",
-              "identities",
-              "jwt",
-              "passkeys",
-              "push",
-              "watch"
-            ]
-          },
-          "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), the passkeys of the account: listing, adding, renaming, removing (passkeys), registering the device for push notifications (push), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch)."
-        }
-      }
+      "$ref": "#/$defs/auth"
     },
     "users": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "The users of the project, managed with an API key: ProjectUsersClient finds, creates, blocks and deletes users and changes their labels and prefs. Only in a package with `target: server`; the account of the signed-in user is `auth`.",
-      "properties": {
-        "labels": {
-          "type": "array",
-          "uniqueItems": true,
-          "items": {
-            "type": "string"
-          },
-          "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
-        },
-        "prefs": {
-          "type": "object",
-          "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
-          "additionalProperties": {
-            "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
-            "oneOf": [
-              {
-                "enum": [
-                  "string",
-                  "int",
-                  "double",
-                  "bool"
-                ]
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "type"
-                ],
-                "properties": {
-                  "type": {
-                    "enum": [
-                      "string",
-                      "int",
-                      "double",
-                      "bool",
-                      "enum"
-                    ]
-                  },
-                  "values": {
-                    "type": "array",
-                    "minItems": 1,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string"
-                    },
-                    "description": "The values of an enum."
-                  },
-                  "default": {
-                    "description": "The value for an account that has not set the preference."
-                  }
-                }
-              }
-            ]
-          }
-        },
-        "readOnly": {
-          "type": "boolean",
-          "default": false,
-          "description": "Only read users: the client has no method that changes a user, and a function that uses it asks its key for `users.read` alone, instead of the write scopes too."
-        }
-      }
+      "$ref": "#/$defs/users"
     },
     "teams": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Teams. In a package with `target: flutter`: the client of the teams of the signed-in account (creating them, the members, the roles and the invitations), `TeamsClient`, which needs `auth` in the same package and adds `acceptTeamInvitation` to the auth client. In a package with `target: server`: `ProjectTeamsClient`, which manages any team of the project with an API key and adds members without an invitation. Both generate the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`. `teams: {}` is enough: the only role is then `owner`.",
-      "properties": {
-        "roles": {
-          "type": "array",
-          "uniqueItems": true,
-          "description": "The roles of the members besides `owner`, which is always there and manages the team. A role a member has and this list lacks is kept apart in `unknownRoles`. Roles written in the `permissions` of tables and buckets, as in `team:support/agent`, must be listed here.",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._-]{1,32}$"
-          }
-        },
-        "prefs": {
-          "type": "object",
-          "description": "The preferences of a team, shared by its members: the class `TeamPrefs` instead of a map, with the same grammar as `auth.prefs`. A preference without a default is an `Option`. The enum of a preference with `values` is named `Team` and the name, as `TeamPlan`, so it cannot be one the package has already: `role`, `id` and `member` are taken.",
-          "additionalProperties": {
-            "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
-            "oneOf": [
-              {
-                "enum": [
-                  "string",
-                  "int",
-                  "double",
-                  "bool"
-                ]
-              },
-              {
-                "type": "object",
-                "additionalProperties": false,
-                "required": [
-                  "type"
-                ],
-                "properties": {
-                  "type": {
-                    "enum": [
-                      "string",
-                      "int",
-                      "double",
-                      "bool",
-                      "enum"
-                    ]
-                  },
-                  "values": {
-                    "type": "array",
-                    "minItems": 1,
-                    "uniqueItems": true,
-                    "items": {
-                      "type": "string"
-                    },
-                    "description": "The values of an enum."
-                  },
-                  "default": {
-                    "description": "The value for a team that has not set the preference."
-                  }
-                }
-              }
-            ]
-          }
-        },
-        "readOnly": {
-          "type": "boolean",
-          "default": false,
-          "description": "Only read teams and their members, in a package with `target: server` or in `uses` of a function: the client has no method that changes a team or a member, and a function that uses it asks its key for `teams.read` alone."
-        }
-      }
+      "$ref": "#/$defs/teams"
     },
     "workspace": {
       "type": "boolean",
@@ -1198,95 +224,7 @@
       "description": "Whether the generated packages have a `testing.dart` for the tests of the application: functions such as `fakePost()` that make a model with every field filled in."
     },
     "messaging": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "topics"
-      ],
-      "description": "Messaging. In a package with `target: flutter`: `MessagingClient`, which subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. In a package with `target: server`: `ProjectMessagingClient`, which sends emails, text messages and pushes and manages the topics and their subscribers with an API key. Both generate the enum `MessagingTopic`, and `PushData` when `push` lists kinds of push.",
-      "properties": {
-        "topics": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "description": "The ids of the topics on the server, each once, as text: an id that reads as a number goes in quotes. Two ids that come to one name in Dart, such as `in-progress` and `in_progress`, are rejected.",
-          "items": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
-          }
-        },
-        "push": {
-          "type": "object",
-          "minProperties": 1,
-          "description": "The kinds of push the application gets, each with the values it carries: the sealed class `PushData` with a class a kind, such as `NewCommentPush` for `newComment`. The server sends one as the data of a push; the application reads the data with `PushData.fromData`. The key `type` carries the kind, and every value travels as text.",
-          "propertyNames": {
-            "pattern": "^[a-z][A-Za-z0-9]*$"
-          },
-          "additionalProperties": {
-            "oneOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "object",
-                "propertyNames": {
-                  "pattern": "^[a-z][A-Za-z0-9]*$",
-                  "not": {
-                    "enum": [
-                      "type",
-                      "toData",
-                      "hashCode",
-                      "runtimeType"
-                    ]
-                  }
-                },
-                "additionalProperties": {
-                  "oneOf": [
-                    {
-                      "enum": [
-                        "string",
-                        "int",
-                        "double",
-                        "bool"
-                      ]
-                    },
-                    {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "required": [
-                        "type"
-                      ],
-                      "properties": {
-                        "type": {
-                          "enum": [
-                            "string",
-                            "int",
-                            "double",
-                            "bool",
-                            "enum"
-                          ]
-                        },
-                        "values": {
-                          "type": "array",
-                          "minItems": 1,
-                          "items": {
-                            "type": "string"
-                          },
-                          "description": "The values of an `enum`."
-                        },
-                        "optional": {
-                          "type": "boolean",
-                          "description": "Whether a push may come without the value: the field is then an `Option`. False unless set."
-                        }
-                      }
-                    }
-                  ]
-                }
-              }
-            ]
-          }
-        }
-      }
+      "$ref": "#/$defs/messaging"
     },
     "structs": {
       "type": "object",
@@ -3190,9 +2128,6 @@
               "messaging": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": [
-                  "topics"
-                ],
                 "description": "Messaging. In a package with `target: flutter`: `MessagingClient`, which subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. In a package with `target: server`: `ProjectMessagingClient`, which sends emails, text messages and pushes and manages the topics and their subscribers with an API key. Both generate the enum `MessagingTopic`, and `PushData` when `push` lists kinds of push. Inside `uses` of a function: the same section, whose client the function gets with the key of each execution; the key gets `messages.*`, `topics.*` and `subscribers.*`.",
                 "properties": {
                   "topics": {
@@ -3360,6 +2295,12 @@
                 "additionalProperties": false,
                 "maxProperties": 0,
                 "description": "`schema: {}`: `DatabaseSchemaClient` of appwrite_typed_server over the database of the tables, as the field `schema`: it lists the tables with their columns and reads and deletes rows of tables known only at run time. Needs `database`. The key gets `tables.read`, `rows.read` and `rows.write`."
+              },
+              "videos": {
+                "type": "object",
+                "additionalProperties": false,
+                "maxProperties": 0,
+                "description": "`videos: {}`: `VideosClient` of appwrite_typed_server over the videos of the project, as the field `videos`: their renditions, captions and timelines."
               }
             },
             "minProperties": 1
@@ -7148,6 +6089,565 @@
           }
         }
       ]
+    },
+    "buckets": {
+      "type": "object",
+      "description": "The storage buckets to generate clients for, by bucket id. Their settings (size limit, allowed extensions) come from the server into the schema snapshot.",
+      "additionalProperties": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "description": "The singular name of a file of the bucket: PostImage gives PostImageId, PostImageFile and uploadPostImage. Defaults to the singular of the bucket id."
+          },
+          "plural": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Za-z0-9]*$",
+            "description": "The plural name: PostImages gives PostImagesClient and getPostImages. Defaults to the bucket id."
+          },
+          "operations": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "upload",
+                "get",
+                "list",
+                "update",
+                "delete",
+                "download",
+                "view",
+                "preview",
+                "watch",
+                "tokens"
+              ]
+            },
+            "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime; a package with `target: server` has no watch. tokens, only with `target: server`, adds the file tokens and makes the client take a Tokens. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
+          },
+          "permissions": {
+            "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",
+            "oneOf": [
+              {
+                "enum": [
+                  "private",
+                  "publicRead",
+                  "usersRead",
+                  "teamRead",
+                  "team",
+                  "readOnly"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "read": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    }
+                  },
+                  "update": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    }
+                  },
+                  "delete": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    }
+                  },
+                  "write": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string",
+                      "description": "any, guests, users, users/verified, users/unverified, owner, user:<id>, user:<id>/verified, team:<id>, team:<id>/<role>, member:<id>, label:<name>. An id is a literal or a $parameter of the generated method."
+                    },
+                    "description": "Shorthand for update and delete."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "methods"
+      ],
+      "description": "The client of the account of the user: signing up, in and out, the stream of the state, and what the user changes about the account. Nothing of it is pulled from the server.",
+      "properties": {
+        "methods": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "The ways to sign in the client offers: an email and a password, a code sent by email, a code sent by SMS, a link sent by email, an anonymous account, OAuth providers through the browser, ID tokens of Google and Apple obtained natively, a token issued by a server of the application, and a passkey of the device (passkey).",
+          "items": {
+            "oneOf": [
+              {
+                "enum": [
+                  "emailPassword",
+                  "emailOtp",
+                  "phoneOtp",
+                  "magicUrl",
+                  "anonymous",
+                  "customToken",
+                  "passkey"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "oauthBrowser"
+                ],
+                "properties": {
+                  "oauthBrowser": {
+                    "description": "Sign-in through the BROWSER of the system: the page of the provider opens, the user signs in there and comes back. Adds `signInWithOAuth` and the enum `AuthOAuthProvider` of the listed providers. Each must be turned on in the project. For the native sign-in, without a browser, use `oauthNative`; a provider may be listed under both.",
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "enum": [
+                        "amazon",
+                        "apple",
+                        "appwrite",
+                        "atlassian",
+                        "auth0",
+                        "authentik",
+                        "autodesk",
+                        "bitbucket",
+                        "bitly",
+                        "box",
+                        "cloudflare",
+                        "dailymotion",
+                        "discord",
+                        "disqus",
+                        "dropbox",
+                        "etsy",
+                        "facebook",
+                        "figma",
+                        "fusionauth",
+                        "github",
+                        "gitlab",
+                        "google",
+                        "huggingface",
+                        "instagram",
+                        "kakao",
+                        "keycloak",
+                        "kick",
+                        "line",
+                        "linear",
+                        "linkedin",
+                        "microsoft",
+                        "naver",
+                        "netlify",
+                        "notion",
+                        "oidc",
+                        "okta",
+                        "patreon",
+                        "paypal",
+                        "paypalSandbox",
+                        "podio",
+                        "railway",
+                        "reddit",
+                        "resend",
+                        "roblox",
+                        "salesforce",
+                        "slack",
+                        "spotify",
+                        "strava",
+                        "stripe",
+                        "tiktok",
+                        "tradeshift",
+                        "tradeshiftBox",
+                        "twitch",
+                        "vercel",
+                        "vipps",
+                        "vippsSandbox",
+                        "vk",
+                        "webflow",
+                        "wordpress",
+                        "workos",
+                        "x",
+                        "yahoo",
+                        "yammer",
+                        "yandex",
+                        "zoho",
+                        "zoom"
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "oauthNative"
+                ],
+                "properties": {
+                  "oauthNative": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "oneOf": [
+                        {
+                          "enum": [
+                            "google",
+                            "apple"
+                          ],
+                          "description": "The server takes the ID tokens of this provider by itself."
+                        },
+                        {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "minProperties": 1,
+                          "maxProperties": 1,
+                          "properties": {
+                            "yandex": {
+                              "type": "object",
+                              "additionalProperties": false,
+                              "required": [
+                                "clientId"
+                              ],
+                              "properties": {
+                                "clientId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "description": "The id of the application at Yandex OAuth. The deployed function refuses the tokens issued for any other application."
+                                }
+                              },
+                              "description": "Yandex. The server does not take its tokens, so the client sends the token to the function `appwrite-typed-auth`: run `awgen deploy` to put it on the server. Adds `signInWithYandex`."
+                            }
+                          }
+                        }
+                      ]
+                    },
+                    "description": "NATIVE sign-in, without a browser: the application shows the system sheet of the provider with its own package, gets a token and gives it to the client. Adds one method per provider: `signInWithGoogle`, `signInWithApple`, `signInWithYandex`. google and apple are written as names, and native sign-in must be turned on for each in the project. yandex is written with its settings, `- yandex: {clientId: ...}`, and needs `awgen deploy`. For the sign-in through the browser use `oauthBrowser`; a provider may be listed under both."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "labels": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
+        },
+        "prefs": {
+          "type": "object",
+          "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
+          "additionalProperties": {
+            "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+            "oneOf": [
+              {
+                "enum": [
+                  "string",
+                  "int",
+                  "double",
+                  "bool"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "string",
+                      "int",
+                      "double",
+                      "bool",
+                      "enum"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The values of an enum."
+                  },
+                  "default": {
+                    "description": "The value for an account that has not set the preference."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "features": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "emailVerification",
+              "phoneVerification",
+              "passwordRecovery",
+              "mfa",
+              "identities",
+              "jwt",
+              "passkeys",
+              "push",
+              "watch",
+              "accountSwitching"
+            ]
+          },
+          "description": "What the client offers besides signing in: verifying the email and resetting the password, each by a code or by a link, changing the phone and verifying it by a code sent by SMS, the second factor (mfa): authenticator, challenges and recovery codes, and the list of the OAuth accounts the account is linked to, with unlinking (identities), a short-lived token for the backend of the application (jwt), the passkeys of the account: listing, adding, renaming, removing (passkeys), registering the device for push notifications (push), and following the account through Realtime, so that the state changes by itself when the session is ended on another device (watch), and keeping several accounts signed in and moving between them (accountSwitching)."
+        }
+      }
+    },
+    "teams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Teams. In a package with `target: flutter`: the client of the teams of the signed-in account (creating them, the members, the roles and the invitations), `TeamsClient`, which needs `auth` in the same package and adds `acceptTeamInvitation` to the auth client. In a package with `target: server`: `ProjectTeamsClient`, which manages any team of the project with an API key and adds members without an invitation. Both generate the enum `TeamRole` and the models `Team`, `TeamMember` and `TeamMembership`. `teams: {}` is enough: the only role is then `owner`.",
+      "properties": {
+        "roles": {
+          "type": "array",
+          "uniqueItems": true,
+          "description": "The roles of the members besides `owner`, which is always there and manages the team. A role a member has and this list lacks is kept apart in `unknownRoles`. Roles written in the `permissions` of tables and buckets, as in `team:support/agent`, must be listed here.",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{1,32}$"
+          }
+        },
+        "prefs": {
+          "type": "object",
+          "description": "The preferences of a team, shared by its members: the class `TeamPrefs` instead of a map, with the same grammar as `auth.prefs`. A preference without a default is an `Option`. The enum of a preference with `values` is named `Team` and the name, as `TeamPlan`, so it cannot be one the package has already: `role`, `id` and `member` are taken.",
+          "additionalProperties": {
+            "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+            "oneOf": [
+              {
+                "enum": [
+                  "string",
+                  "int",
+                  "double",
+                  "bool"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "string",
+                      "int",
+                      "double",
+                      "bool",
+                      "enum"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The values of an enum."
+                  },
+                  "default": {
+                    "description": "The value for a team that has not set the preference."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "readOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "Only read teams and their members, in a package with `target: server` or in `uses` of a function: the client has no method that changes a team or a member, and a function that uses it asks its key for `teams.read` alone."
+        }
+      }
+    },
+    "messaging": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Messaging. In a package with `target: flutter`: `MessagingClient`, which subscribes the targets of the signed-in account, such as the push target of a device, to the topics listed here and removes the subscriptions. In a package with `target: server`: `ProjectMessagingClient`, which sends emails, text messages and pushes and manages the topics and their subscribers with an API key. Both generate the enum `MessagingTopic`, and `PushData` when `push` lists kinds of push.",
+      "properties": {
+        "topics": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "description": "The ids of the topics on the server, each once, as text: an id that reads as a number goes in quotes. Two ids that come to one name in Dart, such as `in-progress` and `in_progress`, are rejected. Only a package with `target: server` may leave it out.",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
+          }
+        },
+        "push": {
+          "type": "object",
+          "minProperties": 1,
+          "description": "The kinds of push the application gets, each with the values it carries: the sealed class `PushData` with a class a kind, such as `NewCommentPush` for `newComment`. The server sends one as the data of a push; the application reads the data with `PushData.fromData`. The key `type` carries the kind, and every value travels as text.",
+          "propertyNames": {
+            "pattern": "^[a-z][A-Za-z0-9]*$"
+          },
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[a-z][A-Za-z0-9]*$",
+                  "not": {
+                    "enum": [
+                      "type",
+                      "toData",
+                      "hashCode",
+                      "runtimeType"
+                    ]
+                  }
+                },
+                "additionalProperties": {
+                  "oneOf": [
+                    {
+                      "enum": [
+                        "string",
+                        "int",
+                        "double",
+                        "bool"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "type"
+                      ],
+                      "properties": {
+                        "type": {
+                          "enum": [
+                            "string",
+                            "int",
+                            "double",
+                            "bool",
+                            "enum"
+                          ]
+                        },
+                        "values": {
+                          "type": "array",
+                          "minItems": 1,
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "The values of an `enum`."
+                        },
+                        "optional": {
+                          "type": "boolean",
+                          "description": "Whether a push may come without the value: the field is then an `Option`. False unless set."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "users": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The users of the project, managed with an API key: ProjectUsersClient finds, creates, blocks and deletes users and changes their labels and prefs. Only in a package with `target: server`; the account of the signed-in user is `auth`.",
+      "properties": {
+        "labels": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "The labels of an account the application knows about. They become the enum AuthLabel; a label not listed here is kept apart and does not break decoding."
+        },
+        "prefs": {
+          "type": "object",
+          "description": "The preferences of an account, by key in lowerCamelCase. They become the class AuthPrefs.",
+          "additionalProperties": {
+            "description": "A preference: its type, or a mapping with the type, the values of an enum and a default. Without a default the field is an Option.",
+            "oneOf": [
+              {
+                "enum": [
+                  "string",
+                  "int",
+                  "double",
+                  "bool"
+                ]
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type"
+                ],
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "string",
+                      "int",
+                      "double",
+                      "bool",
+                      "enum"
+                    ]
+                  },
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "uniqueItems": true,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "The values of an enum."
+                  },
+                  "default": {
+                    "description": "The value for an account that has not set the preference."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "readOnly": {
+          "type": "boolean",
+          "default": false,
+          "description": "Only read users: the client has no method that changes a user, and a function that uses it asks its key for `users.read` alone, instead of the write scopes too."
+        }
+      }
     }
   },
   "allOf": [

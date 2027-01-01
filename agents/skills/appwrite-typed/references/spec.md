@@ -10,9 +10,10 @@ generated methods do at run time is in [tables.md](tables.md).
 The spec says only what the server schema does not: models, column types,
 enums and the five standard methods come from `schema.snapshot.json`. Every
 key below exists in `packages/appwrite_typed_gen/spec.schema.json` and in the
-reader `packages/appwrite_typed_gen/lib/src/spec.dart`. Put
-`# yaml-language-server: $schema=<path to>/spec.schema.json` on the first line
-for completion in the editor, as every example does.
+reader `packages/appwrite_typed_gen/lib/src/spec.dart`. The
+first line `# $schema: ./appwrite_typed.schema.json` gives the user's editor
+completion of tables, columns and relationships, as in every example. awgen
+writes that file next to the spec; never edit it, and commit it.
 
 ## Contents
 

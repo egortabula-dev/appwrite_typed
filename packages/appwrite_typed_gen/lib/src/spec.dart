@@ -1978,6 +1978,8 @@ class ProjectSpec {
     }
     yaml.keys(
       {
+        // For the editor: which schema the file is checked with.
+        r'$schema',
         'appwrite', 'endpoint', 'project', 'database', 'environments',
         'pullFrom', 'snapshot', 'workspace', 'testing', //
         'structs', 'schema', 'settings',

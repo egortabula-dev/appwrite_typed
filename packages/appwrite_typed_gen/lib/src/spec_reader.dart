@@ -255,6 +255,10 @@ final class SpecMap extends SpecNode {
 
   Set<String>? _known;
 
+  /// Told of every mapping whose [keys] are said, and of the keys. Only a
+  /// test listens: it compares them with `spec.schema.json`.
+  static void Function(YamlMap node, Set<String> known)? onKeys;
+
   @override
   String get _kind => 'a mapping';
 
@@ -281,6 +285,7 @@ final class SpecMap extends SpecNode {
     Map<String, String> hints = const {},
   }) {
     _known = known;
+    onKeys?.call(_node, known);
     final sorted = known.toList()..sort();
     for (final key in _node.nodes.keys.cast<YamlNode>()) {
       final name = '${key.value}';

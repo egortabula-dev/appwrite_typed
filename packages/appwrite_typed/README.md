@@ -306,7 +306,8 @@ posts_client
   `lib/src/generated/`), а спека его не даёт. Обычный запуск его удалит,
   даже если он написан руками.
 - **Сравнивается только то, что пишет сам `awgen`:** `lib` и
-  `analysis_options.yaml`. `pubspec.yaml` ваш и не сравнивается; если его
+  `analysis_options.yaml` пакетов и `appwrite_typed.schema.json` рядом со спекой,
+  который в списке стоит первым и без `--diff`. `pubspec.yaml` ваш и не сравнивается; если его
   нет, он в списке как `added`. Файлы `*.mapper.dart` пишет `build_runner`,
   их команда не видит. Скрытые файлы и вид переводов строк (CRLF) не важны.
 - **Каталог пакета, который убрали из спеки**, команда не найдёт: `generate` его
@@ -335,8 +336,9 @@ APPWRITE_API_KEY=… awgen init --endpoint https://example.com/v1 --project my-p
 Там, где спросить некого (CI, скрипт), она не ждёт, а называет, чего не
 хватает, и завершается с кодом 2.
 
-На выходе два файла, готовых к `awgen generate`: `appwrite_typed.yaml` со всеми
-таблицами и бакетами и `schema.snapshot.json`. Вот таблицы из такой спеки:
+На выходе спека `appwrite_typed.yaml` со всеми таблицами и бакетами и снимок
+`schema.snapshot.json`, готовые к `awgen generate`, и
+`appwrite_typed.schema.json` для подсказок в редакторе. Вот таблицы из такой спеки:
 
 ```yaml
 tables:
@@ -416,8 +418,37 @@ tables:
     client: false               # только модели: на таблицу ссылается связь
 ```
 
-Подсказки в редакторе даёт
-[`spec.schema.json`](../appwrite_typed_gen/spec.schema.json).
+### Подсказки в редакторе
+
+Рядом со спекой лежит `appwrite_typed.schema.json`, схема JSON для редактора.
+По ней он дополняет и проверяет спеку: ключи, id таблиц и бакетов, колонки
+каждой таблицы с их типом, связи, имена структур и окружений. Колонку, которой
+в таблице нет, он подчеркнёт, как и `generate`. Незнакомую таблицу не
+подчеркнёт: она может быть описана в `schema` и ещё не создана.
+
+Подключает её первая строка спеки, `awgen init` пишет её сам:
+
+```yaml
+# $schema: ./appwrite_typed.schema.json
+```
+
+Эту строку понимают IDE от JetBrains и редакторы на yaml-language-server
+версии 1.22 и новее, среди них VS Code с расширением YAML от Red Hat. Для
+более старых: `# yaml-language-server: $schema=./appwrite_typed.schema.json`.
+
+- **Файл пишут `init`, `pull`, `sync` и `generate`**, а `generate --check`
+  сравнивает. Закоммитьте его: тогда подсказки есть сразу после клона. Он в
+  одну строку, править его не нужно.
+- **`awgen schema`** пишет его заново без сервера и ключа и говорит, какой
+  строки не хватает в спеке. `awgen schema --print` печатает общую схему любой
+  спеки, без имён проекта:
+  [`spec.schema.json`](../appwrite_typed_gen/spec.schema.json).
+- Новая структура или колонка появляется в подсказках после следующего
+  `generate` или `sync`.
+- Внутри строки фильтра (`views >= $min`) редактор предлагает только колонку в
+  начале: дальше текста схема JSON не видит.
+- В спеке, написанной как JSON, вместо комментария есть ключ `$schema`.
+  `awgen` его не читает.
 
 ### Выбор операций
 
@@ -4933,7 +4964,7 @@ schema:
 
 Большую схему удобнее держать отдельно: `schema: schema.yaml`, путь от спеки,
 формат тот же. Подсказки редактору в таком файле даёт первая строка
-`# yaml-language-server: $schema=<путь>/spec.schema.json#/$defs/schema`.
+`# $schema: ./appwrite_typed.schema.json#/$defs/schema`.
 
 ```bash
 awgen pull --schema                   # записать в схему то, что есть на сервере
@@ -5118,7 +5149,7 @@ settings:
 
 Большой раздел удобнее держать отдельно: `settings: settings.yaml`, путь от
 спеки. Подсказки редактору даёт первая строка
-`# yaml-language-server: $schema=<путь>/spec.schema.json#/$defs/settings`.
+`# $schema: ./appwrite_typed.schema.json#/$defs/settings`.
 
 ```bash
 awgen pull --settings                      # записать settings.yaml по серверу

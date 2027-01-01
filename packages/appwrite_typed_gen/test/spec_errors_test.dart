@@ -39,10 +39,11 @@ void main() {
       ),
       '`core`, which pubspec.yaml says now': (
         'core: {path: ../core}\ntables: {orders: }\n',
-        'The spec: unknown key `core`. Known keys: appwrite, auth, buckets, '
-            'database, endpoint, environments, functions, messaging, package, '
-            'project, pullFrom, schema, settings, snapshot, structs, tables, '
-            'teams, testing, users, vectors, workspace.',
+        r'The spec: unknown key `core`. Known keys: $schema, appwrite, auth, '
+            'buckets, database, endpoint, environments, functions, '
+            'messaging, package, project, pullFrom, schema, settings, '
+            'snapshot, structs, tables, teams, testing, users, '
+            'vectors, workspace.',
         4,
       ),
       'text where true or false goes': (

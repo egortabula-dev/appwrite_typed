@@ -1,6 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
-import 'dart:isolate';
 
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/generator.dart';
@@ -58,31 +56,6 @@ enum PackageSplit {
   final String option;
 }
 
-/// The files of the checkout of appwrite_typed the generator runs from.
-typedef Checkout = ({String core, String schema});
-
-/// The checkout the generator runs from, or null when there is none that
-/// stays where it is: a copy in the cache of pub is replaced by the next
-/// version.
-Future<Checkout?> findCheckout() async {
-  final library = await Isolate.resolvePackageUri(
-    Uri.parse('package:appwrite_typed_gen/appwrite_typed_gen.dart'),
-  );
-  if (library == null || !library.isScheme('file')) return null;
-  final root = p.dirname(p.dirname(p.fromUri(library)));
-  final cache = Platform.environment['PUB_CACHE'];
-  final isCached =
-      (cache != null && p.isWithin(cache, root)) ||
-      RegExp(
-        r'[/\\](\.pub-cache|Pub[/\\]Cache)[/\\]',
-      ).hasMatch(root);
-  final core = p.join(p.dirname(root), 'appwrite_typed');
-  if (isCached || !File(p.join(core, 'pubspec.yaml')).existsSync()) {
-    return null;
-  }
-  return (core: core, schema: p.join(root, 'spec.schema.json'));
-}
-
 /// What the first spec of a project is written from.
 final class FirstSpec {
   /// Creates a [FirstSpec].
@@ -96,7 +69,7 @@ final class FirstSpec {
     required this.split,
     required this.packageName,
     required this.directory,
-    this.schemaPath,
+    required this.editorComment,
   });
 
   /// The address of the API.
@@ -127,9 +100,8 @@ final class FirstSpec {
   /// one of the spec.
   final String directory;
 
-  /// The path of the JSON schema of the spec, when there is one to point
-  /// an editor at.
-  final String? schemaPath;
+  /// The line that points an editor at the JSON schema of the spec.
+  final String editorComment;
 
   /// The directory of the package [name], relative to the spec.
   String _directoryOf(String name) => p.posix.join(directory, name);
@@ -137,7 +109,7 @@ final class FirstSpec {
   /// The spec file.
   String toYaml() {
     final lines = [
-      if (schemaPath case final path?) '# yaml-language-server: \$schema=$path',
+      editorComment,
       '# Written by `awgen init`. The columns and their types come from the',
       '# schema snapshot; here is what the schema does not say: which tables',
       '# get a client, what each can do and which queries it has.',

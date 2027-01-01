@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=../../packages/appwrite_typed_gen/spec.schema.json
+# $schema: ./appwrite_typed.schema.json
 # Спека пакета reports_client: клиент функции `reports`.
 #
 # У функций нет схемы на сервере: что маршрут принимает, чем отвечает и чем

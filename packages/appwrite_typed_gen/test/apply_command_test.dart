@@ -710,7 +710,8 @@ packages:
     tables: {notes: {convert: {site: uri}, queries: {one: {by: site}}}}
 ''');
     expect(await awgen(['pull', '--schema']), 0, reason: '$err');
-    expect(file('schema.yaml').readAsStringSync(), '''
+    expect(file('schema.yaml').readAsStringSync(), r'''
+# $schema: ./appwrite_typed.schema.json#/$defs/schema
 # What the server has to have. `awgen apply` brings a change here to the
 # server, `awgen pull --schema` a change of the server here.
 database: {name: Main}
