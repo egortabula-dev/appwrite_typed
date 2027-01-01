@@ -45,6 +45,8 @@ Future<ImportedSettings> importSettings(AppwriteApi api) async {
             }
           else if (item.values[field.name] case final Object value
               when section.name == 'auth.policies' ||
+                  // Told nothing, a monitor writes to the owners.
+                  field.name == 'notify' ||
                   // Nothing is what goes without saying.
                   (value != '' && !(value is List && value.isEmpty)))
             field.name: value,

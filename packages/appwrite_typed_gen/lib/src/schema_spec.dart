@@ -1190,7 +1190,8 @@ final class DeclaredVectorCollection {
   final SourceSpan? span;
 }
 
-const Map<String, int> _units = {
+/// How many bytes each unit of a size has.
+const Map<String, int> fileSizeUnits = {
   'B': 1,
   'KB': 1000,
   'MB': 1000000,
@@ -1205,21 +1206,21 @@ int readFileSize(String at, SpecNode node) {
   if (node case SpecScalar(:final int value) when value >= 0) return value;
   if (node case SpecScalar(:final String value)) {
     final match = RegExp(r'^(\d+)\s*([A-Za-z]+)$').firstMatch(value.trim());
-    if (match != null && _units[match[2]] != null) {
-      return int.parse(match[1]!) * _units[match[2]]!;
+    if (match != null && fileSizeUnits[match[2]] != null) {
+      return int.parse(match[1]!) * fileSizeUnits[match[2]]!;
     }
   }
   node.fail(
     '$at: `maximumFileSize` is a number of bytes, or a number with a unit: '
-    '`10MB`. Units: ${_units.keys.join(', ')}.',
+    '`10MB`. Units: ${fileSizeUnits.keys.join(', ')}.',
   );
 }
 
 /// [bytes] as [readFileSize] reads it, with the largest unit that fits.
 String writeFileSize(int bytes) {
   for (final unit in const ['GB', 'MB', 'KB']) {
-    if (bytes > 0 && bytes % _units[unit]! == 0) {
-      return '${bytes ~/ _units[unit]!}$unit';
+    if (bytes > 0 && bytes % fileSizeUnits[unit]! == 0) {
+      return '${bytes ~/ fileSizeUnits[unit]!}$unit';
     }
   }
   return '$bytes';

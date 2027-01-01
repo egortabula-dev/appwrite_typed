@@ -972,6 +972,9 @@ settings:
     providers: {mail: {type: resend, apiKey: {env: RESEND}, fromEmail: a@example.com}}
     topics: {news: {name: News}}
   teams: {admins: Admins}
+  monitors:
+    traffic: network.outbound > 5GB
+    errors: {when: executions > 1000, function: orders, severity: critical}
   api: {protocols: {graphql: false}}
   keys: {backend: {scopes: [users.read]}}
 ```
@@ -988,13 +991,19 @@ settings:
   relative to the spec.
 - **A written list is complete**: `platforms.<kind>`, `auth.mockPhones`,
   `variables`, `webhooks`, `domains`, `messaging.providers`,
-  `messaging.topics`, `videoProfiles`. What the server has besides is shown
+  `messaging.topics`, `videoProfiles`, `monitors`. What the server has besides is shown
   as to delete. `{}` or `[]` is an empty list, a key with nothing under it is
   not written at all.
 - A project variable from `{env: ...}` is a secret one unless `secret: false`.
 - `teams` holds ids and names only; no team is ever deleted. `keys` are
   changed, never created or deleted: a key is made in the console.
-- Not there: monitors, escalations, and what only Appwrite Cloud has
+- `monitors` are those of usage: `when` is a metric, `>`, `>=`, `<` or `<=`
+  and a number (sizes take `5GB`, `1GiB`), for the whole project or for one
+  `database`, `bucket`, `function` or `site`, which has to be there already.
+  `window` and `cooldown` are in seconds, `notify` holds `owner` and
+  `developer`. An escalation is made in the console and named in
+  `escalationId`.
+- Not there: escalations, alerts, and what only Appwrite Cloud has
   (`auth.ldap`, `auth.oauth2Server`, `waf`, `backups`, `dns`, `analytics`).
 
 Do not add `settings` unasked to a spec whose project is kept in the console.
