@@ -282,7 +282,7 @@ All need a package with `target: server` or the `appwrite_typed_server` core
 | Function executions (4) | Yes: function client or `FunctionExecutions` |
 | Schema (databases, tables, columns, indexes) | From app code **no**; `awgen apply` from the `schema` of the spec, console or CLI; `awgen pull` snapshots it |
 | Project settings, webhooks, domains, messaging providers, video profiles | From app code **no**; `awgen apply` from the `settings` of the spec ([cli.md](cli.md#settings-of-the-project)). API keys are changed, not created |
-| Migrations, monitors, escalations, Sites management | **No** |
+| Migrations, alerts, escalations, Sites management | **No**; usage monitors are in `settings.monitors` of the spec |
 
 ## Generator and tooling
 
@@ -326,9 +326,10 @@ server Backups, Domains, Waf, Activities, dedicated Mongo/MySQL/PostgreSQL
 databases, Project environments, and failover, replicas, status and
 operations of TablesDB, VectorsDB and DocumentsDB databases.
 
-Usage monitors, Alerts, Organization projects, keys and escalations are
-served by self-hosted 2.8 but are project setup, not runtime clients: they
-belong to `awgen` and are not built yet (FRL-792).
+Usage monitors are project setup: `awgen apply` sets them from
+`settings.monitors`. Alerts are looked at in the console. Organization
+projects, keys and escalations need a key of the organization, which a
+self-hosted 2.8 server has no way to create.
 
 ## Not confirmed on a live server
 

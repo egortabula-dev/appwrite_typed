@@ -250,4 +250,9 @@ const _descriptions = {
       'The teams the app always has, by id, with the name. Members are not '
       'here, and no team is ever deleted.',
   'videoProfiles': 'The video profiles, by id.$_complete',
+  'monitors':
+      'The monitors of usage, by id: `when` is a metric and what it is '
+      'compared with, such as `network.outbound > 5GB`, of the whole project '
+      'or of one database, bucket, function or site. `window` and `cooldown` '
+      'are in seconds.$_complete',
 };

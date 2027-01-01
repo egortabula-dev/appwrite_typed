@@ -6437,6 +6437,71 @@
             }
           }
         },
+        "monitors": {
+          "description": "The monitors of usage, by id: `when` is a metric and what it is compared with, such as `network.outbound > 5GB`, of the whole project or of one database, bucket, function or site. `window` and `cooldown` are in seconds. A written list is complete: what the server has besides goes with `--allow-delete`.",
+          "type": "object",
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/settingsText"
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/settingsText"
+                  },
+                  "when": {
+                    "$ref": "#/$defs/settingsText"
+                  },
+                  "database": {
+                    "$ref": "#/$defs/settingsText"
+                  },
+                  "bucket": {
+                    "$ref": "#/$defs/settingsText"
+                  },
+                  "function": {
+                    "$ref": "#/$defs/settingsText"
+                  },
+                  "site": {
+                    "$ref": "#/$defs/settingsText"
+                  },
+                  "window": {
+                    "$ref": "#/$defs/settingsInteger"
+                  },
+                  "cooldown": {
+                    "$ref": "#/$defs/settingsInteger"
+                  },
+                  "enabled": {
+                    "$ref": "#/$defs/settingsBoolean"
+                  },
+                  "notify": {
+                    "$ref": "#/$defs/settingsTexts"
+                  },
+                  "severity": {
+                    "anyOf": [
+                      {
+                        "enum": [
+                          "info",
+                          "warning",
+                          "error",
+                          "critical"
+                        ]
+                      },
+                      {
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "escalationId": {
+                    "$ref": "#/$defs/settingsText"
+                  }
+                }
+              }
+            ]
+          }
+        },
         "api": {
           "type": "object",
           "additionalProperties": false,

@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/monitor_rule.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
 import 'package:appwrite_typed_gen/src/settings_spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
@@ -1405,6 +1408,164 @@ final class _Providers extends _Items {
       field == 'enabled' && _isOff(was, now);
 }
 
+/// The monitors of usage. Those that probe a target are of Appwrite Cloud
+/// alone, and are left as they are.
+final class _Monitors extends _Items {
+  _Monitors()
+    : super(
+        'monitors',
+        path: '/monitors',
+        listKey: 'monitors',
+        idKey: 'monitorId',
+        short: 'when',
+        fields: [
+          _text('name'),
+          _text('when', isNeeded: true),
+          for (final type in _resources) _text(type),
+          _integer('window'),
+          _integer('cooldown'),
+          _enabled,
+          const SettingField(
+            'notify',
+            SettingType.texts,
+            allowed: ['owner', 'developer'],
+          ),
+          const SettingField(
+            'severity',
+            SettingType.text,
+            allowed: ['info', 'warning', 'error', 'critical'],
+          ),
+          _text('escalationId'),
+        ],
+      );
+
+  static const _resources = ['database', 'bucket', 'function', 'site'];
+
+  /// The least seconds the server takes.
+  static const _least = {'window': 60, 'cooldown': 300};
+
+  @override
+  String? forbids(DeclaredSetting item) {
+    final written = {
+      for (final MapEntry(:key, :value) in item.values.entries)
+        if (value case WrittenValue(:final value)) key: value,
+    };
+    for (final MapEntry(key: name, value: least) in _least.entries) {
+      if (written[name] case final int value
+          when value < least || value > 2592000) {
+        return '`${item.place}`: `$name` is from $least to 2592000 seconds.';
+      }
+    }
+    final resources = _resources.where(item.values.containsKey);
+    if (resources.length > 1) {
+      return '`${item.place}`: a monitor watches one thing or the whole '
+          'project, and not ${resources.join(' and ')} at once.';
+    }
+    try {
+      for (final value in switch (item.values['when']) {
+        final WrittenValue value => [value],
+        EnvironmentValue(:final values) => values.values,
+        _ => const <SettingValue>[],
+      }) {
+        if (value case WrittenValue(:final value)) {
+          _check(
+            MonitorRule.parse('$value', place: item.place),
+            resources.firstOrNull,
+            item.place,
+          );
+        }
+      }
+    } on GenerationException catch (e) {
+      return [e.message, ?e.hint].join(' ');
+    }
+    return null;
+  }
+
+  static void _check(MonitorRule rule, String? type, String place) {
+    final types = monitorMetrics[rule.metric];
+    if (type == null || types == null || types.contains(type)) return;
+    throw GenerationException(
+      '`$place`: `${rule.metric}` is not counted for one $type, only for '
+      '${['the whole project', for (final one in types) 'a $one'].join(', ')}.',
+    );
+  }
+
+  @override
+  _Json implied(
+    String id,
+    Set<String> written, {
+    required bool isNew,
+    Set<String> fromVariables = const {},
+  }) => {
+    ...super.implied(id, written, isNew: isNew),
+    // Not told of one thing, it is of the whole project.
+    if (!isNew &&
+        (written.contains('when') || _resources.any(written.contains)))
+      for (final type in _resources) type: '',
+  };
+
+  @override
+  bool isSame(SettingField field, Object? was, Object? now) =>
+      field.name == 'when'
+      ? '$was' == '${MonitorRule.parse('$now', place: name)}'
+      : super.isSame(field, was, now);
+
+  @override
+  Future<List<ServerSetting>> read(SettingsReader reader) async => [
+    for (final item in await reader.all(path, listKey))
+      if (item['type'] == 'usage')
+        ServerSetting(item[r'$id'] as String, {
+          ...item,
+          'when':
+              '${MonitorRule.ofQueries([
+                for (final rule in (item['rules'] as List).cast<String>()) //
+                jsonDecode(rule) as _Json,
+              ])}',
+          for (final type in _resources)
+            type: item['resourceType'] == type ? item['resourceId'] : '',
+        }),
+  ];
+
+  _Json _body(String id, _Json values) {
+    final place = placeOf(id);
+    final type = _resources
+        .where((type) => (values[type] ?? '') != '')
+        .firstOrNull;
+    final rule = MonitorRule.parse('${values['when']}', place: place);
+    _check(rule, type, place);
+    return {'rules': rule.toQueries(type: type, id: values[type] as String?)};
+  }
+
+  _Json _rest(_Json values) => {
+    for (final MapEntry(:key, :value) in values.entries)
+      if (key != 'when' && !_resources.contains(key)) key: value,
+  };
+
+  @override
+  List<SettingRequest> create(String id, String? kind, _Json values) => [
+    SettingRequest('POST', '$path/usage', {
+      idKey: id,
+      ..._rest(values),
+      // Without it nothing is made.
+      if (values.containsKey('when')) ..._body(id, values),
+    }),
+  ];
+
+  @override
+  List<SettingRequest> update(
+    ServerSetting was,
+    _Json all,
+    Set<String> changed,
+  ) => [
+    SettingRequest('PATCH', '$path/usage/${was.id}', {
+      for (final MapEntry(:key, :value) in _rest(all).entries)
+        if (changed.contains(key)) key: value,
+      if (changed.contains('when') || _resources.any(changed.contains))
+        ..._body(was.id, all),
+    }),
+  ];
+}
+
 final class _Domains extends SettingsSection {
   const _Domains() : super('domains');
 
@@ -1588,6 +1749,7 @@ final List<SettingsSection> settingsSections = [
     fields: [_text('name')],
   ),
   _Profiles(),
+  _Monitors(),
   const _Switches(
     'api.services',
     'services',
@@ -1620,6 +1782,8 @@ const cloudSections = {
 
 /// The sections awgen is to set one day, and why it does not yet.
 const plannedSections = {
-  'monitors': 'set the monitors of usage in the console.',
-  'escalations': 'they take a key of the organization and not of a project.',
+  'escalations':
+      'they belong to the organization, and a server of your own has no key '
+      'for one. Make them in the console and put the id of one in '
+      '`escalationId` of a monitor.',
 };

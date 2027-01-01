@@ -424,8 +424,10 @@ final class _Resolver {
       }(),
     };
     if (field.allowed case final allowed?) {
-      if (!allowed.contains('$value')) {
-        wrong('one of: ${allowed.join(', ')}');
+      for (final one in value is List ? value : [value]) {
+        if (!allowed.contains('$one')) {
+          wrong('one of: ${allowed.join(', ')}');
+        }
       }
     }
     return value;

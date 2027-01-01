@@ -104,6 +104,7 @@ final class _Server {
     '/messaging/providers': ('providers', []),
     '/messaging/topics': ('topics', []),
     '/teams': ('teams', []),
+    '/monitors': ('monitors', []),
   };
 
   List<_Json> at(String path) => lists[path]!.$2;
@@ -278,8 +279,8 @@ settings:
         contains('`auth.ldap` is there only on Appwrite Cloud'),
       );
       expect(
-        await problem('settings: {monitors: {a: {}}}\n'),
-        contains('awgen does not set `monitors` yet'),
+        await problem('settings: {escalations: {a: {}}}\n'),
+        contains('awgen does not set `escalations` yet'),
       );
     });
 
@@ -653,6 +654,132 @@ settings:
         'PUT /teams/admins {"name":"Admins"}',
         'POST /teams {"teamId":"staff","name":"Staff"}',
       ]);
+    });
+
+    test('a monitor says when it raises an alert', () async {
+      String rule(String method, String name, Object value) => jsonEncode({
+        'method': method,
+        'attribute': name,
+        'values': [value],
+      });
+      _Json monitor(String id, List<String> rules, [_Json more = const {}]) => {
+        r'$id': id,
+        'type': 'usage',
+        'name': id,
+        'rules': rules,
+        'resourceType': 'project',
+        'resourceId': 'demo',
+        'window': 3600,
+        'cooldown': 3600,
+        'enabled': true,
+        'notify': ['owner'],
+        'severity': 'warning',
+        'escalationId': '',
+        ...more,
+      };
+      server.at('/monitors').addAll([
+        monitor('same', [rule('greaterThan', 'network.outbound', 5000000000)]),
+        monitor(
+          'moved',
+          [
+            rule('greaterThan', 'executions', 10),
+            rule('equal', 'resourceType', 'function'),
+            rule('equal', 'resourceId', 'send'),
+          ],
+          {
+            'resourceType': 'function',
+            'resourceId': 'send',
+            'notify': <String>[],
+          },
+        ),
+        monitor('loud', [rule('lessThan', 'users', 1)]),
+        {...monitor('ping', []), 'type': 'http'},
+      ]);
+      write('''
+settings:
+  monitors:
+    same: network.outbound > 5GB
+    moved: executions > 10
+    loud: {severity: critical, notify: [developer]}
+    files: {when: storage >= 1.5MB, bucket: photos, window: 7200}
+''');
+      expect(await awgen(['apply', '--yes']), 0, reason: '$err');
+      expect(
+        '$out',
+        allOf(
+          contains('~ monitors.moved: function send → nothing'),
+          contains('+ monitors.files: name files, when storage >= 1.5MB'),
+          isNot(contains('ping')),
+          isNot(contains('monitors.same')),
+        ),
+      );
+      expect(server.writes, [
+        'PATCH /monitors/usage/moved '
+            '${jsonEncode({
+              'rules': [rule('greaterThan', 'executions', 10)],
+            })}',
+        'PATCH /monitors/usage/loud '
+            '{"notify":["developer"],"severity":"critical"}',
+        'POST /monitors/usage '
+            '${jsonEncode({
+              'monitorId': 'files',
+              'name': 'files',
+              'window': 7200,
+              'rules': [
+                rule('greaterThanEqual', 'storage', 1500000),
+                rule('equal', 'resourceType', 'bucket'),
+                rule('equal', 'resourceId', 'photos'),
+              ],
+            })}',
+      ]);
+
+      write('');
+      expect(await awgen(['pull', '--settings']), 0, reason: '$err');
+      expect(
+        file('settings.yaml').readAsStringSync(),
+        allOf(
+          contains('when: "network.outbound > 5GB"'),
+          contains('function: send'),
+          contains('notify: []'),
+          isNot(contains('ping')),
+        ),
+      );
+      expect(await awgen(['check']), 0, reason: '$err');
+    });
+
+    test('a monitor that cannot be is told before', () async {
+      for (final (monitor, why) in [
+        ('{when: a lot}', 'a metric, one of > >= < <= and a number'),
+        ('network.outbond > 1', 'Did you mean `network.outbound`?'),
+        ('users > 5GB', 'a number without a unit'),
+        ('storage > 5gb', 'there is no unit `gb`'),
+        ('{when: users > 1, site: a}', 'only for the whole project'),
+        ('{when: storage > 1, site: a, bucket: b}', 'bucket and site at once'),
+        ('{when: users > 1, window: 5}', 'from 60 to 2592000 seconds'),
+        ('{when: users > 1, notify: [admin]}', 'cannot be `admin`'),
+      ]) {
+        expect(
+          await problem('settings: {monitors: {a: $monitor}}\n'),
+          contains(why),
+          reason: monitor,
+        );
+      }
+      write(
+        'settings: {monitors: {a: {when: {env: WHEN}, notify: {env: WHO}}}}\n',
+      );
+      for (final (rule, who, why) in [
+        ('users > 1', 'owner,admin', 'one of: owner, developer'),
+        ('nope > 1', 'owner', 'there is no metric `nope`'),
+      ]) {
+        expect(
+          await awgen(
+            ['apply', '--dry-run'],
+            environment: {'WHEN': rule, 'WHO': who},
+          ),
+          2,
+        );
+        expect('$err', contains(why));
+      }
     });
 
     test('each environment has its own values', () async {
