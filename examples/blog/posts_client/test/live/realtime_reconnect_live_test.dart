@@ -80,7 +80,11 @@ class _Wire with StreamChannelMixin<dynamic> implements WebSocketChannel {
 class _Wires {
   final all = <_Wire>[];
 
+  /// While true, there is no network: no socket opens.
+  bool isDown = false;
+
   Future<WebSocketChannel> open(Uri uri) async {
+    if (isDown) throw const SocketException('The network is down');
     final http = HttpClient();
     final random = Random();
     final request = await http.getUrl(uri.replace(scheme: 'https'));
@@ -314,4 +318,53 @@ void main() {
     ]);
     await listener.cancel();
   });
+
+  for (final (how, isDeaf) in [('broken', false), ('silent', true)]) {
+    test('a live list keeps its rows over a $how connection, and then shows '
+        'what was created, changed and deleted without it', () async {
+      // Arrange
+      final changed = await create();
+      final deleted = await create();
+      final states = <LiveRowsState<PostDocument>>[];
+      final listening = posts
+          .livePosts(orderBy: [PostFields.createdAt.desc], limit: 5)
+          .states
+          .listen(states.add);
+      List<PostId> ids() => [for (final row in states.last.rows) row.id];
+      await _until(() => states.isNotEmpty && states.last.isLoaded);
+      await _settle();
+      expect(ids().take(2), [deleted, changed]);
+      final before = ids();
+
+      // Act
+      wires.isDown = true;
+      isDeaf ? wires.all.last.isDeaf = true : wires.all.last.raw.destroy();
+      final missed = await create();
+      _right(
+        await writer
+            .updatePost(
+              postId: changed,
+              payload: const PostUpdatePayload(title: Some('Changed')),
+            )
+            .run(),
+      );
+      _right(await writer.deletePost(postId: deleted).run());
+      await _until(() => states.last.isOffline, seconds: 45);
+
+      // Assert
+      expect(ids(), before);
+      expect(states.last.isLoaded, isTrue);
+
+      wires.isDown = false;
+      await _until(() => !states.last.isOffline, seconds: 90);
+      expect(states.last.problem, const Option<WatchException>.none());
+      expect(ids().take(2), [missed, changed]);
+      expect(ids(), isNot(contains(deleted)));
+      expect(states.last.rows[1].title, 'Changed');
+      // And it follows the events of the new connection.
+      final after = await create();
+      await _until(() => ids().first == after);
+      await listening.cancel();
+    }, timeout: const Timeout(Duration(minutes: 3)));
+  }
 }
