@@ -1162,6 +1162,14 @@
             "$ref": "#/$defs/relationLoad"
           }
         },
+        "createWith": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string"
+          },
+          "description": "The relationship columns whose related rows can be created together with a row of the table. The create payload gets a field for the new rows of each, such as `newComments` for `comments`. The related table must be in the spec; it may have `client: false`."
+        },
         "queries": {
           "type": "object",
           "description": "Named queries, by method name.",

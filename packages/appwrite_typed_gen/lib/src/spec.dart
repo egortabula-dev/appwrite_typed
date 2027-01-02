@@ -546,6 +546,7 @@ class TableSpec {
     this.json = const {},
     this.conversions = const {},
     this.enums = const {},
+    this.createWith = const [],
     this.inherited = const {},
     this.row,
     this.span,
@@ -768,6 +769,7 @@ class TableSpec {
       json: json,
       conversions: conversions,
       enums: enums,
+      createWith: createWith,
       inherited: inherited,
       row: row,
       span: span,
@@ -783,6 +785,10 @@ class TableSpec {
       operations.any(const {'get', 'list', 'watch', 'permissions'}.contains) ||
       queries.isNotEmpty ||
       aggregates.isNotEmpty;
+
+  /// The relationship columns whose related rows can be created together
+  /// with a row of the table: the `createWith` key.
+  final List<SpecText> createWith;
 
   /// The named queries of the client.
   final List<QuerySpec> queries;
@@ -3222,9 +3228,10 @@ class Spec {
       const {
         'model', 'plural', 'client', 'operations', 'columns', 'relations',
         'permissions', 'aggregates', 'files', 'json', 'convert', 'enums', //
-        'queries', 'where', 'streams', 'row',
+        'queries', 'where', 'streams', 'row', 'createWith',
       },
       hints: const {
+        'nested': 'It is called `createWith`.',
         'filter': 'It is called `where`.',
         'as': 'It is called `convert`.',
         'list':
@@ -3359,6 +3366,20 @@ class Spec {
             () => OwnEnumSpec.read(id.value, column, node),
           ),
       },
+      createWith:
+          problems.guard(() {
+            final names = _names(yaml, 'createWith');
+            final seen = <String>{};
+            for (final name in names) {
+              if (seen.add(name.value)) continue;
+              throw GenerationException(
+                '$at, `createWith`: `$name` is listed twice.',
+                span: name.span,
+              );
+            }
+            return names;
+          }) ??
+          const [],
       aggregates: [
         for (final (name, node)
             in problems.guard<List<(SpecText, SpecNode)>?>(

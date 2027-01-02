@@ -271,6 +271,10 @@ class ColumnIR {
   /// The Dart field name.
   String get name => camel(key);
 
+  /// The field of the create payload with the new rows of the relationship:
+  /// `newComments` for `comments`.
+  String get newRowsName => 'new${pascal(key)}';
+
   /// Whether the column holds a list.
   ///
   /// True for an array column and for a relationship to many rows.
@@ -831,6 +835,23 @@ class TableIR {
   /// `OrderDraft`: a row of the operations on many rows.
   String get draft => '${model}Draft';
 
+  /// Whether the rows of the table are created together with a row of
+  /// another: a table of the package names a relationship to it in
+  /// `createWith`.
+  late final bool isCreatedWith;
+
+  /// Whether the package has the create payload of the table.
+  bool get hasCreatePayload =>
+      const ['create', 'upsert'].any(spec.operations.contains) || hasDraft;
+
+  /// Whether the package has the draft of a row of the table.
+  bool get hasDraft => writesDrafts || isCreatedWith;
+
+  /// The relationships of the create payload that take new rows.
+  Iterable<ColumnIR> get newRowColumns => writeColumns.where(
+    (column) => spec.createWith.any((name) => name.value == column.key),
+  );
+
   /// Whether the client creates or replaces many rows in one request, and
   /// so takes them as drafts.
   bool get writesDrafts =>
@@ -940,8 +961,23 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
     );
   }
   problems.throwIfAny();
+  final createdWith = {
+    for (final table in tables.values)
+      for (final column in table.schema.columns)
+        if (table.spec.createWith.any((name) => name.value == column.key))
+          column.relatedTable: table.id,
+  };
+  // What to leave out of the spec for it not to create rows of [table].
+  String creators(TableIR table) => [
+    if (table.creates.isNotEmpty)
+      '${_listed(table.creates)} out of `operations`',
+    if (createdWith[table.id] case final parent?)
+      'the relationship out of `createWith` of `$parent`',
+  ].join(' and ');
   for (final table in tables.values) {
-    table.peers = tables;
+    table
+      ..peers = tables
+      ..isCreatedWith = createdWith.containsKey(table.id);
     final chosen = table.spec.columns?.map((column) => column.value).toSet();
     problems.guard(
       () => table.columns = [
@@ -953,12 +989,11 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
           else if (column.isRequired &&
               column.defaultValue == null &&
               !column.isArray &&
-              table.creates.isNotEmpty)
+              (table.creates.isNotEmpty || table.isCreatedWith))
             throw GenerationException(
               'Table `${table.id}`: a row cannot be created without the '
               'required column `${column.key}`, and its type `${column.type}` '
-              'is not supported. Leave ${_listed(table.creates)} out of '
-              '`operations`.',
+              'is not supported. Leave ${creators(table)}.',
               span: table.spec.span,
             ),
       ],
@@ -1066,7 +1101,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
         columns: table.spec.columns,
         relations: table.spec.relations,
       );
-      if (table.creates.isNotEmpty) {
+      if (table.creates.isNotEmpty || table.isCreatedWith) {
         final left = table.columns
             .where((c) => c.isRequiredOnCreate && !table.view.isChosen(c))
             .map((c) => c.key);
@@ -1074,7 +1109,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
           throw GenerationException(
             'Table `${table.id}`: a row cannot be created without the required '
             'columns ${left.join(', ')}. Add them to `columns`, or leave '
-            '${_listed(table.creates)} out of `operations`.',
+            '${creators(table)}.',
             span: table.spec.span,
           );
         }
@@ -1118,6 +1153,12 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
         }
       }
     });
+  }
+  problems.throwIfAny();
+  for (final table in tables.values) {
+    for (final name in table.spec.createWith) {
+      problems.guard(() => _checkCreateWith(table, name));
+    }
   }
   problems.throwIfAny();
   final taken = {for (final table in tables.values) table.document};
@@ -1260,6 +1301,46 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
     table.hasDocument = table.spec.hasClient || wholes.contains(table);
   }
   return tables.values.toList();
+}
+
+/// Fails when the create payload of [table] cannot take new rows of the
+/// relationship [name] of `createWith`.
+void _checkCreateWith(TableIR table, SpecText name) {
+  final at = At('Table `${table.id}`, `createWith`', name.span);
+  final column = table.relations
+      .where((column) => column.key == name.value)
+      .firstOrNull;
+  if (column == null) {
+    final keys = [for (final column in table.relations) column.key];
+    throw GenerationException(
+      '$at: `$name` is not a relationship of the table. '
+      '${keys.isEmpty ? 'It has none.' : 'Relationships: ${keys.join(', ')}.'}',
+      span: at.span,
+      hint: didYouMean(name.value, keys),
+    );
+  }
+  if (!table.view.isChosen(column)) {
+    throw GenerationException(
+      '$at: `$name` is left out of `columns`, so a new row cannot set it. Add '
+      'it there.',
+      span: at.span,
+    );
+  }
+  if (!table.hasCreatePayload) {
+    throw GenerationException(
+      '$at: the client creates no rows. Add `create` or `upsert` to '
+      '`operations`.',
+      span: at.span,
+    );
+  }
+  final field = column.newRowsName;
+  if (table.writeColumns.any((column) => column.name == field)) {
+    throw GenerationException(
+      '$at: the new rows of `$name` would be the field `$field` of '
+      '`${table.createPayload}`, which a column of the table already is.',
+      span: at.span,
+    );
+  }
 }
 
 /// The structs of the spec with their fields resolved, by name. The spec

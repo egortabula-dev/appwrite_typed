@@ -713,8 +713,67 @@ String emitCreatePayload(TableIR table, String package) {
     ...table.writeColumns.where((c) => c.isRequiredOnCreate),
     ...table.writeColumns.where((c) => !c.isRequiredOnCreate),
   ];
+  final newRows = table.newRowColumns.toList();
+  final one = newRows.where((column) => !column.isArray);
+  String newRowsField(ColumnIR column) {
+    final related = column.related!;
+    final what = column.isArray
+        ? 'New rows of `${related.id}` to create with this one, next to the '
+              'ones [${column.name}] names.'
+        : 'A new row of `${related.id}` to create with this one, in place of '
+              'the one [${column.name}] names.';
+    final doc =
+        '$what\n\n'
+        '${column.isArray ? 'They are' : 'It is'} written with this row, all '
+        'or nothing. The server sends no event for '
+        '${column.isArray ? 'them' : 'it'}, so the streams of `${related.id}` '
+        'do not see ${column.isArray ? 'them' : 'it'}. An id that is taken is '
+        'not refused: the row that has it is overwritten, when the caller may '
+        'change it.';
+    final type = column.isArray
+        ? 'List<${related.draft}>'
+        : 'Option<${related.draft}>';
+    return '${docComment(doc, indent: 2)}\n'
+        '@MappableField(hook: NotAColumnHook())\n'
+        'final $type ${column.newRowsName};';
+  }
+
+  String newRowsParameter(ColumnIR column) {
+    final none = column.isArray ? 'const []' : 'const Option.none()';
+    return 'this.${column.newRowsName} = $none,';
+  }
+
+  String notBoth(ColumnIR column) {
+    final message =
+        'Set `${column.name}` or `${column.newRowsName}`, not both.';
+    return 'assert(${column.name} is None || ${column.newRowsName} is None, '
+        '${literal(message)},)';
+  }
+
+  final parameters = [
+    ...ordered.map(parameter),
+    ...newRows.map(newRowsParameter),
+  ];
+  final asserts = one.map(notBoth);
+  final data = newRows.isEmpty
+      ? '=> toMap();'
+      : '''
+=> {
+    ...toMap(),
+    ${newRows.map((column) => column.isArray ? '''
+if (${column.newRowsName}.isNotEmpty)
+      ${literal(column.key)}: [
+        for (final id in ${column.name}) id.value,
+        for (final row in ${column.newRowsName}) newRelatedRow(row.toRow()),
+      ],''' : '''
+if (${column.newRowsName} case Some(:final value))
+      ${literal(column.key)}: newRelatedRow(value.toRow()),''').join('\n')}
+  };''';
   return '''
-${imports(_payloadUris(table, package, o: hasOption))}
+${imports({
+    ..._payloadUris(table, package, o: hasOption || one.isNotEmpty),
+    for (final column in newRows) _model(package, '${column.related!.file}_draft'),
+  })}
 
 part '${table.file}_create_payload.mapper.dart';
 
@@ -723,13 +782,13 @@ ${_payloadAnnotation(table)}
 class $name with ${name}Mappable {
   /// Creates ${article(name)} [$name].
   const $name({
-    ${ordered.map(parameter).join('\n')}
-  });
+    ${parameters.join('\n')}
+  })${asserts.isEmpty ? '' : ' : ${asserts.join(', ')}'};
 
-  ${ordered.map(field).join('\n\n')}
+  ${[...ordered.map(field), ...newRows.map(newRowsField)].join('\n\n')}
 
   /// The `data` argument of the SDK call.
-  Map<String, dynamic> toData() => toMap();
+  Map<String, dynamic> toData() $data
 }
 ''';
 }
@@ -893,17 +952,37 @@ String emitDraft(TableIR table, String package) {
   final permissions = policy == null
       ? r"if (permissions case Some(:final value)) r'$permissions': value,"
       : "r'\$permissions': ${policy.expression},";
+  // A ready-made set, or the id of a team or a membership.
+  final usesCore =
+      policy != null &&
+      (policy.expression.contains('RowPermissions') ||
+          policyFields.any((field) => field.$2 != 'String'));
+  final many =
+      '/// A row of the `${table.id}` table for the calls that write many rows '
+      'at\n/// once';
+  final about = !table.isCreatedWith
+      ? '$many.'
+      : table.writesDrafts
+      ? '$many, or to create with a row that has a relationship to it.'
+      : docComment(
+          'A new row of the `${table.id}` table to create with a row that has '
+          'a relationship to it.',
+        );
+  final permissionsDoc = !table.isCreatedWith
+      ? 'The permissions of the row. `None` leaves the row without any.'
+      : 'The permissions of the row. `None` gives a row created with another '
+            'the permissions of that one'
+            '${table.writesDrafts ? ', any other none' : ''}.';
   return '''
 ${imports({
     'package:appwrite/appwrite.dart',
-    if (policy != null) _core,
+    if (usesCore) _core,
     _fpdart,
     _model(package, '${table.file}_create_payload'),
     _model(package, '${table.file}_id'),
   })}
 
-/// A row of the `${table.id}` table for the calls that write many rows at
-/// once.
+$about
 final class $name {
   /// Creates ${article(name)} [$name].
   const $name({
@@ -918,7 +997,7 @@ final class $name {
   /// The id of the row. `None` lets the client make a unique one.
   final Option<${table.idType}> id;
 
-  ${policy == null ? '/// The permissions of the row. `None` leaves the row without any.\nfinal Option<List<String>> permissions;' : policyFields.map((f) => '/// What the permissions the spec sets for the table are built from.\nfinal ${f.$2} ${f.$1};').join('\n\n')}
+  ${policy == null ? '${docComment(permissionsDoc, indent: 2)}\nfinal Option<List<String>> permissions;' : policyFields.map((f) => '/// What the permissions the spec sets for the table are built from.\nfinal ${f.$2} ${f.$1};').join('\n\n')}
 
   /// The row as the request sends it.
   Map<String, dynamic> toRow() => {

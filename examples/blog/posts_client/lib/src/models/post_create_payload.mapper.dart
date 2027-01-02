@@ -113,6 +113,15 @@ class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
     opt: true,
     def: const [],
   );
+  static List<CommentDraft> _$newComments(PostCreatePayload v) => v.newComments;
+  static const Field<PostCreatePayload, List<CommentDraft>> _f$newComments =
+      Field(
+        'newComments',
+        _$newComments,
+        opt: true,
+        def: const [],
+        hook: NotAColumnHook(),
+      );
 
   @override
   final MappableFields<PostCreatePayload> fields = const {
@@ -131,6 +140,7 @@ class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
     #rating: _f$rating,
     #subtitle: _f$subtitle,
     #comments: _f$comments,
+    #newComments: _f$newComments,
   };
 
   @override
@@ -152,6 +162,7 @@ class PostCreatePayloadMapper extends ClassMapperBase<PostCreatePayload> {
       rating: data.dec(_f$rating),
       subtitle: data.dec(_f$subtitle),
       comments: data.dec(_f$comments),
+      newComments: data.dec(_f$newComments),
     );
   }
 
@@ -222,6 +233,8 @@ abstract class PostCreatePayloadCopyWith<
   ListCopyWith<$R, int, ObjectCopyWith<$R, int, int>> get scores;
   ListCopyWith<$R, CommentId, ObjectCopyWith<$R, CommentId, CommentId>>
   get comments;
+  ListCopyWith<$R, CommentDraft, ObjectCopyWith<$R, CommentDraft, CommentDraft>>
+  get newComments;
   $R call({
     String? title,
     int? views,
@@ -238,6 +251,7 @@ abstract class PostCreatePayloadCopyWith<
     Option<double>? rating,
     Option<String>? subtitle,
     List<CommentId>? comments,
+    List<CommentDraft>? newComments,
   });
   PostCreatePayloadCopyWith<$R2, $In, $Out2> $chain<$R2, $Out2>(
     Then<$Out2, $R2> t,
@@ -274,6 +288,13 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
     (v) => call(comments: v),
   );
   @override
+  ListCopyWith<$R, CommentDraft, ObjectCopyWith<$R, CommentDraft, CommentDraft>>
+  get newComments => ListCopyWith(
+    $value.newComments,
+    (v, t) => ObjectCopyWith(v, $identity, t),
+    (v) => call(newComments: v),
+  );
+  @override
   $R call({
     String? title,
     int? views,
@@ -290,6 +311,7 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
     Option<double>? rating,
     Option<String>? subtitle,
     List<CommentId>? comments,
+    List<CommentDraft>? newComments,
   }) => $apply(
     FieldCopyWithData({
       if (title != null) #title: title,
@@ -307,6 +329,7 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
       if (rating != null) #rating: rating,
       if (subtitle != null) #subtitle: subtitle,
       if (comments != null) #comments: comments,
+      if (newComments != null) #newComments: newComments,
     }),
   );
   @override
@@ -326,6 +349,7 @@ class _PostCreatePayloadCopyWithImpl<$R, $Out>
     rating: data.get(#rating, or: $value.rating),
     subtitle: data.get(#subtitle, or: $value.subtitle),
     comments: data.get(#comments, or: $value.comments),
+    newComments: data.get(#newComments, or: $value.newComments),
   );
 
   @override

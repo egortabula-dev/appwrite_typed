@@ -145,6 +145,9 @@ packages:
           # изменения, которые сервер делает сам от текущего значения строки:
           # PostOperators.tags.append(['dart']), PostOperators.isPinned.toggle().
           - operators
+        # Пост можно создать сразу с комментариями: у PostCreatePayload есть
+        # поле newComments, и всё пишется одним запросом, целиком или никак.
+        createWith: [comments]
 
         # Что читать у автора вместе с постом. Варианты:
         #   id            — только id автора (по умолчанию для связи к одной строке)

@@ -6,6 +6,7 @@ import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/author_id.dart';
+import 'package:posts_client/src/models/comment_draft.dart';
 import 'package:posts_client/src/models/comment_id.dart';
 import 'package:posts_client/src/models/post_image_id.dart';
 import 'package:posts_client/src/models/post_type.dart';
@@ -43,6 +44,7 @@ class PostCreatePayload with PostCreatePayloadMappable {
     this.rating = const Option.none(),
     this.subtitle = const Option.none(),
     this.comments = const [],
+    this.newComments = const [],
   });
 
   /// `title` — varchar(255), required.
@@ -90,6 +92,23 @@ class PostCreatePayload with PostCreatePayloadMappable {
   /// `comments` — the ids of the related rows of `comments`.
   final List<CommentId> comments;
 
+  /// New rows of `comments` to create with this one, next to the ones
+  /// [comments] names.
+  ///
+  /// They are written with this row, all or nothing. The server sends no event
+  /// for them, so the streams of `comments` do not see them. An id that is
+  /// taken is not refused: the row that has it is overwritten, when the caller
+  /// may change it.
+  @MappableField(hook: NotAColumnHook())
+  final List<CommentDraft> newComments;
+
   /// The `data` argument of the SDK call.
-  Map<String, dynamic> toData() => toMap();
+  Map<String, dynamic> toData() => {
+    ...toMap(),
+    if (newComments.isNotEmpty)
+      'comments': [
+        for (final id in comments) id.value,
+        for (final row in newComments) newRelatedRow(row.toRow()),
+      ],
+  };
 }

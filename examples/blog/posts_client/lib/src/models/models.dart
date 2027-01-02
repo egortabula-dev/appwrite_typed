@@ -8,6 +8,7 @@ export 'author_gender.dart';
 export 'author_id.dart';
 export 'comment_create_payload.dart';
 export 'comment_document.dart';
+export 'comment_draft.dart';
 export 'comment_fields.dart';
 export 'comment_id.dart';
 export 'comment_user_document.dart';
