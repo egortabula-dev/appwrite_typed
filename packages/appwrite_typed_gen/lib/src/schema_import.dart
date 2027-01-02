@@ -25,21 +25,20 @@ Map<(String table, String column), ColumnFact> columnFactsOf(
   required void Function(String place) stays,
 }) {
   final holders = [
-    for (final package in spec.packages) ...[
+    for (final package in spec.packages)
       for (final table in package.tables)
         (
           name: package.packageName,
           table: table,
           buckets: {for (final bucket in package.buckets) bucket.id},
         ),
-      for (final function in package.functions)
-        for (final table in function.uses)
-          (
-            name: 'the function ${function.id}',
-            table: table,
-            buckets: {for (final bucket in function.usedBuckets) bucket.id},
-          ),
-    ],
+    for (final function in spec.allFunctions)
+      for (final table in function.uses)
+        (
+          name: 'the function ${function.id}',
+          table: table,
+          buckets: {for (final bucket in function.usedBuckets) bucket.id},
+        ),
   ];
   final said = <(String, String), Set<String>>{};
   final found = <(String, String), ColumnFact>{};

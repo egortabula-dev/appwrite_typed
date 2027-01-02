@@ -1955,6 +1955,8 @@ class ProjectSpec {
     required this.database,
     required this.snapshot,
     required this.packages,
+    this.functions = const [],
+    this.holder,
     this.awgen,
     this.environments = const [],
     this.pullFrom,
@@ -1988,10 +1990,12 @@ class ProjectSpec {
         'environments',
         'pullFrom', 'snapshot', 'workspace', 'testing', //
         'structs', 'schema', 'settings',
-        // `tables`, `buckets`, `auth`, `teams`, `messaging` and `functions`
-        // describe
-        // the one package of the short form; next to `packages` they would
-        // belong to no package.
+        // `tables`, `buckets`, `auth`, `teams` and `messaging` describe the
+        // one package of the short form; next to `packages` they would
+        // belong to no package. A function is not a part of a package: next
+        // to `packages` it is described once, and the packages that call it
+        // name it.
+        'functions',
         if (many)
           'packages'
         else ...{
@@ -2002,13 +2006,12 @@ class ProjectSpec {
           'teams',
           'messaging',
           'users',
-          'functions',
           'vectors',
         },
       },
       note: many
           ? ' With `packages`, `tables`, `buckets`, `vectors`, `auth`, '
-                '`teams`, `messaging` and `functions` go under a package.'
+                '`teams` and `messaging` go under a package.'
           : '',
       hints: const {
         'shapes': 'It is called `structs`.',
@@ -2170,6 +2173,27 @@ class ProjectSpec {
           problems: problems,
           notes: notes,
         );
+    // Next to `packages` a function is described once, at the top, whether
+    // or not a package calls it.
+    final sharedFunctionIds = <String>{};
+    final sharedFunctions = <FunctionSpec>[];
+    if (many) {
+      final listed = problems.guard(
+        () => yaml['functions']?.map('`functions`').entries(),
+      );
+      for (final (id, node) in listed ?? const <(SpecText, SpecNode)>[]) {
+        sharedFunctionIds.add(id.value);
+        final function = problems.guard(
+          () => FunctionSpec.read(
+            id,
+            node.mapOrEmpty('Function `$id`'),
+            problems,
+            inherit: inherit,
+          ),
+        );
+        if (function != null) sharedFunctions.add(function);
+      }
+    }
     final sharedWorkspace = problems.guard(
       () => yaml['workspace']?.boolean(),
     );
@@ -2276,19 +2300,68 @@ class ProjectSpec {
               }
               return UsersSpec.read(usersNode);
             });
-      final functions = [
-        for (final (id, node)
-            in holder['functions']?.map('`functions`').entries() ??
-                const <(SpecText, SpecNode)>[])
-          ?problems.guard(
-            () => FunctionSpec.read(
-              id,
-              node.mapOrEmpty('Function `$id`'),
-              problems,
-              inherit: inherit,
-            ),
-          ),
-      ];
+      final functionsNode = holder['functions'];
+      final List<FunctionSpec> functions;
+      if (many && functionsNode is SpecList) {
+        // The functions of the top of the spec this package calls, by id.
+        functions = [];
+        final named = <String>{};
+        for (final item in functionsNode.items) {
+          final called = problems.guard(() {
+            final id = item.located();
+            if (!named.add(id.value)) {
+              item.fail('$at names function `$id` twice.');
+            }
+            if (!sharedFunctionIds.contains(id.value)) {
+              item.fail(
+                '$at, `functions`: the spec describes no function `$id`. A '
+                'list names functions described under `functions` at the '
+                'top of the spec.',
+                hint: didYouMean(id.value, sharedFunctionIds),
+              );
+            }
+            final function = sharedFunctions
+                .where((function) => function.id == id.value)
+                .firstOrNull;
+            if (function != null && function.routes.isEmpty) {
+              item.fail(
+                '$at, `functions`: function `$id` has no `routes`, so a '
+                'client of it would have nothing to call. Only the server '
+                'starts it: leave it out of the package.',
+              );
+            }
+            return function;
+          });
+          if (called != null) functions.add(called);
+        }
+      } else {
+        functions = [
+          for (final (id, node)
+              in functionsNode?.map('`functions`').entries() ??
+                  const <(SpecText, SpecNode)>[])
+            ?problems.guard(() {
+              if (many && sharedFunctionIds.contains(id.value)) {
+                throw GenerationException(
+                  '$at: function `$id` is described under `functions` at '
+                  'the top of the spec too. Describe it once, there, and '
+                  'name it here: `functions: [$id]`.',
+                  span: id.span,
+                );
+              }
+              return FunctionSpec.read(
+                id,
+                node.mapOrEmpty('Function `$id`'),
+                problems,
+                inherit: inherit,
+              );
+            }),
+        ];
+      }
+      final noFunctions = switch (functionsNode) {
+        null => true,
+        SpecList(:final items) => items.isEmpty,
+        final node => problems.guard(() => node.map().isEmpty) ?? false,
+      };
       if (target == Target.server) {
         _checkServer(at, holder, tables, buckets, problems);
       } else {
@@ -2301,7 +2374,7 @@ class ProjectSpec {
           messagingNode == null &&
           usersNode == null &&
           (target != Target.server || teamsNode == null) &&
-          (holder['functions']?.map().isEmpty ?? true)) {
+          noFunctions) {
         throw GenerationException(
           target == Target.server
               ? '$at needs a `tables` mapping, a `buckets` mapping, a `users` '
@@ -2401,6 +2474,27 @@ class ProjectSpec {
         );
       }
     }
+    // What a function described at the top takes from a package when it is
+    // generated: the server and the structs, which the packages share.
+    final holder = Spec(
+      appwrite: appwrite.value,
+      appwriteSpan: appwrite.span,
+      endpoint: endpoint,
+      project: project,
+      database: database,
+      environments: environments,
+      snapshot: snapshot,
+      packageName: '',
+      packageDescription: '',
+      directory: '',
+      tables: const [],
+      structs: structs,
+      target: Target.server,
+    );
+    final functionOwners = _ownersOf(packages, sharedFunctions, holder);
+    final everyFunction = [
+      for (final (_, function) in functionOwners) function,
+    ];
     // The package of a function is a package of the project as much as a
     // client is: it has its own directory and its own name.
     final directories = <String>{};
@@ -2408,10 +2502,9 @@ class ProjectSpec {
     final listed = <(String, String, SourceSpan?)>[
       for (final package in packages)
         (package.packageName, p.normalize(package.directory), package.span),
-      for (final package in packages)
-        for (final function in package.functions)
-          if (function.package case final served?)
-            (served.name, p.normalize(served.directory), served.span),
+      for (final function in everyFunction)
+        if (function.package case final served?)
+          (served.name, p.normalize(served.directory), served.span),
     ];
     // A package inside another one would lose its files when the generator
     // rewrites the directories the outer one owns.
@@ -2442,25 +2535,23 @@ class ProjectSpec {
       }
     }
     final served = <String>{};
-    for (final package in packages) {
-      for (final function in package.functions) {
-        if (function.package == null || served.add(function.id)) continue;
-        problems.add(
-          Problem(
-            'Function `${function.id}` is given `package` twice. One '
-            'function is one package: describe it under one client.',
-            span: function.package!.span,
-          ),
-        );
-      }
+    for (final function in everyFunction) {
+      if (function.package == null || served.add(function.id)) continue;
+      problems.add(
+        Problem(
+          'Function `${function.id}` is given `package` twice. One '
+          'function is one package: describe it once, under `functions` at '
+          'the top of the spec, and name it in the packages that call it.',
+          span: function.package!.span,
+        ),
+      );
     }
     final jsonColumns = [
-      for (final package in packages) ...[
+      for (final package in packages)
         for (final table in package.tables) ...table.json.values,
-        for (final function in package.functions) ...[
-          ...function.values,
-          for (final table in function.uses) ...table.json.values,
-        ],
+      for (final function in everyFunction) ...[
+        ...function.values,
+        for (final table in function.uses) ...table.json.values,
       ],
     ];
     // A struct of the schema is used whether or not a package has the table.
@@ -2542,9 +2633,8 @@ class ProjectSpec {
       }
     }
     final usesTables = [
-      for (final package in packages)
-        for (final function in package.functions)
-          if (function.uses.isNotEmpty) function,
+      for (final function in everyFunction)
+        if (function.uses.isNotEmpty) function,
     ];
     final pulledDatabase = environments
         .where((environment) => environment.name == pullFrom)
@@ -2584,6 +2674,8 @@ class ProjectSpec {
       database: database,
       snapshot: snapshot,
       packages: packages,
+      functions: sharedFunctions,
+      holder: holder,
       environments: environments,
       pullFrom: pullFrom,
       schema: schema,
@@ -2646,6 +2738,16 @@ class ProjectSpec {
   /// The packages to generate.
   final List<Spec> packages;
 
+  /// The functions described at the top of the spec, next to `packages`:
+  /// each once, whether or not a package calls it. A package that names one
+  /// has it among its own functions too.
+  final List<FunctionSpec> functions;
+
+  /// What a function of [functions] takes from a package when its own
+  /// package is generated: the server and the structs. Null when there are
+  /// none.
+  final Spec? holder;
+
   /// What the server has to have, when the spec says so: the `schema` key.
   final DeclaredSchema? schema;
 
@@ -2677,30 +2779,27 @@ class ProjectSpec {
   /// of its tables: everything whose queries run against the tables.
   List<Spec> get querySpecs => [
     for (final package in packages) package,
-    for (final package in packages)
-      for (final function in package.functions)
-        if (function.uses.isNotEmpty)
-          Spec.ofUses(package, function, generatedDatabase ?? ''),
+    for (final (owner, function) in functionOwners)
+      if (function.uses.isNotEmpty)
+        Spec.ofUses(owner, function, generatedDatabase ?? ''),
   ];
 
   /// The ids of the tables of every package, each once, in order of first
   /// mention.
   List<String> get tableIds => {
-    for (final package in packages) ...[
+    for (final package in packages)
       for (final table in package.tables) table.id,
-      for (final function in package.functions)
-        for (final table in function.uses) table.id,
-    ],
+    for (final function in allFunctions)
+      for (final table in function.uses) table.id,
   }.toList();
 
   /// The ids of the buckets of every package, each once, in order of first
   /// mention.
   List<String> get bucketIds => {
-    for (final package in packages) ...[
+    for (final package in packages)
       for (final bucket in package.buckets) bucket.id,
-      for (final function in package.functions)
-        for (final bucket in function.usedBuckets) bucket.id,
-    ],
+    for (final function in allFunctions)
+      for (final bucket in function.usedBuckets) bucket.id,
   }.toList();
 
   /// The collections of VectorsDB of every package, each once, in order of
@@ -2713,9 +2812,33 @@ class ProjectSpec {
 
   /// The functions whose own package the spec describes, with `package`.
   List<FunctionSpec> get functionPackages => [
+    for (final function in allFunctions)
+      if (function.package != null) function,
+  ];
+
+  /// Every function the spec describes, each once: those of the packages,
+  /// then those described at the top.
+  List<FunctionSpec> get allFunctions => [
+    for (final (_, function) in functionOwners) function,
+  ];
+
+  /// Each of [allFunctions] with the package it takes the server and the
+  /// structs from: the one that describes it, or [holder] for a function
+  /// described at the top.
+  List<(Spec, FunctionSpec)> get functionOwners =>
+      _ownersOf(packages, functions, holder);
+
+  static List<(Spec, FunctionSpec)> _ownersOf(
+    List<Spec> packages,
+    List<FunctionSpec> shared,
+    Spec? holder,
+  ) => [
     for (final package in packages)
       for (final function in package.functions)
-        if (function.package != null) function,
+        if (!shared.any((other) => identical(other, function)))
+          (package, function),
+    if (holder != null)
+      for (final function in shared) (holder, function),
   ];
 }
 

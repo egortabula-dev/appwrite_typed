@@ -154,12 +154,11 @@ final class Doctor {
   /// The directories of the packages of [spec], and whether each is for
   /// Flutter.
   Map<String, bool> _outputs(ProjectSpec spec) => {
-    for (final package in spec.packages) ...{
+    for (final package in spec.packages)
       p.normalize(p.join(_root, package.directory)): !package.target.isServer,
-      for (final function in package.functions)
-        if (function.package case final served?)
-          p.normalize(p.join(_root, served.directory)): false,
-    },
+    for (final function in spec.allFunctions)
+      if (function.package case final served?)
+        p.normalize(p.join(_root, served.directory)): false,
   };
 
   Future<void> _tools(ProjectSpec spec) async {

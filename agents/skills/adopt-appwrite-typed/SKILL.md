@@ -168,7 +168,9 @@ The top-level keys:
 The legal top-level keys are `appwrite`, `endpoint`, `project`, `database`,
 `environments`, `pullFrom`, `snapshot`, `workspace`, `testing`, `structs`,
 then either `package` + `tables` (+ `buckets`, `auth`, `messaging`, `teams`,
-`users`, `vectors`, `functions`) or `packages`; `<AWT>/packages/appwrite_typed_gen/spec.schema.json`
+`users`, `vectors`, `functions`) or `packages` (+ `functions`, described
+once for all packages: a package that calls one lists its id, and a function
+only the server starts needs no package); `<AWT>/packages/appwrite_typed_gen/spec.schema.json`
 is the full list. Once the app is adopted, the sibling skill
 `appwrite-typed` (`<AWT>/agents/skills/appwrite-typed`) covers day-to-day
 work with the generated packages, one reference file per area. An unknown key at any level, a misspelt one

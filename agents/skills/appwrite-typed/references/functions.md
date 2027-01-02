@@ -435,19 +435,28 @@ key: a function or backend calling another function.
 packages:
   products_server:
     target: server
-    functions:
-      pricing:
-        routes:
-          getPrice:
-            method: GET
-            path: /prices/$sku
-            output: Price
-            errors:
-              404: NotFound
-          recalculate:
-            path: /recalculate
-            async: true
+    functions: [pricing]       # by id; described once, below
+functions:
+  pricing:
+    routes:
+      getPrice:
+        method: GET
+        path: /prices/$sku
+        output: Price
+        errors:
+          404: NotFound
+      recalculate:
+        path: /recalculate
+        async: true
 ```
+
+With `packages`, functions live at the top of the spec, next to them. A
+package gets the client of each function it lists; several packages may list
+one function, and its routes are written once. A function no package lists
+(only a schedule or an event starts it) gets no client: do not create a
+package to hold it. A function without `routes` cannot be listed. The older
+form, a mapping of descriptions under the package, still reads; the same
+function cannot be described in both places.
 
 ```dart
 final server = AppwriteServer.connect(endpoint: e, project: p, apiKey: key);

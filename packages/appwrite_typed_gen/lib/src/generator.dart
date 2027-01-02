@@ -1070,21 +1070,20 @@ Map<String, GeneratedPackage> generateProject(
               : GeneratedPackage.clientBuild,
         );
       }),
-    for (final spec in project.packages)
-      for (final function in spec.functions)
-        if (function.package case final served?)
-          p.normalize(p.join(root, served.directory)): problems.guard(
-            () => _functionPackage(
-              spec,
-              function,
-              functions: _servedFunctions(project),
-              root: root,
-              output: p.normalize(p.join(root, served.directory)),
-              snapshot: snapshot,
-              database: project.generatedDatabase,
-              checkout: checkout,
-            ),
+    for (final (spec, function) in project.functionOwners)
+      if (function.package case final served?)
+        p.normalize(p.join(root, served.directory)): problems.guard(
+          () => _functionPackage(
+            spec,
+            function,
+            functions: _servedFunctions(project),
+            root: root,
+            output: p.normalize(p.join(root, served.directory)),
+            snapshot: snapshot,
+            database: project.generatedDatabase,
+            checkout: checkout,
           ),
+        ),
   };
   problems.throwIfAny();
   final missing = missingIndexes(
@@ -1183,13 +1182,10 @@ GeneratedPackage _functionPackage(
 /// a package where a function is described more than once.
 Map<String, FunctionSpec> _servedFunctions(ProjectSpec project) {
   final functions = <String, FunctionSpec>{};
-  for (final spec in project.packages) {
-    for (final function in spec.functions) {
-      final other = functions[function.id];
-      if (other == null ||
-          (other.package == null && function.package != null)) {
-        functions[function.id] = function;
-      }
+  for (final function in project.allFunctions) {
+    final other = functions[function.id];
+    if (other == null || (other.package == null && function.package != null)) {
+      functions[function.id] = function;
     }
   }
   return functions;
