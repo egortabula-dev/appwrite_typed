@@ -539,9 +539,18 @@ settings, scopes, variables, uploads the code and waits for the build.
 | `--force` | upload the code even if unchanged |
 | `--delete <id>` | instead of deploying, delete this function with its deployments, variables and executions (repeatable). Only a function that `awgen` deployed and the spec no longer has. It asks; `--yes` skips the question; without a terminal and without `--yes` nothing is deleted, exit 2. With `--dry-run` it only lists |
 
-Variable values never live in the spec; a required variable without a value
-fails before any write. Secrets (`secret: true`) are never printed. A failed
-build prints the server's build log and exits 2. With nothing to deploy it
+Variable values never live in the spec. A variable the run has no value for
+stays as it is on the server; a required one that neither the run, nor the
+function, nor the variables of the project have fails before any write
+(reading those of the project takes `project.read`). Secrets
+(`secret: true`) are never printed.
+
+A function that already runs keeps its scopes, events, schedule and other
+settings until the new code is built; they change right before that code is
+made active. Variables, `runtime` and `specification.build` are set before
+the build, which needs them. A failed build prints the server's build log and
+exits 2: the old code runs on with its old settings and plain variables; a
+changed secret keeps its new value, and the error names it. With nothing to deploy it
 prints so and exits 0. A runtime or a `specification` the server lacks fails
 before any write and names those it has. Functions `awgen` deployed that are
 not in the spec are named after the run and left alone: another spec may own
@@ -615,7 +624,7 @@ Scopes:
 | `apply` | `databases`, `tables`, `columns`, `indexes`, and `buckets` when the schema has them, each `.read` and `.write`; `rows.read`. With vector collections also `vectorsdb`, `vectorsdb.collections`, `vectorsdb.indexes`. With `settings`: [the scopes of its sections](#settings-of-the-project) |
 | `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
 | `rollback`, `deploy --delete` | `functions.read`, `functions.write` |
-| `deploy` | `functions.read`, `functions.write`, and the scopes the functions get (`--dry-run`: `functions.read`) |
+| `deploy` | `functions.read`, `functions.write`, and the scopes the functions get (`--dry-run`: `functions.read`); `project.read` only when a required variable is set for the whole project |
 | `doctor` | none of its own; with `keys.read` it can also tell the scopes to write |
 
 Handling it:

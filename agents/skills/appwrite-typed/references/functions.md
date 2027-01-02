@@ -1162,9 +1162,10 @@ awgen deploy [--env <name>] [--function <id>] [--env-file <path>] [--dry-run] [-
   server names (`users.read`, `files.write`) from `ProjectKeyScopes` of
   `dart_appwrite` 32.0.0. Unknown ones are refused with a file position.
 - Variable values are not in the spec: they come from the process environment
-  and `--env-file` files (`KEY=value`; the process wins). A required variable
-  with no value is an error before anything is written. An optional one with no
-  value is left as it is on the server; `default` is not sent (the generated
+  and `--env-file` files (`KEY=value`; the process wins). A variable
+  with no value is left as it is on the server; a required one that the
+  function and the variables of the project do not have either is an error
+  before anything is written; `default` is not sent (the generated
   `Env` applies it). Server variables not in the spec are untouched. With
   `uses`, deploy sets `APPWRITE_TYPED_DATABASE_ID` to the environment's database.
 - `secret: true` variables are stored as Appwrite secrets and never printed
@@ -1191,9 +1192,16 @@ dependencies:
   deployment is active, or with `--force`; otherwise
   `function reports: up to date`. The version (hash) and deployment id live in
   `APPWRITE_TYPED_VERSION`. Scopes and other settings change without a new
-  deployment.
-- A failed build exits with the build log and leaves `pending` in
-  `APPWRITE_TYPED_VERSION`, so the next run builds again.
+  deployment when the code is the same.
+- Order: build first, settings after. The old code keeps its scopes, events
+  and schedule while the new code is built; they change right before the new
+  code is made active. Only what the build needs is set before it: variables,
+  `runtime`, `specification.build`. The server reads variables on every
+  start, so the old code may see new values during the build.
+- A failed build exits with the build log: the old code runs on with its old
+  settings and plain variables (a changed secret keeps its new value, and the
+  error names it). `pending` stays in `APPWRITE_TYPED_VERSION`, so the next
+  run builds again.
 - `--dry-run` prints what would change and writes nothing; it needs only
   `functions.read`. Writing needs `functions.read` and `functions.write`,
   and since Appwrite 2.8 every scope the function is given (`uses`,

@@ -112,14 +112,20 @@ abstract interface class FunctionServer {
     bool secret = false,
   });
 
-  /// Uploads [code] as the new active deployment of [functionId], started
-  /// from [entrypoint] and built by [commands], and returns the id of the
-  /// deployment.
+  /// The keys of the variables of the project, which every function gets,
+  /// or null when the API key may not read them.
+  Future<Set<String>?> projectVariables();
+
+  /// Uploads [code] as a new deployment of [functionId], started from
+  /// [entrypoint] and built by [commands], and returns the id of the
+  /// deployment. With [activate] the server makes it active once it is
+  /// built.
   Future<String> createDeployment(
     String functionId,
     Uint8List code, {
     required String entrypoint,
     String? commands,
+    bool activate = true,
   });
 
   /// The deployment [deploymentId] of [functionId].
@@ -417,6 +423,21 @@ class HttpFunctionServer implements FunctionServer {
   };
 
   @override
+  Future<Set<String>?> projectVariables() async {
+    const path = '/project/variables';
+    final (:status, body: _) = await _send('GET', path);
+    if (status == 401 || status == 403) return null;
+    return {
+      for (final variable in await _list(
+        path,
+        'variables',
+        'Reading the variables of the project',
+      ))
+        '${variable['key']}',
+    };
+  }
+
+  @override
   Future<void> setVariable(
     String functionId,
     String key,
@@ -449,6 +470,7 @@ class HttpFunctionServer implements FunctionServer {
     Uint8List code, {
     required String entrypoint,
     String? commands,
+    bool activate = true,
   }) async {
     const boundary = '----appwrite-typed-gen-boundary';
     String field(String name, String value) =>
@@ -458,7 +480,7 @@ class HttpFunctionServer implements FunctionServer {
     final body = BytesBuilder()
       ..add(
         utf8.encode(
-          '${field('activate', 'true')}'
+          '${field('activate', '$activate')}'
           '${field('entrypoint', entrypoint)}'
           '${commands == null ? '' : field('commands', commands)}'
           '--$boundary\r\n'
