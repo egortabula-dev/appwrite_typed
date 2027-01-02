@@ -41,7 +41,7 @@ void main() {
         .setProject('testproject')
         .addHeader('X-Appwrite-Key', apiKey),
   );
-  final authors = AuthorsClient(tablesDB: tablesDB, databaseId: 'production');
+  final authors = AuthorsClient(tablesDB: tablesDB);
 
   late List<AuthorDocument> all;
 

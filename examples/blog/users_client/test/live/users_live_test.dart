@@ -23,7 +23,6 @@ import 'package:users_client/users_client.dart';
 
 const _endpoint = 'https://appwrite.egortabula.dev/v1';
 const _project = 'testproject';
-const _database = 'production';
 
 void _useRealServer() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -68,7 +67,6 @@ void main() {
           .setProject(_project)
           .addHeader('X-Appwrite-Key', apiKey),
     ),
-    databaseId: _database,
   );
   final ownId = UserId('live-${DateTime.now().millisecondsSinceEpoch}');
 

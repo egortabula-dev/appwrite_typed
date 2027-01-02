@@ -41,7 +41,6 @@ void main() {
   );
   final posts = PostsClient(
     tablesDB: tablesDB,
-    databaseId: 'production',
     realtime: Realtime(tablesDB.client),
   );
 

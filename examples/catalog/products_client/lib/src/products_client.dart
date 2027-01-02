@@ -21,6 +21,7 @@ class ProductsClient {
     required this._tablesDB,
     required this._databaseId,
     required this._realtime,
+
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
     this._retry = const Option.none(),
