@@ -201,18 +201,14 @@ void main() {
   code under test with `.run()`.
 - `when(posts.getPosts)` (a tear-off) works for methods whose parameters are
   all optional; otherwise write `when(() => posts.getPost(postId: id))`.
-- With `any(named: ...)` for a non-primitive argument, register a fallback
-  first. Id extension types erase to `String` and need none:
+- With `any(named: ...)` for a non-primitive argument, mocktail needs a
+  registered value of its type. The package has one function for all of its
+  own; ids, lists, filters and dates need none:
 
   ```dart
-  setUpAll(() {
-    registerFallbackValue(
-      const PostCreatePayload(title: '', views: 0, likes: 0, type: PostType.text),
-    );
-    // Option<PostId>: None is not generic in fpdart, and mocktail matches
-    // fallbacks by runtime type, so one None() serves every Option.
-    registerFallbackValue(const None());
-  });
+  // From package:posts_client/testing.dart (`testing: true`): Option,
+  // payloads, enums, structs and the column of `increment`.
+  setUpAll(() => registerPostsClientFallbackValues(registerFallbackValue));
 
   when(
     () => posts.createPost(
@@ -225,8 +221,7 @@ void main() {
 - Verify calls as usual: `verify(() => posts.deletePost(postId: id)).called(1);`.
   Arguments a method has defaults for still count: a stub for
   `getPosts(where: [...])` only matches equal filter lists; prefer stubbing
-  with `any(named: 'where')` (register `<List<Filter<PostDocument>>>[]` as a
-  fallback) unless the filter is what the test is about.
+  with `any(named: 'where')` unless the filter is what the test is about.
 - Server packages (`dart_appwrite`) are mocked the same way with
   `package:test`, or run on rows in memory: see
   [FakeTablesDB](#server-packages-faketablesdb-and-fakestorage).

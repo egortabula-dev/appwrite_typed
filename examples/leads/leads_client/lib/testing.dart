@@ -58,3 +58,19 @@ LeadSettings fakeLeadSettings({
   List<String> channels = const [],
   Option<LeadAddress> address = const Option.none(),
 }) => LeadSettings(notify: notify, channels: channels, address: address);
+
+/// Registers a value for `any` and `captureAny` of `mocktail`, for each type
+/// the methods of the clients of this package take: optional parameters,
+/// payloads, structs, enums. Call it once:
+///
+/// ```dart
+/// setUpAll(() => registerLeadsClientFallbackValues(registerFallbackValue));
+/// ```
+void registerLeadsClientFallbackValues(void Function(Object value) register) {
+  register(const Option<Never>.none());
+  register(const LeadCreatePayload(name: 'name', labels: []));
+  register(const LeadUpdatePayload());
+  register(fakeLeadAddress());
+  register(fakeLeadContact());
+  register(fakeLeadSettings());
+}

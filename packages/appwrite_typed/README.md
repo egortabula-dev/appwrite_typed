@@ -6699,6 +6699,18 @@ test('экран получает посты', () async {
 Когда в таблице появляется новая обязательная колонка, такие тесты менять не
 нужно.
 
+**`any` в `mocktail`.** Чтобы `any(named: 'payload')` подошёл параметру,
+`mocktail` просит значение каждого нужного типа. Их регистрирует одна функция
+из того же `testing.dart`, по имени пакета:
+
+```dart
+setUpAll(() => registerPostsClientFallbackValues(registerFallbackValue));
+```
+
+В ней всё, что принимают методы клиентов пакета: `Option`, payload-ы, enum-ы,
+структуры и колонка для `increment`. Для id, списков, фильтров и дат значения
+не нужны: они есть в самом `mocktail`. Сам пакет от `mocktail` не зависит.
+
 **Для чего есть функции.** Строки таблиц (`PostDocument` — `fakePost`), срезы
 (`fakePostPreview`), выбранные колонки связанных строк (`fakePostUser`),
 события Realtime (`fakePostEvent`), структуры JSON (`fakeLeadContact`), файлы

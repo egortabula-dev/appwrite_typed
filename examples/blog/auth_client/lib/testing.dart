@@ -116,3 +116,14 @@ TeamMembership fakeTeamMembership({
   invitedAt: invitedAt ?? _moment,
   joinedAt: joinedAt ?? Option.of(_moment),
 );
+
+/// Registers a value for `any` and `captureAny` of `mocktail`, for each type
+/// the methods of the clients of this package take: optional parameters,
+/// payloads, structs, enums. Call it once:
+///
+/// ```dart
+/// setUpAll(() => registerAuthClientFallbackValues(registerFallbackValue));
+/// ```
+void registerAuthClientFallbackValues(void Function(Object value) register) {
+  register(const Option<Never>.none());
+}

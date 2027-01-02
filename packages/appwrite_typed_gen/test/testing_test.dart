@@ -160,16 +160,40 @@ tables:
     expect(source, contains('ItemDocument fakeItemDocument({'));
   });
 
-  test('is left out of a package that has no models', () {
-    expect(
-      _testing('''
+  test('has only the values for `any` in a package without models', () {
+    final source = _testing('''
 appwrite: "2.8"
 package: {name: topics_client, testing: true}
 messaging:
   topics: [news]
-'''),
-      isNull,
-    );
+''')!;
+
+    expect(source, isNot(contains(' fake')));
+    expect(source, contains('registerTopicsClientFallbackValues('));
+  });
+
+  test('registers a value of each type a method takes', () {
+    final source = _testing(
+      _spec.replaceFirst(
+        '  items:\n',
+        '  items:\n    operations: [get, create, update, increment]\n',
+      ),
+    )!.replaceAll(RegExp(r'\s+'), ' ');
+
+    expect(source, contains('void registerShopClientFallbackValues('));
+    for (final value in [
+      'const Option<Never>.none()',
+      'const ItemUpdatePayload()',
+      'ItemFields.count',
+      'ItemState.forSale',
+      'fakeSize()',
+      'fakeLid()',
+    ]) {
+      expect(source, contains('register($value);'));
+    }
+    expect(source, contains('register( ItemCreatePayload( '));
+    expect(source, contains('soldAt: _moment, state: ItemState.forSale,'));
+    expect(source, contains('size: fakeSize(), tags: const [],'));
   });
 
   test('is set for every package, and for one apart', () {

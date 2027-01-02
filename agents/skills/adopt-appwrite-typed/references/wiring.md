@@ -593,10 +593,8 @@ void main() {
   late _MockOrdersClient client;
   late OrdersRepository repository;
 
-  setUpAll(() {
-    // `None` serves every `Option<T>` parameter matched with `any`.
-    registerFallbackValue(const Option<Never>.none());
-  });
+  // From package:orders_client/testing.dart (`testing: true` in the spec).
+  setUpAll(() => registerOrdersClientFallbackValues(registerFallbackValue));
 
   setUp(() {
     client = _MockOrdersClient();
@@ -639,8 +637,10 @@ void main() {
   repository failures; `Unexpected` keeps the very same `error` and
   `stackTrace`; a retried write is not duplicated (stub `createOrder` with
   `TaskEither.left(const CreateOrderAlreadyExists())`, expect success).
-- **`any` on a payload** needs `registerFallbackValue` with a payload
-  instance; typed ids need none.
+- **`any` on a parameter** needs a registered value of its type.
+  `register<Package>FallbackValues(registerFallbackValue)` from the package's
+  `testing.dart` has them all: `Option`, payloads, enums, structs, the column
+  of `increment`. Ids, lists, filters and dates need none.
 - **Auth:** use the real `AuthClient` over a mocked SDK `Account`, plus the
   core's `InMemoryAuthStore` when a store matters; build the repository over
   that client. `appwrite` (the pinned version) becomes a `dev_dependency` of

@@ -611,7 +611,8 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
   ].join('\n');
 
   if (spec.hasTesting) {
-    final testing = emitTesting(
+    dart['lib/testing.dart'] = emitTesting(
+      emitted: dart.keys.toSet(),
       package: package,
       tables: tables,
       structs: structs,
@@ -625,7 +626,6 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
         final teams => TeamsIR(teams),
       },
     );
-    if (testing != null) dart['lib/testing.dart'] = testing;
   }
 
   // A server package is loaded by the older Dart runtimes of Appwrite.

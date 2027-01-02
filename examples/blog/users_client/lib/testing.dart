@@ -47,3 +47,26 @@ UserDocument fakeUser({
   height: height,
   innNumber: innNumber,
 );
+
+/// Registers a value for `any` and `captureAny` of `mocktail`, for each type
+/// the methods of the clients of this package take: optional parameters,
+/// payloads, structs, enums. Call it once:
+///
+/// ```dart
+/// setUpAll(() => registerUsersClientFallbackValues(registerFallbackValue));
+/// ```
+void registerUsersClientFallbackValues(void Function(Object value) register) {
+  register(const Option<Never>.none());
+  register(
+    const UserCreatePayload(
+      gender: UserGender.male,
+      name: 'name',
+      age: 12,
+      hasKids: false,
+      height: 1,
+      innNumber: 12,
+    ),
+  );
+  register(const UserUpdatePayload());
+  register(UserGender.male);
+}
