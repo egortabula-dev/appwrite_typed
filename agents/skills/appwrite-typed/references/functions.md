@@ -892,30 +892,22 @@ Future<void> grantReader(RouteRequest request, {required String userId}) async {
   `ReportsRoutesImpl(clients: (request) => ReportsClients.forExecution(request, observer: Some(myObserver)))`,
   or `logCalls: false`.
 - An expected failure (a delete of what is gone) kept out of the execution's
-  errors: the observer gets the typed failure, never search the text of a line.
+  errors: `isExpected` of `LineObserver` gets the call and the typed failure;
+  on `true` the line goes to the log. Never search the text of a line.
 
   ```dart
-  final class FunctionObserver extends ClientObserver {
-    FunctionObserver(AppwriteContext context)
-      : _lines = LineObserver(context.log, writeFailure: context.error),
-        _expected = LineObserver(context.log);
-    final LineObserver _lines;
-    final LineObserver _expected;
-
-    @override
-    void onSuccess(ClientCall call, Duration took) => _lines.onSuccess(call, took);
-
-    @override
-    void onFailure(ClientCall call, Object failure, Duration took) {
-      final isExpected =
-          failure is NotFoundFailure && call.method.startsWith('delete');
-      (isExpected ? _expected : _lines).onFailure(call, failure, took);
-    }
-  }
-  // ReportsClients.forExecution(request, observer: Some(FunctionObserver(request.context)))
+  ReportsClients.forExecution(
+    request,
+    observer: Some(
+      LineObserver(
+        request.context.log,
+        writeFailure: request.context.error,
+        isExpected: (call, failure) =>
+            failure is NotFoundFailure && call.method.startsWith('delete'),
+      ),
+    ),
+  )
   ```
-
-  <!-- app-names: FunctionObserver -->
 
 - Scopes: constant `reportsScopes` (`List<ProjectKeyScopes>` of `dart_appwrite`),
   derived from `uses`. Tables: reads (`get`, `list`, named queries, aggregates) ->

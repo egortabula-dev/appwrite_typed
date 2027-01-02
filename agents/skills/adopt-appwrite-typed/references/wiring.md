@@ -170,6 +170,8 @@ store, both write to it. Table and bucket clients hold no state.
 README «Логи, аналитика и отчёты о сбоях». `ClientObserver` is the base class
 to extend; `LineObserver(write)` is the ready-made one that turns events into
 text lines: `observer: Some(LineObserver(logger.d))` does for plain logging.
+`writeFailure:` takes the lines of failures, and `isExpected:` keeps the
+failures that are a normal outcome out of it.
 
 - Pass the same observer to **every** client: there is no global setting.
 - It receives a `ClientCall` (client, method, target, row or file id) and, on
