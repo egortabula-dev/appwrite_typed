@@ -99,7 +99,8 @@ Read the reference of every step on the way:
 [references/3.0-to-3.1.md](references/3.0-to-3.1.md) for `3.0` → `3.1`, and
 [references/3.2-to-3.3.md](references/3.2-to-3.3.md) for `3.1` or `3.2` →
 `3.3`, and [references/3.3-to-3.4.md](references/3.3-to-3.4.md) for `3.3` →
-`3.4`. Fix the compile errors it predicts first, then the
+`3.4`, and [references/3.4-to-3.5.md](references/3.4-to-3.5.md) for `3.4` →
+`3.5`. Fix the compile errors it predicts first, then the
 behaviour changes. For each change, search the app for the names it lists
 rather than waiting for the compiler: behaviour changes do not fail the build.
 Never silence a new failure case with a `_` branch: name it, and give it what

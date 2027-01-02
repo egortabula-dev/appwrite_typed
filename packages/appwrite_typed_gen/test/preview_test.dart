@@ -54,7 +54,12 @@ void main() {
       spec.writeAsStringSync('${spec.readAsStringSync()}\ntesting: true\n');
       final before = disk();
       expect(await generate(['--check']), 1);
-      expect('$out', 'orders_client\n  added    lib/testing.dart\n');
+      expect(
+        '$out',
+        'orders_client\n'
+            '  changed  README.md\n'
+            '  added    lib/testing.dart\n',
+      );
       expect('$err', contains('Run `awgen generate`'));
       expect(disk(), before);
     });
