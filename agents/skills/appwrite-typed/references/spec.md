@@ -307,10 +307,13 @@ related id in the payload, and filters on related columns work in every mode.
 ```yaml
 relations:
   user:
-    columns: [name]          # optional
+    columns: [name]          # without it: only the id, and a warning
     relations:
       company: [title]       # none, id, all, list, or a map
 ```
+
+A column list also takes `$createdAt` and `$updatedAt` of the related row;
+its id is always read, and `columns: [$id]` says that nothing else is wanted.
 
 Limits: two levels at most from the row read (the server silently drops the
 third, so the generator refuses it); `all` on the second level only for a

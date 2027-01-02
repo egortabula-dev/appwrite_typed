@@ -2580,8 +2580,40 @@ class ProjectSpec {
       pullFrom: pullFrom,
       schema: schema,
       settings: settings,
-      notes: notes,
+      notes: [
+        ...notes,
+        for (final package in packages)
+          for (final table in package.tables) ..._idOnlyNotes(table),
+      ],
     );
+  }
+
+  /// A note for each relationship of [table] written as a map without
+  /// `columns`, which reads the id of the related row and none of its
+  /// columns.
+  static Iterable<Problem> _idOnlyNotes(TableSpec table) sync* {
+    yield* _idOnly(table.id, table.relations);
+    for (final query in table.queries) {
+      yield* _idOnly('${table.id}.${query.name}', query.relations);
+    }
+  }
+
+  static Iterable<Problem> _idOnly(
+    String path,
+    Map<String, RelationLoad> relations,
+  ) sync* {
+    for (final MapEntry(:key, value: load) in relations.entries) {
+      final here = '$path.$key';
+      if (load.mode == RelationLoadMode.columns && load.columns.isEmpty) {
+        yield Problem(
+          'Relationship `$here` has no `columns`: of the related row only the '
+          r'id is read. List the columns to read, or write `columns: [$id]` '
+          'when the id is what you need.',
+          span: load.span,
+        );
+      }
+      yield* _idOnly(here, load.relations);
+    }
   }
 
   /// The Appwrite release line the packages are generated for.

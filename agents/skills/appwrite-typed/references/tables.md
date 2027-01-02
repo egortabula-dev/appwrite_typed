@@ -506,6 +506,12 @@ PostUpdatePayload(user: const Some(None()));            // unlink the author
   second level only for a table whose model reads no relations. A relation
   back to the row being read (`posts.comments.post`) is not sent by the
   server: list the comment's columns or set `post: none`.
+- A column list takes `$createdAt` and `$updatedAt` of the related row too:
+  `user: [name, $createdAt]` -> `post.user` has `createdAt`. Its id is always
+  there.
+- A map without `columns` reads the related row's id and the `relations`,
+  nothing else, and `awgen` warns. Add `columns`, or `columns: [$id]` when
+  that is meant.
 - Filter by a related row's column: `PostFields.user.where(AuthorFields.name.equal(n))`
   or `user.name == $n` in the spec. Filter by the relation itself:
   `PostFields.user.isNull()`.

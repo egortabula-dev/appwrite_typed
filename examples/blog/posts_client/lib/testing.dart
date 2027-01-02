@@ -112,10 +112,17 @@ PostCardDocument fakePostCard({
 /// A [PostCardUserDocument] for a test.
 PostCardUserDocument fakePostCardUser({
   AuthorId id = const AuthorId('author'),
+  DateTime? createdAt,
   String name = 'name',
   EnumValue<AuthorGender> gender = const KnownValue(AuthorGender.male),
   Option<String> bio = const Option.none(),
-}) => PostCardUserDocument(id: id, name: name, gender: gender, bio: bio);
+}) => PostCardUserDocument(
+  id: id,
+  createdAt: createdAt ?? _moment,
+  name: name,
+  gender: gender,
+  bio: bio,
+);
 
 /// A [PostFeedDocument] for a test.
 PostFeedDocument fakePostFeed({

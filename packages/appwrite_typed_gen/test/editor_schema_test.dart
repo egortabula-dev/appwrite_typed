@@ -112,8 +112,12 @@ tables:
         'properties/tables/properties/posts/properties/relations/properties/'
         'user/oneOf/1/items',
       );
-      expect(ofUser['enum'], contains('email'));
-      expect(ofUser['enum'], isNot(contains('title')));
+      final choices = [
+        for (final part in ofUser['anyOf']! as List<Object?>)
+          ...(settled(schema, part)! as _Json)['enum']! as List<Object?>,
+      ];
+      expect(choices, containsAll(<String>['email', r'$createdAt']));
+      expect(choices, isNot(contains('title')));
     });
 
     test('a table it does not know is no mistake', () async {

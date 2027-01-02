@@ -336,7 +336,16 @@ final class _Hints {
   _Json _relationLoad(TableSchema table) {
     final result = _copy(defs['relationLoad'])!;
     final options = result['oneOf']! as List<Object?>;
-    final keys = _ref('columns.${table.id}');
+    final keys = {
+      'anyOf': [
+        _ref('columns.${table.id}'),
+        _choice(const [
+          (r'$id', 'always read; alone, it says that only the id is'),
+          (r'$createdAt', 'every row has it'),
+          (r'$updatedAt', 'every row has it'),
+        ]),
+      ],
+    };
     (options[1]! as _Json)['items'] = keys;
     final full = _map(options[2]! as _Json, ['properties']);
     final columns = _map(full, ['columns'])['oneOf']! as List<Object?>;

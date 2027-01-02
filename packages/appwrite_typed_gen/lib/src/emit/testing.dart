@@ -70,6 +70,8 @@ String emitTesting({
       for (final projection in view.projections)
         _fake(ofRow(projection.name), projection.name, [
           _id(projection.table.idType, projection.table),
+          for (final date in _dates)
+            if (projection.dates.contains('\$${date.name}')) date,
           for (final column in projection.readColumns)
             _column(column, projection),
         ]),

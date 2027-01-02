@@ -51,6 +51,7 @@ class PostsClient {
     'user.name',
     'user.gender',
     'user.bio',
+    r'user.$createdAt',
   ];
 
   /// What the queries returning [PostFeedDocument] ask the server for.

@@ -5829,6 +5829,7 @@ posts:
 | `id` | `Option<UserId>` или `List<UserId>` | для одной строки ничего сверх обычного, сервер и так присылает id; для многих — только id |
 | `none` | поля нет | ничего |
 | `[name, gender]` | `Option<PostUserDocument>` или `List<PostUserDocument>`: id и перечисленные колонки | только эти колонки |
+| `[name, $createdAt]` | то же и дата создания связанной строки; так же `$updatedAt` | только эти колонки |
 | `all` | `Option<UserDocument>` или `List<UserDocument>` | вся строка |
 
 Без настройки: связь к одной строке читается как `id`, связь ко многим — как
@@ -5856,7 +5857,7 @@ payload связь всегда задаётся id, а колонки для ф
 ```yaml
 relations:
   user:
-    columns: [name]          # колонки автора; можно не писать
+    columns: [name]          # колонки автора; без них читается только id
     relations:
       company: [title]       # связь автора: none, id, all, список, карта
 ```
@@ -5866,6 +5867,10 @@ relations:
 `PostUserCompanyDocument`. В срезе — от имени среза: `PostFeedUserDocument`,
 `PostFeedUserCompanyDocument`. Под картой связь без настройки не читается:
 поле есть только у перечисленных.
+
+**Карта без `columns` читает только id.** `user: {relations: {company:
+[title]}}` даёт модель автора из `id` и `company`, без имени. Об этом генератор
+предупреждает. Если нужен именно id, напишите это прямо: `columns: [$id]`.
 
 | Ограничение | Почему |
 |---|---|

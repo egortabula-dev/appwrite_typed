@@ -2406,7 +2406,7 @@
           "items": {
             "type": "string"
           },
-          "description": "Column keys of the related table to load."
+          "description": "Column keys of the related table to load, and `$createdAt` and `$updatedAt`. The id is always read."
         },
         {
           "type": "object",
@@ -2425,7 +2425,7 @@
           ],
           "properties": {
             "columns": {
-              "description": "`id`, `all`, or the column keys of the related table to load. Without it the map reads the columns of `relations` only.",
+              "description": "`id`, `all`, or the column keys of the related table to load, with `$createdAt` and `$updatedAt`. Without it the map reads the id and the `relations` only, and awgen warns: `[$id]` says it is meant.",
               "oneOf": [
                 {
                   "enum": [

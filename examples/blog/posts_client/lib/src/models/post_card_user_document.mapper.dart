@@ -33,6 +33,12 @@ class PostCardUserDocumentMapper extends ClassMapperBase<PostCardUserDocument> {
     _$id,
     key: r'$id',
   );
+  static DateTime _$createdAt(PostCardUserDocument v) => v.createdAt;
+  static const Field<PostCardUserDocument, DateTime> _f$createdAt = Field(
+    'createdAt',
+    _$createdAt,
+    key: r'$createdAt',
+  );
   static String _$name(PostCardUserDocument v) => v.name;
   static const Field<PostCardUserDocument, String> _f$name = Field(
     'name',
@@ -52,6 +58,7 @@ class PostCardUserDocumentMapper extends ClassMapperBase<PostCardUserDocument> {
   @override
   final MappableFields<PostCardUserDocument> fields = const {
     #id: _f$id,
+    #createdAt: _f$createdAt,
     #name: _f$name,
     #gender: _f$gender,
     #bio: _f$bio,
@@ -62,6 +69,7 @@ class PostCardUserDocumentMapper extends ClassMapperBase<PostCardUserDocument> {
   static PostCardUserDocument _instantiate(DecodingData data) {
     return PostCardUserDocument(
       id: data.dec(_f$id),
+      createdAt: data.dec(_f$createdAt),
       name: data.dec(_f$name),
       gender: data.dec(_f$gender),
       bio: data.dec(_f$bio),
@@ -140,6 +148,7 @@ abstract class PostCardUserDocumentCopyWith<
     implements ClassCopyWith<$R, $In, $Out> {
   $R call({
     AuthorId? id,
+    DateTime? createdAt,
     String? name,
     EnumValue<AuthorGender>? gender,
     Option<String>? bio,
@@ -160,12 +169,14 @@ class _PostCardUserDocumentCopyWithImpl<$R, $Out>
   @override
   $R call({
     AuthorId? id,
+    DateTime? createdAt,
     String? name,
     EnumValue<AuthorGender>? gender,
     Option<String>? bio,
   }) => $apply(
     FieldCopyWithData({
       if (id != null) #id: id,
+      if (createdAt != null) #createdAt: createdAt,
       if (name != null) #name: name,
       if (gender != null) #gender: gender,
       if (bio != null) #bio: bio,
@@ -174,6 +185,7 @@ class _PostCardUserDocumentCopyWithImpl<$R, $Out>
   @override
   PostCardUserDocument $make(CopyWithData data) => PostCardUserDocument(
     id: data.get(#id, or: $value.id),
+    createdAt: data.get(#createdAt, or: $value.createdAt),
     name: data.get(#name, or: $value.name),
     gender: data.get(#gender, or: $value.gender),
     bio: data.get(#bio, or: $value.bio),

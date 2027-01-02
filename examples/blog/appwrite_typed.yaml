@@ -150,7 +150,8 @@ packages:
         #   id            — только id автора (по умолчанию для связи к одной строке)
         #   none          — ничего, поля в модели не будет
         #   all           — всю строку автора
-        #   [name, ...]   — id и перечисленные колонки
+        #   [name, ...]   — id и перечисленные колонки, в их числе
+        #                   $createdAt и $updatedAt
         relations:
           user: [name, gender]
 
@@ -211,7 +212,7 @@ packages:
             model: PostCard
             columns: [title, body, views, likes, type, user]
             relations:
-              user: [name, gender, bio]
+              user: [name, gender, bio, $createdAt]
 
           # Два уровня связей и ограничение связанных строк. У каждого
           # комментария — имя его автора (второй уровень, map с

@@ -423,7 +423,7 @@ class $name with ${name}Mappable${reportsClause(unknowns)} {
   /// Creates ${article(name)} [$name].
   const $name({
     required this.id,
-    ${columns.map(_readParameter).join('\n')}
+    ${[for (final date in view.dates) 'required this.${date.substring(1)},', ...columns.map(_readParameter)].join('\n')}
   });
 
   /// Deserialization factory from [Map].
@@ -436,11 +436,23 @@ class $name with ${name}Mappable${reportsClause(unknowns)} {
   /// The id of the related row.
   @MappableField(key: r'\$id')
   final ${related.idType} id;
-
+${[
+    if (view.dates.contains(r'$createdAt')) _dateField('createdAt', 'created'),
+    if (view.dates.contains(r'$updatedAt')) _dateField('updatedAt', 'last updated'),
+  ].join()}
   ${columns.map((c) => _readField(view, c)).join('\n\n')}
 ${unknownValuesGetter(unknowns, view.projections.isEmpty ? 'this related row' : 'this related row and the rows it loads')}}
 ''';
 }
+
+/// The field of a projection for the date [name] the server keeps.
+String _dateField(String name, String what) =>
+    '''
+
+  /// When the related row was $what.
+  @MappableField(key: r'\$$name')
+  final DateTime $name;
+''';
 
 /// The column reference expression for [column] in its fields class.
 String _columnRef(ColumnIR column) {
