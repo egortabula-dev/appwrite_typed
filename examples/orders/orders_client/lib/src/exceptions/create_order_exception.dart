@@ -40,6 +40,7 @@ sealed class CreateOrderException
   FailureKind get kind => switch (this) {
     CreateOrderNoConnection() => FailureKind.noConnection,
     CreateOrderTimedOut() => FailureKind.timedOut,
+    CreateOrderInvalidValue() => FailureKind.rejected,
     CreateOrderUniqueViolation() => FailureKind.alreadyExists,
     CreateOrderAlreadyExists() => FailureKind.alreadyExists,
     CreateOrderForbidden() => FailureKind.forbidden,
@@ -74,6 +75,22 @@ class CreateOrderTimedOut extends CreateOrderException
     implements TimedOutFailure {
   /// Creates a [CreateOrderTimedOut].
   const CreateOrderTimedOut();
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateOrderInvalidValue extends CreateOrderException
+    with CreateOrderInvalidValueMappable {
+  /// Creates a [CreateOrderInvalidValue].
+  const CreateOrderInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

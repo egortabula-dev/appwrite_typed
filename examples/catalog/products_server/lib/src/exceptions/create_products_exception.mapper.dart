@@ -21,6 +21,7 @@ class CreateProductsExceptionMapper
       CreateProductsNoConnectionMapper.ensureInitialized();
       CreateProductsTimedOutMapper.ensureInitialized();
       CreateProductsTooManyRowsMapper.ensureInitialized();
+      CreateProductsInvalidValueMapper.ensureInitialized();
       CreateProductsUniqueViolationMapper.ensureInitialized();
       CreateProductsAlreadyExistsMapper.ensureInitialized();
       CreateProductsForbiddenMapper.ensureInitialized();
@@ -170,6 +171,66 @@ mixin CreateProductsTooManyRowsMappable {
   String toString() {
     return CreateProductsTooManyRowsMapper.ensureInitialized().stringifyValue(
       this as CreateProductsTooManyRows,
+    );
+  }
+}
+
+class CreateProductsInvalidValueMapper
+    extends ClassMapperBase<CreateProductsInvalidValue> {
+  CreateProductsInvalidValueMapper._();
+
+  static CreateProductsInvalidValueMapper? _instance;
+  static CreateProductsInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = CreateProductsInvalidValueMapper._(),
+      );
+      CreateProductsExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreateProductsInvalidValue';
+
+  static int _$index(CreateProductsInvalidValue v) => v.index;
+  static const Field<CreateProductsInvalidValue, int> _f$index = Field(
+    'index',
+    _$index,
+  );
+  static String _$column(CreateProductsInvalidValue v) => v.column;
+  static const Field<CreateProductsInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(CreateProductsInvalidValue v) => v.problem;
+  static const Field<CreateProductsInvalidValue, ValueProblem> _f$problem =
+      Field('problem', _$problem);
+
+  @override
+  final MappableFields<CreateProductsInvalidValue> fields = const {
+    #index: _f$index,
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static CreateProductsInvalidValue _instantiate(DecodingData data) {
+    return CreateProductsInvalidValue(
+      data.dec(_f$index),
+      data.dec(_f$column),
+      data.dec(_f$problem),
+    );
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreateProductsInvalidValueMappable {
+  @override
+  String toString() {
+    return CreateProductsInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as CreateProductsInvalidValue,
     );
   }
 }

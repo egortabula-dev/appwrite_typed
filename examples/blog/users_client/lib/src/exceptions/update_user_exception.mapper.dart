@@ -18,6 +18,7 @@ class UpdateUserExceptionMapper extends ClassMapperBase<UpdateUserException> {
       UpdateUserNoConnectionMapper.ensureInitialized();
       UpdateUserTimedOutMapper.ensureInitialized();
       UpdateUserNothingToUpdateMapper.ensureInitialized();
+      UpdateUserInvalidValueMapper.ensureInitialized();
       UpdateUserNotFoundMapper.ensureInitialized();
       UpdateUserUniqueViolationMapper.ensureInitialized();
       UpdateUserConflictMapper.ensureInitialized();
@@ -152,6 +153,56 @@ mixin UpdateUserNothingToUpdateMappable {
   String toString() {
     return UpdateUserNothingToUpdateMapper.ensureInitialized().stringifyValue(
       this as UpdateUserNothingToUpdate,
+    );
+  }
+}
+
+class UpdateUserInvalidValueMapper
+    extends ClassMapperBase<UpdateUserInvalidValue> {
+  UpdateUserInvalidValueMapper._();
+
+  static UpdateUserInvalidValueMapper? _instance;
+  static UpdateUserInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpdateUserInvalidValueMapper._());
+      UpdateUserExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdateUserInvalidValue';
+
+  static String _$column(UpdateUserInvalidValue v) => v.column;
+  static const Field<UpdateUserInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(UpdateUserInvalidValue v) => v.problem;
+  static const Field<UpdateUserInvalidValue, ValueProblem> _f$problem = Field(
+    'problem',
+    _$problem,
+  );
+
+  @override
+  final MappableFields<UpdateUserInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static UpdateUserInvalidValue _instantiate(DecodingData data) {
+    return UpdateUserInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdateUserInvalidValueMappable {
+  @override
+  String toString() {
+    return UpdateUserInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as UpdateUserInvalidValue,
     );
   }
 }

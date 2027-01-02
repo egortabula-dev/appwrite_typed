@@ -19,6 +19,10 @@ structs:
     in_stock: {type: bool, default: true, name: inStock}
     tags: {list: string}
 
+# Значения записи сверяются с ограничениями колонок (длина, границы, формат)
+# до запроса: негодное значение возвращается вариантом …InvalidValue.
+checkValues: true
+
 packages:
   products_client:
     description: Client for the products table.

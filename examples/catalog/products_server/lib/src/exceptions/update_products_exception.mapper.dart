@@ -22,6 +22,7 @@ class UpdateProductsExceptionMapper
       UpdateProductsTimedOutMapper.ensureInitialized();
       UpdateProductsNothingToUpdateMapper.ensureInitialized();
       UpdateProductsInvalidOperatorMapper.ensureInitialized();
+      UpdateProductsInvalidValueMapper.ensureInitialized();
       UpdateProductsUniqueViolationMapper.ensureInitialized();
       UpdateProductsConflictMapper.ensureInitialized();
       UpdateProductsForbiddenMapper.ensureInitialized();
@@ -201,6 +202,59 @@ mixin UpdateProductsInvalidOperatorMappable {
   String toString() {
     return UpdateProductsInvalidOperatorMapper.ensureInitialized()
         .stringifyValue(this as UpdateProductsInvalidOperator);
+  }
+}
+
+class UpdateProductsInvalidValueMapper
+    extends ClassMapperBase<UpdateProductsInvalidValue> {
+  UpdateProductsInvalidValueMapper._();
+
+  static UpdateProductsInvalidValueMapper? _instance;
+  static UpdateProductsInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = UpdateProductsInvalidValueMapper._(),
+      );
+      UpdateProductsExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdateProductsInvalidValue';
+
+  static String _$column(UpdateProductsInvalidValue v) => v.column;
+  static const Field<UpdateProductsInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(UpdateProductsInvalidValue v) => v.problem;
+  static const Field<UpdateProductsInvalidValue, ValueProblem> _f$problem =
+      Field('problem', _$problem);
+
+  @override
+  final MappableFields<UpdateProductsInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static UpdateProductsInvalidValue _instantiate(DecodingData data) {
+    return UpdateProductsInvalidValue(
+      data.dec(_f$column),
+      data.dec(_f$problem),
+    );
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdateProductsInvalidValueMappable {
+  @override
+  String toString() {
+    return UpdateProductsInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as UpdateProductsInvalidValue,
+    );
   }
 }
 

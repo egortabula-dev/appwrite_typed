@@ -43,6 +43,7 @@ sealed class CreateProductsException
     CreateProductsNoConnection() => FailureKind.noConnection,
     CreateProductsTimedOut() => FailureKind.timedOut,
     CreateProductsTooManyRows() => FailureKind.rejected,
+    CreateProductsInvalidValue() => FailureKind.rejected,
     CreateProductsUniqueViolation() => FailureKind.alreadyExists,
     CreateProductsAlreadyExists() => FailureKind.alreadyExists,
     CreateProductsForbidden() => FailureKind.forbidden,
@@ -92,6 +93,25 @@ class CreateProductsTooManyRows extends CreateProductsException
 
   /// How many rows one request takes.
   final int limit;
+}
+
+/// A value of one of the rows is one the server would refuse: too long, out of
+/// range or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateProductsInvalidValue extends CreateProductsException
+    with CreateProductsInvalidValueMappable {
+  /// Creates a [CreateProductsInvalidValue].
+  const CreateProductsInvalidValue(this.index, this.column, this.problem);
+
+  /// Which of the rows of the call it is, from 0.
+  final int index;
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

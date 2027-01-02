@@ -40,6 +40,7 @@ sealed class CreateUserException
   FailureKind get kind => switch (this) {
     CreateUserNoConnection() => FailureKind.noConnection,
     CreateUserTimedOut() => FailureKind.timedOut,
+    CreateUserInvalidValue() => FailureKind.rejected,
     CreateUserUniqueViolation() => FailureKind.alreadyExists,
     CreateUserAlreadyExists() => FailureKind.alreadyExists,
     CreateUserForbidden() => FailureKind.forbidden,
@@ -74,6 +75,22 @@ class CreateUserTimedOut extends CreateUserException
     implements TimedOutFailure {
   /// Creates a [CreateUserTimedOut].
   const CreateUserTimedOut();
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateUserInvalidValue extends CreateUserException
+    with CreateUserInvalidValueMappable {
+  /// Creates a [CreateUserInvalidValue].
+  const CreateUserInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

@@ -17,6 +17,7 @@ class CreateOrderExceptionMapper extends ClassMapperBase<CreateOrderException> {
       MapperContainer.globals.use(_instance = CreateOrderExceptionMapper._());
       CreateOrderNoConnectionMapper.ensureInitialized();
       CreateOrderTimedOutMapper.ensureInitialized();
+      CreateOrderInvalidValueMapper.ensureInitialized();
       CreateOrderUniqueViolationMapper.ensureInitialized();
       CreateOrderAlreadyExistsMapper.ensureInitialized();
       CreateOrderForbiddenMapper.ensureInitialized();
@@ -114,6 +115,58 @@ mixin CreateOrderTimedOutMappable {
   String toString() {
     return CreateOrderTimedOutMapper.ensureInitialized().stringifyValue(
       this as CreateOrderTimedOut,
+    );
+  }
+}
+
+class CreateOrderInvalidValueMapper
+    extends ClassMapperBase<CreateOrderInvalidValue> {
+  CreateOrderInvalidValueMapper._();
+
+  static CreateOrderInvalidValueMapper? _instance;
+  static CreateOrderInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = CreateOrderInvalidValueMapper._(),
+      );
+      CreateOrderExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreateOrderInvalidValue';
+
+  static String _$column(CreateOrderInvalidValue v) => v.column;
+  static const Field<CreateOrderInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(CreateOrderInvalidValue v) => v.problem;
+  static const Field<CreateOrderInvalidValue, ValueProblem> _f$problem = Field(
+    'problem',
+    _$problem,
+  );
+
+  @override
+  final MappableFields<CreateOrderInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static CreateOrderInvalidValue _instantiate(DecodingData data) {
+    return CreateOrderInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreateOrderInvalidValueMappable {
+  @override
+  String toString() {
+    return CreateOrderInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as CreateOrderInvalidValue,
     );
   }
 }

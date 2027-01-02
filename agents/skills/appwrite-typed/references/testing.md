@@ -260,6 +260,7 @@ Constructors with data:
 | `GetPostMalformedRow` | `GetPostMalformedRow(MappingFailure(itemId: 'p1', error: Exception('x'), stackTrace: StackTrace.empty))` |
 | `GetPostsRejected`, `CreatePostRejected` | `const GetPostsRejected(Some('reason'))` (message is `Option<String>`) |
 | `UpdatePostInvalidOperator` | takes an `OperatorProblem` |
+| `CreatePostInvalidValue` (with `checkValues`) | `const CreatePostInvalidValue('title', ValueTooLong(length: 256, maxLength: 255))` |
 
 Cover at least: one variant per domain outcome the repository maps to, the
 transient group (`NoConnection`, `TimedOut`, `RateLimited`, `ServerError`),

@@ -387,16 +387,22 @@ class OrdersClient {
               ),
               GetOrCreateOrderException.fromError,
             ).map((rowList) => rowList.rows.firstOption),
-            create: TaskEither.tryCatch(
-              () => _tablesDB.createRow(
-                databaseId: _databaseId,
-                tableId: _ordersTableId,
-                rowId: orderId.map((id) => id.value).getOrElse(ID.unique),
-                data: payload.toData(),
-                permissions: RowPermissions.usersRead(ownerId: ownerId),
-              ),
-              GetOrCreateOrderException.fromError,
-            ),
+            create: payload.invalidValues
+                .refuse<GetOrCreateOrderException>(
+                  GetOrCreateOrderInvalidValue.new,
+                )
+                .flatMap(
+                  (_) => TaskEither.tryCatch(
+                    () => _tablesDB.createRow(
+                      databaseId: _databaseId,
+                      tableId: _ordersTableId,
+                      rowId: orderId.map((id) => id.value).getOrElse(ID.unique),
+                      data: payload.toData(),
+                      permissions: RowPermissions.usersRead(ownerId: ownerId),
+                    ),
+                    GetOrCreateOrderException.fromError,
+                  ),
+                ),
             isTaken: (failure) =>
                 failure is GetOrCreateOrderUniqueViolation ||
                 failure is GetOrCreateOrderAlreadyExists,
@@ -442,16 +448,22 @@ class OrdersClient {
               ),
               GetOrCreateOrderException.fromError,
             ),
-            create: TaskEither.tryCatch(
-              () => _tablesDB.createRow(
-                databaseId: _databaseId,
-                tableId: _ordersTableId,
-                rowId: orderId.value,
-                data: payload.toData(),
-                permissions: RowPermissions.usersRead(ownerId: ownerId),
-              ),
-              GetOrCreateOrderException.fromError,
-            ),
+            create: payload.invalidValues
+                .refuse<GetOrCreateOrderException>(
+                  GetOrCreateOrderInvalidValue.new,
+                )
+                .flatMap(
+                  (_) => TaskEither.tryCatch(
+                    () => _tablesDB.createRow(
+                      databaseId: _databaseId,
+                      tableId: _ordersTableId,
+                      rowId: orderId.value,
+                      data: payload.toData(),
+                      permissions: RowPermissions.usersRead(ownerId: ownerId),
+                    ),
+                    GetOrCreateOrderException.fromError,
+                  ),
+                ),
             isTaken: (failure) =>
                 failure is GetOrCreateOrderUniqueViolation ||
                 failure is GetOrCreateOrderAlreadyExists,
@@ -568,30 +580,33 @@ class OrdersClient {
     required OrderCreatePayload payload,
     required String ownerId,
     Option<OrderId> orderId = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: _ordersTableId,
-              rowId: orderId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: RowPermissions.usersRead(ownerId: ownerId),
-            ),
-            CreateOrderException.fromError,
-          )
-          .chainEither(
-            (row) => _toOrderDocument(row).mapLeft(CreateOrderMalformedRow.new),
-          )
-          .timedOut(_timeout, CreateOrderTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'OrdersClient',
-              method: 'createOrder',
-              targetKind: CallTargetKind.table,
-              target: 'orders',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateOrderException>(CreateOrderInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: _ordersTableId,
+            rowId: orderId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: RowPermissions.usersRead(ownerId: ownerId),
+          ),
+          CreateOrderException.fromError,
+        ),
+      )
+      .chainEither(
+        (row) => _toOrderDocument(row).mapLeft(CreateOrderMalformedRow.new),
+      )
+      .timedOut(_timeout, CreateOrderTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'OrdersClient',
+          method: 'createOrder',
+          targetKind: CallTargetKind.table,
+          target: 'orders',
+        ),
+      );
 
   /// Changes the columns set in [payload] on the order with [orderId].
   ///
@@ -606,15 +621,19 @@ class OrdersClient {
             (_) => const UpdateOrderNothingToUpdate(),
           )
           .flatMap(
-            (value) => TaskEither.tryCatch(
-              () => _tablesDB.updateRow(
-                databaseId: _databaseId,
-                tableId: _ordersTableId,
-                rowId: orderId.value,
-                data: value.toData(),
-              ),
-              UpdateOrderException.fromError,
-            ),
+            (value) => payload.invalidValues
+                .refuse<UpdateOrderException>(UpdateOrderInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(
+                    () => _tablesDB.updateRow(
+                      databaseId: _databaseId,
+                      tableId: _ordersTableId,
+                      rowId: orderId.value,
+                      data: value.toData(),
+                    ),
+                    UpdateOrderException.fromError,
+                  ),
+                ),
           )
           .chainEither(
             (row) => _toOrderDocument(row).mapLeft(UpdateOrderMalformedRow.new),
@@ -711,29 +730,32 @@ class StagedOrdersClient {
     required OrderCreatePayload payload,
     required String ownerId,
     Option<OrderId> orderId = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: OrdersClient._ordersTableId,
-              rowId: orderId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: RowPermissions.usersRead(ownerId: ownerId),
-              transactionId: _transactionId.value,
-            ),
-            CreateOrderException.fromError,
-          )
-          .map((row) => OrderId(row.$id))
-          .timedOut(_timeout, CreateOrderTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'StagedOrdersClient',
-              method: 'createOrder',
-              targetKind: CallTargetKind.table,
-              target: 'orders',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateOrderException>(CreateOrderInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: OrdersClient._ordersTableId,
+            rowId: orderId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: RowPermissions.usersRead(ownerId: ownerId),
+            transactionId: _transactionId.value,
+          ),
+          CreateOrderException.fromError,
+        ),
+      )
+      .map((row) => OrderId(row.$id))
+      .timedOut(_timeout, CreateOrderTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'StagedOrdersClient',
+          method: 'createOrder',
+          targetKind: CallTargetKind.table,
+          target: 'orders',
+        ),
+      );
 
   /// Stages the change of the columns set in [payload] on the order with
   /// [orderId].
@@ -750,17 +772,21 @@ class StagedOrdersClient {
             (_) => const UpdateOrderNothingToUpdate(),
           )
           .flatMap(
-            (value) => TaskEither.tryCatch(() async {
-              await _tablesDB.updateRow(
-                databaseId: _databaseId,
-                tableId: OrdersClient._ordersTableId,
-                rowId: orderId.value,
-                data: value.toData(),
+            (value) => payload.invalidValues
+                .refuse<UpdateOrderException>(UpdateOrderInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(() async {
+                    await _tablesDB.updateRow(
+                      databaseId: _databaseId,
+                      tableId: OrdersClient._ordersTableId,
+                      rowId: orderId.value,
+                      data: value.toData(),
 
-                transactionId: _transactionId.value,
-              );
-              return unit;
-            }, UpdateOrderException.fromError),
+                      transactionId: _transactionId.value,
+                    );
+                    return unit;
+                  }, UpdateOrderException.fromError),
+                ),
           )
           .timedOut(_timeout, UpdateOrderTimedOut.new)
           .observed(
@@ -831,6 +857,7 @@ class OrdersClientOperations {
     rowId: orderId.value,
     data: payload.toData(),
     permissions: RowPermissions.usersRead(ownerId: ownerId),
+    invalidValues: payload.invalidValues,
   );
 
   /// The change of the columns set in [payload] on the order with [orderId].
@@ -846,6 +873,8 @@ class OrdersClientOperations {
     tableId: OrdersClient._ordersTableId,
     rowId: orderId.value,
     data: payload.toData(),
+
+    invalidValues: payload.invalidValues,
   );
 
   /// The deletion of the order with [orderId].

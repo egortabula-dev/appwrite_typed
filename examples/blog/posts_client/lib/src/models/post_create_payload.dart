@@ -8,6 +8,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/author_id.dart';
 import 'package:posts_client/src/models/comment_draft.dart';
 import 'package:posts_client/src/models/comment_id.dart';
+import 'package:posts_client/src/models/post_fields.dart';
 import 'package:posts_client/src/models/post_image_id.dart';
 import 'package:posts_client/src/models/post_type.dart';
 
@@ -111,4 +112,24 @@ class PostCreatePayload with PostCreatePayloadMappable {
         for (final row in newComments) newRelatedRow(row.toRow()),
       ],
   };
+
+  /// The values the server would refuse, at most one for a column: too long,
+  /// out of range or malformed. Empty when nothing speaks against the payload.
+  ///
+  /// The client looks at them before it sends anything, and fails with the
+  /// first one. A form can show them all.
+  List<InvalidValue> get invalidValues => [
+    ...InvalidValue.of(toMap(), const [
+      PostFields.title,
+      PostFields.views,
+      PostFields.likes,
+      PostFields.videoId,
+      PostFields.imageId,
+      PostFields.tags,
+      PostFields.rating,
+      PostFields.subtitle,
+    ]),
+    for (final row in newComments)
+      for (final value in row.payload.invalidValues) value.under('comments'),
+  ];
 }

@@ -1902,7 +1902,7 @@ $body
         expect(
           files['lib/src/models/post_fields.dart'],
           contains(
-            "static const coverId = Column<PostDocument, CoverId>('coverId');",
+            'static const coverId = Column<PostDocument, CoverId>(',
           ),
         );
       });

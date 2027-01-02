@@ -45,6 +45,7 @@ sealed class UpdateUserException
     UpdateUserNoConnection() => FailureKind.noConnection,
     UpdateUserTimedOut() => FailureKind.timedOut,
     UpdateUserNothingToUpdate() => FailureKind.rejected,
+    UpdateUserInvalidValue() => FailureKind.rejected,
     UpdateUserNotFound() => FailureKind.notFound,
     UpdateUserUniqueViolation() => FailureKind.alreadyExists,
     UpdateUserConflict() => FailureKind.conflict,
@@ -88,6 +89,22 @@ class UpdateUserNothingToUpdate extends UpdateUserException
     with UpdateUserNothingToUpdateMappable {
   /// Creates an [UpdateUserNothingToUpdate].
   const UpdateUserNothingToUpdate();
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdateUserInvalidValue extends UpdateUserException
+    with UpdateUserInvalidValueMappable {
+  /// Creates an [UpdateUserInvalidValue].
+  const UpdateUserInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// No user with the requested id exists, or it is not readable. An id no row

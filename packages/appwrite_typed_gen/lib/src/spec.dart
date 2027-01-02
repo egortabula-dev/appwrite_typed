@@ -2038,7 +2038,7 @@ class ProjectSpec {
         r'$schema',
         'appwrite', 'awgen', 'endpoint', 'project', 'database',
         'environments',
-        'pullFrom', 'snapshot', 'workspace', 'testing', //
+        'pullFrom', 'snapshot', 'workspace', 'testing', 'checkValues', //
         'structs', 'schema', 'settings',
         // `tables`, `buckets`, `auth`, `teams` and `messaging` describe the
         // one package of the short form; next to `packages` they would
@@ -2248,6 +2248,9 @@ class ProjectSpec {
       () => yaml['workspace']?.boolean(),
     );
     final sharedTesting = problems.guard(() => yaml['testing']?.boolean());
+    final sharedCheckValues = problems.guard(
+      () => yaml['checkValues']?.boolean(),
+    );
 
     // The settings of a package and what it holds are one mapping when the
     // spec lists several packages, and two when it describes one: `package`
@@ -2269,6 +2272,9 @@ class ProjectSpec {
         () => settings['workspace']?.boolean(),
       );
       final hasTesting = problems.guard(() => settings['testing']?.boolean());
+      final checksValues = problems.guard(
+        () => settings['checkValues']?.boolean(),
+      );
       final target = problems.guard(() => _target(settings['target']));
       final tables = [
         for (final (id, node)
@@ -2455,6 +2461,7 @@ class ProjectSpec {
         directory: directory ?? name.value,
         isWorkspaceMember: isWorkspaceMember ?? sharedWorkspace ?? false,
         hasTesting: hasTesting ?? sharedTesting ?? false,
+        checksValues: checksValues ?? sharedCheckValues ?? false,
         target: target ?? Target.flutter,
         tables: [for (final table in tables) inherit(table, buckets)],
         buckets: buckets,
@@ -2478,6 +2485,7 @@ class ProjectSpec {
                   'directory',
                   'workspace',
                   'testing',
+                  'checkValues',
                   'target',
                 },
                 hints: const {
@@ -2504,7 +2512,8 @@ class ProjectSpec {
           final settings = node.mapOrEmpty('Package `$name`')
             ..keys(
               const {
-                'description', 'directory', 'workspace', 'testing', 'target', //
+                'description', 'directory', 'workspace', 'testing', //
+                'checkValues', 'target', //
                 'tables', 'buckets', 'auth', 'teams', 'messaging', 'users', //
                 'functions', 'vectors',
               },
@@ -3051,6 +3060,7 @@ class Spec {
     required this.tables,
     this.isWorkspaceMember = false,
     this.hasTesting = false,
+    this.checksValues = false,
     this.target = Target.flutter,
     this.buckets = const [],
     this.vectors = const [],
@@ -3164,6 +3174,10 @@ class Spec {
   /// Whether the package has a `testing.dart` with models filled in for the
   /// tests of the application.
   final bool hasTesting;
+
+  /// Whether the clients of tables check the values of a write against the
+  /// limits of their columns before they send it.
+  final bool checksValues;
 
   /// Where the package runs: in a Flutter app or on a server.
   final Target target;

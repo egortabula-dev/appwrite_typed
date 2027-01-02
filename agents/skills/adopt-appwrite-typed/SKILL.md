@@ -168,7 +168,8 @@ The top-level keys:
 | `directory` of a package | a directory named after the package, next to the spec | relative to the spec. Use the place where the app keeps its packages, for example `packages/<name>` |
 
 The legal top-level keys are `appwrite`, `endpoint`, `project`, `database`,
-`environments`, `pullFrom`, `snapshot`, `workspace`, `testing`, `structs`,
+`environments`, `pullFrom`, `snapshot`, `workspace`, `testing`,
+`checkValues`, `structs`,
 then either `package` + `tables` (+ `buckets`, `auth`, `messaging`, `teams`,
 `users`, `vectors`, `functions`) or `packages` (+ `functions`, described
 once for all packages: a package that calls one lists its id, and a function

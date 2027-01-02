@@ -284,31 +284,33 @@ class CommentsClient {
 
     Option<CommentId> commentId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: _commentsTableId,
-              rowId: commentId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
-            ),
-            CreateCommentException.fromError,
-          )
-          .chainEither(
-            (row) =>
-                _toCommentDocument(row).mapLeft(CreateCommentMalformedRow.new),
-          )
-          .timedOut(_timeout, CreateCommentTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'CommentsClient',
-              method: 'createComment',
-              targetKind: CallTargetKind.table,
-              target: 'comments',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateCommentException>(CreateCommentInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: _commentsTableId,
+            rowId: commentId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: permissions.toNullable(),
+          ),
+          CreateCommentException.fromError,
+        ),
+      )
+      .chainEither(
+        (row) => _toCommentDocument(row).mapLeft(CreateCommentMalformedRow.new),
+      )
+      .timedOut(_timeout, CreateCommentTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'CommentsClient',
+          method: 'createComment',
+          targetKind: CallTargetKind.table,
+          target: 'comments',
+        ),
+      );
 
   /// Deletes the comment with [commentId].
   TaskEither<DeleteCommentException, Unit> deleteComment({
@@ -391,29 +393,32 @@ class StagedCommentsClient {
 
     Option<CommentId> commentId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: CommentsClient._commentsTableId,
-              rowId: commentId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
-              transactionId: _transactionId.value,
-            ),
-            CreateCommentException.fromError,
-          )
-          .map((row) => CommentId(row.$id))
-          .timedOut(_timeout, CreateCommentTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'StagedCommentsClient',
-              method: 'createComment',
-              targetKind: CallTargetKind.table,
-              target: 'comments',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateCommentException>(CreateCommentInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: CommentsClient._commentsTableId,
+            rowId: commentId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: permissions.toNullable(),
+            transactionId: _transactionId.value,
+          ),
+          CreateCommentException.fromError,
+        ),
+      )
+      .map((row) => CommentId(row.$id))
+      .timedOut(_timeout, CreateCommentTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'StagedCommentsClient',
+          method: 'createComment',
+          targetKind: CallTargetKind.table,
+          target: 'comments',
+        ),
+      );
 
   /// Stages the deletion of the comment with [commentId].
   ///
@@ -473,6 +478,7 @@ class CommentsClientOperations {
     rowId: commentId.value,
     data: payload.toData(),
     permissions: permissions,
+    invalidValues: payload.invalidValues,
   );
 
   /// The deletion of the comment with [commentId].

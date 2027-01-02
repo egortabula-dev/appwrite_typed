@@ -167,6 +167,15 @@ final class TransactionEngine {
           TransactionRejected(Some('Invalid operator: $value in $operation')),
         );
       }
+      if (operation.invalidValue case Some(:final value)) {
+        return TaskEither.left(
+          TransactionRejected(
+            Some(
+              'Invalid value: ${value.column}, ${value.problem} in $operation',
+            ),
+          ),
+        );
+      }
       if (operation.isEmpty) {
         return TaskEither.left(
           TransactionRejected(Some('Nothing to update: $operation')),

@@ -45,6 +45,7 @@ sealed class UpdateStoreException
     UpdateStoreNoConnection() => FailureKind.noConnection,
     UpdateStoreTimedOut() => FailureKind.timedOut,
     UpdateStoreNothingToUpdate() => FailureKind.rejected,
+    UpdateStoreInvalidValue() => FailureKind.rejected,
     UpdateStoreNotFound() => FailureKind.notFound,
     UpdateStoreUniqueViolation() => FailureKind.alreadyExists,
     UpdateStoreConflict() => FailureKind.conflict,
@@ -88,6 +89,22 @@ class UpdateStoreNothingToUpdate extends UpdateStoreException
     with UpdateStoreNothingToUpdateMappable {
   /// Creates an [UpdateStoreNothingToUpdate].
   const UpdateStoreNothingToUpdate();
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdateStoreInvalidValue extends UpdateStoreException
+    with UpdateStoreInvalidValueMappable {
+  /// Creates an [UpdateStoreInvalidValue].
+  const UpdateStoreInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// No store with the requested id exists, or it is not readable. An id no row

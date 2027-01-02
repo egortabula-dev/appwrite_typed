@@ -99,6 +99,19 @@ final class _FakeTablesDB implements TablesDB {
     });
   }
 
+  @override
+  Future<models.Row> upsertRow({
+    required String databaseId,
+    required String tableId,
+    required String rowId,
+    Map<dynamic, dynamic>? data,
+    List<String>? permissions,
+    String? transactionId,
+  }) async {
+    calls.add('upsertRow $databaseId/$tableId/$rowId');
+    return models.Row.fromMap(_row(rowId));
+  }
+
   /// The rows of the bulk calls, and their data and queries.
   List<Map<dynamic, dynamic>>? sentRows;
   Map<dynamic, dynamic>? sentData;
@@ -394,6 +407,96 @@ void main() {
 
       // Assert
       expect(result.getLeft().toNullable(), isA<CreateProductsAlreadyExists>());
+    });
+  });
+
+  group('values the server would refuse', () {
+    const tea = ProductCreatePayload(title: 'Tea', sku: 'T', price: 1);
+    const tooCheap = ValueOutOfRange(min: Some(0.0), max: Some(1000000.0));
+    const id = ProductId('p1');
+
+    test('are refused before any request, whatever the write', () async {
+      // Arrange
+      final tables = _FakeTablesDB();
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+      final wrong = tea.copyWith(price: -1);
+
+      // Act
+      final create = await client.createProduct(payload: wrong).run();
+      final upsert = await client
+          .upsertProduct(productId: id, payload: wrong)
+          .run();
+      final update = await client
+          .updateProduct(
+            productId: id,
+            payload: const ProductUpdatePayload(currency: Some('EURO')),
+          )
+          .run();
+      final updateMany = await client
+          .updateProducts(payload: const ProductUpdatePayload(price: Some(-1)))
+          .run();
+      final createMany = await client
+          .createProducts(
+            rows: [
+              const ProductDraft(payload: tea),
+              ProductDraft(payload: wrong),
+            ],
+          )
+          .run();
+      final upsertMany = await client
+          .upsertProducts(rows: [ProductDraft(payload: wrong)])
+          .run();
+
+      // Assert
+      expect(
+        create.getLeft().toNullable(),
+        isA<CreateProductInvalidValue>()
+            .having((f) => f.column, 'column', 'price')
+            .having((f) => f.problem, 'problem', tooCheap)
+            .having((f) => f.kind, 'kind', FailureKind.rejected),
+      );
+      expect(upsert.getLeft().toNullable(), isA<UpsertProductInvalidValue>());
+      expect(
+        update.getLeft().toNullable(),
+        isA<UpdateProductInvalidValue>().having(
+          (f) => f.problem,
+          'problem',
+          const ValueTooLong(length: 4, maxLength: 3),
+        ),
+      );
+      expect(
+        updateMany.getLeft().toNullable(),
+        isA<UpdateProductsInvalidValue>(),
+      );
+      expect(
+        createMany.getLeft().toNullable(),
+        isA<CreateProductsInvalidValue>()
+            .having((f) => f.index, 'index', 1)
+            .having((f) => f.column, 'column', 'price'),
+      );
+      expect(
+        upsertMany.getLeft().toNullable(),
+        isA<UpsertProductsInvalidValue>().having((f) => f.index, 'index', 0),
+      );
+      expect(tables.calls, isEmpty);
+    });
+
+    test('do not stop a write where an operator takes their place', () async {
+      // Arrange
+      final tables = _FakeTablesDB();
+      final client = ProductsClient(tablesDB: tables, databaseId: 'production');
+
+      // Act
+      await client
+          .upsertProduct(
+            productId: id,
+            payload: tea.copyWith(price: -1),
+            operators: [ProductOperators.price.multiply(2)],
+          )
+          .run();
+
+      // Assert
+      expect(tables.calls, hasLength(1));
     });
   });
 

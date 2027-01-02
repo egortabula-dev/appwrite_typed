@@ -21,7 +21,10 @@ abstract final class ReportViewFields {
   static const updatedAt = DateTimeColumn<ReportViewDocument>(r'$updatedAt');
 
   /// `report_id`
-  static const reportId = StringColumn<ReportViewDocument>('report_id');
+  static const reportId = StringColumn<ReportViewDocument>(
+    'report_id',
+    rule: LengthRule(64),
+  );
 
   /// The column with the [key] the server knows it by, when it is a [C], such
   /// as `StringColumn<ReportViewDocument>`. `None` when the table has no such

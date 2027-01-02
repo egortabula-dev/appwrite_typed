@@ -18,6 +18,7 @@ class UpsertPostExceptionMapper extends ClassMapperBase<UpsertPostException> {
       UpsertPostNoConnectionMapper.ensureInitialized();
       UpsertPostTimedOutMapper.ensureInitialized();
       UpsertPostInvalidOperatorMapper.ensureInitialized();
+      UpsertPostInvalidValueMapper.ensureInitialized();
       UpsertPostUniqueViolationMapper.ensureInitialized();
       UpsertPostForbiddenMapper.ensureInitialized();
       UpsertPostRejectedMapper.ensureInitialized();
@@ -156,6 +157,56 @@ mixin UpsertPostInvalidOperatorMappable {
   String toString() {
     return UpsertPostInvalidOperatorMapper.ensureInitialized().stringifyValue(
       this as UpsertPostInvalidOperator,
+    );
+  }
+}
+
+class UpsertPostInvalidValueMapper
+    extends ClassMapperBase<UpsertPostInvalidValue> {
+  UpsertPostInvalidValueMapper._();
+
+  static UpsertPostInvalidValueMapper? _instance;
+  static UpsertPostInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpsertPostInvalidValueMapper._());
+      UpsertPostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertPostInvalidValue';
+
+  static String _$column(UpsertPostInvalidValue v) => v.column;
+  static const Field<UpsertPostInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(UpsertPostInvalidValue v) => v.problem;
+  static const Field<UpsertPostInvalidValue, ValueProblem> _f$problem = Field(
+    'problem',
+    _$problem,
+  );
+
+  @override
+  final MappableFields<UpsertPostInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static UpsertPostInvalidValue _instantiate(DecodingData data) {
+    return UpsertPostInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertPostInvalidValueMappable {
+  @override
+  String toString() {
+    return UpsertPostInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as UpsertPostInvalidValue,
     );
   }
 }

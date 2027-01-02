@@ -21,7 +21,10 @@ abstract final class StoreFields {
   static const updatedAt = DateTimeColumn<StoreDocument>(r'$updatedAt');
 
   /// `name`
-  static const name = StringColumn<StoreDocument>('name');
+  static const name = StringColumn<StoreDocument>(
+    'name',
+    rule: LengthRule(100),
+  );
 
   /// `location`
   static const location = GeometryColumn<StoreDocument, GeoPoint>('location');

@@ -45,6 +45,7 @@ sealed class UpdateOrderException
     UpdateOrderNoConnection() => FailureKind.noConnection,
     UpdateOrderTimedOut() => FailureKind.timedOut,
     UpdateOrderNothingToUpdate() => FailureKind.rejected,
+    UpdateOrderInvalidValue() => FailureKind.rejected,
     UpdateOrderNotFound() => FailureKind.notFound,
     UpdateOrderUniqueViolation() => FailureKind.alreadyExists,
     UpdateOrderConflict() => FailureKind.conflict,
@@ -88,6 +89,22 @@ class UpdateOrderNothingToUpdate extends UpdateOrderException
     with UpdateOrderNothingToUpdateMappable {
   /// Creates an [UpdateOrderNothingToUpdate].
   const UpdateOrderNothingToUpdate();
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdateOrderInvalidValue extends UpdateOrderException
+    with UpdateOrderInvalidValueMappable {
+  /// Creates an [UpdateOrderInvalidValue].
+  const UpdateOrderInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// No order with the requested id exists, or it is not readable. An id no row

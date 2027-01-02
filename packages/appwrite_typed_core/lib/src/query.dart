@@ -1,4 +1,5 @@
 import 'package:appwrite_typed_core/src/column_conversions.dart';
+import 'package:appwrite_typed_core/src/column_rules.dart';
 import 'package:appwrite_typed_core/src/enum_value.dart';
 import 'package:appwrite_typed_core/src/geometry.dart';
 import 'package:appwrite_typed_core/src/wire.dart';
@@ -146,12 +147,21 @@ final class Sort<R> {
 }
 
 /// A reference to a column of the table modelled by [R] holding values of [V].
-base class Column<R, V extends Object> {
-  /// Creates a reference to the column stored under [key].
-  const Column(this.key);
+base class Column<R, V extends Object> implements RuledColumn {
+  /// Creates a reference to the column stored under [key], whose values the
+  /// schema limits by [rule].
+  const Column(this.key, {this.rule = const NoRule()});
 
   /// The column key on the server.
+  @override
   final String key;
+
+  @override
+  final ColumnRule rule;
+
+  /// Why the server would refuse [value] in this column, found without a
+  /// request. `None` when nothing speaks against it.
+  Option<ValueProblem> check(V value) => rule.check(encode(value));
 
   /// Converts a Dart value to the form Appwrite expects in a query.
   Object encode(V value) => value;
@@ -210,7 +220,7 @@ base class Column<R, V extends Object> {
 /// Text is compared as the database orders it.
 base class ComparableColumn<R, V extends Object> extends Column<R, V> {
   /// Creates a reference to the column stored under [key].
-  const ComparableColumn(super.key);
+  const ComparableColumn(super.key, {super.rule});
 
   /// How [raw], as the server sends it, stands to [value]: below zero when it
   /// is less, above when it is greater, null when they cannot be compared.
@@ -264,7 +274,19 @@ base class ComparableColumn<R, V extends Object> extends Column<R, V> {
 /// An integer or floating-point column.
 final class NumColumn<R, V extends num> extends ComparableColumn<R, V> {
   /// Creates a reference to the column stored under [key].
-  const NumColumn(super.key);
+  const NumColumn(super.key, {super.rule});
+
+  /// The least value the column takes, when the schema limits it.
+  Option<V> get min => switch (rule) {
+    RangeRule(:final min) => min.map((value) => value as V),
+    _ => const None(),
+  };
+
+  /// The greatest value the column takes, when the schema limits it.
+  Option<V> get max => switch (rule) {
+    RangeRule(:final max) => max.map((value) => value as V),
+    _ => const None(),
+  };
 }
 
 /// A date and time column.
@@ -343,14 +365,22 @@ base mixin TextFilters<R, V extends Object> on Column<R, V> {
 final class StringColumn<R> extends ComparableColumn<R, String>
     with TextFilters<R, String> {
   /// Creates a reference to the column stored under [key].
-  const StringColumn(super.key);
+  const StringColumn(super.key, {super.rule});
+
+  /// The greatest length of the text, in code points, when the schema limits
+  /// it: see [LengthRule].
+  Option<int> get maxLength => switch (rule) {
+    LengthRule(:final maxLength) => Some(maxLength),
+    FormatRule(:final format) => format.maxLength,
+    _ => const None(),
+  };
 }
 
 /// A text column read as a [Uri]. It is compared with an address, and
 /// searched as the text it is kept as.
 final class UriColumn<R> extends Column<R, Uri> with TextFilters<R, Uri> {
   /// Creates a reference to the column stored under [key].
-  const UriColumn(super.key);
+  const UriColumn(super.key, {super.rule});
 
   @override
   Object encode(Uri value) => value.toString();
@@ -360,7 +390,7 @@ final class UriColumn<R> extends Column<R, Uri> with TextFilters<R, Uri> {
 final class DurationColumn<R> extends ComparableColumn<R, Duration> {
   /// Creates a reference to the column stored under [key], which counts in
   /// [unit].
-  const DurationColumn(super.key, this.unit);
+  const DurationColumn(super.key, this.unit, {super.rule});
 
   /// What one unit of the column stands for.
   final DurationUnit unit;
@@ -375,12 +405,17 @@ final class DurationColumn<R> extends ComparableColumn<R, Duration> {
 /// The server keeps it as text and cannot look inside, and comparing or
 /// sorting by the text of a JSON value means nothing, so all that can be
 /// asked is whether the column has a value.
-final class JsonColumn<R> {
-  /// Creates a reference to the column stored under [key].
-  const JsonColumn(this.key);
+final class JsonColumn<R> implements RuledColumn {
+  /// Creates a reference to the column stored under [key], whose text the
+  /// schema limits by [rule].
+  const JsonColumn(this.key, {this.rule = const NoRule()});
 
   /// The column key on the server.
+  @override
   final String key;
+
+  @override
+  final ColumnRule rule;
 
   /// Rows where the column has no value.
   EventFilter<R> isNull() => EventFilter._(
@@ -552,15 +587,28 @@ final class FolderColumn<R, F extends String> extends Column<R, F> {
 }
 
 /// An array column holding elements of [V].
-final class ListColumn<R, V extends Object> {
+final class ListColumn<R, V extends Object> implements RuledColumn {
   /// Creates a reference to the column stored under [key].
   ///
   /// The second argument converts an element to its value on the server,
   /// for an enum the application declares itself.
-  const ListColumn(this.key, [this._toValue]);
+  const ListColumn(this.key, [this._toValue]) : rule = const NoRule();
+
+  /// Creates a reference to the column stored under [key], each element of
+  /// which the schema limits by [rule].
+  const ListColumn.ruled(this.key, this.rule) : _toValue = null;
 
   /// The column key on the server.
+  @override
   final String key;
+
+  /// What the schema says about each element.
+  @override
+  final ColumnRule rule;
+
+  /// Why the server would refuse [value] as an element of the list, found
+  /// without a request. `None` when nothing speaks against it.
+  Option<ValueProblem> check(V value) => rule.check(encode(value));
 
   final Object Function(V value)? _toValue;
 

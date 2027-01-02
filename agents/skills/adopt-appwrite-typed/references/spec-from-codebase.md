@@ -110,7 +110,7 @@ The top-level keys and their defaults are in [../SKILL.md](../SKILL.md)
 | Shape | Keys | Use when |
 |---|---|---|
 | One package | `package: {name, description, directory, workspace, testing}` and `tables` / `buckets` / `auth` / `messaging` / `functions` at the top level | one small data package |
-| Several packages | `packages.<name>: {description, directory, workspace, testing, tables, buckets, auth, messaging, functions}`; shared `workspace` and `testing` at the top level | anything else; the usual choice for a layered app |
+| Several packages | `packages.<name>: {description, directory, workspace, testing, checkValues, tables, buckets, auth, messaging, functions}`; shared `workspace`, `testing` and `checkValues` at the top level | anything else; the usual choice for a layered app |
 
 Behaviour confirmed by running the generator:
 

@@ -24,13 +24,22 @@ abstract final class OrderFields {
   static const updatedAt = DateTimeColumn<OrderDocument>(r'$updatedAt');
 
   /// `number`
-  static const number = StringColumn<OrderDocument>('number');
+  static const number = StringColumn<OrderDocument>(
+    'number',
+    rule: LengthRule(32),
+  );
 
   /// `total`
-  static const total = NumColumn<OrderDocument, double>('total');
+  static const total = NumColumn<OrderDocument, double>(
+    'total',
+    rule: RangeRule(min: Some(0.0)),
+  );
 
   /// `itemsCount`
-  static const itemsCount = NumColumn<OrderDocument, int>('itemsCount');
+  static const itemsCount = NumColumn<OrderDocument, int>(
+    'itemsCount',
+    rule: RangeRule(min: Some(1)),
+  );
 
   /// `status`
   static const status = EnumColumn<OrderDocument, OrderStatus>(
@@ -48,7 +57,10 @@ abstract final class OrderFields {
   );
 
   /// `tags`
-  static const tags = ListColumn<OrderDocument, String>('tags');
+  static const tags = ListColumn<OrderDocument, String>.ruled(
+    'tags',
+    LengthRule(32),
+  );
 
   /// `comment`
   static const comment = StringColumn<OrderDocument>('comment');

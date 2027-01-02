@@ -121,6 +121,10 @@
           "type": "boolean",
           "description": "The same as the top-level `testing`, for this package."
         },
+        "checkValues": {
+          "type": "boolean",
+          "description": "The same as the top-level `checkValues`, for this package."
+        },
         "target": {
           "enum": [
             "flutter",
@@ -188,6 +192,10 @@
             "type": "boolean",
             "description": "The same as the top-level `testing`, for this package only."
           },
+          "checkValues": {
+            "type": "boolean",
+            "description": "The same as the top-level `checkValues`, for this package only."
+          },
           "target": {
             "enum": [
               "flutter",
@@ -239,6 +247,10 @@
     "testing": {
       "type": "boolean",
       "description": "Whether the generated packages have a `testing.dart` for the tests of the application: functions such as `fakePost()` that make a model with every field filled in."
+    },
+    "checkValues": {
+      "type": "boolean",
+      "description": "Whether the clients of tables check the values of a write before they send it: the length of a text, the bounds of a number, the format of an email, a URL and an IP address. A wrong one fails the call with the variant `InvalidValue` of its failure, and the payloads get `invalidValues` for forms. Turn it on before the first release of an application or with its next build: every failure type of a write gets one more variant."
     },
     "messaging": {
       "$ref": "#/$defs/messaging"

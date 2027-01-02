@@ -22,16 +22,25 @@ abstract final class ProductFields {
   static const updatedAt = DateTimeColumn<ProductDocument>(r'$updatedAt');
 
   /// `title`
-  static const title = StringColumn<ProductDocument>('title');
+  static const title = StringColumn<ProductDocument>(
+    'title',
+    rule: LengthRule(255),
+  );
 
   /// `sku`
-  static const sku = StringColumn<ProductDocument>('sku');
+  static const sku = StringColumn<ProductDocument>('sku', rule: LengthRule(64));
 
   /// `price`
-  static const price = NumColumn<ProductDocument, double>('price');
+  static const price = NumColumn<ProductDocument, double>(
+    'price',
+    rule: RangeRule(min: Some(0.0), max: Some(1000000.0)),
+  );
 
   /// `stock`
-  static const stock = NumColumn<ProductDocument, int>('stock');
+  static const stock = NumColumn<ProductDocument, int>(
+    'stock',
+    rule: RangeRule(min: Some(0)),
+  );
 
   /// `kind`
   static const kind = EnumColumn<ProductDocument, ProductKind>(
@@ -43,13 +52,19 @@ abstract final class ProductFields {
   static const isActive = BoolColumn<ProductDocument>('is_active');
 
   /// `currency`
-  static const currency = StringColumn<ProductDocument>('currency');
+  static const currency = StringColumn<ProductDocument>(
+    'currency',
+    rule: LengthRule(3),
+  );
 
   /// `released_at`
   static const releasedAt = DateTimeColumn<ProductDocument>('released_at');
 
   /// `site_url`
-  static const siteUrl = StringColumn<ProductDocument>('site_url');
+  static const siteUrl = StringColumn<ProductDocument>(
+    'site_url',
+    rule: FormatRule(ColumnFormat.url),
+  );
 
   /// The column with the [key] the server knows it by, when it is a [C], such
   /// as `StringColumn<ProductDocument>`. `None` when the table has no such

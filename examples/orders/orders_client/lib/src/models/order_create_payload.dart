@@ -6,6 +6,7 @@ import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:orders_client/src/models/customer_id.dart';
+import 'package:orders_client/src/models/order_fields.dart';
 import 'package:orders_client/src/models/order_service_values.dart';
 import 'package:orders_client/src/models/order_status_values.dart';
 
@@ -74,4 +75,16 @@ class OrderCreatePayload with OrderCreatePayloadMappable {
 
   /// The `data` argument of the SDK call.
   Map<String, dynamic> toData() => toMap();
+
+  /// The values the server would refuse, at most one for a column: too long,
+  /// out of range or malformed. Empty when nothing speaks against the payload.
+  ///
+  /// The client looks at them before it sends anything, and fails with the
+  /// first one. A form can show them all.
+  List<InvalidValue> get invalidValues => InvalidValue.of(toMap(), const [
+    OrderFields.number,
+    OrderFields.total,
+    OrderFields.itemsCount,
+    OrderFields.tags,
+  ]);
 }

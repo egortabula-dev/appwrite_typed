@@ -159,6 +159,17 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
   // row of another.
   for (final table in tables) {
     final models = 'lib/src/models/${table.file}';
+    if ((table.hasCreatePayload && table.checksCreate) ||
+        (table.hasUpdatePayload && table.checksUpdate)) {
+      if (table.writeColumns.any((c) => c.name == 'invalidValues')) {
+        throw GenerationException(
+          'Table `${table.id}`: with `checkValues` the payloads have a member '
+          '`invalidValues`, which a column of the table already is. Rename '
+          'the column, or leave `checkValues` out.',
+          span: table.spec.span,
+        );
+      }
+    }
     if (table.hasCreatePayload) {
       dart['${models}_create_payload.dart'] = emitCreatePayload(table, package);
     }

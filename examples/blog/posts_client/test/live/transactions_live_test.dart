@@ -339,29 +339,49 @@ void main() {
     );
   });
 
-  test('a wrong value fails the commit, and nothing is applied', () async {
+  test('a counter past its bound fails the commit, and nothing is '
+      'applied', () async {
     final good = newId('good');
-    final bad = newId('bad');
 
     final result = await inTransaction(
       (tx) => posts
           .staged(tx)
           .createPost(payload: _post('Good'), postId: Option.of(good))
+          .mapLeft<Object>((e) => e)
           .flatMap(
             (_) => posts
                 .staged(tx)
-                .createPost(
-                  payload: _post('Bad', views: -5),
-                  postId: Option.of(bad),
-                ),
-          )
-          .mapLeft<Object>((e) => e),
+                .incrementPost(
+                  postId: good,
+                  column: PostFields.views,
+                  by: 10,
+                  max: const Option.of(5),
+                )
+                .mapLeft((e) => e),
+          ),
     ).run();
 
     expect(_left(result), isA<TransactionRejected>());
     expect(
       _left(await posts.getPost(postId: good).run()),
       isA<GetPostNotFound>(),
+    );
+  });
+
+  test('a wrong value fails its step, before any request', () async {
+    final result = await inTransaction(
+      (tx) => posts
+          .staged(tx)
+          .createPost(
+            payload: _post('Bad', views: -5),
+            postId: Option.of(newId('bad')),
+          )
+          .mapLeft<Object>((e) => e),
+    ).run();
+
+    expect(
+      _left(result),
+      isA<CreatePostInvalidValue>().having((f) => f.column, 'column', 'views'),
     );
   });
 

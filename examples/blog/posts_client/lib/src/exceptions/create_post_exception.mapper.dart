@@ -17,6 +17,7 @@ class CreatePostExceptionMapper extends ClassMapperBase<CreatePostException> {
       MapperContainer.globals.use(_instance = CreatePostExceptionMapper._());
       CreatePostNoConnectionMapper.ensureInitialized();
       CreatePostTimedOutMapper.ensureInitialized();
+      CreatePostInvalidValueMapper.ensureInitialized();
       CreatePostUniqueViolationMapper.ensureInitialized();
       CreatePostAlreadyExistsMapper.ensureInitialized();
       CreatePostForbiddenMapper.ensureInitialized();
@@ -112,6 +113,56 @@ mixin CreatePostTimedOutMappable {
   String toString() {
     return CreatePostTimedOutMapper.ensureInitialized().stringifyValue(
       this as CreatePostTimedOut,
+    );
+  }
+}
+
+class CreatePostInvalidValueMapper
+    extends ClassMapperBase<CreatePostInvalidValue> {
+  CreatePostInvalidValueMapper._();
+
+  static CreatePostInvalidValueMapper? _instance;
+  static CreatePostInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = CreatePostInvalidValueMapper._());
+      CreatePostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreatePostInvalidValue';
+
+  static String _$column(CreatePostInvalidValue v) => v.column;
+  static const Field<CreatePostInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(CreatePostInvalidValue v) => v.problem;
+  static const Field<CreatePostInvalidValue, ValueProblem> _f$problem = Field(
+    'problem',
+    _$problem,
+  );
+
+  @override
+  final MappableFields<CreatePostInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static CreatePostInvalidValue _instantiate(DecodingData data) {
+    return CreatePostInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreatePostInvalidValueMappable {
+  @override
+  String toString() {
+    return CreatePostInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as CreatePostInvalidValue,
     );
   }
 }

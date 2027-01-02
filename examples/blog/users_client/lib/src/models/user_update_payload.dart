@@ -5,6 +5,7 @@
 import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:users_client/src/models/user_fields.dart';
 import 'package:users_client/src/models/user_gender.dart';
 
 part 'user_update_payload.mapper.dart';
@@ -85,4 +86,19 @@ class UserUpdatePayload with UserUpdatePayloadMappable {
 
   /// Whether no column is set to change, so there is nothing to send.
   bool get isEmpty => !isNotEmpty;
+
+  /// The values the server would refuse, at most one for a column: too long,
+  /// out of range or malformed. Empty when nothing speaks against the payload.
+  ///
+  /// The client looks at them before it sends anything, and fails with the
+  /// first one. A form can show them all.
+  List<InvalidValue> get invalidValues => InvalidValue.of(toMap(), const [
+    UserFields.name,
+    UserFields.email,
+    UserFields.phoneNumber,
+    UserFields.age,
+    UserFields.social,
+    UserFields.height,
+    UserFields.innNumber,
+  ]);
 }

@@ -370,6 +370,32 @@ void main() {
       verifyNever(() => tablesDB.createTransaction(ttl: any(named: 'ttl')));
     });
 
+    test('refuses a value the server would refuse before sending', () async {
+      // Act
+      final result = await transactions.commit([
+        RowOperation.create(
+          databaseId: 'db',
+          tableId: 'chats',
+          rowId: 'c-1',
+          data: const {'title': 'long'},
+          permissions: const [],
+          invalidValues: const [
+            InvalidValue('title', ValueTooLong(length: 4, maxLength: 3)),
+          ],
+        ),
+      ]).run();
+
+      // Assert
+      expect(
+        result.getLeft().toNullable().toString(),
+        allOf(
+          startsWith('TransactionRejected(message: Some(Invalid value: title'),
+          endsWith('in create chats/c-1))'),
+        ),
+      );
+      verifyNever(() => tablesDB.createTransaction(ttl: any(named: 'ttl')));
+    });
+
     test('refuses an update that changes nothing before sending', () async {
       // Act
       final result = await transactions.commit([
