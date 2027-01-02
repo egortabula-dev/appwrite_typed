@@ -4,8 +4,23 @@ import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways reading a message can fail.
-sealed class GetProjectMessageException implements Exception {
+sealed class GetProjectMessageException implements ClientFailure {
   const GetProjectMessageException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetProjectMessageNoConnection() => FailureKind.noConnection,
+    GetProjectMessageTimedOut() => FailureKind.timedOut,
+    GetProjectMessageNotFound() => FailureKind.notFound,
+    GetProjectMessageMalformed() => FailureKind.malformed,
+    GetProjectMessageForbidden() => FailureKind.forbidden,
+    GetProjectMessageRateLimited() => FailureKind.rateLimited,
+    GetProjectMessageServerError() => FailureKind.serverError,
+    GetProjectMessageUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -32,7 +47,8 @@ final class GetProjectMessageTimedOut extends GetProjectMessageException
 }
 
 /// There is no message with this id.
-final class GetProjectMessageNotFound extends GetProjectMessageException {
+final class GetProjectMessageNotFound extends GetProjectMessageException
+    implements NotFoundFailure {
   /// Creates a [GetProjectMessageNotFound].
   const GetProjectMessageNotFound();
 
@@ -118,8 +134,22 @@ GetProjectMessageException getProjectMessageExceptionOf(
 };
 
 /// The ways reading a page of messages can fail.
-sealed class ListProjectMessagesException implements Exception {
+sealed class ListProjectMessagesException implements ClientFailure {
   const ListProjectMessagesException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListProjectMessagesNoConnection() => FailureKind.noConnection,
+    ListProjectMessagesTimedOut() => FailureKind.timedOut,
+    ListProjectMessagesRejected() => FailureKind.rejected,
+    ListProjectMessagesForbidden() => FailureKind.forbidden,
+    ListProjectMessagesRateLimited() => FailureKind.rateLimited,
+    ListProjectMessagesServerError() => FailureKind.serverError,
+    ListProjectMessagesUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -225,8 +255,25 @@ ListProjectMessagesException listProjectMessagesExceptionOf(
 };
 
 /// The ways making a message can fail.
-sealed class SendProjectMessageException implements Exception {
+sealed class SendProjectMessageException implements ClientFailure {
   const SendProjectMessageException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    SendProjectMessageNoConnection() => FailureKind.noConnection,
+    SendProjectMessageTimedOut() => FailureKind.timedOut,
+    SendProjectMessageNotFound() => FailureKind.notFound,
+    SendProjectMessageAlreadyExists() => FailureKind.alreadyExists,
+    SendProjectMessageRejected() => FailureKind.rejected,
+    SendProjectMessageMalformed() => FailureKind.malformed,
+    SendProjectMessageForbidden() => FailureKind.forbidden,
+    SendProjectMessageRateLimited() => FailureKind.rateLimited,
+    SendProjectMessageServerError() => FailureKind.serverError,
+    SendProjectMessageUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -253,7 +300,8 @@ final class SendProjectMessageTimedOut extends SendProjectMessageException
 }
 
 /// A user, a target or a topic the message goes to is not there.
-final class SendProjectMessageNotFound extends SendProjectMessageException {
+final class SendProjectMessageNotFound extends SendProjectMessageException
+    implements NotFoundFailure {
   /// Creates a [SendProjectMessageNotFound].
   const SendProjectMessageNotFound();
 
@@ -262,8 +310,8 @@ final class SendProjectMessageNotFound extends SendProjectMessageException {
 }
 
 /// A message with this id already exists.
-final class SendProjectMessageAlreadyExists
-    extends SendProjectMessageException {
+final class SendProjectMessageAlreadyExists extends SendProjectMessageException
+    implements AlreadyExistsFailure {
   /// Creates a [SendProjectMessageAlreadyExists].
   const SendProjectMessageAlreadyExists();
 
@@ -369,8 +417,24 @@ SendProjectMessageException sendProjectMessageExceptionOf(
 };
 
 /// The ways changing a message can fail.
-sealed class UpdateProjectMessageException implements Exception {
+sealed class UpdateProjectMessageException implements ClientFailure {
   const UpdateProjectMessageException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateProjectMessageNoConnection() => FailureKind.noConnection,
+    UpdateProjectMessageTimedOut() => FailureKind.timedOut,
+    UpdateProjectMessageNotFound() => FailureKind.notFound,
+    UpdateProjectMessageRejected() => FailureKind.rejected,
+    UpdateProjectMessageMalformed() => FailureKind.malformed,
+    UpdateProjectMessageForbidden() => FailureKind.forbidden,
+    UpdateProjectMessageRateLimited() => FailureKind.rateLimited,
+    UpdateProjectMessageServerError() => FailureKind.serverError,
+    UpdateProjectMessageUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -398,7 +462,8 @@ final class UpdateProjectMessageTimedOut extends UpdateProjectMessageException
 }
 
 /// There is no message of this kind with this id: changing an SMS as an email does not find it.
-final class UpdateProjectMessageNotFound extends UpdateProjectMessageException {
+final class UpdateProjectMessageNotFound extends UpdateProjectMessageException
+    implements NotFoundFailure {
   /// Creates an [UpdateProjectMessageNotFound].
   const UpdateProjectMessageNotFound();
 
@@ -504,8 +569,23 @@ UpdateProjectMessageException updateProjectMessageExceptionOf(
 };
 
 /// The ways deleting a message can fail.
-sealed class DeleteProjectMessageException implements Exception {
+sealed class DeleteProjectMessageException implements ClientFailure {
   const DeleteProjectMessageException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteProjectMessageNoConnection() => FailureKind.noConnection,
+    DeleteProjectMessageTimedOut() => FailureKind.timedOut,
+    DeleteProjectMessageNotFound() => FailureKind.notFound,
+    DeleteProjectMessageScheduled() => FailureKind.conflict,
+    DeleteProjectMessageForbidden() => FailureKind.forbidden,
+    DeleteProjectMessageRateLimited() => FailureKind.rateLimited,
+    DeleteProjectMessageServerError() => FailureKind.serverError,
+    DeleteProjectMessageUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -533,7 +613,8 @@ final class DeleteProjectMessageTimedOut extends DeleteProjectMessageException
 }
 
 /// There is no message with this id.
-final class DeleteProjectMessageNotFound extends DeleteProjectMessageException {
+final class DeleteProjectMessageNotFound extends DeleteProjectMessageException
+    implements NotFoundFailure {
   /// Creates a [DeleteProjectMessageNotFound].
   const DeleteProjectMessageNotFound();
 
@@ -625,8 +706,23 @@ DeleteProjectMessageException deleteProjectMessageExceptionOf(
 };
 
 /// The ways reading a topic or one of its subscribers can fail.
-sealed class GetProjectTopicException implements Exception {
+sealed class GetProjectTopicException implements ClientFailure {
   const GetProjectTopicException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetProjectTopicNoConnection() => FailureKind.noConnection,
+    GetProjectTopicTimedOut() => FailureKind.timedOut,
+    GetProjectTopicNotFound() => FailureKind.notFound,
+    GetProjectTopicMalformed() => FailureKind.malformed,
+    GetProjectTopicForbidden() => FailureKind.forbidden,
+    GetProjectTopicRateLimited() => FailureKind.rateLimited,
+    GetProjectTopicServerError() => FailureKind.serverError,
+    GetProjectTopicUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -653,7 +749,8 @@ final class GetProjectTopicTimedOut extends GetProjectTopicException
 }
 
 /// There is no topic with this id, or no subscriber with this id on it.
-final class GetProjectTopicNotFound extends GetProjectTopicException {
+final class GetProjectTopicNotFound extends GetProjectTopicException
+    implements NotFoundFailure {
   /// Creates a [GetProjectTopicNotFound].
   const GetProjectTopicNotFound();
 
@@ -740,8 +837,23 @@ GetProjectTopicException getProjectTopicExceptionOf(
 };
 
 /// The ways reading a page of topics or of subscribers can fail.
-sealed class ListProjectTopicsException implements Exception {
+sealed class ListProjectTopicsException implements ClientFailure {
   const ListProjectTopicsException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListProjectTopicsNoConnection() => FailureKind.noConnection,
+    ListProjectTopicsTimedOut() => FailureKind.timedOut,
+    ListProjectTopicsNotFound() => FailureKind.notFound,
+    ListProjectTopicsRejected() => FailureKind.rejected,
+    ListProjectTopicsForbidden() => FailureKind.forbidden,
+    ListProjectTopicsRateLimited() => FailureKind.rateLimited,
+    ListProjectTopicsServerError() => FailureKind.serverError,
+    ListProjectTopicsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -768,7 +880,8 @@ final class ListProjectTopicsTimedOut extends ListProjectTopicsException
 }
 
 /// There is no topic with this id.
-final class ListProjectTopicsNotFound extends ListProjectTopicsException {
+final class ListProjectTopicsNotFound extends ListProjectTopicsException
+    implements NotFoundFailure {
   /// Creates a [ListProjectTopicsNotFound].
   const ListProjectTopicsNotFound();
 
@@ -857,8 +970,24 @@ ListProjectTopicsException listProjectTopicsExceptionOf(
 };
 
 /// The ways making a topic can fail.
-sealed class CreateProjectTopicException implements Exception {
+sealed class CreateProjectTopicException implements ClientFailure {
   const CreateProjectTopicException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateProjectTopicNoConnection() => FailureKind.noConnection,
+    CreateProjectTopicTimedOut() => FailureKind.timedOut,
+    CreateProjectTopicAlreadyExists() => FailureKind.alreadyExists,
+    CreateProjectTopicRejected() => FailureKind.rejected,
+    CreateProjectTopicMalformed() => FailureKind.malformed,
+    CreateProjectTopicForbidden() => FailureKind.forbidden,
+    CreateProjectTopicRateLimited() => FailureKind.rateLimited,
+    CreateProjectTopicServerError() => FailureKind.serverError,
+    CreateProjectTopicUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -885,8 +1014,8 @@ final class CreateProjectTopicTimedOut extends CreateProjectTopicException
 }
 
 /// A topic with this id already exists.
-final class CreateProjectTopicAlreadyExists
-    extends CreateProjectTopicException {
+final class CreateProjectTopicAlreadyExists extends CreateProjectTopicException
+    implements AlreadyExistsFailure {
   /// Creates a [CreateProjectTopicAlreadyExists].
   const CreateProjectTopicAlreadyExists();
 
@@ -988,8 +1117,25 @@ CreateProjectTopicException createProjectTopicExceptionOf(
 };
 
 /// The ways changing a topic or its subscribers can fail.
-sealed class UpdateProjectTopicException implements Exception {
+sealed class UpdateProjectTopicException implements ClientFailure {
   const UpdateProjectTopicException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateProjectTopicNoConnection() => FailureKind.noConnection,
+    UpdateProjectTopicTimedOut() => FailureKind.timedOut,
+    UpdateProjectTopicNotFound() => FailureKind.notFound,
+    UpdateProjectTopicAlreadyExists() => FailureKind.alreadyExists,
+    UpdateProjectTopicRejected() => FailureKind.rejected,
+    UpdateProjectTopicMalformed() => FailureKind.malformed,
+    UpdateProjectTopicForbidden() => FailureKind.forbidden,
+    UpdateProjectTopicRateLimited() => FailureKind.rateLimited,
+    UpdateProjectTopicServerError() => FailureKind.serverError,
+    UpdateProjectTopicUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1016,7 +1162,8 @@ final class UpdateProjectTopicTimedOut extends UpdateProjectTopicException
 }
 
 /// There is no such topic, target or subscriber.
-final class UpdateProjectTopicNotFound extends UpdateProjectTopicException {
+final class UpdateProjectTopicNotFound extends UpdateProjectTopicException
+    implements NotFoundFailure {
   /// Creates an [UpdateProjectTopicNotFound].
   const UpdateProjectTopicNotFound();
 
@@ -1025,8 +1172,8 @@ final class UpdateProjectTopicNotFound extends UpdateProjectTopicException {
 }
 
 /// The target is already subscribed to the topic, or the subscriber id is taken.
-final class UpdateProjectTopicAlreadyExists
-    extends UpdateProjectTopicException {
+final class UpdateProjectTopicAlreadyExists extends UpdateProjectTopicException
+    implements AlreadyExistsFailure {
   /// Creates an [UpdateProjectTopicAlreadyExists].
   const UpdateProjectTopicAlreadyExists();
 
@@ -1134,8 +1281,22 @@ UpdateProjectTopicException updateProjectTopicExceptionOf(
 };
 
 /// The ways deleting a topic or one of its subscribers can fail.
-sealed class DeleteProjectTopicException implements Exception {
+sealed class DeleteProjectTopicException implements ClientFailure {
   const DeleteProjectTopicException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteProjectTopicNoConnection() => FailureKind.noConnection,
+    DeleteProjectTopicTimedOut() => FailureKind.timedOut,
+    DeleteProjectTopicNotFound() => FailureKind.notFound,
+    DeleteProjectTopicForbidden() => FailureKind.forbidden,
+    DeleteProjectTopicRateLimited() => FailureKind.rateLimited,
+    DeleteProjectTopicServerError() => FailureKind.serverError,
+    DeleteProjectTopicUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1162,7 +1323,8 @@ final class DeleteProjectTopicTimedOut extends DeleteProjectTopicException
 }
 
 /// There is no topic with this id, or no subscriber with this id on it.
-final class DeleteProjectTopicNotFound extends DeleteProjectTopicException {
+final class DeleteProjectTopicNotFound extends DeleteProjectTopicException
+    implements NotFoundFailure {
   /// Creates a [DeleteProjectTopicNotFound].
   const DeleteProjectTopicNotFound();
 

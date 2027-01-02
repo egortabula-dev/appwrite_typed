@@ -12,7 +12,7 @@ part 'delete_comment_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class DeleteCommentException
     with DeleteCommentExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const DeleteCommentException();
 
   /// Classifies an error thrown by the SDK call.
@@ -33,6 +33,21 @@ sealed class DeleteCommentException
     ),
     _ => DeleteCommentUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteCommentNoConnection() => FailureKind.noConnection,
+    DeleteCommentTimedOut() => FailureKind.timedOut,
+    DeleteCommentNotFound() => FailureKind.notFound,
+    DeleteCommentRestricted() => FailureKind.conflict,
+    DeleteCommentForbidden() => FailureKind.forbidden,
+    DeleteCommentRateLimited() => FailureKind.rateLimited,
+    DeleteCommentServerError() => FailureKind.serverError,
+    DeleteCommentUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -62,7 +77,8 @@ class DeleteCommentTimedOut extends DeleteCommentException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteCommentNotFound extends DeleteCommentException
-    with DeleteCommentNotFoundMappable {
+    with DeleteCommentNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [DeleteCommentNotFound].
   const DeleteCommentNotFound();
 }

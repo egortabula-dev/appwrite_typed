@@ -13,7 +13,7 @@ part 'update_lead_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpdateLeadException
     with UpdateLeadExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpdateLeadException();
 
   /// Classifies an error thrown by the SDK call.
@@ -39,6 +39,25 @@ sealed class UpdateLeadException
           UpdateLeadServerError(code),
         _ => UpdateLeadUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateLeadNoConnection() => FailureKind.noConnection,
+    UpdateLeadTimedOut() => FailureKind.timedOut,
+    UpdateLeadNothingToUpdate() => FailureKind.rejected,
+    UpdateLeadNotFound() => FailureKind.notFound,
+    UpdateLeadUniqueViolation() => FailureKind.alreadyExists,
+    UpdateLeadConflict() => FailureKind.conflict,
+    UpdateLeadForbidden() => FailureKind.forbidden,
+    UpdateLeadRejected() => FailureKind.rejected,
+    UpdateLeadMalformedRow() => FailureKind.malformed,
+    UpdateLeadRateLimited() => FailureKind.rateLimited,
+    UpdateLeadServerError() => FailureKind.serverError,
+    UpdateLeadUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -76,7 +95,8 @@ class UpdateLeadNothingToUpdate extends UpdateLeadException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateLeadNotFound extends UpdateLeadException
-    with UpdateLeadNotFoundMappable {
+    with UpdateLeadNotFoundMappable
+    implements NotFoundFailure {
   /// Creates an [UpdateLeadNotFound].
   const UpdateLeadNotFound();
 }
@@ -84,7 +104,8 @@ class UpdateLeadNotFound extends UpdateLeadException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateLeadUniqueViolation extends UpdateLeadException
-    with UpdateLeadUniqueViolationMappable {
+    with UpdateLeadUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpdateLeadUniqueViolation].
   const UpdateLeadUniqueViolation();
 }

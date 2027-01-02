@@ -13,7 +13,7 @@ part 'create_store_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class CreateStoreException
     with CreateStoreExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const CreateStoreException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,23 @@ sealed class CreateStoreException
           CreateStoreServerError(code),
         _ => CreateStoreUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateStoreNoConnection() => FailureKind.noConnection,
+    CreateStoreTimedOut() => FailureKind.timedOut,
+    CreateStoreUniqueViolation() => FailureKind.alreadyExists,
+    CreateStoreAlreadyExists() => FailureKind.alreadyExists,
+    CreateStoreForbidden() => FailureKind.forbidden,
+    CreateStoreRejected() => FailureKind.rejected,
+    CreateStoreMalformedRow() => FailureKind.malformed,
+    CreateStoreRateLimited() => FailureKind.rateLimited,
+    CreateStoreServerError() => FailureKind.serverError,
+    CreateStoreUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -62,7 +79,8 @@ class CreateStoreTimedOut extends CreateStoreException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateStoreUniqueViolation extends CreateStoreException
-    with CreateStoreUniqueViolationMappable {
+    with CreateStoreUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateStoreUniqueViolation].
   const CreateStoreUniqueViolation();
 }
@@ -70,7 +88,8 @@ class CreateStoreUniqueViolation extends CreateStoreException
 /// A row with the requested id already exists.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateStoreAlreadyExists extends CreateStoreException
-    with CreateStoreAlreadyExistsMappable {
+    with CreateStoreAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateStoreAlreadyExists].
   const CreateStoreAlreadyExists();
 }

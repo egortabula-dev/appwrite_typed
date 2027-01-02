@@ -4,8 +4,26 @@ import 'package:fpdart/fpdart.dart';
 /// The ways reading the account of the caller, its sessions, identities or factors can fail.
 ///
 /// `CallerAccount` classifies the errors of `dart_appwrite` into these.
-sealed class GetCallerException implements Exception {
+sealed class GetCallerException implements ClientFailure {
   const GetCallerException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetCallerNoConnection() => FailureKind.noConnection,
+    GetCallerTimedOut() => FailureKind.timedOut,
+    GetCallerNotSignedIn() => FailureKind.notSignedIn,
+    GetCallerBlocked() => FailureKind.blocked,
+    GetCallerMfaRequired() => FailureKind.mfaRequired,
+    GetCallerNotFound() => FailureKind.notFound,
+    GetCallerForbidden() => FailureKind.forbidden,
+    GetCallerRateLimited() => FailureKind.rateLimited,
+    GetCallerServerError() => FailureKind.serverError,
+    GetCallerMalformed() => FailureKind.malformed,
+    GetCallerUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -64,7 +82,8 @@ final class GetCallerMfaRequired extends GetCallerException {
 }
 
 /// There is no session or identity with this id on the account.
-final class GetCallerNotFound extends GetCallerException {
+final class GetCallerNotFound extends GetCallerException
+    implements NotFoundFailure {
   /// Creates a [GetCallerNotFound].
   const GetCallerNotFound();
 
@@ -143,8 +162,30 @@ final class GetCallerUnexpected extends GetCallerException
 /// The ways changing the account of the caller or ending its sessions can fail.
 ///
 /// `CallerAccount` classifies the errors of `dart_appwrite` into these.
-sealed class UpdateCallerException implements Exception {
+sealed class UpdateCallerException implements ClientFailure {
   const UpdateCallerException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateCallerNoConnection() => FailureKind.noConnection,
+    UpdateCallerTimedOut() => FailureKind.timedOut,
+    UpdateCallerNotSignedIn() => FailureKind.notSignedIn,
+    UpdateCallerBlocked() => FailureKind.blocked,
+    UpdateCallerMfaRequired() => FailureKind.mfaRequired,
+    UpdateCallerNotFound() => FailureKind.notFound,
+    UpdateCallerWrongPassword() => FailureKind.rejected,
+    UpdateCallerAlreadyExists() => FailureKind.alreadyExists,
+    UpdateCallerPasswordRejected() => FailureKind.rejected,
+    UpdateCallerForbidden() => FailureKind.forbidden,
+    UpdateCallerRateLimited() => FailureKind.rateLimited,
+    UpdateCallerRejected() => FailureKind.rejected,
+    UpdateCallerServerError() => FailureKind.serverError,
+    UpdateCallerMalformed() => FailureKind.malformed,
+    UpdateCallerUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -203,7 +244,8 @@ final class UpdateCallerMfaRequired extends UpdateCallerException {
 }
 
 /// There is no session or identity with this id on the account.
-final class UpdateCallerNotFound extends UpdateCallerException {
+final class UpdateCallerNotFound extends UpdateCallerException
+    implements NotFoundFailure {
   /// Creates an [UpdateCallerNotFound].
   const UpdateCallerNotFound();
 
@@ -221,7 +263,8 @@ final class UpdateCallerWrongPassword extends UpdateCallerException {
 }
 
 /// Another account already has this email or phone number.
-final class UpdateCallerAlreadyExists extends UpdateCallerException {
+final class UpdateCallerAlreadyExists extends UpdateCallerException
+    implements AlreadyExistsFailure {
   /// Creates an [UpdateCallerAlreadyExists].
   const UpdateCallerAlreadyExists();
 

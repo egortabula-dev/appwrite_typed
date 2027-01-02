@@ -16,7 +16,7 @@ part 'get_comments_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetCommentsException
     with GetCommentsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetCommentsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -34,6 +34,21 @@ sealed class GetCommentsException
           GetCommentsServerError(code),
         _ => GetCommentsUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetCommentsNoConnection() => FailureKind.noConnection,
+    GetCommentsTimedOut() => FailureKind.timedOut,
+    GetCommentsForbidden() => FailureKind.forbidden,
+    GetCommentsCursorNotFound() => FailureKind.notFound,
+    GetCommentsRejected() => FailureKind.rejected,
+    GetCommentsRateLimited() => FailureKind.rateLimited,
+    GetCommentsServerError() => FailureKind.serverError,
+    GetCommentsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -70,7 +85,8 @@ class GetCommentsForbidden extends GetCommentsException
 /// The row the cursor points at no longer exists: restart the paging.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetCommentsCursorNotFound extends GetCommentsException
-    with GetCommentsCursorNotFoundMappable {
+    with GetCommentsCursorNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetCommentsCursorNotFound].
   const GetCommentsCursorNotFound();
 }

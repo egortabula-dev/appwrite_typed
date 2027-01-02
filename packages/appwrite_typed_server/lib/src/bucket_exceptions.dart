@@ -4,8 +4,23 @@ import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways reading a bucket can fail.
-sealed class GetBucketException implements Exception {
+sealed class GetBucketException implements ClientFailure {
   const GetBucketException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetBucketNoConnection() => FailureKind.noConnection,
+    GetBucketTimedOut() => FailureKind.timedOut,
+    GetBucketNotFound() => FailureKind.notFound,
+    GetBucketMalformed() => FailureKind.malformed,
+    GetBucketForbidden() => FailureKind.forbidden,
+    GetBucketRateLimited() => FailureKind.rateLimited,
+    GetBucketServerError() => FailureKind.serverError,
+    GetBucketUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -32,7 +47,8 @@ final class GetBucketTimedOut extends GetBucketException
 }
 
 /// There is no bucket with this id.
-final class GetBucketNotFound extends GetBucketException {
+final class GetBucketNotFound extends GetBucketException
+    implements NotFoundFailure {
   /// Creates a [GetBucketNotFound].
   const GetBucketNotFound();
 
@@ -117,8 +133,22 @@ GetBucketException getBucketExceptionOf(Object error, StackTrace stackTrace) =>
     };
 
 /// The ways reading a page of buckets can fail.
-sealed class ListBucketsException implements Exception {
+sealed class ListBucketsException implements ClientFailure {
   const ListBucketsException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListBucketsNoConnection() => FailureKind.noConnection,
+    ListBucketsTimedOut() => FailureKind.timedOut,
+    ListBucketsRejected() => FailureKind.rejected,
+    ListBucketsForbidden() => FailureKind.forbidden,
+    ListBucketsRateLimited() => FailureKind.rateLimited,
+    ListBucketsServerError() => FailureKind.serverError,
+    ListBucketsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -224,8 +254,24 @@ ListBucketsException listBucketsExceptionOf(
 };
 
 /// The ways creating a bucket can fail.
-sealed class CreateBucketException implements Exception {
+sealed class CreateBucketException implements ClientFailure {
   const CreateBucketException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateBucketNoConnection() => FailureKind.noConnection,
+    CreateBucketTimedOut() => FailureKind.timedOut,
+    CreateBucketAlreadyExists() => FailureKind.alreadyExists,
+    CreateBucketRejected() => FailureKind.rejected,
+    CreateBucketMalformed() => FailureKind.malformed,
+    CreateBucketForbidden() => FailureKind.forbidden,
+    CreateBucketRateLimited() => FailureKind.rateLimited,
+    CreateBucketServerError() => FailureKind.serverError,
+    CreateBucketUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -252,7 +298,8 @@ final class CreateBucketTimedOut extends CreateBucketException
 }
 
 /// A bucket with this id already exists.
-final class CreateBucketAlreadyExists extends CreateBucketException {
+final class CreateBucketAlreadyExists extends CreateBucketException
+    implements AlreadyExistsFailure {
   /// Creates a [CreateBucketAlreadyExists].
   const CreateBucketAlreadyExists();
 
@@ -355,8 +402,24 @@ CreateBucketException createBucketExceptionOf(
 };
 
 /// The ways changing a bucket can fail.
-sealed class UpdateBucketException implements Exception {
+sealed class UpdateBucketException implements ClientFailure {
   const UpdateBucketException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateBucketNoConnection() => FailureKind.noConnection,
+    UpdateBucketTimedOut() => FailureKind.timedOut,
+    UpdateBucketNotFound() => FailureKind.notFound,
+    UpdateBucketRejected() => FailureKind.rejected,
+    UpdateBucketMalformed() => FailureKind.malformed,
+    UpdateBucketForbidden() => FailureKind.forbidden,
+    UpdateBucketRateLimited() => FailureKind.rateLimited,
+    UpdateBucketServerError() => FailureKind.serverError,
+    UpdateBucketUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -383,7 +446,8 @@ final class UpdateBucketTimedOut extends UpdateBucketException
 }
 
 /// There is no bucket with this id.
-final class UpdateBucketNotFound extends UpdateBucketException {
+final class UpdateBucketNotFound extends UpdateBucketException
+    implements NotFoundFailure {
   /// Creates an [UpdateBucketNotFound].
   const UpdateBucketNotFound();
 
@@ -486,8 +550,22 @@ UpdateBucketException updateBucketExceptionOf(
 };
 
 /// The ways deleting a bucket can fail.
-sealed class DeleteBucketException implements Exception {
+sealed class DeleteBucketException implements ClientFailure {
   const DeleteBucketException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteBucketNoConnection() => FailureKind.noConnection,
+    DeleteBucketTimedOut() => FailureKind.timedOut,
+    DeleteBucketNotFound() => FailureKind.notFound,
+    DeleteBucketForbidden() => FailureKind.forbidden,
+    DeleteBucketRateLimited() => FailureKind.rateLimited,
+    DeleteBucketServerError() => FailureKind.serverError,
+    DeleteBucketUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -514,7 +592,8 @@ final class DeleteBucketTimedOut extends DeleteBucketException
 }
 
 /// There is no bucket with this id.
-final class DeleteBucketNotFound extends DeleteBucketException {
+final class DeleteBucketNotFound extends DeleteBucketException
+    implements NotFoundFailure {
   /// Creates a [DeleteBucketNotFound].
   const DeleteBucketNotFound();
 

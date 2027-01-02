@@ -390,8 +390,23 @@ DeleteExecutionException deleteExecutionExceptionOf(
 };
 
 /// The ways deleting an execution can fail.
-sealed class DeleteExecutionException implements Exception {
+sealed class DeleteExecutionException implements ClientFailure {
   const DeleteExecutionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteExecutionNoConnection() => FailureKind.noConnection,
+    DeleteExecutionTimedOut() => FailureKind.timedOut,
+    DeleteExecutionNotFound() => FailureKind.notFound,
+    DeleteExecutionRejected() => FailureKind.rejected,
+    DeleteExecutionForbidden() => FailureKind.forbidden,
+    DeleteExecutionRateLimited() => FailureKind.rateLimited,
+    DeleteExecutionServerError() => FailureKind.serverError,
+    DeleteExecutionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -417,7 +432,8 @@ final class DeleteExecutionTimedOut extends DeleteExecutionException
 }
 
 /// The function or its execution is not there.
-final class DeleteExecutionNotFound extends DeleteExecutionException {
+final class DeleteExecutionNotFound extends DeleteExecutionException
+    implements NotFoundFailure {
   /// Creates a [DeleteExecutionNotFound].
   const DeleteExecutionNotFound();
 

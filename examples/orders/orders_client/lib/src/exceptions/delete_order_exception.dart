@@ -12,7 +12,7 @@ part 'delete_order_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class DeleteOrderException
     with DeleteOrderExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const DeleteOrderException();
 
   /// Classifies an error thrown by the SDK call.
@@ -30,6 +30,21 @@ sealed class DeleteOrderException
           DeleteOrderServerError(code),
         _ => DeleteOrderUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteOrderNoConnection() => FailureKind.noConnection,
+    DeleteOrderTimedOut() => FailureKind.timedOut,
+    DeleteOrderNotFound() => FailureKind.notFound,
+    DeleteOrderRestricted() => FailureKind.conflict,
+    DeleteOrderForbidden() => FailureKind.forbidden,
+    DeleteOrderRateLimited() => FailureKind.rateLimited,
+    DeleteOrderServerError() => FailureKind.serverError,
+    DeleteOrderUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -59,7 +74,8 @@ class DeleteOrderTimedOut extends DeleteOrderException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteOrderNotFound extends DeleteOrderException
-    with DeleteOrderNotFoundMappable {
+    with DeleteOrderNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [DeleteOrderNotFound].
   const DeleteOrderNotFound();
 }

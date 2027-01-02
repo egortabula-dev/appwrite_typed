@@ -14,7 +14,7 @@ part 'get_or_create_order_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetOrCreateOrderException
     with GetOrCreateOrderExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetOrCreateOrderException();
 
   /// Classifies an error thrown by the SDK call.
@@ -38,6 +38,23 @@ sealed class GetOrCreateOrderException
       GetOrCreateOrderServerError(code),
     _ => GetOrCreateOrderUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetOrCreateOrderNoConnection() => FailureKind.noConnection,
+    GetOrCreateOrderTimedOut() => FailureKind.timedOut,
+    GetOrCreateOrderUniqueViolation() => FailureKind.alreadyExists,
+    GetOrCreateOrderAlreadyExists() => FailureKind.alreadyExists,
+    GetOrCreateOrderForbidden() => FailureKind.forbidden,
+    GetOrCreateOrderRejected() => FailureKind.rejected,
+    GetOrCreateOrderMalformedRow() => FailureKind.malformed,
+    GetOrCreateOrderRateLimited() => FailureKind.rateLimited,
+    GetOrCreateOrderServerError() => FailureKind.serverError,
+    GetOrCreateOrderUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -67,7 +84,8 @@ class GetOrCreateOrderTimedOut extends GetOrCreateOrderException
 /// is of another unique index, or the row with it is not readable.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrCreateOrderUniqueViolation extends GetOrCreateOrderException
-    with GetOrCreateOrderUniqueViolationMappable {
+    with GetOrCreateOrderUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates a [GetOrCreateOrderUniqueViolation].
   const GetOrCreateOrderUniqueViolation();
 }
@@ -77,7 +95,8 @@ class GetOrCreateOrderUniqueViolation extends GetOrCreateOrderException
 /// readable.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrCreateOrderAlreadyExists extends GetOrCreateOrderException
-    with GetOrCreateOrderAlreadyExistsMappable {
+    with GetOrCreateOrderAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates a [GetOrCreateOrderAlreadyExists].
   const GetOrCreateOrderAlreadyExists();
 }

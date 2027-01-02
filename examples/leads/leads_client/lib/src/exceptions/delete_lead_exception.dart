@@ -12,7 +12,7 @@ part 'delete_lead_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class DeleteLeadException
     with DeleteLeadExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const DeleteLeadException();
 
   /// Classifies an error thrown by the SDK call.
@@ -30,6 +30,21 @@ sealed class DeleteLeadException
           DeleteLeadServerError(code),
         _ => DeleteLeadUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteLeadNoConnection() => FailureKind.noConnection,
+    DeleteLeadTimedOut() => FailureKind.timedOut,
+    DeleteLeadNotFound() => FailureKind.notFound,
+    DeleteLeadRestricted() => FailureKind.conflict,
+    DeleteLeadForbidden() => FailureKind.forbidden,
+    DeleteLeadRateLimited() => FailureKind.rateLimited,
+    DeleteLeadServerError() => FailureKind.serverError,
+    DeleteLeadUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -59,7 +74,8 @@ class DeleteLeadTimedOut extends DeleteLeadException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteLeadNotFound extends DeleteLeadException
-    with DeleteLeadNotFoundMappable {
+    with DeleteLeadNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [DeleteLeadNotFound].
   const DeleteLeadNotFound();
 }

@@ -4,8 +4,23 @@ import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways reading a file token can fail.
-sealed class GetFileTokenException implements Exception {
+sealed class GetFileTokenException implements ClientFailure {
   const GetFileTokenException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetFileTokenNoConnection() => FailureKind.noConnection,
+    GetFileTokenTimedOut() => FailureKind.timedOut,
+    GetFileTokenNotFound() => FailureKind.notFound,
+    GetFileTokenMalformed() => FailureKind.malformed,
+    GetFileTokenForbidden() => FailureKind.forbidden,
+    GetFileTokenRateLimited() => FailureKind.rateLimited,
+    GetFileTokenServerError() => FailureKind.serverError,
+    GetFileTokenUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -32,7 +47,8 @@ final class GetFileTokenTimedOut extends GetFileTokenException
 }
 
 /// There is no token with this id.
-final class GetFileTokenNotFound extends GetFileTokenException {
+final class GetFileTokenNotFound extends GetFileTokenException
+    implements NotFoundFailure {
   /// Creates a [GetFileTokenNotFound].
   const GetFileTokenNotFound();
 
@@ -118,8 +134,23 @@ GetFileTokenException getFileTokenExceptionOf(
 };
 
 /// The ways reading the tokens of a file can fail.
-sealed class ListFileTokensException implements Exception {
+sealed class ListFileTokensException implements ClientFailure {
   const ListFileTokensException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListFileTokensNoConnection() => FailureKind.noConnection,
+    ListFileTokensTimedOut() => FailureKind.timedOut,
+    ListFileTokensNotFound() => FailureKind.notFound,
+    ListFileTokensRejected() => FailureKind.rejected,
+    ListFileTokensForbidden() => FailureKind.forbidden,
+    ListFileTokensRateLimited() => FailureKind.rateLimited,
+    ListFileTokensServerError() => FailureKind.serverError,
+    ListFileTokensUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -146,7 +177,8 @@ final class ListFileTokensTimedOut extends ListFileTokensException
 }
 
 /// There is no such file, or no such bucket.
-final class ListFileTokensNotFound extends ListFileTokensException {
+final class ListFileTokensNotFound extends ListFileTokensException
+    implements NotFoundFailure {
   /// Creates a [ListFileTokensNotFound].
   const ListFileTokensNotFound();
 
@@ -238,8 +270,24 @@ ListFileTokensException listFileTokensExceptionOf(
 };
 
 /// The ways making a file token can fail.
-sealed class CreateFileTokenException implements Exception {
+sealed class CreateFileTokenException implements ClientFailure {
   const CreateFileTokenException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateFileTokenNoConnection() => FailureKind.noConnection,
+    CreateFileTokenTimedOut() => FailureKind.timedOut,
+    CreateFileTokenNotFound() => FailureKind.notFound,
+    CreateFileTokenRejected() => FailureKind.rejected,
+    CreateFileTokenMalformed() => FailureKind.malformed,
+    CreateFileTokenForbidden() => FailureKind.forbidden,
+    CreateFileTokenRateLimited() => FailureKind.rateLimited,
+    CreateFileTokenServerError() => FailureKind.serverError,
+    CreateFileTokenUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -266,7 +314,8 @@ final class CreateFileTokenTimedOut extends CreateFileTokenException
 }
 
 /// There is no such file, or no such bucket.
-final class CreateFileTokenNotFound extends CreateFileTokenException {
+final class CreateFileTokenNotFound extends CreateFileTokenException
+    implements NotFoundFailure {
   /// Creates a [CreateFileTokenNotFound].
   const CreateFileTokenNotFound();
 
@@ -371,8 +420,24 @@ CreateFileTokenException createFileTokenExceptionOf(
 };
 
 /// The ways changing a file token can fail.
-sealed class UpdateFileTokenException implements Exception {
+sealed class UpdateFileTokenException implements ClientFailure {
   const UpdateFileTokenException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateFileTokenNoConnection() => FailureKind.noConnection,
+    UpdateFileTokenTimedOut() => FailureKind.timedOut,
+    UpdateFileTokenNotFound() => FailureKind.notFound,
+    UpdateFileTokenRejected() => FailureKind.rejected,
+    UpdateFileTokenMalformed() => FailureKind.malformed,
+    UpdateFileTokenForbidden() => FailureKind.forbidden,
+    UpdateFileTokenRateLimited() => FailureKind.rateLimited,
+    UpdateFileTokenServerError() => FailureKind.serverError,
+    UpdateFileTokenUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -399,7 +464,8 @@ final class UpdateFileTokenTimedOut extends UpdateFileTokenException
 }
 
 /// There is no token with this id.
-final class UpdateFileTokenNotFound extends UpdateFileTokenException {
+final class UpdateFileTokenNotFound extends UpdateFileTokenException
+    implements NotFoundFailure {
   /// Creates an [UpdateFileTokenNotFound].
   const UpdateFileTokenNotFound();
 
@@ -501,8 +567,22 @@ UpdateFileTokenException updateFileTokenExceptionOf(
 };
 
 /// The ways deleting a file token can fail.
-sealed class DeleteFileTokenException implements Exception {
+sealed class DeleteFileTokenException implements ClientFailure {
   const DeleteFileTokenException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteFileTokenNoConnection() => FailureKind.noConnection,
+    DeleteFileTokenTimedOut() => FailureKind.timedOut,
+    DeleteFileTokenNotFound() => FailureKind.notFound,
+    DeleteFileTokenForbidden() => FailureKind.forbidden,
+    DeleteFileTokenRateLimited() => FailureKind.rateLimited,
+    DeleteFileTokenServerError() => FailureKind.serverError,
+    DeleteFileTokenUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -529,7 +609,8 @@ final class DeleteFileTokenTimedOut extends DeleteFileTokenException
 }
 
 /// There is no token with this id.
-final class DeleteFileTokenNotFound extends DeleteFileTokenException {
+final class DeleteFileTokenNotFound extends DeleteFileTokenException
+    implements NotFoundFailure {
   /// Creates a [DeleteFileTokenNotFound].
   const DeleteFileTokenNotFound();
 

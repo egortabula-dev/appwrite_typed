@@ -4,7 +4,7 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways deactivating the account can fail.
-sealed class DeactivateAccountException implements Exception {
+sealed class DeactivateAccountException implements ClientFailure {
   const DeactivateAccountException();
 
   /// Classifies an error thrown by the SDK call.
@@ -22,6 +22,21 @@ sealed class DeactivateAccountException implements Exception {
       DeactivateAccountServerError(code),
     _ => DeactivateAccountUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeactivateAccountNoConnection() => FailureKind.noConnection,
+    DeactivateAccountTimedOut() => FailureKind.timedOut,
+    DeactivateAccountBlocked() => FailureKind.blocked,
+    DeactivateAccountMfaRequired() => FailureKind.mfaRequired,
+    DeactivateAccountNotSignedIn() => FailureKind.notSignedIn,
+    DeactivateAccountRateLimited() => FailureKind.rateLimited,
+    DeactivateAccountServerError() => FailureKind.serverError,
+    DeactivateAccountUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -121,7 +136,7 @@ final class DeactivateAccountUnexpected extends DeactivateAccountException
 }
 
 /// The ways reading one session of the account can fail.
-sealed class GetSessionException implements Exception {
+sealed class GetSessionException implements ClientFailure {
   const GetSessionException();
 
   /// Classifies an error thrown by the SDK call.
@@ -138,6 +153,23 @@ sealed class GetSessionException implements Exception {
           GetSessionServerError(code),
         _ => GetSessionUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetSessionNoConnection() => FailureKind.noConnection,
+    GetSessionTimedOut() => FailureKind.timedOut,
+    GetSessionBlocked() => FailureKind.blocked,
+    GetSessionMalformed() => FailureKind.malformed,
+    GetSessionMfaRequired() => FailureKind.mfaRequired,
+    GetSessionNotFound() => FailureKind.notFound,
+    GetSessionNotSignedIn() => FailureKind.notSignedIn,
+    GetSessionRateLimited() => FailureKind.rateLimited,
+    GetSessionServerError() => FailureKind.serverError,
+    GetSessionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -199,7 +231,8 @@ final class GetSessionMfaRequired extends GetSessionException {
 }
 
 /// The account has no session with this id.
-final class GetSessionNotFound extends GetSessionException {
+final class GetSessionNotFound extends GetSessionException
+    implements NotFoundFailure {
   /// Creates a [GetSessionNotFound].
   const GetSessionNotFound();
 
@@ -260,7 +293,7 @@ final class GetSessionUnexpected extends GetSessionException
 }
 
 /// The ways refreshing a session can fail.
-sealed class RefreshSessionException implements Exception {
+sealed class RefreshSessionException implements ClientFailure {
   const RefreshSessionException();
 
   /// Classifies an error thrown by the SDK call.
@@ -290,6 +323,25 @@ sealed class RefreshSessionException implements Exception {
       RefreshSessionServerError(code),
     _ => RefreshSessionUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    RefreshSessionNoConnection() => FailureKind.noConnection,
+    RefreshSessionTimedOut() => FailureKind.timedOut,
+    RefreshSessionBlocked() => FailureKind.blocked,
+    RefreshSessionMalformed() => FailureKind.malformed,
+    RefreshSessionMfaRequired() => FailureKind.mfaRequired,
+    RefreshSessionNotFound() => FailureKind.notFound,
+    RefreshSessionNotSignedIn() => FailureKind.notSignedIn,
+    RefreshSessionProviderFailed() => FailureKind.unavailable,
+    RefreshSessionRateLimited() => FailureKind.rateLimited,
+    RefreshSessionRejected() => FailureKind.rejected,
+    RefreshSessionServerError() => FailureKind.serverError,
+    RefreshSessionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -351,7 +403,8 @@ final class RefreshSessionMfaRequired extends RefreshSessionException {
 }
 
 /// The account has no session with this id.
-final class RefreshSessionNotFound extends RefreshSessionException {
+final class RefreshSessionNotFound extends RefreshSessionException
+    implements NotFoundFailure {
   /// Creates a [RefreshSessionNotFound].
   const RefreshSessionNotFound();
 
@@ -437,7 +490,7 @@ final class RefreshSessionUnexpected extends RefreshSessionException
 }
 
 /// The ways registering, updating or removing a push target can fail.
-sealed class PushTargetException implements Exception {
+sealed class PushTargetException implements ClientFailure {
   const PushTargetException();
 
   /// Classifies an error thrown by the SDK call.
@@ -458,6 +511,25 @@ sealed class PushTargetException implements Exception {
           PushTargetServerError(code),
         _ => PushTargetUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    PushTargetNoConnection() => FailureKind.noConnection,
+    PushTargetTimedOut() => FailureKind.timedOut,
+    PushTargetAlreadyExists() => FailureKind.alreadyExists,
+    PushTargetBlocked() => FailureKind.blocked,
+    PushTargetMalformed() => FailureKind.malformed,
+    PushTargetMfaRequired() => FailureKind.mfaRequired,
+    PushTargetNotFound() => FailureKind.notFound,
+    PushTargetNotSignedIn() => FailureKind.notSignedIn,
+    PushTargetRateLimited() => FailureKind.rateLimited,
+    PushTargetRejected() => FailureKind.rejected,
+    PushTargetServerError() => FailureKind.serverError,
+    PushTargetUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -485,7 +557,8 @@ final class PushTargetTimedOut extends PushTargetException
 }
 
 /// A push target with this id exists already.
-final class PushTargetAlreadyExists extends PushTargetException {
+final class PushTargetAlreadyExists extends PushTargetException
+    implements AlreadyExistsFailure {
   /// Creates a [PushTargetAlreadyExists].
   const PushTargetAlreadyExists();
 
@@ -528,7 +601,8 @@ final class PushTargetMfaRequired extends PushTargetException {
 }
 
 /// The account has no push target with this id.
-final class PushTargetNotFound extends PushTargetException {
+final class PushTargetNotFound extends PushTargetException
+    implements NotFoundFailure {
   /// Creates a [PushTargetNotFound].
   const PushTargetNotFound();
 

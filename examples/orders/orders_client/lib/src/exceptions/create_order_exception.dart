@@ -13,7 +13,7 @@ part 'create_order_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class CreateOrderException
     with CreateOrderExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const CreateOrderException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,23 @@ sealed class CreateOrderException
           CreateOrderServerError(code),
         _ => CreateOrderUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateOrderNoConnection() => FailureKind.noConnection,
+    CreateOrderTimedOut() => FailureKind.timedOut,
+    CreateOrderUniqueViolation() => FailureKind.alreadyExists,
+    CreateOrderAlreadyExists() => FailureKind.alreadyExists,
+    CreateOrderForbidden() => FailureKind.forbidden,
+    CreateOrderRejected() => FailureKind.rejected,
+    CreateOrderMalformedRow() => FailureKind.malformed,
+    CreateOrderRateLimited() => FailureKind.rateLimited,
+    CreateOrderServerError() => FailureKind.serverError,
+    CreateOrderUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -62,7 +79,8 @@ class CreateOrderTimedOut extends CreateOrderException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateOrderUniqueViolation extends CreateOrderException
-    with CreateOrderUniqueViolationMappable {
+    with CreateOrderUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateOrderUniqueViolation].
   const CreateOrderUniqueViolation();
 }
@@ -70,7 +88,8 @@ class CreateOrderUniqueViolation extends CreateOrderException
 /// A row with the requested id already exists.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateOrderAlreadyExists extends CreateOrderException
-    with CreateOrderAlreadyExistsMappable {
+    with CreateOrderAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateOrderAlreadyExists].
   const CreateOrderAlreadyExists();
 }

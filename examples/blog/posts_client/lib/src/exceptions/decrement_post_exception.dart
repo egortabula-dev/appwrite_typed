@@ -13,7 +13,7 @@ part 'decrement_post_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class DecrementPostException
     with DecrementPostExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const DecrementPostException();
 
   /// Classifies an error thrown by the SDK call.
@@ -37,6 +37,23 @@ sealed class DecrementPostException
     ),
     _ => DecrementPostUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DecrementPostNoConnection() => FailureKind.noConnection,
+    DecrementPostTimedOut() => FailureKind.timedOut,
+    DecrementPostNotFound() => FailureKind.notFound,
+    DecrementPostLimitReached() => FailureKind.conflict,
+    DecrementPostForbidden() => FailureKind.forbidden,
+    DecrementPostRejected() => FailureKind.rejected,
+    DecrementPostMalformedRow() => FailureKind.malformed,
+    DecrementPostRateLimited() => FailureKind.rateLimited,
+    DecrementPostServerError() => FailureKind.serverError,
+    DecrementPostUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -66,7 +83,8 @@ class DecrementPostTimedOut extends DecrementPostException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementPostNotFound extends DecrementPostException
-    with DecrementPostNotFoundMappable {
+    with DecrementPostNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [DecrementPostNotFound].
   const DecrementPostNotFound();
 }

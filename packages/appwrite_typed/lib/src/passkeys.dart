@@ -27,7 +27,7 @@ final class PasskeyCeremonyCancelled implements Exception {
 
 /// The ways reading, adding, renaming or removing a passkey of the account
 /// can fail.
-sealed class PasskeyException implements Exception {
+sealed class PasskeyException implements ClientFailure {
   const PasskeyException();
 
   /// Classifies an error thrown by the SDK call.
@@ -63,6 +63,29 @@ sealed class PasskeyException implements Exception {
         ),
         _ => PasskeyUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    PasskeyNoConnection() => FailureKind.noConnection,
+    PasskeyTimedOut() => FailureKind.timedOut,
+    PasskeyCancelled() => FailureKind.cancelled,
+    PasskeyDisabled() => FailureKind.unavailable,
+    PasskeyReauthenticationRequired() => FailureKind.conflict,
+    PasskeyNotFound() => FailureKind.notFound,
+    PasskeyAlreadyExists() => FailureKind.alreadyExists,
+    PasskeyLimitReached() => FailureKind.conflict,
+    PasskeyInvalid() => FailureKind.rejected,
+    PasskeyMfaRequired() => FailureKind.mfaRequired,
+    PasskeyMalformed() => FailureKind.malformed,
+    PasskeyNotSignedIn() => FailureKind.notSignedIn,
+    PasskeyRateLimited() => FailureKind.rateLimited,
+    PasskeyRejected() => FailureKind.rejected,
+    PasskeyServerError() => FailureKind.serverError,
+    PasskeyUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -121,7 +144,8 @@ final class PasskeyReauthenticationRequired extends PasskeyException {
 
 /// The account has no passkey with this id, or its registration was not
 /// finished.
-final class PasskeyNotFound extends PasskeyException {
+final class PasskeyNotFound extends PasskeyException
+    implements NotFoundFailure {
   /// Creates a [PasskeyNotFound].
   const PasskeyNotFound();
 
@@ -130,7 +154,8 @@ final class PasskeyNotFound extends PasskeyException {
 }
 
 /// The passkey is registered in the project already, or the id is taken.
-final class PasskeyAlreadyExists extends PasskeyException {
+final class PasskeyAlreadyExists extends PasskeyException
+    implements AlreadyExistsFailure {
   /// Creates a [PasskeyAlreadyExists].
   const PasskeyAlreadyExists();
 

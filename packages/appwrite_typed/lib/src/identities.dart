@@ -3,7 +3,7 @@ import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 
 /// The ways listing the identities of the account can fail.
-sealed class GetIdentitiesException implements Exception {
+sealed class GetIdentitiesException implements ClientFailure {
   const GetIdentitiesException();
 
   /// Classifies an error thrown by the SDK call.
@@ -22,6 +22,22 @@ sealed class GetIdentitiesException implements Exception {
     ),
     _ => GetIdentitiesUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetIdentitiesNoConnection() => FailureKind.noConnection,
+    GetIdentitiesTimedOut() => FailureKind.timedOut,
+    GetIdentitiesBlocked() => FailureKind.blocked,
+    GetIdentitiesMalformedIdentity() => FailureKind.malformed,
+    GetIdentitiesMfaRequired() => FailureKind.mfaRequired,
+    GetIdentitiesNotSignedIn() => FailureKind.notSignedIn,
+    GetIdentitiesRateLimited() => FailureKind.rateLimited,
+    GetIdentitiesServerError() => FailureKind.serverError,
+    GetIdentitiesUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -134,7 +150,7 @@ final class GetIdentitiesUnexpected extends GetIdentitiesException
 }
 
 /// The ways removing an identity of the account can fail.
-sealed class RemoveIdentityException implements Exception {
+sealed class RemoveIdentityException implements ClientFailure {
   const RemoveIdentityException();
 
   /// Classifies an error thrown by the SDK call.
@@ -153,6 +169,22 @@ sealed class RemoveIdentityException implements Exception {
       RemoveIdentityServerError(code),
     _ => RemoveIdentityUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    RemoveIdentityNoConnection() => FailureKind.noConnection,
+    RemoveIdentityTimedOut() => FailureKind.timedOut,
+    RemoveIdentityBlocked() => FailureKind.blocked,
+    RemoveIdentityMfaRequired() => FailureKind.mfaRequired,
+    RemoveIdentityNotFound() => FailureKind.notFound,
+    RemoveIdentityNotSignedIn() => FailureKind.notSignedIn,
+    RemoveIdentityRateLimited() => FailureKind.rateLimited,
+    RemoveIdentityServerError() => FailureKind.serverError,
+    RemoveIdentityUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -199,7 +231,8 @@ final class RemoveIdentityMfaRequired extends RemoveIdentityException {
 }
 
 /// The account has no identity with this id.
-final class RemoveIdentityNotFound extends RemoveIdentityException {
+final class RemoveIdentityNotFound extends RemoveIdentityException
+    implements NotFoundFailure {
   /// Creates a [RemoveIdentityNotFound].
   const RemoveIdentityNotFound();
 

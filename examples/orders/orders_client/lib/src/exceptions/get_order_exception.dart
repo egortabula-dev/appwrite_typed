@@ -12,7 +12,7 @@ part 'get_order_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetOrderException
     with GetOrderExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetOrderException();
 
   /// Classifies an error thrown by the SDK call.
@@ -27,6 +27,21 @@ sealed class GetOrderException
         ),
         _ => GetOrderUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetOrderNoConnection() => FailureKind.noConnection,
+    GetOrderTimedOut() => FailureKind.timedOut,
+    GetOrderNotFound() => FailureKind.notFound,
+    GetOrderForbidden() => FailureKind.forbidden,
+    GetOrderMalformedRow() => FailureKind.malformed,
+    GetOrderRateLimited() => FailureKind.rateLimited,
+    GetOrderServerError() => FailureKind.serverError,
+    GetOrderUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -55,7 +70,9 @@ class GetOrderTimedOut extends GetOrderException
 /// can have, too long or with a character an id may not hold, is not found
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetOrderNotFound extends GetOrderException with GetOrderNotFoundMappable {
+class GetOrderNotFound extends GetOrderException
+    with GetOrderNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetOrderNotFound].
   const GetOrderNotFound();
 }

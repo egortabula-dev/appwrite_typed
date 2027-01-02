@@ -4,8 +4,23 @@ import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways reading a team, its preferences or one of its members can fail.
-sealed class GetProjectTeamException implements Exception {
+sealed class GetProjectTeamException implements ClientFailure {
   const GetProjectTeamException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetProjectTeamNoConnection() => FailureKind.noConnection,
+    GetProjectTeamTimedOut() => FailureKind.timedOut,
+    GetProjectTeamNotFound() => FailureKind.notFound,
+    GetProjectTeamMalformed() => FailureKind.malformed,
+    GetProjectTeamForbidden() => FailureKind.forbidden,
+    GetProjectTeamRateLimited() => FailureKind.rateLimited,
+    GetProjectTeamServerError() => FailureKind.serverError,
+    GetProjectTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -32,7 +47,8 @@ final class GetProjectTeamTimedOut extends GetProjectTeamException
 }
 
 /// There is no team with this id, or no member with this id in it.
-final class GetProjectTeamNotFound extends GetProjectTeamException {
+final class GetProjectTeamNotFound extends GetProjectTeamException
+    implements NotFoundFailure {
   /// Creates a [GetProjectTeamNotFound].
   const GetProjectTeamNotFound();
 
@@ -121,8 +137,23 @@ GetProjectTeamException getProjectTeamExceptionOf(
 };
 
 /// The ways reading a page of teams or of the members of one can fail.
-sealed class ListProjectTeamsException implements Exception {
+sealed class ListProjectTeamsException implements ClientFailure {
   const ListProjectTeamsException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListProjectTeamsNoConnection() => FailureKind.noConnection,
+    ListProjectTeamsTimedOut() => FailureKind.timedOut,
+    ListProjectTeamsNotFound() => FailureKind.notFound,
+    ListProjectTeamsRejected() => FailureKind.rejected,
+    ListProjectTeamsForbidden() => FailureKind.forbidden,
+    ListProjectTeamsRateLimited() => FailureKind.rateLimited,
+    ListProjectTeamsServerError() => FailureKind.serverError,
+    ListProjectTeamsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -149,7 +180,8 @@ final class ListProjectTeamsTimedOut extends ListProjectTeamsException
 }
 
 /// There is no team with this id.
-final class ListProjectTeamsNotFound extends ListProjectTeamsException {
+final class ListProjectTeamsNotFound extends ListProjectTeamsException
+    implements NotFoundFailure {
   /// Creates a [ListProjectTeamsNotFound].
   const ListProjectTeamsNotFound();
 
@@ -237,8 +269,24 @@ ListProjectTeamsException listProjectTeamsExceptionOf(
 };
 
 /// The ways making a team can fail.
-sealed class CreateProjectTeamException implements Exception {
+sealed class CreateProjectTeamException implements ClientFailure {
   const CreateProjectTeamException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateProjectTeamNoConnection() => FailureKind.noConnection,
+    CreateProjectTeamTimedOut() => FailureKind.timedOut,
+    CreateProjectTeamAlreadyExists() => FailureKind.alreadyExists,
+    CreateProjectTeamRejected() => FailureKind.rejected,
+    CreateProjectTeamMalformed() => FailureKind.malformed,
+    CreateProjectTeamForbidden() => FailureKind.forbidden,
+    CreateProjectTeamRateLimited() => FailureKind.rateLimited,
+    CreateProjectTeamServerError() => FailureKind.serverError,
+    CreateProjectTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -265,7 +313,8 @@ final class CreateProjectTeamTimedOut extends CreateProjectTeamException
 }
 
 /// A team with this id already exists.
-final class CreateProjectTeamAlreadyExists extends CreateProjectTeamException {
+final class CreateProjectTeamAlreadyExists extends CreateProjectTeamException
+    implements AlreadyExistsFailure {
   /// Creates a [CreateProjectTeamAlreadyExists].
   const CreateProjectTeamAlreadyExists();
 
@@ -367,8 +416,24 @@ CreateProjectTeamException createProjectTeamExceptionOf(
 };
 
 /// The ways changing a team: its name, its preferences or the roles of a member can fail.
-sealed class UpdateProjectTeamException implements Exception {
+sealed class UpdateProjectTeamException implements ClientFailure {
   const UpdateProjectTeamException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateProjectTeamNoConnection() => FailureKind.noConnection,
+    UpdateProjectTeamTimedOut() => FailureKind.timedOut,
+    UpdateProjectTeamNotFound() => FailureKind.notFound,
+    UpdateProjectTeamRejected() => FailureKind.rejected,
+    UpdateProjectTeamMalformed() => FailureKind.malformed,
+    UpdateProjectTeamForbidden() => FailureKind.forbidden,
+    UpdateProjectTeamRateLimited() => FailureKind.rateLimited,
+    UpdateProjectTeamServerError() => FailureKind.serverError,
+    UpdateProjectTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -395,7 +460,8 @@ final class UpdateProjectTeamTimedOut extends UpdateProjectTeamException
 }
 
 /// There is no team with this id, or no member with this id in it.
-final class UpdateProjectTeamNotFound extends UpdateProjectTeamException {
+final class UpdateProjectTeamNotFound extends UpdateProjectTeamException
+    implements NotFoundFailure {
   /// Creates an [UpdateProjectTeamNotFound].
   const UpdateProjectTeamNotFound();
 
@@ -499,8 +565,22 @@ UpdateProjectTeamException updateProjectTeamExceptionOf(
 };
 
 /// The ways deleting a team or removing a member can fail.
-sealed class DeleteProjectTeamException implements Exception {
+sealed class DeleteProjectTeamException implements ClientFailure {
   const DeleteProjectTeamException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteProjectTeamNoConnection() => FailureKind.noConnection,
+    DeleteProjectTeamTimedOut() => FailureKind.timedOut,
+    DeleteProjectTeamNotFound() => FailureKind.notFound,
+    DeleteProjectTeamForbidden() => FailureKind.forbidden,
+    DeleteProjectTeamRateLimited() => FailureKind.rateLimited,
+    DeleteProjectTeamServerError() => FailureKind.serverError,
+    DeleteProjectTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -527,7 +607,8 @@ final class DeleteProjectTeamTimedOut extends DeleteProjectTeamException
 }
 
 /// There is no team with this id, or no member with this id in it.
-final class DeleteProjectTeamNotFound extends DeleteProjectTeamException {
+final class DeleteProjectTeamNotFound extends DeleteProjectTeamException
+    implements NotFoundFailure {
   /// Creates a [DeleteProjectTeamNotFound].
   const DeleteProjectTeamNotFound();
 
@@ -602,8 +683,25 @@ DeleteProjectTeamException deleteProjectTeamExceptionOf(
 };
 
 /// The ways adding a member to a team can fail.
-sealed class AddTeamMemberException implements Exception {
+sealed class AddTeamMemberException implements ClientFailure {
   const AddTeamMemberException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    AddTeamMemberNoConnection() => FailureKind.noConnection,
+    AddTeamMemberTimedOut() => FailureKind.timedOut,
+    AddTeamMemberNotFound() => FailureKind.notFound,
+    AddTeamMemberAlreadyMember() => FailureKind.alreadyExists,
+    AddTeamMemberRejected() => FailureKind.rejected,
+    AddTeamMemberMalformed() => FailureKind.malformed,
+    AddTeamMemberForbidden() => FailureKind.forbidden,
+    AddTeamMemberRateLimited() => FailureKind.rateLimited,
+    AddTeamMemberServerError() => FailureKind.serverError,
+    AddTeamMemberUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -630,7 +728,8 @@ final class AddTeamMemberTimedOut extends AddTeamMemberException
 }
 
 /// There is no team with this id, or no user with the id given.
-final class AddTeamMemberNotFound extends AddTeamMemberException {
+final class AddTeamMemberNotFound extends AddTeamMemberException
+    implements NotFoundFailure {
   /// Creates an [AddTeamMemberNotFound].
   const AddTeamMemberNotFound();
 
@@ -639,7 +738,8 @@ final class AddTeamMemberNotFound extends AddTeamMemberException {
 }
 
 /// The user is a member of the team already.
-final class AddTeamMemberAlreadyMember extends AddTeamMemberException {
+final class AddTeamMemberAlreadyMember extends AddTeamMemberException
+    implements AlreadyExistsFailure {
   /// Creates an [AddTeamMemberAlreadyMember].
   const AddTeamMemberAlreadyMember();
 
@@ -746,8 +846,27 @@ AddTeamMemberException addTeamMemberExceptionOf(
 };
 
 /// The ways accepting an invitation to a team for its user can fail.
-sealed class ConfirmTeamMembershipException implements Exception {
+sealed class ConfirmTeamMembershipException implements ClientFailure {
   const ConfirmTeamMembershipException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ConfirmTeamMembershipNoConnection() => FailureKind.noConnection,
+    ConfirmTeamMembershipTimedOut() => FailureKind.timedOut,
+    ConfirmTeamMembershipNotFound() => FailureKind.notFound,
+    ConfirmTeamMembershipInvalidSecret() => FailureKind.rejected,
+    ConfirmTeamMembershipAlreadyConfirmed() => FailureKind.conflict,
+    ConfirmTeamMembershipWrongUser() => FailureKind.rejected,
+    ConfirmTeamMembershipRejected() => FailureKind.rejected,
+    ConfirmTeamMembershipMalformed() => FailureKind.malformed,
+    ConfirmTeamMembershipForbidden() => FailureKind.forbidden,
+    ConfirmTeamMembershipRateLimited() => FailureKind.rateLimited,
+    ConfirmTeamMembershipServerError() => FailureKind.serverError,
+    ConfirmTeamMembershipUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -775,8 +894,8 @@ final class ConfirmTeamMembershipTimedOut extends ConfirmTeamMembershipException
 }
 
 /// There is no such team, membership or user.
-final class ConfirmTeamMembershipNotFound
-    extends ConfirmTeamMembershipException {
+final class ConfirmTeamMembershipNotFound extends ConfirmTeamMembershipException
+    implements NotFoundFailure {
   /// Creates a [ConfirmTeamMembershipNotFound].
   const ConfirmTeamMembershipNotFound();
 

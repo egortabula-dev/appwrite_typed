@@ -467,8 +467,21 @@ final class LocaleReader {
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetLocaleException implements Exception {
+sealed class GetLocaleException implements ClientFailure {
   const GetLocaleException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetLocaleNoConnection() => FailureKind.noConnection,
+    GetLocaleTimedOut() => FailureKind.timedOut,
+    GetLocaleForbidden() => FailureKind.forbidden,
+    GetLocaleRateLimited() => FailureKind.rateLimited,
+    GetLocaleServerError() => FailureKind.serverError,
+    GetLocaleUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken

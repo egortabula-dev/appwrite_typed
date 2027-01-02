@@ -8,7 +8,7 @@ import 'package:reports_function/src/generated/models/models.dart';
 
 /// The ways `getReport`, `GET /reports/$reportId` of the function `reports`,
 /// can fail.
-sealed class GetReportException implements Exception {
+sealed class GetReportException implements ClientFailure {
   const GetReportException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -49,10 +49,30 @@ sealed class GetReportException implements Exception {
 
   static Report _output(Object? json) =>
       Report.fromMap(json! as Map<String, dynamic>);
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetReportNotFound() => FailureKind.notFound,
+    GetReportNoConnection() => FailureKind.noConnection,
+    GetReportTimedOut() => FailureKind.timedOut,
+    GetReportUnavailable() => FailureKind.unavailable,
+    GetReportForbidden() => FailureKind.forbidden,
+    GetReportRateLimited() => FailureKind.rateLimited,
+    GetReportRejected() => FailureKind.rejected,
+    GetReportServerError() => FailureKind.serverError,
+    GetReportDidNotFinish() => FailureKind.serverError,
+    GetReportUnknownStatus() => FailureKind.malformed,
+    GetReportMalformed() => FailureKind.malformed,
+    GetReportUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The function refused with the status 404.
-final class GetReportNotFound extends GetReportException {
+final class GetReportNotFound extends GetReportException
+    implements NotFoundFailure {
   /// Creates a [GetReportNotFound].
   const GetReportNotFound();
 

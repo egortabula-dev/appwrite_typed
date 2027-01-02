@@ -16,7 +16,7 @@ part 'get_orders_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetOrdersException
     with GetOrdersExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetOrdersException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,22 @@ sealed class GetOrdersException
         ),
         _ => GetOrdersUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetOrdersNoConnection() => FailureKind.noConnection,
+    GetOrdersTimedOut() => FailureKind.timedOut,
+    GetOrdersForbidden() => FailureKind.forbidden,
+    GetOrdersCursorNotFound() => FailureKind.notFound,
+    GetOrdersRejected() => FailureKind.rejected,
+    GetOrdersMalformedRow() => FailureKind.malformed,
+    GetOrdersRateLimited() => FailureKind.rateLimited,
+    GetOrdersServerError() => FailureKind.serverError,
+    GetOrdersUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -71,7 +87,8 @@ class GetOrdersForbidden extends GetOrdersException
 /// The row the cursor points at no longer exists: restart the paging.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetOrdersCursorNotFound extends GetOrdersException
-    with GetOrdersCursorNotFoundMappable {
+    with GetOrdersCursorNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetOrdersCursorNotFound].
   const GetOrdersCursorNotFound();
 }

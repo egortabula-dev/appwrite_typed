@@ -102,7 +102,7 @@ final class RowEventsMissed<I, D> extends RowEvent<I, D> {
 ///
 /// These arrive as values of the stream: the stream itself never emits an
 /// error.
-sealed class WatchException implements Exception {
+sealed class WatchException implements ClientFailure {
   const WatchException();
 
   /// Classifies an error of the realtime connection.
@@ -116,6 +116,20 @@ sealed class WatchException implements Exception {
         _ when isLostConnection(error) => const WatchNoConnection(),
         _ => WatchUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    WatchNoConnection() => FailureKind.noConnection,
+    WatchReadFailed(:final cause) =>
+      cause is ClientFailure ? cause.kind : FailureKind.unexpected,
+    WatchMalformed() => FailureKind.malformed,
+    WatchUnknownEvent() => FailureKind.malformed,
+    WatchRejected() => FailureKind.rejected,
+    WatchUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The realtime connection is lost, or could not be made. Events do not

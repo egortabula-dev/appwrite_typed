@@ -8,7 +8,7 @@ import 'package:reports_client/src/models/models.dart';
 
 /// The ways `followLines`, `GET /reports/$reportId/lines` of the function `reports`,
 /// can fail.
-sealed class FollowLinesException implements Exception {
+sealed class FollowLinesException implements ClientFailure {
   const FollowLinesException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -63,10 +63,30 @@ sealed class FollowLinesException implements Exception {
 
   static ReportLine _output(Object? json) =>
       ReportLine.fromMap(json! as Map<String, dynamic>);
+
+  @override
+  FailureKind get kind => switch (this) {
+    FollowLinesNotFound() => FailureKind.notFound,
+    FollowLinesNoConnection() => FailureKind.noConnection,
+    FollowLinesTimedOut() => FailureKind.timedOut,
+    FollowLinesUnavailable() => FailureKind.unavailable,
+    FollowLinesForbidden() => FailureKind.forbidden,
+    FollowLinesRateLimited() => FailureKind.rateLimited,
+    FollowLinesRejected() => FailureKind.rejected,
+    FollowLinesServerError() => FailureKind.serverError,
+    FollowLinesDidNotFinish() => FailureKind.serverError,
+    FollowLinesUnknownStatus() => FailureKind.malformed,
+    FollowLinesMalformed() => FailureKind.malformed,
+    FollowLinesUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The function refused with the status 404.
-final class FollowLinesNotFound extends FollowLinesException {
+final class FollowLinesNotFound extends FollowLinesException
+    implements NotFoundFailure {
   /// Creates a [FollowLinesNotFound].
   const FollowLinesNotFound();
 

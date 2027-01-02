@@ -19,7 +19,7 @@ enum PasswordProblem {
 
 /// The ways reading the signed-in account can fail. Nobody being signed in is
 /// not one of them: that is an answer, not a failure.
-sealed class GetAuthUserException implements Exception {
+sealed class GetAuthUserException implements ClientFailure {
   const GetAuthUserException();
 
   /// Classifies an error thrown by the SDK call.
@@ -34,6 +34,21 @@ sealed class GetAuthUserException implements Exception {
           GetAuthUserServerError(code),
         _ => GetAuthUserUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetAuthUserNoConnection() => FailureKind.noConnection,
+    GetAuthUserTimedOut() => FailureKind.timedOut,
+    GetAuthUserMfaRequired() => FailureKind.mfaRequired,
+    GetAuthUserBlocked() => FailureKind.blocked,
+    GetAuthUserMalformedUser() => FailureKind.malformed,
+    GetAuthUserRateLimited() => FailureKind.rateLimited,
+    GetAuthUserServerError() => FailureKind.serverError,
+    GetAuthUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -140,7 +155,7 @@ final class GetAuthUserUnexpected extends GetAuthUserException
 }
 
 /// The ways creating an account can fail.
-sealed class SignUpException implements Exception {
+sealed class SignUpException implements ClientFailure {
   const SignUpException();
 
   /// Classifies an error thrown by the SDK call.
@@ -168,6 +183,25 @@ sealed class SignUpException implements Exception {
         ),
         _ => SignUpUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    SignUpNoConnection() => FailureKind.noConnection,
+    SignUpTimedOut() => FailureKind.timedOut,
+    SignUpUserLimitReached() => FailureKind.unavailable,
+    SignUpMethodDisabled() => FailureKind.unavailable,
+    SignUpWeakPassword() => FailureKind.rejected,
+    SignUpAlreadyExists() => FailureKind.alreadyExists,
+    SignUpInvalidPassword() => FailureKind.rejected,
+    SignUpMalformedUser() => FailureKind.malformed,
+    SignUpRateLimited() => FailureKind.rateLimited,
+    SignUpRejected() => FailureKind.rejected,
+    SignUpServerError() => FailureKind.serverError,
+    SignUpUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -226,7 +260,8 @@ final class SignUpWeakPassword extends SignUpException {
 
 /// An account with this email, or with this id, already exists. The server
 /// does not say which of the two is taken.
-final class SignUpAlreadyExists extends SignUpException {
+final class SignUpAlreadyExists extends SignUpException
+    implements AlreadyExistsFailure {
   /// Creates a [SignUpAlreadyExists].
   const SignUpAlreadyExists();
 
@@ -314,7 +349,7 @@ final class SignUpUnexpected extends SignUpException
 }
 
 /// The ways signing in can fail.
-sealed class SignInException implements Exception {
+sealed class SignInException implements ClientFailure {
   const SignInException();
 
   /// Classifies an error thrown by the SDK call.
@@ -359,6 +394,36 @@ sealed class SignInException implements Exception {
     ),
     AppwriteException(serverErrorCode: final code?) => SignInServerError(code),
     _ => SignInUnexpected(error, stackTrace),
+  };
+
+  @override
+  FailureKind get kind => switch (this) {
+    SignInNoConnection() => FailureKind.noConnection,
+    SignInTimedOut() => FailureKind.timedOut,
+    SignInMfaRequired() => FailureKind.mfaRequired,
+    SignInProviderDisabled() => FailureKind.unavailable,
+    SignInCancelled() => FailureKind.cancelled,
+    SignInProviderFailed() => FailureKind.unavailable,
+    SignInAccountExists() => FailureKind.alreadyExists,
+    SignInInvalidToken() => FailureKind.rejected,
+    SignInUserLimitReached() => FailureKind.unavailable,
+    SignInMethodDisabled() => FailureKind.unavailable,
+    SignInPasswordResetRequired() => FailureKind.conflict,
+    SignInInvalidCredentials() => FailureKind.rejected,
+    SignInBlocked() => FailureKind.blocked,
+    SignInAlreadySignedIn() => FailureKind.conflict,
+    SignInMalformedUser() => FailureKind.malformed,
+    SignInRateLimited() => FailureKind.rateLimited,
+    SignInRejected() => FailureKind.rejected,
+    SignInServerError() => FailureKind.serverError,
+    SignInUnexpected() => FailureKind.unexpected,
+  };
+
+  // These answer the read of the account, which follows the write.
+  @override
+  bool get mayHaveBeenApplied => switch (this) {
+    SignInMfaRequired() => true,
+    _ => kind.canFollowAppliedWrite,
   };
 }
 
@@ -438,7 +503,8 @@ final class SignInProviderFailed extends SignInException {
 
 /// The email of the provider account belongs to an account of the project
 /// that is not linked to this provider.
-final class SignInAccountExists extends SignInException {
+final class SignInAccountExists extends SignInException
+    implements AlreadyExistsFailure {
   /// Creates a [SignInAccountExists].
   const SignInAccountExists();
 
@@ -585,7 +651,7 @@ final class SignInUnexpected extends SignInException
 }
 
 /// The ways signing out, or ending another session, can fail.
-sealed class SignOutException implements Exception {
+sealed class SignOutException implements ClientFailure {
   const SignOutException();
 
   /// Classifies an error thrown by the SDK call.
@@ -601,6 +667,21 @@ sealed class SignOutException implements Exception {
         ),
         _ => SignOutUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    SignOutNoConnection() => FailureKind.noConnection,
+    SignOutTimedOut() => FailureKind.timedOut,
+    SignOutBlocked() => FailureKind.blocked,
+    SignOutNotFound() => FailureKind.notFound,
+    SignOutNotSignedIn() => FailureKind.notSignedIn,
+    SignOutRateLimited() => FailureKind.rateLimited,
+    SignOutServerError() => FailureKind.serverError,
+    SignOutUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -637,7 +718,8 @@ final class SignOutBlocked extends SignOutException implements BlockedFailure {
 }
 
 /// There is no such session.
-final class SignOutNotFound extends SignOutException {
+final class SignOutNotFound extends SignOutException
+    implements NotFoundFailure {
   /// Creates a [SignOutNotFound].
   const SignOutNotFound();
 
@@ -698,7 +780,7 @@ final class SignOutUnexpected extends SignOutException
 }
 
 /// The ways listing the sessions of the account can fail.
-sealed class GetSessionsException implements Exception {
+sealed class GetSessionsException implements ClientFailure {
   const GetSessionsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -712,6 +794,21 @@ sealed class GetSessionsException implements Exception {
           GetSessionsServerError(code),
         _ => GetSessionsUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetSessionsNoConnection() => FailureKind.noConnection,
+    GetSessionsTimedOut() => FailureKind.timedOut,
+    GetSessionsBlocked() => FailureKind.blocked,
+    GetSessionsMalformedSession() => FailureKind.malformed,
+    GetSessionsNotSignedIn() => FailureKind.notSignedIn,
+    GetSessionsRateLimited() => FailureKind.rateLimited,
+    GetSessionsServerError() => FailureKind.serverError,
+    GetSessionsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -816,7 +913,7 @@ final class GetSessionsUnexpected extends GetSessionsException
 
 /// The ways changing the name, the email, the password or the preferences of
 /// the account can fail.
-sealed class UpdateAuthUserException implements Exception {
+sealed class UpdateAuthUserException implements ClientFailure {
   const UpdateAuthUserException();
 
   /// Classifies an error thrown by the SDK call.
@@ -844,6 +941,26 @@ sealed class UpdateAuthUserException implements Exception {
       UpdateAuthUserServerError(code),
     _ => UpdateAuthUserUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateAuthUserNoConnection() => FailureKind.noConnection,
+    UpdateAuthUserTimedOut() => FailureKind.timedOut,
+    UpdateAuthUserWeakPassword() => FailureKind.rejected,
+    UpdateAuthUserWrongPassword() => FailureKind.rejected,
+    UpdateAuthUserBlocked() => FailureKind.blocked,
+    UpdateAuthUserAlreadyExists() => FailureKind.alreadyExists,
+    UpdateAuthUserInvalidPassword() => FailureKind.rejected,
+    UpdateAuthUserMalformedUser() => FailureKind.malformed,
+    UpdateAuthUserNotSignedIn() => FailureKind.notSignedIn,
+    UpdateAuthUserRateLimited() => FailureKind.rateLimited,
+    UpdateAuthUserRejected() => FailureKind.rejected,
+    UpdateAuthUserServerError() => FailureKind.serverError,
+    UpdateAuthUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -904,7 +1021,8 @@ final class UpdateAuthUserBlocked extends UpdateAuthUserException
 
 /// An account with this email, or with this id, already exists. The server
 /// does not say which of the two is taken.
-final class UpdateAuthUserAlreadyExists extends UpdateAuthUserException {
+final class UpdateAuthUserAlreadyExists extends UpdateAuthUserException
+    implements AlreadyExistsFailure {
   /// Creates an [UpdateAuthUserAlreadyExists].
   const UpdateAuthUserAlreadyExists();
 

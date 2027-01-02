@@ -3,7 +3,7 @@ import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 
 /// The ways opening or reading the device of account switching can fail.
-sealed class GetDeviceException implements Exception {
+sealed class GetDeviceException implements ClientFailure {
   const GetDeviceException();
 
   /// Classifies an error thrown by the SDK call.
@@ -18,6 +18,20 @@ sealed class GetDeviceException implements Exception {
         ),
         _ => GetDeviceUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetDeviceNoConnection() => FailureKind.noConnection,
+    GetDeviceTimedOut() => FailureKind.timedOut,
+    GetDeviceNotFound() => FailureKind.notFound,
+    GetDeviceMalformedDevice() => FailureKind.malformed,
+    GetDeviceRateLimited() => FailureKind.rateLimited,
+    GetDeviceServerError() => FailureKind.serverError,
+    GetDeviceUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -46,7 +60,8 @@ final class GetDeviceTimedOut extends GetDeviceException
 
 /// This app install has no device yet, or it ended: open one with
 /// `openDevice`.
-final class GetDeviceNotFound extends GetDeviceException {
+final class GetDeviceNotFound extends GetDeviceException
+    implements NotFoundFailure {
   /// Creates a [GetDeviceNotFound].
   const GetDeviceNotFound();
 
@@ -111,7 +126,7 @@ final class GetDeviceUnexpected extends GetDeviceException
 }
 
 /// The ways switching to another account of the device can fail.
-sealed class SwitchAccountException implements Exception {
+sealed class SwitchAccountException implements ClientFailure {
   const SwitchAccountException();
 
   /// Classifies an error thrown by the SDK call.
@@ -132,6 +147,27 @@ sealed class SwitchAccountException implements Exception {
       code,
     ),
     _ => SwitchAccountUnexpected(error, stackTrace),
+  };
+
+  @override
+  FailureKind get kind => switch (this) {
+    SwitchAccountNoConnection() => FailureKind.noConnection,
+    SwitchAccountTimedOut() => FailureKind.timedOut,
+    SwitchAccountDeviceNotFound() => FailureKind.notFound,
+    SwitchAccountSessionNotFound() => FailureKind.notFound,
+    SwitchAccountBlocked() => FailureKind.blocked,
+    SwitchAccountMfaRequired() => FailureKind.mfaRequired,
+    SwitchAccountMalformedUser() => FailureKind.malformed,
+    SwitchAccountRateLimited() => FailureKind.rateLimited,
+    SwitchAccountServerError() => FailureKind.serverError,
+    SwitchAccountUnexpected() => FailureKind.unexpected,
+  };
+
+  // These answer the read of the account, which follows the write.
+  @override
+  bool get mayHaveBeenApplied => switch (this) {
+    SwitchAccountMfaRequired() => true,
+    _ => kind.canFollowAppliedWrite,
   };
 }
 
@@ -160,7 +196,8 @@ final class SwitchAccountTimedOut extends SwitchAccountException
 }
 
 /// This app install has no device of account switching, or it ended.
-final class SwitchAccountDeviceNotFound extends SwitchAccountException {
+final class SwitchAccountDeviceNotFound extends SwitchAccountException
+    implements NotFoundFailure {
   /// Creates a [SwitchAccountDeviceNotFound].
   const SwitchAccountDeviceNotFound();
 
@@ -170,7 +207,8 @@ final class SwitchAccountDeviceNotFound extends SwitchAccountException {
 
 /// The device holds no such session: the account signed out of it, or the
 /// session ended.
-final class SwitchAccountSessionNotFound extends SwitchAccountException {
+final class SwitchAccountSessionNotFound extends SwitchAccountException
+    implements NotFoundFailure {
   /// Creates a [SwitchAccountSessionNotFound].
   const SwitchAccountSessionNotFound();
 

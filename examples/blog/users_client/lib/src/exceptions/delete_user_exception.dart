@@ -12,7 +12,7 @@ part 'delete_user_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class DeleteUserException
     with DeleteUserExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const DeleteUserException();
 
   /// Classifies an error thrown by the SDK call.
@@ -30,6 +30,21 @@ sealed class DeleteUserException
           DeleteUserServerError(code),
         _ => DeleteUserUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteUserNoConnection() => FailureKind.noConnection,
+    DeleteUserTimedOut() => FailureKind.timedOut,
+    DeleteUserNotFound() => FailureKind.notFound,
+    DeleteUserRestricted() => FailureKind.conflict,
+    DeleteUserForbidden() => FailureKind.forbidden,
+    DeleteUserRateLimited() => FailureKind.rateLimited,
+    DeleteUserServerError() => FailureKind.serverError,
+    DeleteUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -59,7 +74,8 @@ class DeleteUserTimedOut extends DeleteUserException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteUserNotFound extends DeleteUserException
-    with DeleteUserNotFoundMappable {
+    with DeleteUserNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [DeleteUserNotFound].
   const DeleteUserNotFound();
 }

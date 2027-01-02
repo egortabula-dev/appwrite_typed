@@ -16,7 +16,7 @@ part 'get_authors_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetAuthorsException
     with GetAuthorsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetAuthorsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -34,6 +34,22 @@ sealed class GetAuthorsException
           GetAuthorsServerError(code),
         _ => GetAuthorsUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetAuthorsNoConnection() => FailureKind.noConnection,
+    GetAuthorsTimedOut() => FailureKind.timedOut,
+    GetAuthorsForbidden() => FailureKind.forbidden,
+    GetAuthorsCursorNotFound() => FailureKind.notFound,
+    GetAuthorsRejected() => FailureKind.rejected,
+    GetAuthorsMalformedRow() => FailureKind.malformed,
+    GetAuthorsRateLimited() => FailureKind.rateLimited,
+    GetAuthorsServerError() => FailureKind.serverError,
+    GetAuthorsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -70,7 +86,8 @@ class GetAuthorsForbidden extends GetAuthorsException
 /// The row the cursor points at no longer exists: restart the paging.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorsCursorNotFound extends GetAuthorsException
-    with GetAuthorsCursorNotFoundMappable {
+    with GetAuthorsCursorNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetAuthorsCursorNotFound].
   const GetAuthorsCursorNotFound();
 }

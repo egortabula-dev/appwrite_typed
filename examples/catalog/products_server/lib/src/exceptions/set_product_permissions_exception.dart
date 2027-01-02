@@ -13,7 +13,7 @@ part 'set_product_permissions_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class SetProductPermissionsException
     with SetProductPermissionsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const SetProductPermissionsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -37,6 +37,22 @@ sealed class SetProductPermissionsException
       SetProductPermissionsServerError(code),
     _ => SetProductPermissionsUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    SetProductPermissionsNoConnection() => FailureKind.noConnection,
+    SetProductPermissionsTimedOut() => FailureKind.timedOut,
+    SetProductPermissionsNotFound() => FailureKind.notFound,
+    SetProductPermissionsForbidden() => FailureKind.forbidden,
+    SetProductPermissionsRejected() => FailureKind.rejected,
+    SetProductPermissionsConflict() => FailureKind.conflict,
+    SetProductPermissionsRateLimited() => FailureKind.rateLimited,
+    SetProductPermissionsServerError() => FailureKind.serverError,
+    SetProductPermissionsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -66,7 +82,8 @@ class SetProductPermissionsTimedOut extends SetProductPermissionsException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class SetProductPermissionsNotFound extends SetProductPermissionsException
-    with SetProductPermissionsNotFoundMappable {
+    with SetProductPermissionsNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [SetProductPermissionsNotFound].
   const SetProductPermissionsNotFound();
 }

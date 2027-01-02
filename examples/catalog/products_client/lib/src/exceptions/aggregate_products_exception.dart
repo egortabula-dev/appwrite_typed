@@ -13,7 +13,7 @@ part 'aggregate_products_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class AggregateProductsException
     with AggregateProductsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const AggregateProductsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -31,6 +31,21 @@ sealed class AggregateProductsException
       AggregateProductsServerError(code),
     _ => AggregateProductsUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    AggregateProductsNoConnection() => FailureKind.noConnection,
+    AggregateProductsTimedOut() => FailureKind.timedOut,
+    AggregateProductsForbidden() => FailureKind.forbidden,
+    AggregateProductsRejected() => FailureKind.rejected,
+    AggregateProductsMalformedRow() => FailureKind.malformed,
+    AggregateProductsRateLimited() => FailureKind.rateLimited,
+    AggregateProductsServerError() => FailureKind.serverError,
+    AggregateProductsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,

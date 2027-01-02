@@ -13,7 +13,7 @@ part 'create_comment_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class CreateCommentException
     with CreateCommentExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const CreateCommentException();
 
   /// Classifies an error thrown by the SDK call.
@@ -38,6 +38,23 @@ sealed class CreateCommentException
     ),
     _ => CreateCommentUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateCommentNoConnection() => FailureKind.noConnection,
+    CreateCommentTimedOut() => FailureKind.timedOut,
+    CreateCommentUniqueViolation() => FailureKind.alreadyExists,
+    CreateCommentAlreadyExists() => FailureKind.alreadyExists,
+    CreateCommentForbidden() => FailureKind.forbidden,
+    CreateCommentRejected() => FailureKind.rejected,
+    CreateCommentMalformedRow() => FailureKind.malformed,
+    CreateCommentRateLimited() => FailureKind.rateLimited,
+    CreateCommentServerError() => FailureKind.serverError,
+    CreateCommentUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -65,7 +82,8 @@ class CreateCommentTimedOut extends CreateCommentException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateCommentUniqueViolation extends CreateCommentException
-    with CreateCommentUniqueViolationMappable {
+    with CreateCommentUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateCommentUniqueViolation].
   const CreateCommentUniqueViolation();
 }
@@ -73,7 +91,8 @@ class CreateCommentUniqueViolation extends CreateCommentException
 /// A row with the requested id already exists.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateCommentAlreadyExists extends CreateCommentException
-    with CreateCommentAlreadyExistsMappable {
+    with CreateCommentAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateCommentAlreadyExists].
   const CreateCommentAlreadyExists();
 }

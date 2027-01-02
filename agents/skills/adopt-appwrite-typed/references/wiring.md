@@ -186,7 +186,11 @@ text lines: `observer: Some(LineObserver(logger.d))` does for plain logging.
   connection is `WatchNoConnection`, a `NoConnectionFailure`. README «Общее у ошибок разных операций» lists the other shared
   interfaces (`NoConnectionFailure`, `TimedOutFailure`, `RateLimitedFailure`,
   `ServerErrorFailure`, `ForbiddenFailure`, `NotSignedInFailure`, `BlockedFailure`,
-  `MalformedFailure`).
+  `MalformedFailure`, `NotFoundFailure`, `AlreadyExistsFailure`).
+- **One message per failure, whatever the operation.** Every failure is a
+  `ClientFailure`: switch over `failure.kind` once instead of over every
+  family, and ask `failure.mayHaveBeenApplied` before offering to repeat a
+  write.
 
 ```dart
 final class AppObserver extends ClientObserver {

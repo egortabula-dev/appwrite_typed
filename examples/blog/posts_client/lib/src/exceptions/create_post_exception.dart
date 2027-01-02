@@ -13,7 +13,7 @@ part 'create_post_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class CreatePostException
     with CreatePostExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const CreatePostException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,23 @@ sealed class CreatePostException
           CreatePostServerError(code),
         _ => CreatePostUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreatePostNoConnection() => FailureKind.noConnection,
+    CreatePostTimedOut() => FailureKind.timedOut,
+    CreatePostUniqueViolation() => FailureKind.alreadyExists,
+    CreatePostAlreadyExists() => FailureKind.alreadyExists,
+    CreatePostForbidden() => FailureKind.forbidden,
+    CreatePostRejected() => FailureKind.rejected,
+    CreatePostMalformedRow() => FailureKind.malformed,
+    CreatePostRateLimited() => FailureKind.rateLimited,
+    CreatePostServerError() => FailureKind.serverError,
+    CreatePostUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -62,7 +79,8 @@ class CreatePostTimedOut extends CreatePostException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreatePostUniqueViolation extends CreatePostException
-    with CreatePostUniqueViolationMappable {
+    with CreatePostUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreatePostUniqueViolation].
   const CreatePostUniqueViolation();
 }
@@ -70,7 +88,8 @@ class CreatePostUniqueViolation extends CreatePostException
 /// A row with the requested id already exists.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreatePostAlreadyExists extends CreatePostException
-    with CreatePostAlreadyExistsMappable {
+    with CreatePostAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreatePostAlreadyExists].
   const CreatePostAlreadyExists();
 }

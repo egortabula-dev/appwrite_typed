@@ -13,7 +13,7 @@ part 'upsert_product_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpsertProductException
     with UpsertProductExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpsertProductException();
 
   /// Classifies an error thrown by the SDK call.
@@ -37,6 +37,23 @@ sealed class UpsertProductException
     ),
     _ => UpsertProductUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpsertProductNoConnection() => FailureKind.noConnection,
+    UpsertProductTimedOut() => FailureKind.timedOut,
+    UpsertProductInvalidOperator() => FailureKind.rejected,
+    UpsertProductUniqueViolation() => FailureKind.alreadyExists,
+    UpsertProductForbidden() => FailureKind.forbidden,
+    UpsertProductRejected() => FailureKind.rejected,
+    UpsertProductMalformedRow() => FailureKind.malformed,
+    UpsertProductRateLimited() => FailureKind.rateLimited,
+    UpsertProductServerError() => FailureKind.serverError,
+    UpsertProductUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -76,7 +93,8 @@ class UpsertProductInvalidOperator extends UpsertProductException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertProductUniqueViolation extends UpsertProductException
-    with UpsertProductUniqueViolationMappable {
+    with UpsertProductUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpsertProductUniqueViolation].
   const UpsertProductUniqueViolation();
 }

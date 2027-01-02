@@ -451,8 +451,23 @@ class DatabaseSchemaClient {
 }
 
 /// The ways reading the tables of a database can fail.
-sealed class ListSchemaTablesException implements Exception {
+sealed class ListSchemaTablesException implements ClientFailure {
   const ListSchemaTablesException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListSchemaTablesNoConnection() => FailureKind.noConnection,
+    ListSchemaTablesTimedOut() => FailureKind.timedOut,
+    ListSchemaTablesNotFound() => FailureKind.notFound,
+    ListSchemaTablesMalformed() => FailureKind.malformed,
+    ListSchemaTablesForbidden() => FailureKind.forbidden,
+    ListSchemaTablesRateLimited() => FailureKind.rateLimited,
+    ListSchemaTablesServerError() => FailureKind.serverError,
+    ListSchemaTablesUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -478,7 +493,8 @@ final class ListSchemaTablesTimedOut extends ListSchemaTablesException
 }
 
 /// There is no such database.
-final class ListSchemaTablesNotFound extends ListSchemaTablesException {
+final class ListSchemaTablesNotFound extends ListSchemaTablesException
+    implements NotFoundFailure {
   /// Creates a [ListSchemaTablesNotFound].
   const ListSchemaTablesNotFound();
 
@@ -564,8 +580,24 @@ ListSchemaTablesException listSchemaTablesExceptionOf(
 };
 
 /// The ways deleting the rows of a table by queries can fail.
-sealed class DeleteRowsWhereException implements Exception {
+sealed class DeleteRowsWhereException implements ClientFailure {
   const DeleteRowsWhereException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteRowsWhereNoConnection() => FailureKind.noConnection,
+    DeleteRowsWhereTimedOut() => FailureKind.timedOut,
+    DeleteRowsWhereNotFound() => FailureKind.notFound,
+    DeleteRowsWhereRejected() => FailureKind.rejected,
+    DeleteRowsWhereForbidden() => FailureKind.forbidden,
+    DeleteRowsWhereRateLimited() => FailureKind.rateLimited,
+    DeleteRowsWhereServerError() => FailureKind.serverError,
+    DeleteRowsWhereUnexpected() => FailureKind.unexpected,
+  };
+
+  // Rows may be deleted one by one, so any failure can follow some that are.
+  @override
+  bool get mayHaveBeenApplied => true;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -592,7 +624,8 @@ final class DeleteRowsWhereTimedOut extends DeleteRowsWhereException
 }
 
 /// There is no such table, or no such database.
-final class DeleteRowsWhereNotFound extends DeleteRowsWhereException {
+final class DeleteRowsWhereNotFound extends DeleteRowsWhereException
+    implements NotFoundFailure {
   /// Creates a [DeleteRowsWhereNotFound].
   const DeleteRowsWhereNotFound();
 
@@ -682,8 +715,23 @@ DeleteRowsWhereException deleteRowsWhereExceptionOf(
 };
 
 /// The ways reading the rows of a table by queries can fail.
-sealed class ListRowsWhereException implements Exception {
+sealed class ListRowsWhereException implements ClientFailure {
   const ListRowsWhereException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListRowsWhereNoConnection() => FailureKind.noConnection,
+    ListRowsWhereTimedOut() => FailureKind.timedOut,
+    ListRowsWhereNotFound() => FailureKind.notFound,
+    ListRowsWhereRejected() => FailureKind.rejected,
+    ListRowsWhereForbidden() => FailureKind.forbidden,
+    ListRowsWhereRateLimited() => FailureKind.rateLimited,
+    ListRowsWhereServerError() => FailureKind.serverError,
+    ListRowsWhereUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -709,7 +757,8 @@ final class ListRowsWhereTimedOut extends ListRowsWhereException
 }
 
 /// There is no such table, or no such database.
-final class ListRowsWhereNotFound extends ListRowsWhereException {
+final class ListRowsWhereNotFound extends ListRowsWhereException
+    implements NotFoundFailure {
   /// Creates a [ListRowsWhereNotFound].
   const ListRowsWhereNotFound();
 

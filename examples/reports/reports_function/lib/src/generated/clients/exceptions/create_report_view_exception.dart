@@ -13,7 +13,7 @@ part 'create_report_view_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class CreateReportViewException
     with CreateReportViewExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const CreateReportViewException();
 
   /// Classifies an error thrown by the SDK call.
@@ -37,6 +37,23 @@ sealed class CreateReportViewException
       CreateReportViewServerError(code),
     _ => CreateReportViewUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateReportViewNoConnection() => FailureKind.noConnection,
+    CreateReportViewTimedOut() => FailureKind.timedOut,
+    CreateReportViewUniqueViolation() => FailureKind.alreadyExists,
+    CreateReportViewAlreadyExists() => FailureKind.alreadyExists,
+    CreateReportViewForbidden() => FailureKind.forbidden,
+    CreateReportViewRejected() => FailureKind.rejected,
+    CreateReportViewMalformedRow() => FailureKind.malformed,
+    CreateReportViewRateLimited() => FailureKind.rateLimited,
+    CreateReportViewServerError() => FailureKind.serverError,
+    CreateReportViewUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -64,7 +81,8 @@ class CreateReportViewTimedOut extends CreateReportViewException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateReportViewUniqueViolation extends CreateReportViewException
-    with CreateReportViewUniqueViolationMappable {
+    with CreateReportViewUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateReportViewUniqueViolation].
   const CreateReportViewUniqueViolation();
 }
@@ -72,7 +90,8 @@ class CreateReportViewUniqueViolation extends CreateReportViewException
 /// A row with the requested id already exists.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateReportViewAlreadyExists extends CreateReportViewException
-    with CreateReportViewAlreadyExistsMappable {
+    with CreateReportViewAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateReportViewAlreadyExists].
   const CreateReportViewAlreadyExists();
 }

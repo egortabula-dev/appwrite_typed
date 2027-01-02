@@ -13,7 +13,7 @@ part 'update_store_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpdateStoreException
     with UpdateStoreExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpdateStoreException();
 
   /// Classifies an error thrown by the SDK call.
@@ -39,6 +39,25 @@ sealed class UpdateStoreException
           UpdateStoreServerError(code),
         _ => UpdateStoreUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateStoreNoConnection() => FailureKind.noConnection,
+    UpdateStoreTimedOut() => FailureKind.timedOut,
+    UpdateStoreNothingToUpdate() => FailureKind.rejected,
+    UpdateStoreNotFound() => FailureKind.notFound,
+    UpdateStoreUniqueViolation() => FailureKind.alreadyExists,
+    UpdateStoreConflict() => FailureKind.conflict,
+    UpdateStoreForbidden() => FailureKind.forbidden,
+    UpdateStoreRejected() => FailureKind.rejected,
+    UpdateStoreMalformedRow() => FailureKind.malformed,
+    UpdateStoreRateLimited() => FailureKind.rateLimited,
+    UpdateStoreServerError() => FailureKind.serverError,
+    UpdateStoreUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -76,7 +95,8 @@ class UpdateStoreNothingToUpdate extends UpdateStoreException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateStoreNotFound extends UpdateStoreException
-    with UpdateStoreNotFoundMappable {
+    with UpdateStoreNotFoundMappable
+    implements NotFoundFailure {
   /// Creates an [UpdateStoreNotFound].
   const UpdateStoreNotFound();
 }
@@ -84,7 +104,8 @@ class UpdateStoreNotFound extends UpdateStoreException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateStoreUniqueViolation extends UpdateStoreException
-    with UpdateStoreUniqueViolationMappable {
+    with UpdateStoreUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpdateStoreUniqueViolation].
   const UpdateStoreUniqueViolation();
 }

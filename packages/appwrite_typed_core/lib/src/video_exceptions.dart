@@ -6,8 +6,26 @@ import 'package:fpdart/fpdart.dart';
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class CreateVideoException implements Exception {
+sealed class CreateVideoException implements ClientFailure {
   const CreateVideoException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateVideoNoConnection() => FailureKind.noConnection,
+    CreateVideoTimedOut() => FailureKind.timedOut,
+    CreateVideoAlreadyExists() => FailureKind.alreadyExists,
+    CreateVideoSourceNotFound() => FailureKind.notFound,
+    CreateVideoNotAVideo() => FailureKind.rejected,
+    CreateVideoMalformedVideo() => FailureKind.malformed,
+    CreateVideoForbidden() => FailureKind.forbidden,
+    CreateVideoRateLimited() => FailureKind.rateLimited,
+    CreateVideoRejected() => FailureKind.rejected,
+    CreateVideoServerError() => FailureKind.serverError,
+    CreateVideoUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -35,7 +53,8 @@ final class CreateVideoTimedOut extends CreateVideoException
 }
 
 /// A video with this id already exists.
-final class CreateVideoAlreadyExists extends CreateVideoException {
+final class CreateVideoAlreadyExists extends CreateVideoException
+    implements AlreadyExistsFailure {
   /// Creates a [CreateVideoAlreadyExists].
   const CreateVideoAlreadyExists();
 
@@ -45,7 +64,8 @@ final class CreateVideoAlreadyExists extends CreateVideoException {
 
 /// The bucket or the file the video is made from was not found, or the
 /// current user cannot read it.
-final class CreateVideoSourceNotFound extends CreateVideoException {
+final class CreateVideoSourceNotFound extends CreateVideoException
+    implements NotFoundFailure {
   /// Creates a [CreateVideoSourceNotFound].
   const CreateVideoSourceNotFound();
 
@@ -144,8 +164,23 @@ final class CreateVideoUnexpected extends CreateVideoException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetVideoException implements Exception {
+sealed class GetVideoException implements ClientFailure {
   const GetVideoException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetVideoNoConnection() => FailureKind.noConnection,
+    GetVideoTimedOut() => FailureKind.timedOut,
+    GetVideoNotFound() => FailureKind.notFound,
+    GetVideoMalformedVideo() => FailureKind.malformed,
+    GetVideoForbidden() => FailureKind.forbidden,
+    GetVideoRateLimited() => FailureKind.rateLimited,
+    GetVideoServerError() => FailureKind.serverError,
+    GetVideoUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -173,7 +208,8 @@ final class GetVideoTimedOut extends GetVideoException
 }
 
 /// No video with this id, or the current user cannot read it.
-final class GetVideoNotFound extends GetVideoException {
+final class GetVideoNotFound extends GetVideoException
+    implements NotFoundFailure {
   /// Creates a [GetVideoNotFound].
   const GetVideoNotFound();
 
@@ -251,8 +287,22 @@ final class GetVideoUnexpected extends GetVideoException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetVideosException implements Exception {
+sealed class GetVideosException implements ClientFailure {
   const GetVideosException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetVideosNoConnection() => FailureKind.noConnection,
+    GetVideosTimedOut() => FailureKind.timedOut,
+    GetVideosForbidden() => FailureKind.forbidden,
+    GetVideosRateLimited() => FailureKind.rateLimited,
+    GetVideosRejected() => FailureKind.rejected,
+    GetVideosServerError() => FailureKind.serverError,
+    GetVideosUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -348,8 +398,25 @@ final class GetVideosUnexpected extends GetVideosException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class UpdateVideoException implements Exception {
+sealed class UpdateVideoException implements ClientFailure {
   const UpdateVideoException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateVideoNoConnection() => FailureKind.noConnection,
+    UpdateVideoTimedOut() => FailureKind.timedOut,
+    UpdateVideoNotFound() => FailureKind.notFound,
+    UpdateVideoNothingToUpdate() => FailureKind.rejected,
+    UpdateVideoMalformedVideo() => FailureKind.malformed,
+    UpdateVideoForbidden() => FailureKind.forbidden,
+    UpdateVideoRateLimited() => FailureKind.rateLimited,
+    UpdateVideoRejected() => FailureKind.rejected,
+    UpdateVideoServerError() => FailureKind.serverError,
+    UpdateVideoUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -377,7 +444,8 @@ final class UpdateVideoTimedOut extends UpdateVideoException
 }
 
 /// No video with this id, or the current user cannot read it.
-final class UpdateVideoNotFound extends UpdateVideoException {
+final class UpdateVideoNotFound extends UpdateVideoException
+    implements NotFoundFailure {
   /// Creates an [UpdateVideoNotFound].
   const UpdateVideoNotFound();
 
@@ -477,8 +545,23 @@ final class UpdateVideoUnexpected extends UpdateVideoException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class DeleteVideoException implements Exception {
+sealed class DeleteVideoException implements ClientFailure {
   const DeleteVideoException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteVideoNoConnection() => FailureKind.noConnection,
+    DeleteVideoTimedOut() => FailureKind.timedOut,
+    DeleteVideoNotFound() => FailureKind.notFound,
+    DeleteVideoInProgress() => FailureKind.conflict,
+    DeleteVideoForbidden() => FailureKind.forbidden,
+    DeleteVideoRateLimited() => FailureKind.rateLimited,
+    DeleteVideoServerError() => FailureKind.serverError,
+    DeleteVideoUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -506,7 +589,8 @@ final class DeleteVideoTimedOut extends DeleteVideoException
 }
 
 /// No video with this id, or the current user cannot read it.
-final class DeleteVideoNotFound extends DeleteVideoException {
+final class DeleteVideoNotFound extends DeleteVideoException
+    implements NotFoundFailure {
   /// Creates a [DeleteVideoNotFound].
   const DeleteVideoNotFound();
 
@@ -580,8 +664,22 @@ final class DeleteVideoUnexpected extends DeleteVideoException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetVideoCodecsException implements Exception {
+sealed class GetVideoCodecsException implements ClientFailure {
   const GetVideoCodecsException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetVideoCodecsNoConnection() => FailureKind.noConnection,
+    GetVideoCodecsTimedOut() => FailureKind.timedOut,
+    GetVideoCodecsMalformedCodecs() => FailureKind.malformed,
+    GetVideoCodecsForbidden() => FailureKind.forbidden,
+    GetVideoCodecsRateLimited() => FailureKind.rateLimited,
+    GetVideoCodecsServerError() => FailureKind.serverError,
+    GetVideoCodecsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -678,8 +776,23 @@ final class GetVideoCodecsUnexpected extends GetVideoCodecsException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetVideoRenditionsException implements Exception {
+sealed class GetVideoRenditionsException implements ClientFailure {
   const GetVideoRenditionsException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetVideoRenditionsNoConnection() => FailureKind.noConnection,
+    GetVideoRenditionsTimedOut() => FailureKind.timedOut,
+    GetVideoRenditionsNotFound() => FailureKind.notFound,
+    GetVideoRenditionsForbidden() => FailureKind.forbidden,
+    GetVideoRenditionsRateLimited() => FailureKind.rateLimited,
+    GetVideoRenditionsRejected() => FailureKind.rejected,
+    GetVideoRenditionsServerError() => FailureKind.serverError,
+    GetVideoRenditionsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -707,7 +820,8 @@ final class GetVideoRenditionsTimedOut extends GetVideoRenditionsException
 }
 
 /// No video with this id, or the current user cannot read it.
-final class GetVideoRenditionsNotFound extends GetVideoRenditionsException {
+final class GetVideoRenditionsNotFound extends GetVideoRenditionsException
+    implements NotFoundFailure {
   /// Creates a [GetVideoRenditionsNotFound].
   const GetVideoRenditionsNotFound();
 
@@ -783,8 +897,23 @@ final class GetVideoRenditionsUnexpected extends GetVideoRenditionsException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetVideoRenditionException implements Exception {
+sealed class GetVideoRenditionException implements ClientFailure {
   const GetVideoRenditionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetVideoRenditionNoConnection() => FailureKind.noConnection,
+    GetVideoRenditionTimedOut() => FailureKind.timedOut,
+    GetVideoRenditionNotFound() => FailureKind.notFound,
+    GetVideoRenditionMalformedRendition() => FailureKind.malformed,
+    GetVideoRenditionForbidden() => FailureKind.forbidden,
+    GetVideoRenditionRateLimited() => FailureKind.rateLimited,
+    GetVideoRenditionServerError() => FailureKind.serverError,
+    GetVideoRenditionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -813,7 +942,8 @@ final class GetVideoRenditionTimedOut extends GetVideoRenditionException
 
 /// No video or no rendition of it with this id, or the current user
 /// cannot read the video.
-final class GetVideoRenditionNotFound extends GetVideoRenditionException {
+final class GetVideoRenditionNotFound extends GetVideoRenditionException
+    implements NotFoundFailure {
   /// Creates a [GetVideoRenditionNotFound].
   const GetVideoRenditionNotFound();
 
@@ -892,8 +1022,23 @@ final class GetVideoRenditionUnexpected extends GetVideoRenditionException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class DeleteVideoRenditionException implements Exception {
+sealed class DeleteVideoRenditionException implements ClientFailure {
   const DeleteVideoRenditionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteVideoRenditionNoConnection() => FailureKind.noConnection,
+    DeleteVideoRenditionTimedOut() => FailureKind.timedOut,
+    DeleteVideoRenditionNotFound() => FailureKind.notFound,
+    DeleteVideoRenditionInProgress() => FailureKind.conflict,
+    DeleteVideoRenditionForbidden() => FailureKind.forbidden,
+    DeleteVideoRenditionRateLimited() => FailureKind.rateLimited,
+    DeleteVideoRenditionServerError() => FailureKind.serverError,
+    DeleteVideoRenditionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -923,7 +1068,8 @@ final class DeleteVideoRenditionTimedOut extends DeleteVideoRenditionException
 
 /// No video or no rendition of it with this id, or the current user
 /// cannot read the video.
-final class DeleteVideoRenditionNotFound extends DeleteVideoRenditionException {
+final class DeleteVideoRenditionNotFound extends DeleteVideoRenditionException
+    implements NotFoundFailure {
   /// Creates a [DeleteVideoRenditionNotFound].
   const DeleteVideoRenditionNotFound();
 
@@ -1000,8 +1146,27 @@ final class DeleteVideoRenditionUnexpected extends DeleteVideoRenditionException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class CreateVideoRenditionException implements Exception {
+sealed class CreateVideoRenditionException implements ClientFailure {
   const CreateVideoRenditionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateVideoRenditionNoConnection() => FailureKind.noConnection,
+    CreateVideoRenditionTimedOut() => FailureKind.timedOut,
+    CreateVideoRenditionVideoNotFound() => FailureKind.notFound,
+    CreateVideoRenditionProfileNotFound() => FailureKind.notFound,
+    CreateVideoRenditionAlreadyExists() => FailureKind.alreadyExists,
+    CreateVideoRenditionUnsupported() => FailureKind.unavailable,
+    CreateVideoRenditionMalformedRendition() => FailureKind.malformed,
+    CreateVideoRenditionForbidden() => FailureKind.forbidden,
+    CreateVideoRenditionRateLimited() => FailureKind.rateLimited,
+    CreateVideoRenditionRejected() => FailureKind.rejected,
+    CreateVideoRenditionServerError() => FailureKind.serverError,
+    CreateVideoRenditionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1031,7 +1196,8 @@ final class CreateVideoRenditionTimedOut extends CreateVideoRenditionException
 
 /// No video with this id.
 final class CreateVideoRenditionVideoNotFound
-    extends CreateVideoRenditionException {
+    extends CreateVideoRenditionException
+    implements NotFoundFailure {
   /// Creates a [CreateVideoRenditionVideoNotFound].
   const CreateVideoRenditionVideoNotFound();
 
@@ -1041,7 +1207,8 @@ final class CreateVideoRenditionVideoNotFound
 
 /// No video profile with this id in the project.
 final class CreateVideoRenditionProfileNotFound
-    extends CreateVideoRenditionException {
+    extends CreateVideoRenditionException
+    implements NotFoundFailure {
   /// Creates a [CreateVideoRenditionProfileNotFound].
   const CreateVideoRenditionProfileNotFound();
 
@@ -1051,7 +1218,8 @@ final class CreateVideoRenditionProfileNotFound
 
 /// The video already has a rendition of this profile in this output.
 final class CreateVideoRenditionAlreadyExists
-    extends CreateVideoRenditionException {
+    extends CreateVideoRenditionException
+    implements AlreadyExistsFailure {
   /// Creates a [CreateVideoRenditionAlreadyExists].
   const CreateVideoRenditionAlreadyExists();
 
@@ -1156,8 +1324,26 @@ final class CreateVideoRenditionUnexpected extends CreateVideoRenditionException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class CreateVideoCaptionException implements Exception {
+sealed class CreateVideoCaptionException implements ClientFailure {
   const CreateVideoCaptionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateVideoCaptionNoConnection() => FailureKind.noConnection,
+    CreateVideoCaptionTimedOut() => FailureKind.timedOut,
+    CreateVideoCaptionVideoNotFound() => FailureKind.notFound,
+    CreateVideoCaptionSourceNotFound() => FailureKind.notFound,
+    CreateVideoCaptionNotACaption() => FailureKind.rejected,
+    CreateVideoCaptionMalformedCaption() => FailureKind.malformed,
+    CreateVideoCaptionForbidden() => FailureKind.forbidden,
+    CreateVideoCaptionRateLimited() => FailureKind.rateLimited,
+    CreateVideoCaptionRejected() => FailureKind.rejected,
+    CreateVideoCaptionServerError() => FailureKind.serverError,
+    CreateVideoCaptionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1185,8 +1371,8 @@ final class CreateVideoCaptionTimedOut extends CreateVideoCaptionException
 }
 
 /// No video with this id, or the current user cannot read it.
-final class CreateVideoCaptionVideoNotFound
-    extends CreateVideoCaptionException {
+final class CreateVideoCaptionVideoNotFound extends CreateVideoCaptionException
+    implements NotFoundFailure {
   /// Creates a [CreateVideoCaptionVideoNotFound].
   const CreateVideoCaptionVideoNotFound();
 
@@ -1196,8 +1382,8 @@ final class CreateVideoCaptionVideoNotFound
 
 /// The bucket or the file of the captions was not found, or the current
 /// user cannot read it.
-final class CreateVideoCaptionSourceNotFound
-    extends CreateVideoCaptionException {
+final class CreateVideoCaptionSourceNotFound extends CreateVideoCaptionException
+    implements NotFoundFailure {
   /// Creates a [CreateVideoCaptionSourceNotFound].
   const CreateVideoCaptionSourceNotFound();
 
@@ -1298,8 +1484,23 @@ final class CreateVideoCaptionUnexpected extends CreateVideoCaptionException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetVideoCaptionsException implements Exception {
+sealed class GetVideoCaptionsException implements ClientFailure {
   const GetVideoCaptionsException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetVideoCaptionsNoConnection() => FailureKind.noConnection,
+    GetVideoCaptionsTimedOut() => FailureKind.timedOut,
+    GetVideoCaptionsNotFound() => FailureKind.notFound,
+    GetVideoCaptionsForbidden() => FailureKind.forbidden,
+    GetVideoCaptionsRateLimited() => FailureKind.rateLimited,
+    GetVideoCaptionsRejected() => FailureKind.rejected,
+    GetVideoCaptionsServerError() => FailureKind.serverError,
+    GetVideoCaptionsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1327,7 +1528,8 @@ final class GetVideoCaptionsTimedOut extends GetVideoCaptionsException
 }
 
 /// No video with this id, or the current user cannot read it.
-final class GetVideoCaptionsNotFound extends GetVideoCaptionsException {
+final class GetVideoCaptionsNotFound extends GetVideoCaptionsException
+    implements NotFoundFailure {
   /// Creates a [GetVideoCaptionsNotFound].
   const GetVideoCaptionsNotFound();
 
@@ -1403,8 +1605,27 @@ final class GetVideoCaptionsUnexpected extends GetVideoCaptionsException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class UpdateVideoCaptionException implements Exception {
+sealed class UpdateVideoCaptionException implements ClientFailure {
   const UpdateVideoCaptionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateVideoCaptionNoConnection() => FailureKind.noConnection,
+    UpdateVideoCaptionTimedOut() => FailureKind.timedOut,
+    UpdateVideoCaptionNotFound() => FailureKind.notFound,
+    UpdateVideoCaptionSourceNotFound() => FailureKind.notFound,
+    UpdateVideoCaptionNotACaption() => FailureKind.rejected,
+    UpdateVideoCaptionNothingToUpdate() => FailureKind.rejected,
+    UpdateVideoCaptionMalformedCaption() => FailureKind.malformed,
+    UpdateVideoCaptionForbidden() => FailureKind.forbidden,
+    UpdateVideoCaptionRateLimited() => FailureKind.rateLimited,
+    UpdateVideoCaptionRejected() => FailureKind.rejected,
+    UpdateVideoCaptionServerError() => FailureKind.serverError,
+    UpdateVideoCaptionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1433,7 +1654,8 @@ final class UpdateVideoCaptionTimedOut extends UpdateVideoCaptionException
 
 /// No video or no caption track of it with this id, or the current user
 /// cannot read the video.
-final class UpdateVideoCaptionNotFound extends UpdateVideoCaptionException {
+final class UpdateVideoCaptionNotFound extends UpdateVideoCaptionException
+    implements NotFoundFailure {
   /// Creates an [UpdateVideoCaptionNotFound].
   const UpdateVideoCaptionNotFound();
 
@@ -1443,8 +1665,8 @@ final class UpdateVideoCaptionNotFound extends UpdateVideoCaptionException {
 
 /// The bucket or the new file of the captions was not found, or the
 /// current user cannot read it.
-final class UpdateVideoCaptionSourceNotFound
-    extends UpdateVideoCaptionException {
+final class UpdateVideoCaptionSourceNotFound extends UpdateVideoCaptionException
+    implements NotFoundFailure {
   /// Creates an [UpdateVideoCaptionSourceNotFound].
   const UpdateVideoCaptionSourceNotFound();
 
@@ -1554,8 +1776,23 @@ final class UpdateVideoCaptionUnexpected extends UpdateVideoCaptionException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class DeleteVideoCaptionException implements Exception {
+sealed class DeleteVideoCaptionException implements ClientFailure {
   const DeleteVideoCaptionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteVideoCaptionNoConnection() => FailureKind.noConnection,
+    DeleteVideoCaptionTimedOut() => FailureKind.timedOut,
+    DeleteVideoCaptionNotFound() => FailureKind.notFound,
+    DeleteVideoCaptionInProgress() => FailureKind.conflict,
+    DeleteVideoCaptionForbidden() => FailureKind.forbidden,
+    DeleteVideoCaptionRateLimited() => FailureKind.rateLimited,
+    DeleteVideoCaptionServerError() => FailureKind.serverError,
+    DeleteVideoCaptionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1584,7 +1821,8 @@ final class DeleteVideoCaptionTimedOut extends DeleteVideoCaptionException
 
 /// No video or no caption track of it with this id, or the current user
 /// cannot read the video.
-final class DeleteVideoCaptionNotFound extends DeleteVideoCaptionException {
+final class DeleteVideoCaptionNotFound extends DeleteVideoCaptionException
+    implements NotFoundFailure {
   /// Creates a [DeleteVideoCaptionNotFound].
   const DeleteVideoCaptionNotFound();
 
@@ -1657,8 +1895,23 @@ final class DeleteVideoCaptionUnexpected extends DeleteVideoCaptionException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class ReadVideoException implements Exception {
+sealed class ReadVideoException implements ClientFailure {
   const ReadVideoException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ReadVideoNoConnection() => FailureKind.noConnection,
+    ReadVideoTimedOut() => FailureKind.timedOut,
+    ReadVideoNotFound() => FailureKind.notFound,
+    ReadVideoForbidden() => FailureKind.forbidden,
+    ReadVideoRateLimited() => FailureKind.rateLimited,
+    ReadVideoRejected() => FailureKind.rejected,
+    ReadVideoServerError() => FailureKind.serverError,
+    ReadVideoUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1687,7 +1940,8 @@ final class ReadVideoTimedOut extends ReadVideoException
 
 /// Nothing to read: no video with this id, no rendition of it in this
 /// output, no caption track, or no thumbnail or timeline yet.
-final class ReadVideoNotFound extends ReadVideoException {
+final class ReadVideoNotFound extends ReadVideoException
+    implements NotFoundFailure {
   /// Creates a [ReadVideoNotFound].
   const ReadVideoNotFound();
 

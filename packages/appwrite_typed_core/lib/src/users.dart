@@ -15,8 +15,23 @@ enum PasswordRejection {
 /// The ways reading a user can fail.
 ///
 /// `appwrite_typed_server` classifies the errors of its SDK into these.
-sealed class GetProjectUserException implements Exception {
+sealed class GetProjectUserException implements ClientFailure {
   const GetProjectUserException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetProjectUserNoConnection() => FailureKind.noConnection,
+    GetProjectUserTimedOut() => FailureKind.timedOut,
+    GetProjectUserNotFound() => FailureKind.notFound,
+    GetProjectUserForbidden() => FailureKind.forbidden,
+    GetProjectUserRateLimited() => FailureKind.rateLimited,
+    GetProjectUserServerError() => FailureKind.serverError,
+    GetProjectUserMalformed() => FailureKind.malformed,
+    GetProjectUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -44,7 +59,8 @@ final class GetProjectUserTimedOut extends GetProjectUserException
 }
 
 /// There is no user with this id.
-final class GetProjectUserNotFound extends GetProjectUserException {
+final class GetProjectUserNotFound extends GetProjectUserException
+    implements NotFoundFailure {
   /// Creates a [GetProjectUserNotFound].
   const GetProjectUserNotFound();
 
@@ -121,8 +137,22 @@ final class GetProjectUserUnexpected extends GetProjectUserException
 /// decode does not fail the page: it is among its failures.
 ///
 /// `appwrite_typed_server` classifies the errors of its SDK into these.
-sealed class ListProjectUsersException implements Exception {
+sealed class ListProjectUsersException implements ClientFailure {
   const ListProjectUsersException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListProjectUsersNoConnection() => FailureKind.noConnection,
+    ListProjectUsersTimedOut() => FailureKind.timedOut,
+    ListProjectUsersRejected() => FailureKind.rejected,
+    ListProjectUsersForbidden() => FailureKind.forbidden,
+    ListProjectUsersRateLimited() => FailureKind.rateLimited,
+    ListProjectUsersServerError() => FailureKind.serverError,
+    ListProjectUsersUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -217,8 +247,25 @@ final class ListProjectUsersUnexpected extends ListProjectUsersException
 /// The ways creating a user can fail.
 ///
 /// `appwrite_typed_server` classifies the errors of its SDK into these.
-sealed class CreateProjectUserException implements Exception {
+sealed class CreateProjectUserException implements ClientFailure {
   const CreateProjectUserException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateProjectUserNoConnection() => FailureKind.noConnection,
+    CreateProjectUserTimedOut() => FailureKind.timedOut,
+    CreateProjectUserAlreadyExists() => FailureKind.alreadyExists,
+    CreateProjectUserPasswordRejected() => FailureKind.rejected,
+    CreateProjectUserRejected() => FailureKind.rejected,
+    CreateProjectUserForbidden() => FailureKind.forbidden,
+    CreateProjectUserRateLimited() => FailureKind.rateLimited,
+    CreateProjectUserServerError() => FailureKind.serverError,
+    CreateProjectUserMalformed() => FailureKind.malformed,
+    CreateProjectUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -247,7 +294,8 @@ final class CreateProjectUserTimedOut extends CreateProjectUserException
 
 /// The id, the email or the phone number is already taken by another
 /// user.
-final class CreateProjectUserAlreadyExists extends CreateProjectUserException {
+final class CreateProjectUserAlreadyExists extends CreateProjectUserException
+    implements AlreadyExistsFailure {
   /// Creates a [CreateProjectUserAlreadyExists].
   const CreateProjectUserAlreadyExists();
 
@@ -353,8 +401,26 @@ final class CreateProjectUserUnexpected extends CreateProjectUserException
 /// The ways changing a user can fail.
 ///
 /// `appwrite_typed_server` classifies the errors of its SDK into these.
-sealed class UpdateProjectUserException implements Exception {
+sealed class UpdateProjectUserException implements ClientFailure {
   const UpdateProjectUserException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateProjectUserNoConnection() => FailureKind.noConnection,
+    UpdateProjectUserTimedOut() => FailureKind.timedOut,
+    UpdateProjectUserNotFound() => FailureKind.notFound,
+    UpdateProjectUserAlreadyExists() => FailureKind.alreadyExists,
+    UpdateProjectUserPasswordRejected() => FailureKind.rejected,
+    UpdateProjectUserRejected() => FailureKind.rejected,
+    UpdateProjectUserForbidden() => FailureKind.forbidden,
+    UpdateProjectUserRateLimited() => FailureKind.rateLimited,
+    UpdateProjectUserServerError() => FailureKind.serverError,
+    UpdateProjectUserMalformed() => FailureKind.malformed,
+    UpdateProjectUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -382,7 +448,8 @@ final class UpdateProjectUserTimedOut extends UpdateProjectUserException
 }
 
 /// There is no user with this id.
-final class UpdateProjectUserNotFound extends UpdateProjectUserException {
+final class UpdateProjectUserNotFound extends UpdateProjectUserException
+    implements NotFoundFailure {
   /// Creates a [UpdateProjectUserNotFound].
   const UpdateProjectUserNotFound();
 
@@ -392,7 +459,8 @@ final class UpdateProjectUserNotFound extends UpdateProjectUserException {
 
 /// The id, the email or the phone number is already taken by another
 /// user.
-final class UpdateProjectUserAlreadyExists extends UpdateProjectUserException {
+final class UpdateProjectUserAlreadyExists extends UpdateProjectUserException
+    implements AlreadyExistsFailure {
   /// Creates a [UpdateProjectUserAlreadyExists].
   const UpdateProjectUserAlreadyExists();
 
@@ -498,8 +566,22 @@ final class UpdateProjectUserUnexpected extends UpdateProjectUserException
 /// The ways deleting a user can fail.
 ///
 /// `appwrite_typed_server` classifies the errors of its SDK into these.
-sealed class DeleteProjectUserException implements Exception {
+sealed class DeleteProjectUserException implements ClientFailure {
   const DeleteProjectUserException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteProjectUserNoConnection() => FailureKind.noConnection,
+    DeleteProjectUserTimedOut() => FailureKind.timedOut,
+    DeleteProjectUserNotFound() => FailureKind.notFound,
+    DeleteProjectUserForbidden() => FailureKind.forbidden,
+    DeleteProjectUserRateLimited() => FailureKind.rateLimited,
+    DeleteProjectUserServerError() => FailureKind.serverError,
+    DeleteProjectUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -527,7 +609,8 @@ final class DeleteProjectUserTimedOut extends DeleteProjectUserException
 }
 
 /// There is no user with this id.
-final class DeleteProjectUserNotFound extends DeleteProjectUserException {
+final class DeleteProjectUserNotFound extends DeleteProjectUserException
+    implements NotFoundFailure {
   /// Creates a [DeleteProjectUserNotFound].
   const DeleteProjectUserNotFound();
 

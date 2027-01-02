@@ -12,7 +12,7 @@ part 'get_comment_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetCommentException
     with GetCommentExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetCommentException();
 
   /// Classifies an error thrown by the SDK call.
@@ -26,6 +26,21 @@ sealed class GetCommentException
           GetCommentServerError(code),
         _ => GetCommentUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetCommentNoConnection() => FailureKind.noConnection,
+    GetCommentTimedOut() => FailureKind.timedOut,
+    GetCommentNotFound() => FailureKind.notFound,
+    GetCommentForbidden() => FailureKind.forbidden,
+    GetCommentMalformedRow() => FailureKind.malformed,
+    GetCommentRateLimited() => FailureKind.rateLimited,
+    GetCommentServerError() => FailureKind.serverError,
+    GetCommentUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -55,7 +70,8 @@ class GetCommentTimedOut extends GetCommentException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetCommentNotFound extends GetCommentException
-    with GetCommentNotFoundMappable {
+    with GetCommentNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetCommentNotFound].
   const GetCommentNotFound();
 }

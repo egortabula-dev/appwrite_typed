@@ -1,3 +1,4 @@
+import 'package:appwrite_typed_gen/src/emit/failure_kinds.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -276,8 +277,16 @@ final class _Variant {
   final int? status;
   final JsonSpec? body;
 
+  /// The `FailureKind` of the variant: a refusal the spec names has that of
+  /// its status.
+  String get kind => switch (status) {
+    final status? => kindOfStatus(status),
+    null => kindOfVariant[name]!,
+  };
+
   String emit(String family) {
     final type = '$family$name';
+    final interface = this.interface ?? interfaceOfKind(kind);
     final interfaceFields = interface == null
         ? const <String>{}
         : {'statusCode', 'failure', 'error', 'stackTrace'};
@@ -424,7 +433,7 @@ ${imports([
 
 /// The ways `${route.name}`, ${_call(route)} of the function `${function.id}`,
 /// can fail.
-sealed class ${family}Exception implements Exception {
+sealed class ${family}Exception implements ClientFailure {
   const ${family}Exception();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -442,6 +451,8 @@ sealed class ${family}Exception implements Exception {
         ExecutionUnexpected(:final error, :final stackTrace) =>
           ${family}Unexpected(error, stackTrace),
       };$fromResponse
+
+${failureMembers({for (final variant in variants) '$family${variant.name}': variant.kind}, writes: true)}
 }
 
 ${[for (final variant in variants) variant.emit(family)].join('\n')}''';

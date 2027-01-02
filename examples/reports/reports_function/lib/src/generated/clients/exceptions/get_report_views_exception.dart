@@ -16,7 +16,7 @@ part 'get_report_views_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetReportViewsException
     with GetReportViewsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetReportViewsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -36,6 +36,21 @@ sealed class GetReportViewsException
       GetReportViewsServerError(code),
     _ => GetReportViewsUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetReportViewsNoConnection() => FailureKind.noConnection,
+    GetReportViewsTimedOut() => FailureKind.timedOut,
+    GetReportViewsForbidden() => FailureKind.forbidden,
+    GetReportViewsCursorNotFound() => FailureKind.notFound,
+    GetReportViewsRejected() => FailureKind.rejected,
+    GetReportViewsRateLimited() => FailureKind.rateLimited,
+    GetReportViewsServerError() => FailureKind.serverError,
+    GetReportViewsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -72,7 +87,8 @@ class GetReportViewsForbidden extends GetReportViewsException
 /// The row the cursor points at no longer exists: restart the paging.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetReportViewsCursorNotFound extends GetReportViewsException
-    with GetReportViewsCursorNotFoundMappable {
+    with GetReportViewsCursorNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetReportViewsCursorNotFound].
   const GetReportViewsCursorNotFound();
 }

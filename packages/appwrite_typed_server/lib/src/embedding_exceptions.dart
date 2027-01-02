@@ -2,8 +2,23 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways making the embeddings of text can fail.
-sealed class EmbedTextException implements Exception {
+sealed class EmbedTextException implements ClientFailure {
   const EmbedTextException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    EmbedTextNoConnection() => FailureKind.noConnection,
+    EmbedTextTimedOut() => FailureKind.timedOut,
+    EmbedTextForbidden() => FailureKind.forbidden,
+    EmbedTextRateLimited() => FailureKind.rateLimited,
+    EmbedTextRejected() => FailureKind.rejected,
+    EmbedTextFailed() => FailureKind.unavailable,
+    EmbedTextServerError() => FailureKind.serverError,
+    EmbedTextUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken

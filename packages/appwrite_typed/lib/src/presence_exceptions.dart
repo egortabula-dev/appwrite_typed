@@ -4,7 +4,7 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways reading presences can fail.
-sealed class GetPresencesException implements Exception {
+sealed class GetPresencesException implements ClientFailure {
   const GetPresencesException();
 
   /// Classifies an error thrown by the SDK call.
@@ -26,6 +26,23 @@ sealed class GetPresencesException implements Exception {
     ),
     _ => GetPresencesUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetPresencesNoConnection() => FailureKind.noConnection,
+    GetPresencesTimedOut() => FailureKind.timedOut,
+    GetPresencesNotSignedIn() => FailureKind.notSignedIn,
+    GetPresencesBlocked() => FailureKind.blocked,
+    GetPresencesMfaRequired() => FailureKind.mfaRequired,
+    GetPresencesRateLimited() => FailureKind.rateLimited,
+    GetPresencesRejected() => FailureKind.rejected,
+    GetPresencesServerError() => FailureKind.serverError,
+    GetPresencesMalformed() => FailureKind.malformed,
+    GetPresencesUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -151,7 +168,7 @@ final class GetPresencesUnexpected extends GetPresencesException
 }
 
 /// The ways showing the presence of the signed-in account can fail.
-sealed class SetPresenceException implements Exception {
+sealed class SetPresenceException implements ClientFailure {
   const SetPresenceException();
 
   /// Classifies an error thrown by the SDK call.
@@ -173,6 +190,23 @@ sealed class SetPresenceException implements Exception {
     ),
     _ => SetPresenceUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    SetPresenceNoConnection() => FailureKind.noConnection,
+    SetPresenceTimedOut() => FailureKind.timedOut,
+    SetPresenceNotSignedIn() => FailureKind.notSignedIn,
+    SetPresenceBlocked() => FailureKind.blocked,
+    SetPresenceMfaRequired() => FailureKind.mfaRequired,
+    SetPresenceRateLimited() => FailureKind.rateLimited,
+    SetPresenceRejected() => FailureKind.rejected,
+    SetPresenceServerError() => FailureKind.serverError,
+    SetPresenceMalformed() => FailureKind.malformed,
+    SetPresenceUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -298,7 +332,7 @@ final class SetPresenceUnexpected extends SetPresenceException
 }
 
 /// The ways changing the presence of the signed-in account can fail.
-sealed class UpdatePresenceException implements Exception {
+sealed class UpdatePresenceException implements ClientFailure {
   const UpdatePresenceException();
 
   /// Classifies an error thrown by the SDK call.
@@ -323,6 +357,23 @@ sealed class UpdatePresenceException implements Exception {
       ),
     _ => UpdatePresenceUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdatePresenceNoConnection() => FailureKind.noConnection,
+    UpdatePresenceTimedOut() => FailureKind.timedOut,
+    UpdatePresenceNotSignedIn() => FailureKind.notSignedIn,
+    UpdatePresenceBlocked() => FailureKind.blocked,
+    UpdatePresenceMfaRequired() => FailureKind.mfaRequired,
+    UpdatePresenceNotSet() => FailureKind.notFound,
+    UpdatePresenceRateLimited() => FailureKind.rateLimited,
+    UpdatePresenceRejected() => FailureKind.rejected,
+    UpdatePresenceServerError() => FailureKind.serverError,
+    UpdatePresenceUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -379,7 +430,8 @@ final class UpdatePresenceMfaRequired extends UpdatePresenceException {
 
 /// The account shows no presence: it was never set, it expired, or it
 /// was removed. Set one with `PresenceClient.set` or `goOnline`.
-final class UpdatePresenceNotSet extends UpdatePresenceException {
+final class UpdatePresenceNotSet extends UpdatePresenceException
+    implements NotFoundFailure {
   /// Creates a [UpdatePresenceNotSet].
   const UpdatePresenceNotSet();
 
@@ -444,7 +496,7 @@ final class UpdatePresenceUnexpected extends UpdatePresenceException
 }
 
 /// The ways removing the presence of the signed-in account can fail.
-sealed class ClearPresenceException implements Exception {
+sealed class ClearPresenceException implements ClientFailure {
   const ClearPresenceException();
 
   /// Classifies an error thrown by the SDK call.
@@ -466,6 +518,22 @@ sealed class ClearPresenceException implements Exception {
     ),
     _ => ClearPresenceUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    ClearPresenceNoConnection() => FailureKind.noConnection,
+    ClearPresenceTimedOut() => FailureKind.timedOut,
+    ClearPresenceNotSignedIn() => FailureKind.notSignedIn,
+    ClearPresenceBlocked() => FailureKind.blocked,
+    ClearPresenceMfaRequired() => FailureKind.mfaRequired,
+    ClearPresenceRateLimited() => FailureKind.rateLimited,
+    ClearPresenceRejected() => FailureKind.rejected,
+    ClearPresenceServerError() => FailureKind.serverError,
+    ClearPresenceUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken

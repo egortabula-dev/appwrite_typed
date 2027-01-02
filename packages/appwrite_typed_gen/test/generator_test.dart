@@ -2178,6 +2178,11 @@ $auth
         'MalformedRow': 'MalformedFailure',
         'Unexpected': 'UnexpectedFailure',
       };
+      const ofSome = {
+        'NotFound': 'NotFoundFailure',
+        'AlreadyExists': 'AlreadyExistsFailure',
+        'UniqueViolation': 'AlreadyExistsFailure',
+      };
 
       // Act
       final files = generate(
@@ -2201,6 +2206,16 @@ $auth
           hasLength('Mappable'.allMatches(source).length ~/ 2 - 1),
           reason: '$path: a variant this test does not read',
         );
+        expect(source, contains('implements ClientFailure {'));
+        expect(
+          source,
+          contains(
+            RegExp('/(get_(?!or_create)|aggregate)').hasMatch(path)
+                ? 'mayHaveBeenApplied => false;'
+                : 'mayHaveBeenApplied => kind.canFollowAppliedWrite;',
+          ),
+          reason: path,
+        );
         for (final ending in shared.keys.where((it) => it != 'MalformedRow')) {
           expect(
             variants.keys,
@@ -2211,7 +2226,7 @@ $auth
         for (final MapEntry(key: name, value: interface) in variants.entries) {
           expect(
             interface,
-            shared.entries
+            {...shared, ...ofSome}.entries
                 .where((it) => name.endsWith(it.key))
                 .map((it) => it.value)
                 .firstOrNull,

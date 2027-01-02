@@ -8,7 +8,7 @@ import 'package:fpdart/fpdart.dart';
 
 /// The ways `getTags`, `GET /tags` of the function `reports`,
 /// can fail.
-sealed class GetTagsException implements Exception {
+sealed class GetTagsException implements ClientFailure {
   const GetTagsException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -46,6 +46,24 @@ sealed class GetTagsException implements Exception {
 
   static List<String> _output(Object? json) =>
       MapperContainer.globals.fromValue<List<String>>(json);
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetTagsNoConnection() => FailureKind.noConnection,
+    GetTagsTimedOut() => FailureKind.timedOut,
+    GetTagsUnavailable() => FailureKind.unavailable,
+    GetTagsForbidden() => FailureKind.forbidden,
+    GetTagsRateLimited() => FailureKind.rateLimited,
+    GetTagsRejected() => FailureKind.rejected,
+    GetTagsServerError() => FailureKind.serverError,
+    GetTagsDidNotFinish() => FailureKind.serverError,
+    GetTagsUnknownStatus() => FailureKind.malformed,
+    GetTagsMalformed() => FailureKind.malformed,
+    GetTagsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,

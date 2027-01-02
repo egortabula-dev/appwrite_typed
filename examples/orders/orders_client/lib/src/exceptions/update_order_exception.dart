@@ -13,7 +13,7 @@ part 'update_order_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpdateOrderException
     with UpdateOrderExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpdateOrderException();
 
   /// Classifies an error thrown by the SDK call.
@@ -39,6 +39,25 @@ sealed class UpdateOrderException
           UpdateOrderServerError(code),
         _ => UpdateOrderUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateOrderNoConnection() => FailureKind.noConnection,
+    UpdateOrderTimedOut() => FailureKind.timedOut,
+    UpdateOrderNothingToUpdate() => FailureKind.rejected,
+    UpdateOrderNotFound() => FailureKind.notFound,
+    UpdateOrderUniqueViolation() => FailureKind.alreadyExists,
+    UpdateOrderConflict() => FailureKind.conflict,
+    UpdateOrderForbidden() => FailureKind.forbidden,
+    UpdateOrderRejected() => FailureKind.rejected,
+    UpdateOrderMalformedRow() => FailureKind.malformed,
+    UpdateOrderRateLimited() => FailureKind.rateLimited,
+    UpdateOrderServerError() => FailureKind.serverError,
+    UpdateOrderUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -76,7 +95,8 @@ class UpdateOrderNothingToUpdate extends UpdateOrderException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateOrderNotFound extends UpdateOrderException
-    with UpdateOrderNotFoundMappable {
+    with UpdateOrderNotFoundMappable
+    implements NotFoundFailure {
   /// Creates an [UpdateOrderNotFound].
   const UpdateOrderNotFound();
 }
@@ -84,7 +104,8 @@ class UpdateOrderNotFound extends UpdateOrderException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateOrderUniqueViolation extends UpdateOrderException
-    with UpdateOrderUniqueViolationMappable {
+    with UpdateOrderUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpdateOrderUniqueViolation].
   const UpdateOrderUniqueViolation();
 }

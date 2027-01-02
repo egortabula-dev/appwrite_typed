@@ -46,7 +46,7 @@ final class MfaAuthenticatorSetup {
 }
 
 /// The ways reading the second factors of the account can fail.
-sealed class GetMfaFactorsException implements Exception {
+sealed class GetMfaFactorsException implements ClientFailure {
   const GetMfaFactorsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -62,6 +62,19 @@ sealed class GetMfaFactorsException implements Exception {
     ),
     _ => GetMfaFactorsUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetMfaFactorsNoConnection() => FailureKind.noConnection,
+    GetMfaFactorsTimedOut() => FailureKind.timedOut,
+    GetMfaFactorsNotSignedIn() => FailureKind.notSignedIn,
+    GetMfaFactorsRateLimited() => FailureKind.rateLimited,
+    GetMfaFactorsServerError() => FailureKind.serverError,
+    GetMfaFactorsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -141,7 +154,7 @@ final class GetMfaFactorsUnexpected extends GetMfaFactorsException
 }
 
 /// The ways starting a second-factor challenge can fail.
-sealed class StartMfaChallengeException implements Exception {
+sealed class StartMfaChallengeException implements ClientFailure {
   const StartMfaChallengeException();
 
   /// Classifies an error thrown by the SDK call.
@@ -167,6 +180,24 @@ sealed class StartMfaChallengeException implements Exception {
       StartMfaChallengeServerError(code),
     _ => StartMfaChallengeUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    StartMfaChallengeNoConnection() => FailureKind.noConnection,
+    StartMfaChallengeTimedOut() => FailureKind.timedOut,
+    StartMfaChallengeEmailNotVerified() => FailureKind.conflict,
+    StartMfaChallengeMailUnavailable() => FailureKind.unavailable,
+    StartMfaChallengeNoPhone() => FailureKind.conflict,
+    StartMfaChallengeNotSignedIn() => FailureKind.notSignedIn,
+    StartMfaChallengeRateLimited() => FailureKind.rateLimited,
+    StartMfaChallengeRejected() => FailureKind.rejected,
+    StartMfaChallengeSmsUnavailable() => FailureKind.unavailable,
+    StartMfaChallengeServerError() => FailureKind.serverError,
+    StartMfaChallengeUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -296,7 +327,7 @@ final class StartMfaChallengeUnexpected extends StartMfaChallengeException
 }
 
 /// The ways confirming a second-factor challenge can fail.
-sealed class ConfirmMfaChallengeException implements Exception {
+sealed class ConfirmMfaChallengeException implements ClientFailure {
   const ConfirmMfaChallengeException();
 
   /// Classifies an error thrown by the SDK call.
@@ -316,6 +347,22 @@ sealed class ConfirmMfaChallengeException implements Exception {
       ConfirmMfaChallengeServerError(code),
     _ => ConfirmMfaChallengeUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    ConfirmMfaChallengeNoConnection() => FailureKind.noConnection,
+    ConfirmMfaChallengeTimedOut() => FailureKind.timedOut,
+    ConfirmMfaChallengeInvalidCode() => FailureKind.rejected,
+    ConfirmMfaChallengeMalformedUser() => FailureKind.malformed,
+    ConfirmMfaChallengeNotSignedIn() => FailureKind.notSignedIn,
+    ConfirmMfaChallengeRateLimited() => FailureKind.rateLimited,
+    ConfirmMfaChallengeRejected() => FailureKind.rejected,
+    ConfirmMfaChallengeServerError() => FailureKind.serverError,
+    ConfirmMfaChallengeUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -435,7 +482,7 @@ final class ConfirmMfaChallengeUnexpected extends ConfirmMfaChallengeException
 
 /// The ways adding, confirming or removing the authenticator of the
 /// account can fail.
-sealed class MfaAuthenticatorException implements Exception {
+sealed class MfaAuthenticatorException implements ClientFailure {
   const MfaAuthenticatorException();
 
   /// Classifies an error thrown by the SDK call.
@@ -463,6 +510,25 @@ sealed class MfaAuthenticatorException implements Exception {
       MfaAuthenticatorServerError(code),
     _ => MfaAuthenticatorUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    MfaAuthenticatorNoConnection() => FailureKind.noConnection,
+    MfaAuthenticatorTimedOut() => FailureKind.timedOut,
+    MfaAuthenticatorChallengeRequired() => FailureKind.mfaRequired,
+    MfaAuthenticatorInvalidCode() => FailureKind.rejected,
+    MfaAuthenticatorMfaRequired() => FailureKind.mfaRequired,
+    MfaAuthenticatorLastFactor() => FailureKind.conflict,
+    MfaAuthenticatorNotFound() => FailureKind.notFound,
+    MfaAuthenticatorNotSignedIn() => FailureKind.notSignedIn,
+    MfaAuthenticatorRateLimited() => FailureKind.rateLimited,
+    MfaAuthenticatorRejected() => FailureKind.rejected,
+    MfaAuthenticatorServerError() => FailureKind.serverError,
+    MfaAuthenticatorUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -532,7 +598,8 @@ final class MfaAuthenticatorLastFactor extends MfaAuthenticatorException {
 }
 
 /// The account has no authenticator: add one first.
-final class MfaAuthenticatorNotFound extends MfaAuthenticatorException {
+final class MfaAuthenticatorNotFound extends MfaAuthenticatorException
+    implements NotFoundFailure {
   /// Creates a [MfaAuthenticatorNotFound].
   const MfaAuthenticatorNotFound();
 
@@ -606,7 +673,7 @@ final class MfaAuthenticatorUnexpected extends MfaAuthenticatorException
 
 /// The ways creating, reading or regenerating the recovery codes of the
 /// account can fail.
-sealed class MfaRecoveryCodesException implements Exception {
+sealed class MfaRecoveryCodesException implements ClientFailure {
   const MfaRecoveryCodesException();
 
   /// Classifies an error thrown by the SDK call.
@@ -627,6 +694,22 @@ sealed class MfaRecoveryCodesException implements Exception {
       MfaRecoveryCodesServerError(code),
     _ => MfaRecoveryCodesUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    MfaRecoveryCodesNoConnection() => FailureKind.noConnection,
+    MfaRecoveryCodesTimedOut() => FailureKind.timedOut,
+    MfaRecoveryCodesAlreadyExist() => FailureKind.alreadyExists,
+    MfaRecoveryCodesChallengeRequired() => FailureKind.mfaRequired,
+    MfaRecoveryCodesMfaRequired() => FailureKind.mfaRequired,
+    MfaRecoveryCodesNotSignedIn() => FailureKind.notSignedIn,
+    MfaRecoveryCodesRateLimited() => FailureKind.rateLimited,
+    MfaRecoveryCodesServerError() => FailureKind.serverError,
+    MfaRecoveryCodesUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -654,7 +737,8 @@ final class MfaRecoveryCodesTimedOut extends MfaRecoveryCodesException
 }
 
 /// The account has recovery codes already: read them or regenerate them.
-final class MfaRecoveryCodesAlreadyExist extends MfaRecoveryCodesException {
+final class MfaRecoveryCodesAlreadyExist extends MfaRecoveryCodesException
+    implements AlreadyExistsFailure {
   /// Creates a [MfaRecoveryCodesAlreadyExist].
   const MfaRecoveryCodesAlreadyExist();
 

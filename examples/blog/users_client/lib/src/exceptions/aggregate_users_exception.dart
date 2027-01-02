@@ -13,7 +13,7 @@ part 'aggregate_users_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class AggregateUsersException
     with AggregateUsersExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const AggregateUsersException();
 
   /// Classifies an error thrown by the SDK call.
@@ -31,6 +31,21 @@ sealed class AggregateUsersException
       AggregateUsersServerError(code),
     _ => AggregateUsersUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    AggregateUsersNoConnection() => FailureKind.noConnection,
+    AggregateUsersTimedOut() => FailureKind.timedOut,
+    AggregateUsersForbidden() => FailureKind.forbidden,
+    AggregateUsersRejected() => FailureKind.rejected,
+    AggregateUsersMalformedRow() => FailureKind.malformed,
+    AggregateUsersRateLimited() => FailureKind.rateLimited,
+    AggregateUsersServerError() => FailureKind.serverError,
+    AggregateUsersUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,

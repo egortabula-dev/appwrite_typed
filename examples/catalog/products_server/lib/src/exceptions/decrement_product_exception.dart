@@ -13,7 +13,7 @@ part 'decrement_product_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class DecrementProductException
     with DecrementProductExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const DecrementProductException();
 
   /// Classifies an error thrown by the SDK call.
@@ -36,6 +36,23 @@ sealed class DecrementProductException
       DecrementProductServerError(code),
     _ => DecrementProductUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DecrementProductNoConnection() => FailureKind.noConnection,
+    DecrementProductTimedOut() => FailureKind.timedOut,
+    DecrementProductNotFound() => FailureKind.notFound,
+    DecrementProductLimitReached() => FailureKind.conflict,
+    DecrementProductForbidden() => FailureKind.forbidden,
+    DecrementProductRejected() => FailureKind.rejected,
+    DecrementProductMalformedRow() => FailureKind.malformed,
+    DecrementProductRateLimited() => FailureKind.rateLimited,
+    DecrementProductServerError() => FailureKind.serverError,
+    DecrementProductUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -65,7 +82,8 @@ class DecrementProductTimedOut extends DecrementProductException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DecrementProductNotFound extends DecrementProductException
-    with DecrementProductNotFoundMappable {
+    with DecrementProductNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [DecrementProductNotFound].
   const DecrementProductNotFound();
 }

@@ -12,7 +12,7 @@ part 'delete_post_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class DeletePostException
     with DeletePostExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const DeletePostException();
 
   /// Classifies an error thrown by the SDK call.
@@ -30,6 +30,21 @@ sealed class DeletePostException
           DeletePostServerError(code),
         _ => DeletePostUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeletePostNoConnection() => FailureKind.noConnection,
+    DeletePostTimedOut() => FailureKind.timedOut,
+    DeletePostNotFound() => FailureKind.notFound,
+    DeletePostRestricted() => FailureKind.conflict,
+    DeletePostForbidden() => FailureKind.forbidden,
+    DeletePostRateLimited() => FailureKind.rateLimited,
+    DeletePostServerError() => FailureKind.serverError,
+    DeletePostUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -59,7 +74,8 @@ class DeletePostTimedOut extends DeletePostException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeletePostNotFound extends DeletePostException
-    with DeletePostNotFoundMappable {
+    with DeletePostNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [DeletePostNotFound].
   const DeletePostNotFound();
 }
