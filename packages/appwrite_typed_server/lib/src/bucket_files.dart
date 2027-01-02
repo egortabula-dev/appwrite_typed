@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:appwrite_typed_server/src/file_exceptions.dart';
 import 'package:appwrite_typed_server/src/file_urls.dart';
+import 'package:appwrite_typed_server/src/whole_upload.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:dart_appwrite/models.dart' as models;
 import 'package:fpdart/fpdart.dart';
@@ -43,6 +44,12 @@ final class BucketFiles<I extends Object> {
   ///
   /// The extension is checked against the bucket before anything is sent,
   /// and so is the size when the file is given as bytes.
+  ///
+  /// An upload of a large file that was interrupted goes on when it is
+  /// repeated with the same [fileId]: only what the server does not have is
+  /// sent. Without a [fileId] one is made up; a failure the upload can go on
+  /// after carries it in [UploadFileException.fileId]. Within [timeout] the
+  /// whole file has to be sent.
   TaskEither<UploadFileException, StoredFile<I>> upload({
     required InputFile file,
     Option<I> fileId = const Option.none(),
@@ -50,6 +57,7 @@ final class BucketFiles<I extends Object> {
     Option<String> folder = const Option.none(),
     Option<void Function(UploadProgress progress)> onProgress =
         const Option.none(),
+    Option<Duration> timeout = const Option.none(),
   }) =>
       TaskEither<UploadFileException, InputFile>.fromEither(
             refusedUpload(
@@ -59,19 +67,28 @@ final class BucketFiles<I extends Object> {
               maximumFileSize: _maximumFileSize,
             ).match(() => Either.right(file), Either.left),
           )
-          .flatMap(
-            (accepted) => TaskEither.tryCatch(
-              () => _storage.createFile(
+          .flatMap((accepted) {
+            final id = fileId.map(_idOf).getOrElse(ID.unique);
+            return TaskEither.tryCatch(
+              () => uploadWhole(
+                _storage,
                 bucketId: _bucketId,
-                fileId: fileId.map(_idOf).getOrElse(ID.unique),
+                fileId: id,
                 file: accepted,
                 permissions: permissions.toNullable(),
                 folder: folder.toNullable(),
                 onProgress: onProgress.toNullable(),
               ),
-              uploadFileExceptionOf,
-            ),
-          )
+              (error, stackTrace) => uploadFileExceptionOf(
+                error,
+                stackTrace,
+                fileId: Option.of(id),
+              ),
+            ).timedOut(
+              timeout,
+              () => UploadFileTimedOut(fileId: Option.of(id)),
+            );
+          })
           .chainEither(
             (file) => _toStored(file).mapLeft(UploadFileMalformedFile.new),
           );

@@ -172,7 +172,12 @@ abstract final class $fields {
   /// The extension is checked against the bucket before anything is sent,
   /// and so is the size when the file is given as bytes. Pass [$idParameter]
   /// to make a retry safe: a repeated call then fails with
-  /// [UploadFileAlreadyExists] instead of uploading a duplicate.$uploadDoc
+  /// [UploadFileAlreadyExists] instead of uploading a duplicate.
+  ///
+  /// A file over 5 MB goes in chunks. When its upload was interrupted, the
+  /// same call with the same [$idParameter] sends only what the server does
+  /// not have; if the file is already there whole, it is returned. An id
+  /// that was made up is in the failure: [UploadFileException.fileId].$uploadDoc
   TaskEither<UploadFileException, $fileType> upload$model({
     required InputFile file,
     $policyParameters
@@ -187,6 +192,7 @@ abstract final class $fields {
     $uploadArgument
     folder: folder,
     onProgress: onProgress,
+    timeout: _transferTimeout,
   );
 ''',
       if (has('get'))

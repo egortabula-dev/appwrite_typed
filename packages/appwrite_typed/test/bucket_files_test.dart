@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:appwrite_typed_core/internal.dart' show uploadChunkSize;
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:test/test.dart';
@@ -20,6 +21,9 @@ extension type const _ImageId(String value) implements Object {}
 
 models.File _file({
   String id = 'f1',
+  int size = 75,
+  int chunksTotal = 1,
+  int chunksUploaded = 1,
   String createdAt = '2026-01-02T03:04:05.000+00:00',
 }) => models.File(
   $id: id,
@@ -32,10 +36,10 @@ models.File _file({
   key: 'cat.png',
   signature: 'abc',
   mimeType: 'image/png',
-  sizeOriginal: 75,
+  sizeOriginal: size,
   sizeActual: 100,
-  chunksTotal: 1,
-  chunksUploaded: 1,
+  chunksTotal: chunksTotal,
+  chunksUploaded: chunksUploaded,
   encryption: true,
   compression: 'none',
 );
@@ -134,6 +138,100 @@ void main() {
               ).captured.single
               as String;
       expect(id, isNotEmpty);
+    });
+
+    test('sends the chunk the SDK left out, as a request of its own', () async {
+      // Arrange
+      const size = uploadChunkSize + 1;
+      final client = _MockClient();
+      when(() => storage.client).thenReturn(client);
+      when(() => client.config).thenReturn({'project': 'p1'});
+      when(
+        () => storage.createFile(
+          bucketId: any(named: 'bucketId'),
+          fileId: any(named: 'fileId'),
+          file: any(named: 'file'),
+          onProgress: any(named: 'onProgress'),
+        ),
+      ).thenAnswer((call) async {
+        (call.namedArguments[#onProgress] as void Function(UploadProgress))(
+          UploadProgress(
+            $id: 'f1',
+            progress: 100,
+            sizeUploaded: size,
+            chunksTotal: 2,
+            chunksUploaded: 2,
+          ),
+        );
+        return _file(size: size, chunksTotal: 2);
+      });
+      when(
+        () => client.chunkedUpload(
+          path: any(named: 'path'),
+          params: any(named: 'params'),
+          paramName: any(named: 'paramName'),
+          idParamName: any(named: 'idParamName'),
+          headers: any(named: 'headers'),
+        ),
+      ).thenAnswer(
+        (_) async => Response(
+          data: _file(size: size, chunksTotal: 2, chunksUploaded: 2).toMap(),
+        ),
+      );
+      final progress = <double>[];
+
+      // Act
+      final file = _right(
+        await files
+            .upload(
+              file: _input('cat.png', size: size),
+              fileId: const Option.of(_ImageId('f1')),
+              onProgress: Option.of((p) => progress.add(p.progress)),
+            )
+            .run(),
+      );
+
+      // Assert
+      expect(file.size, size);
+      expect(progress, [100]);
+      final [params, headers] = verify(
+        () => client.chunkedUpload(
+          path: '/storage/buckets/images/files',
+          params: captureAny(named: 'params'),
+          paramName: 'file',
+          idParamName: '',
+          headers: captureAny(named: 'headers'),
+        ),
+      ).captured.cast<Map<String, dynamic>>();
+      expect((params['file'] as InputFile).bytes, hasLength(uploadChunkSize));
+      expect(headers, containsPair('x-appwrite-id', 'f1'));
+      expect(
+        headers,
+        containsPair('content-range', 'bytes 0-${uploadChunkSize - 1}/$size'),
+      );
+    });
+
+    test('a failure the upload can go on after carries the id it made '
+        'up', () async {
+      // Arrange
+      final ids = <String>[];
+      when(
+        () => storage.createFile(
+          bucketId: any(named: 'bucketId'),
+          fileId: any(named: 'fileId'),
+          file: any(named: 'file'),
+        ),
+      ).thenAnswer((call) async {
+        ids.add(call.namedArguments[#fileId] as String);
+        throw AppwriteException('SocketException: Connection reset by peer');
+      });
+
+      // Act
+      final failure = _left(await files.upload(file: _input('cat.png')).run());
+
+      // Assert
+      expect(failure, isA<UploadFileNoConnection>());
+      expect(failure.fileId, Option.of(ids.single));
     });
 
     test('refuses an extension the bucket does not accept without a '

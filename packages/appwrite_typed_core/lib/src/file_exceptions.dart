@@ -7,7 +7,15 @@ import 'package:fpdart/fpdart.dart';
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
 sealed class UploadFileException implements ClientFailure {
-  const UploadFileException();
+  const UploadFileException({this.fileId = const Option.none()});
+
+  /// The id the file was being uploaded under, when uploading it again can
+  /// help: the connection broke, the time ran out, the server failed or
+  /// asked to wait.
+  ///
+  /// Upload the same file with this id, and what the server already has of
+  /// it is not sent again, nor is the file stored twice.
+  final Option<String> fileId;
 
   @override
   FailureKind get kind => switch (this) {
@@ -34,7 +42,7 @@ sealed class UploadFileException implements ClientFailure {
 final class UploadFileNoConnection extends UploadFileException
     implements NoConnectionFailure {
   /// Creates a [UploadFileNoConnection].
-  const UploadFileNoConnection();
+  const UploadFileNoConnection({super.fileId});
 
   @override
   String toString() => 'UploadFileNoConnection()';
@@ -46,7 +54,7 @@ final class UploadFileNoConnection extends UploadFileException
 final class UploadFileTimedOut extends UploadFileException
     implements TimedOutFailure {
   /// Creates a [UploadFileTimedOut].
-  const UploadFileTimedOut();
+  const UploadFileTimedOut({super.fileId});
 
   @override
   String toString() => 'UploadFileTimedOut()';
@@ -115,7 +123,7 @@ final class UploadFileForbidden extends UploadFileException
 final class UploadFileRateLimited extends UploadFileException
     implements RateLimitedFailure {
   /// Creates an [UploadFileRateLimited].
-  const UploadFileRateLimited();
+  const UploadFileRateLimited({super.fileId});
 
   @override
   String toString() => 'UploadFileRateLimited()';
@@ -139,7 +147,7 @@ final class UploadFileRejected extends UploadFileException {
 final class UploadFileServerError extends UploadFileException
     implements ServerErrorFailure {
   /// Creates a [UploadFileServerError].
-  const UploadFileServerError(this.statusCode);
+  const UploadFileServerError(this.statusCode, {super.fileId});
 
   @override
   final int statusCode;

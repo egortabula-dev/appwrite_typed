@@ -3,12 +3,15 @@ import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
-/// What an error thrown by uploading a file means.
+/// What an error thrown by uploading a file means. [fileId] is the id it was
+/// being uploaded under: the failures after which the upload can go on carry
+/// it.
 UploadFileException uploadFileExceptionOf(
   Object error,
-  StackTrace stackTrace,
-) => switch (error) {
-  _ when isNoConnection(error) => const UploadFileNoConnection(),
+  StackTrace stackTrace, {
+  Option<String> fileId = const Option.none(),
+}) => switch (error) {
+  _ when isNoConnection(error) => UploadFileNoConnection(fileId: fileId),
   AppwriteException(type: 'storage_file_already_exists') =>
     const UploadFileAlreadyExists(),
   AppwriteException(type: 'storage_invalid_file_size') =>
@@ -19,12 +22,13 @@ UploadFileException uploadFileExceptionOf(
   AppwriteException(type: 'storage_invalid_file', :final message) =>
     UploadFileRejected(Option.fromNullable(message)),
   AppwriteException(code: 401 || 403) => const UploadFileForbidden(),
-  AppwriteException(code: 429) => const UploadFileRateLimited(),
+  AppwriteException(code: 429) => UploadFileRateLimited(fileId: fileId),
   AppwriteException(code: 400, :final message) => UploadFileRejected(
     Option.fromNullable(message),
   ),
   AppwriteException(serverErrorCode: final code?) => UploadFileServerError(
     code,
+    fileId: fileId,
   ),
   _ => UploadFileUnexpected(error, stackTrace),
 };
