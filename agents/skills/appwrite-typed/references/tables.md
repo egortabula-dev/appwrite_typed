@@ -276,6 +276,26 @@ requests). It ends after the last (short) page, the first failure or
 The client timeout applies per page. It is not a snapshot: rows changed during
 the walk may or may not appear.
 
+**A long list of values** (ids from another table, say): one filter takes at
+most 500 values and 4096 characters (about 170 ids of 20 characters). Do not
+chunk by hand:
+
+```dart
+final page = await posts
+    .getPostsByValues(ids, filter: PostFields.id.isIn, where: [PostFields.isPinned.equal(true)])
+    .run();        // Either<GetPostsException, PartialList<PostDocument>>
+```
+
+It splits the list, reads every page of each part and joins them: no row
+twice, in the order of the parts, no sort. `filter` must match on *any* value
+(`isIn`, `containsAny`), never `isNotIn`. The first failure is the answer. It
+comes with `list`, unless a named query has that name.
+
+**A column named by data** (a rule stored in the database):
+`PostFields.byKey<StringColumn<PostDocument>>(name)` is `Option<StringColumn<PostDocument>>`,
+`None` for an unknown key or a column of another kind. Never build
+`StringColumn<PostDocument>(name)` from a name.
+
 **Walk in an order no write can change: `$createdAt`, then `$id`.** Each page
 starts after the cursor row's *current* sort values. Sorted by a column that
 changes (`views`, `title`), a row updated during the walk moves: past the

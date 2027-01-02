@@ -772,6 +772,17 @@ class TableIR {
   /// `OrdersClient`.
   String get client => '${plural}Client';
 
+  /// `getOrdersByValues`.
+  String get byValuesMethod => 'get${plural}ByValues';
+
+  /// Whether the client has [byValuesMethod]: not when a method the spec
+  /// names has taken the name.
+  bool get hasByValues => ![
+    for (final query in spec.queries) query.name,
+    for (final aggregate in spec.aggregates) aggregate.name,
+    for (final stream in spec.streams) stream.name,
+  ].contains(byValuesMethod);
+
   /// `OrderCreatePayload`.
   String get createPayload => '${model}CreatePayload';
 

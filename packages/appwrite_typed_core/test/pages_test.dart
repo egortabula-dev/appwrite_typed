@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:test/test.dart';
@@ -160,4 +162,121 @@ void main() {
       expect(result, const Left<String, List<int>>('request 3 failed'));
     });
   });
+
+  group('rowsByValues', () {
+    const name = StringColumn<_Row>('name');
+    late List<List<String>> asked;
+    setUp(() => asked = []);
+
+    /// Reads rows named by [values]; a row has the id of its name.
+    Future<Either<String, PartialList<String>>> read(
+      Iterable<String> values, {
+      List<String> Function(String value)? found,
+      int? failing,
+    }) => rowsByValues<String, String, _Row, String>(
+      values,
+      filter: name.isIn,
+      fetch: (filter) => (cursor) {
+        final query = filter.toQuery().toNullable()!;
+        final sent = ((jsonDecode(query) as Map)['values'] as List)
+            .cast<String>();
+        expect(query.length, lessThanOrEqualTo(maxQueryLength));
+        expect(sent.length, lessThanOrEqualTo(maxFilterValues));
+        asked.add(sent);
+        if (asked.length == failing) return TaskEither.left('refused');
+        return TaskEither.right(
+          PartialList(
+            items: [for (final value in sent) ...?found?.call(value)],
+            failures: const [],
+            total: const Option.none(),
+          ),
+        );
+      },
+      idOf: (row) => row,
+    ).run();
+
+    test('a short list is one request', () async {
+      final rows = await read(['a', 'b', 'a'], found: (value) => [value]);
+
+      expect(asked, [
+        ['a', 'b'],
+      ]);
+      expect(rows.toNullable()!.items, ['a', 'b']);
+    });
+
+    test('a long list is split by the number of values', () async {
+      final values = [for (var i = 0; i < 1200; i++) '$i'];
+
+      final rows = await read(values, found: (value) => [value]);
+
+      expect(asked.map((part) => part.length), [500, 500, 200]);
+      expect(rows.toNullable()!.items, values);
+    });
+
+    test('and by the length of the filter', () async {
+      final values = [for (var i = 0; i < 300; i++) '$i'.padLeft(36, '0')];
+
+      final rows = await read(values, found: (value) => [value]);
+
+      expect(asked.length, greaterThan(2));
+      expect(asked.expand((part) => part), values);
+      expect(rows.toNullable()!.items, values);
+    });
+
+    test('a value too long for any filter is still asked for', () async {
+      await rowsByValues<String, String, _Row, String>(
+        ['x' * 5000, 'y'],
+        filter: name.isIn,
+        fetch: (filter) => (cursor) {
+          asked.add([filter.toQuery().toNullable()!]);
+          return TaskEither.left('refused');
+        },
+        idOf: (row) => row,
+      ).run();
+
+      expect(asked.single.single, contains('xxx'));
+      expect(asked.single.single, isNot(contains('"y"')));
+    });
+
+    test('a row found by two parts is there once', () async {
+      final rows = await read([
+        for (var i = 0; i < 600; i++) '$i',
+      ], found: (value) => value == '1' || value == '599' ? ['same'] : []);
+
+      expect(rows.toNullable()!.items, ['same']);
+    });
+
+    test('the first failure is the answer', () async {
+      final rows = await read([
+        for (var i = 0; i < 1600; i++) '$i',
+      ], failing: 2);
+
+      expect(rows, const Left<String, PartialList<String>>('refused'));
+      expect(asked, hasLength(2));
+    });
+
+    test('no values send nothing', () async {
+      final rows = await read([]);
+
+      expect(asked, isEmpty);
+      expect(rows.toNullable()!.items, isEmpty);
+    });
+
+    test('the pages of each part are read to the end', () async {
+      final cursors = <Option<String>>[];
+
+      final rows = await rowsByValues<String, int, _Row, String>(
+        ['a'],
+        filter: name.isIn,
+        fetch: (_) => _table(5, limit: 2, asked: cursors, broken: {1}),
+        idOf: (row) => row,
+      ).run();
+
+      expect(cursors, hasLength(3));
+      expect(rows.toNullable()!.items, [0, 2, 3, 4]);
+      expect(rows.toNullable()!.failures.single.itemId, '1');
+    });
+  });
 }
+
+final class _Row {}

@@ -228,6 +228,42 @@ void main() {
     );
   });
 
+  test('a list of values longer than one filter takes is read whole', () async {
+    // 700 ids of 36 characters: over both limits of the server.
+    final ids = [
+      firstId,
+      for (var i = 0; i < 698; i++) PostId('no-such-row-$i'.padRight(36, '0')),
+      secondId,
+    ];
+
+    final read = _right(
+      await posts.getPostsByValues(ids, filter: PostFields.id.isIn).run(),
+    );
+
+    expect(read.items.map((post) => post.id), [firstId, secondId]);
+    expect(read.failures, isEmpty);
+  });
+
+  test('a column found by its key filters as the column itself', () async {
+    final title = PostFields.byKey<StringColumn<PostDocument>>(
+      'title',
+    ).toNullable()!;
+
+    final page = _right(
+      await posts.getPosts(where: [title.equal('First $run')]).run(),
+    );
+
+    expect(page.items.single.id, firstId);
+    expect(
+      PostFields.byKey<StringColumn<PostDocument>>('views').isNone(),
+      isTrue,
+    );
+    expect(
+      PostFields.byKey<NumColumn<PostDocument, int>>('titel').isNone(),
+      isTrue,
+    );
+  });
+
   test('a card query for an unknown id fails with NotFound', () async {
     final failure =
         (await posts.getPostCard(postId: const PostId('no-such-row')).run())

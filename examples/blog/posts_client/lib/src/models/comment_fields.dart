@@ -3,6 +3,7 @@
 // dart format off
 
 import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/author_document.dart';
 import 'package:posts_client/src/models/comment_document.dart';
 import 'package:posts_client/src/models/comment_id.dart';
@@ -32,4 +33,25 @@ abstract final class CommentFields {
 
   /// `user`
   static const user = RelationColumn<CommentDocument, AuthorDocument>('user');
+
+  /// The column with the [key] the server knows it by, when it is a [C], such
+  /// as `StringColumn<CommentDocument>`. `None` when the table has no such
+  /// column, or it is of another kind.
+  ///
+  /// For a filter whose column comes from data. Name the column itself wherever
+  /// it is known.
+  static Option<C> byKey<C extends Object>(String key) => switch (_byKey[key]) {
+    final C column => Option.of(column),
+    _ => const Option.none(),
+  };
+
+  static const _byKey = <String, Object>{
+    r'$id': id,
+    r'$createdAt': createdAt,
+    r'$updatedAt': updatedAt,
+    'text': text,
+    'rating': rating,
+    'post': post,
+    'user': user,
+  };
 }

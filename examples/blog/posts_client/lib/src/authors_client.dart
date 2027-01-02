@@ -178,6 +178,59 @@ class AuthorsClient {
         ),
       );
 
+  /// Reads the authors that have any of [values], however many there are:
+  /// a list longer than one filter takes is sent in parts.
+  ///
+  /// [filter] makes the filter of a part, such as `AuthorFields.id.isIn`. It
+  /// must match a row with any of the values it is given: with `isNotIn` the
+  /// parts together would give every row. The filters in [where] hold for
+  /// each part.
+  ///
+  /// The requests go one after another, [pageSize] rows at a time, and the
+  /// time limit of the client is that of each. A row is in the answer once.
+  /// Rows that fail to decode are in [PartialList.failures]. The first
+  /// failure ends the reading. With no values nothing is sent.
+  TaskEither<GetAuthorsException, PartialList<AuthorDocument>>
+  getAuthorsByValues<V>(
+    Iterable<V> values, {
+    required Filter<AuthorDocument> Function(List<V> values) filter,
+    List<Filter<AuthorDocument>> where = const [],
+    int pageSize = defaultPageSize,
+  }) =>
+      rowsByValues(
+        values,
+        filter: filter,
+        fetch: (part) =>
+            (cursor) =>
+                _getAuthors(
+                      where: [part, ...where],
+                      limit: pageSize,
+                      cursorAfter: cursor.map(AuthorId.new),
+                      countTotal: false,
+                    )
+                    .retried(
+                      _retry,
+                      _observer,
+                      const ClientCall(
+                        client: 'AuthorsClient',
+                        method: 'getAuthorsByValues',
+                        targetKind: CallTargetKind.table,
+                        target: 'users',
+                      ),
+                      within: _timeout,
+                    )
+                    .timedOut(_timeout, GetAuthorsTimedOut.new),
+        idOf: (row) => row.id,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'AuthorsClient',
+          method: 'getAuthorsByValues',
+          targetKind: CallTargetKind.table,
+          target: 'users',
+        ),
+      );
+
   /// Reads a page of authors: the request the list method and the named
   /// queries share.
   TaskEither<GetAuthorsException, PartialList<AuthorDocument>> _getAuthors({

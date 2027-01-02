@@ -178,6 +178,58 @@ class LeadsClient {
         ),
       );
 
+  /// Reads the leads that have any of [values], however many there are:
+  /// a list longer than one filter takes is sent in parts.
+  ///
+  /// [filter] makes the filter of a part, such as `LeadFields.id.isIn`. It
+  /// must match a row with any of the values it is given: with `isNotIn` the
+  /// parts together would give every row. The filters in [where] hold for
+  /// each part.
+  ///
+  /// The requests go one after another, [pageSize] rows at a time, and the
+  /// time limit of the client is that of each. A row is in the answer once.
+  /// Rows that fail to decode are in [PartialList.failures]. The first
+  /// failure ends the reading. With no values nothing is sent.
+  TaskEither<GetLeadsException, PartialList<LeadDocument>> getLeadsByValues<V>(
+    Iterable<V> values, {
+    required Filter<LeadDocument> Function(List<V> values) filter,
+    List<Filter<LeadDocument>> where = const [],
+    int pageSize = defaultPageSize,
+  }) =>
+      rowsByValues(
+        values,
+        filter: filter,
+        fetch: (part) =>
+            (cursor) =>
+                _getLeads(
+                      where: [part, ...where],
+                      limit: pageSize,
+                      cursorAfter: cursor.map(LeadId.new),
+                      countTotal: false,
+                    )
+                    .retried(
+                      _retry,
+                      _observer,
+                      const ClientCall(
+                        client: 'LeadsClient',
+                        method: 'getLeadsByValues',
+                        targetKind: CallTargetKind.table,
+                        target: 'leads',
+                      ),
+                      within: _timeout,
+                    )
+                    .timedOut(_timeout, GetLeadsTimedOut.new),
+        idOf: (row) => row.id,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'LeadsClient',
+          method: 'getLeadsByValues',
+          targetKind: CallTargetKind.table,
+          target: 'leads',
+        ),
+      );
+
   /// Reads a page of leads: the request the list method and the named
   /// queries share.
   TaskEither<GetLeadsException, PartialList<LeadDocument>> _getLeads({

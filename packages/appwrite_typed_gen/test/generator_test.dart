@@ -1200,6 +1200,46 @@ packages:
         );
       });
 
+      test('get a read by many values, and a column by its key', () {
+        final files = generateWith('');
+
+        expect(
+          squeezed(files['lib/src/books_client.dart']!),
+          allOf(
+            contains(
+              squeezed('''
+              TaskEither<GetBooksException, PartialList<BookDocument>>
+              getBooksByValues<V>(
+                Iterable<V> values, {
+                required Filter<BookDocument> Function(List<V> values) filter,
+                List<Filter<BookDocument>> where = const [],
+                int pageSize = defaultPageSize,
+              }) => rowsByValues('''),
+            ),
+            // Each request is limited in time and repeated, not the whole.
+            contains(squeezed('idOf: (row) => row.id, ).observed(')),
+          ),
+        );
+        expect(
+          squeezed(files['lib/src/models/book_fields.dart']!),
+          allOf(
+            contains(squeezed('static Option<C> byKey<C extends Object>(')),
+            contains(squeezed("'title': title,")),
+            contains(squeezed(r"r'$id': id,")),
+          ),
+        );
+      });
+
+      test('leave the read by values to a query of that name', () {
+        final client = generateWith(
+          '    queries:\n'
+          '      getBooksByValues: {orderBy: [title]}',
+        )['lib/src/books_client.dart']!;
+
+        expect(client, isNot(contains('rowsByValues')));
+        expect(client, contains('getBooksByValues({'));
+      });
+
       test(r'reject a filter that mixes `$` and `$?`', () {
         expect(
           () => client([r'- pages between $from $?to']),

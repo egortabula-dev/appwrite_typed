@@ -3,6 +3,7 @@
 // dart format off
 
 import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:products_client/src/models/product_document.dart';
 import 'package:products_client/src/models/product_id.dart';
 import 'package:products_client/src/models/product_kind.dart';
@@ -49,6 +50,32 @@ abstract final class ProductFields {
 
   /// `site_url`
   static const siteUrl = StringColumn<ProductDocument>('site_url');
+
+  /// The column with the [key] the server knows it by, when it is a [C], such
+  /// as `StringColumn<ProductDocument>`. `None` when the table has no such
+  /// column, or it is of another kind.
+  ///
+  /// For a filter whose column comes from data. Name the column itself wherever
+  /// it is known.
+  static Option<C> byKey<C extends Object>(String key) => switch (_byKey[key]) {
+    final C column => Option.of(column),
+    _ => const Option.none(),
+  };
+
+  static const _byKey = <String, Object>{
+    r'$id': id,
+    r'$createdAt': createdAt,
+    r'$updatedAt': updatedAt,
+    'title': title,
+    'sku': sku,
+    'price': price,
+    'stock': stock,
+    'kind': kind,
+    'is_active': isActive,
+    'currency': currency,
+    'released_at': releasedAt,
+    'site_url': siteUrl,
+  };
 
   static String _kindToValue(ProductKind value) => value.value;
 }
