@@ -4,6 +4,9 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:appwrite_typed_gen/src/audit/draft.dart';
+import 'package:appwrite_typed_gen/src/audit/report.dart';
+import 'package:appwrite_typed_gen/src/audit/scan.dart';
 import 'package:appwrite_typed_gen/src/check_report.dart';
 import 'package:appwrite_typed_gen/src/config_source.dart';
 import 'package:appwrite_typed_gen/src/delivery.dart';
@@ -152,6 +155,7 @@ final class _Runner extends CommandRunner<int> {
     addCommand(_Deploy(_io));
     addCommand(_Rollback(_io));
     addCommand(_DoctorCommand(_io));
+    addCommand(_Audit(_io));
   }
 
   final _Io _io;
@@ -175,7 +179,8 @@ final class _Runner extends CommandRunner<int> {
       'snapshot or the schema, generate --check one between the packages and '
       'the\n'
       'spec, or sync and pull one between the server and the schema with no\n'
-      'terminal to ask in, or doctor something that is not in order; '
+      'terminal to ask in, doctor something that is not in order, or audit a\n'
+      'call no generated client covers; '
       '2 the command could not do its work (a wrong spec, no key, '
       'no\n'
       'snapshot, no connection); 64 wrong usage; 70 a bug in awgen.';
@@ -3502,5 +3507,75 @@ final class _DoctorCommand extends _SpecCommand {
           isOffline: argResults!.flag('offline'),
         );
     return isFine ? 0 : exitDiffers;
+  }
+}
+
+final class _Audit extends Command<int> {
+  _Audit(this.io) {
+    argParser.addOption(
+      'draft',
+      valueHelp: 'path',
+      help:
+          'Also write a first spec, in YAML, with the tables, the buckets and '
+          'the operations that were found. A file that is there is not '
+          'touched.',
+    );
+  }
+
+  final _Io io;
+
+  @override
+  String get name => 'audit';
+
+  @override
+  String get description =>
+      'Find the calls of the Appwrite SDK in an application and tell which '
+      'of them the generated clients cover.';
+
+  @override
+  String get invocation => 'awgen audit [directory]';
+
+  @override
+  String get usageFooter =>
+      '\n'
+      'Looks at every package in the directory, the current one when left\n'
+      'out, except its tests and generated code. Needs no spec, no key and no\n'
+      'server, but the packages have to be resolved by `pub get`.\n'
+      '\n'
+      'Marks: ✓ covered, ! covered with a caveat, ✗ not covered. The exit\n'
+      'code is 1 when there is a ✗.';
+
+  @override
+  void printUsage() => io.out.writeln(usage);
+
+  @override
+  Future<int> run() async {
+    final rest = argResults!.rest;
+    if (rest.length > 1) usageException('Name one directory.');
+    final draft = switch (argResults!.option('draft')) {
+      final path? => File(path),
+      null => null,
+    };
+    if (draft != null && p.extension(draft.path).toLowerCase() == '.json') {
+      usageException(
+        'The draft is YAML: what is left to decide is in its comments, and '
+        'JSON has none. Name a `.yaml` file in `--draft`.',
+      );
+    }
+    if (draft != null && draft.existsSync()) {
+      throw GenerationException(
+        '${draft.path} is there already, and a draft does not replace it. '
+        'Name another file in `--draft`.',
+      );
+    }
+    final found = await audit(rest.firstOrNull ?? '.');
+    final report = AuditReport(found, color: io.color)..write(io.out);
+    if (draft != null) {
+      draft.writeAsStringSync(
+        draftSpec(found, editorComment: editorSchemaComment(draft.path)),
+      );
+      io.out.writeln('Wrote ${draft.path}');
+    }
+    return report.isFine ? 0 : exitDiffers;
   }
 }

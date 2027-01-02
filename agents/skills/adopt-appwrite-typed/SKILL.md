@@ -96,7 +96,7 @@ anything unasked. In every case the key `awgen: ^<version>` of the spec keeps
 everybody on a version that fits; `init` writes it. awgen 3.0.0 does not know
 the key.
 
-Commands: `generate` and `schema` (offline), `init`, `pull`, `check`, `sync`,
+Commands: `generate`, `schema` and `audit` (offline), `init`, `pull`, `check`, `sync`,
 `doctor`, and the ones that write to the server: `apply`, `indexes`, `deploy`,
 `rollback`. Options, output and exit codes:
 [references/server-commands.md](references/server-commands.md).
@@ -130,7 +130,10 @@ Goal: an inventory of every use of the Appwrite SDK in the app, grouped by
 table, bucket and account, down to the queries actually run and the columns
 actually read.
 
-Follow [references/spec-from-codebase.md](references/spec-from-codebase.md).
+Start with `awgen audit <app directory>`: it lists every SDK call by table,
+bucket and service and says which of them are not covered. It does not read
+the queries for you. Then follow
+[references/spec-from-codebase.md](references/spec-from-codebase.md).
 Write the inventory down (in the conversation or the plan) before writing the
 spec: the user confirms it faster than they confirm YAML.
 
@@ -307,7 +310,7 @@ what was green before you touched anything.
 Move one repository at a time and keep the app compiling between steps. A
 hand-written client package is deleted only when nothing imports it; confirm
 with a search, not from memory. Calls the tool does not cover stay in a
-hand-written client.
+hand-written client. `awgen audit` shows what is left.
 
 ### 7. Set up `check` for CI
 

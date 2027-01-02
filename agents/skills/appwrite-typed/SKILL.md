@@ -208,7 +208,7 @@ table of contents.
 | Task | Read |
 |---|---|
 | Add or change a table, operation, named query, filter, sort, `where`, `columns`, slice, relation, custom column type, index, environment; understand a spec error | [spec.md](references/spec.md) |
-| Run `generate`, `pull`, `sync`, `check`, `apply`, `indexes`, `deploy`, `rollback`, `doctor`, `init`; CI checks; where generated packages get `appwrite_typed` from | [cli.md](references/cli.md) |
+| Run `generate`, `pull`, `sync`, `check`, `apply`, `indexes`, `deploy`, `rollback`, `doctor`, `audit`, `init`; CI checks; where generated packages get `appwrite_typed` from | [cli.md](references/cli.md) |
 | Read, list, page, create, update, upsert, increment, delete rows; relations; aggregations; transactions; row permissions; bulk writes on the server | [tables.md](references/tables.md) |
 | Watch rows live; reconnects and missed events; team, account and execution events; Presence | [realtime.md](references/realtime.md) |
 | Sign-in and sign-up of every kind, auth state stream, `AuthStore`, sessions, several accounts on one device, JWT, MFA, passkeys, OAuth, identities, verification, recovery, prefs and labels | [auth.md](references/auth.md) |

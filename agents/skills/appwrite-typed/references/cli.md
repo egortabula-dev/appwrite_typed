@@ -21,6 +21,7 @@ of the adoption skill; this file does not repeat it.
 - [generate](#generate)
 - [Where a generated package takes appwrite_typed from](#where-a-generated-package-takes-appwrite_typed-from)
 - [doctor](#doctor)
+- [audit](#audit)
 - [init](#init)
 - [pull and sync](#pull-and-sync)
   - [From the file of the Appwrite CLI](#from-the-file-of-the-appwrite-cli)
@@ -86,6 +87,7 @@ Commands and what they touch:
 | `deploy` | **writes** (functions) | yes | nothing |
 | `rollback` | **writes** (the active deployment of a function) | yes | nothing |
 | `doctor` | reads; nothing with `--offline` | when set | nothing |
+| `audit` | no | no | nothing; a draft spec with `--draft` |
 
 Ask the user once per session before the first command that reads the
 server, and every time before `apply`, `indexes`, `deploy` or `rollback`, naming the endpoint and
@@ -287,6 +289,34 @@ The Flutter and the Dart a build uses, here and in `generate`:
 A `.fvmrc` without `.fvm/flutter_sdk` stops the build, and only the build:
 `generate --check`, `--dry-run` and `--no-build` need no Flutter, so a CI
 check works without `fvm install`.
+
+## audit
+
+```bash
+awgen audit [directory]                        # default: the current one
+awgen audit ../shop --draft appwrite_typed.yaml
+```
+
+Finds the calls of the Appwrite SDK (`appwrite` and `dart_appwrite`) in every
+package of an application and tells of each whether a generated client does the
+same: `✓` covered, with the operation of the spec after `->`; `!` covered with a
+caveat that is named; `✗` not covered. Exit code 1 when there is a `✗`, also for
+an SDK of another version. Use it to plan a migration and, during it, to see
+what is left: generated packages are not in the report.
+
+- No spec, key or server. The packages must be resolved by `pub get`; one that
+  is not ends the command with code 2 and its name.
+- Tests and generated files are skipped.
+- Ids of tables, buckets and functions are followed through constants, enum
+  fields, getters of subclasses, constructor and method arguments, across
+  packages. A call whose id comes from data or `--dart-define` is under "that
+  cannot be told from the code": look at it yourself.
+- Filters are not translated. Only `Query` methods without a counterpart are
+  marked.
+- `--draft <file>` also writes a first spec: tables and buckets with the
+  `operations` in use, sign-in methods, endpoint and project when the code has
+  them. The queries and permissions of the calls are comments in it. It never
+  replaces a file.
 
 ## init
 
@@ -697,7 +727,7 @@ Handling it:
 | Code | Meaning |
 |---|---|
 | 0 | done; for `check` and `generate --check`, no difference |
-| 1 | `check`: server differs from the snapshot (with `--breaking`: a `!` difference, or packages that can no longer be generated) or from the `schema` of the spec. `pull`, `sync` without a terminal: the server differs from the `schema`. `generate --check`: packages differ from the spec. `doctor`: something is not in order |
+| 1 | `check`: server differs from the snapshot (with `--breaking`: a `!` difference, or packages that can no longer be generated) or from the `schema` of the spec. `pull`, `sync` without a terminal: the server differs from the `schema`. `generate --check`: packages differ from the spec. `doctor`: something is not in order. `audit`: a call no client covers, or another version of the SDK |
 | 2 | could not do the work: spec error, no key, no snapshot, no connection, wrong server line, an environment that could not be checked, an index that failed to build, a failed function build |
 | 64 | command line not understood: unknown command or option, option of another command, no command, `--diff` without `--dry-run`/`--check` |
 | 70 | a bug in awgen (printed with a stack trace); not a spec mistake: report it as is |

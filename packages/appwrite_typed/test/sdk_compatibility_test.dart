@@ -46,17 +46,25 @@ const _unsupported = {
   'rightJoin', 'fullOuterJoin', 'crossJoin', //
 };
 
-/// Reads a library file of the resolved `appwrite` package.
-String _sdkSource(String path) {
+/// The root of the resolved `appwrite` package.
+Uri _sdkRoot() {
   final config =
       jsonDecode(File('.dart_tool/package_config.json').readAsStringSync())
           as Map<String, dynamic>;
   final package = (config['packages'] as List<dynamic>)
       .cast<Map<String, dynamic>>()
       .firstWhere((p) => p['name'] == 'appwrite');
-  final root = Uri.parse('${package['rootUri']}/');
-  return File.fromUri(root.resolve('lib/$path')).readAsStringSync();
+  return Uri.parse('${package['rootUri']}/');
 }
+
+/// Reads a library file of the resolved `appwrite` package.
+String _sdkSource(String path) =>
+    File.fromUri(_sdkRoot().resolve('lib/$path')).readAsStringSync();
+
+/// The sources of the services of the SDK.
+Iterable<String> _sdkServices() => Directory.fromUri(
+  _sdkRoot().resolve('lib/services/'),
+).listSync().whereType<File>().map((file) => file.readAsStringSync());
 
 /// The sources of this package and of the core, which builds the queries.
 String _librarySources() =>
@@ -173,6 +181,49 @@ void main() {
       expect(
         line(responseFormat),
         lessThanOrEqualTo(line(appwriteServerVersion)),
+      );
+    });
+
+    test('the generator knows the methods of the SDK `awgen audit` tells '
+        'about', () {
+      // Arrange
+      final known =
+          (jsonDecode(
+                    File(
+                      '../appwrite_typed_gen/test/fixtures/sdk_methods.json',
+                    ).readAsStringSync(),
+                  )
+                  as Map<String, dynamic>)['appwrite']
+              as Map<String, dynamic>;
+
+      // Act
+      final sdk = {
+        for (final file in _sdkServices())
+          if (RegExp(r'class (\w+) extends Service').firstMatch(file)
+              case final service?)
+            service[1]!: {
+              for (final method in RegExp(
+                r'^  Future[\w<>?., ]* (\w+)\(',
+                multiLine: true,
+              ).allMatches(file))
+                method[1],
+            },
+        'Query': {
+          for (final method in RegExp(
+            r'static String ([a-z]\w*)\(',
+          ).allMatches(_sdkSource('query.dart')))
+            method[1],
+        },
+      };
+
+      // Assert: after an update of the SDK write the new methods there, and
+      // the tests of the generator ask what `awgen audit` says of them.
+      expect(
+        {
+          for (final MapEntry(:key, :value) in known.entries)
+            key: {...value as List},
+        },
+        sdk,
       );
     });
 
