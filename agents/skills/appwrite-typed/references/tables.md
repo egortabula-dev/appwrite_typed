@@ -31,6 +31,7 @@ For a table `orders` read `Order`/`Orders` wherever these say `Post`/`Posts`.
 - Relationships: reading related rows, writing related ids
 - The table's own `where`
 - Create, update, upsert, delete
+- Values checked before the request: `checkValues`
 - Counters: `increment` / `decrement`
 - Atomic column operators
 - Row permissions
@@ -613,6 +614,7 @@ posts.deletePost(postId: id);          // TaskEither<DeletePostException, Unit>
 | `UpdatePostNotFound`, `DeletePostNotFound` | no row or not readable |
 | `UpdatePostConflict` | the row on the server is newer than the one being written |
 | `DeletePostRestricted` | a relationship with `restrict` on delete still references the row |
+| `...InvalidValue(column, problem)` | only with `checkValues: true` in the spec: a value breaks a limit of its column, nothing was sent; see the next section |
 | `...InvalidOperator(problem)` | see Atomic column operators |
 | `...TimedOut` | no answer in time; a write may have gone through. Writes are never retried by the client |
 
@@ -626,6 +628,47 @@ posts.deletePost(postId: id);          // TaskEither<DeletePostException, Unit>
   existing row. An optional column missing from the payload keeps its value;
   to clear it, update. Upsert does not tell created from replaced.
 - `create` returns the row with server defaults and dates filled.
+
+## Values checked before the request: `checkValues`
+
+**Always there:** the column references know the limits of the snapshot. Use
+them in forms instead of copying a number from the schema.
+
+```dart
+UserFields.name.maxLength;            // Option<int>, text columns
+UserFields.age.min; UserFields.age.max; // Option<int>/Option<double>, number columns
+UserFields.phoneNumber.check(text);   // Option<ValueProblem>; for a list column: one element
+
+validator: (text) => switch (UserFields.phoneNumber.check(text ?? '')) {
+  Some(value: ValueTooLong(:final maxLength)) => 'At most $maxLength characters',
+  Some(value: ValueOutOfRange()) => 'Out of range',
+  Some(value: ValueMalformed()) => 'Wrong format',
+  None() => null,
+},
+```
+
+**With `checkValues: true` in the spec** (top level or one package) writes are
+checked too:
+
+- `create`, `update`, `upsert`, their `staged` twins, `getOrCreate` and the
+  bulk writes fail with `...InvalidValue(column, problem)` before any request;
+  `createRows`/`upsertRows` also give `index`. Its `kind` is `rejected`.
+- `commit` refuses such an operation with `TransactionRejected`.
+- Payloads get `invalidValues`: every wrong value, one per column
+  (`comments.text` for a row of `createWith`). The failure holds the first.
+- Off by default because the new variant breaks exhaustive switches. Turning it
+  on is a change of the user's code too: offer it, do not slip it in.
+
+The client refuses only what the server surely refuses, so keep handling
+`...Rejected`. Left to the server: `text`/`mediumtext`/`longtext` (limits in
+bytes), encrypted columns (the server measures the ciphertext), doubtful
+emails and URLs, and the result of an operator.
+
+Length is counted in Unicode code points, as on the server: not
+`String.length`, not what the `maxLength` of a Flutter text field counts. An empty string is not
+a valid `email` or `url`: clear the column with `None`. The limits are those of
+the build: an app in a store keeps refusing at the old limit after the column
+was widened.
 
 ## Counters: `increment` / `decrement`
 

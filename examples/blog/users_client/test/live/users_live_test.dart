@@ -399,7 +399,7 @@ void main() {
       expect(failure, isA<GetUsersCursorNotFound>());
     });
 
-    test('updateUser with a value too long fails with Rejected', () async {
+    test('updateUser with a value too long sends no request', () async {
       final failure = _left(
         await client
             .updateUser(
@@ -411,7 +411,16 @@ void main() {
             .run(),
       );
 
-      expect(failure, isA<UpdateUserRejected>());
+      expect(
+        failure,
+        isA<UpdateUserInvalidValue>()
+            .having((f) => f.column, 'column', 'phone_number')
+            .having(
+              (f) => f.problem,
+              'problem',
+              const ValueTooLong(length: 15, maxLength: 11),
+            ),
+      );
     });
 
     test(
@@ -453,8 +462,8 @@ void main() {
     );
   });
 
-  group('writes the server must refuse', () {
-    test('createUser with a value out of range fails with Rejected', () async {
+  group('writes that must be refused', () {
+    test('createUser with a value out of range sends no request', () async {
       final failure = _left(
         await client
             .createUser(
@@ -463,7 +472,7 @@ void main() {
             .run(),
       );
 
-      expect(failure, isA<CreateUserRejected>());
+      expect(failure, isA<CreateUserInvalidValue>());
     });
 
     test('updateUser with nothing to change sends no request', () async {

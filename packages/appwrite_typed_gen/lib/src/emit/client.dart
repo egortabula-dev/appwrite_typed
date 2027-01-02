@@ -429,6 +429,26 @@ TaskEither<${upsert}Exception, Map<String, dynamic>>.fromEither(
               .mapLeft<${upsert}Exception>(${upsert}InvalidOperator.new),
         ).flatMap((data) => $call)'''
       : call;
+  // With `checkValues` in the spec, a write whose values the server would
+  // refuse fails before it is sent.
+  String checked(Operation operation, String call, {String values = ''}) {
+    final isUpdate =
+        operation == Operation.update || operation == Operation.updateRows;
+    if (!(isUpdate ? t.checksUpdate : t.checksCreate)) return call;
+    final prefix = operation.prefix(t);
+    return 'payload.invalidValues$values'
+        '.refuse<${prefix}Exception>(${prefix}InvalidValue.new)'
+        '.flatMap((_) => $call)';
+  }
+
+  // An operator takes the place of the value of its column.
+  final upsertValues = t.hasOperators ? '.notReplacedBy(operators)' : '';
+  final operationCreateValues = t.checksCreate
+      ? 'invalidValues: payload.invalidValues,'
+      : '';
+  final operationUpdateValues = t.checksUpdate
+      ? 'invalidValues: payload.invalidValues,'
+      : '';
   final upsertData = t.hasOperators ? 'data' : 'payload.toData()';
   final operatorsDoc = t.hasOperators
       ? '\n  ///\n/// [operators] change more columns on the server, from the values '
@@ -536,7 +556,8 @@ TaskEither<${upsert}Exception, Map<String, dynamic>>.fromEither(
   }) =>
       readOrCreate(
         read: $read,
-        create: TaskEither.tryCatch(
+        create: ${checked(Operation.getOrCreate, '''
+TaskEither.tryCatch(
           () => _tablesDB.createRow(
             databaseId: _databaseId,
             tableId: $tableId,
@@ -545,7 +566,7 @@ TaskEither<${upsert}Exception, Map<String, dynamic>>.fromEither(
             $writeArgument
           ),
           ${failure}Exception.fromError,
-        ),
+        )''')},
         isTaken: (failure) =>
             failure is ${failure}UniqueViolation ||
             failure is ${failure}AlreadyExists,
@@ -784,7 +805,8 @@ $listDoc
     Option<${t.idType}> $id = const Option.none(),
     $optionalWriteParameters
   }) =>
-      TaskEither.tryCatch(
+      ${checked(Operation.create, '''
+TaskEither.tryCatch(
         () => _tablesDB.createRow(
           databaseId: _databaseId,
           tableId: $tableId,
@@ -793,7 +815,7 @@ $listDoc
           $writeArgument
         ),
         ${create}Exception.fromError,
-      ).chainEither(
+      )''')}.chainEither(
         (row) => $toDocument(row).mapLeft(${create}MalformedRow.new),
       );
 ''',
@@ -807,7 +829,8 @@ $listDoc
   }) =>
       $updateStart
           .flatMap(
-            ($updateValue) => TaskEither.tryCatch(
+            ($updateValue) => ${checked(Operation.update, '''
+TaskEither.tryCatch(
               () => _tablesDB.updateRow(
                 databaseId: _databaseId,
                 tableId: $tableId,
@@ -816,7 +839,7 @@ $listDoc
                 $updateArgument
               ),
               ${update}Exception.fromError,
-            ),
+            )''')},
           )
           .chainEither(
             (row) => $toDocument(row).mapLeft(${update}MalformedRow.new),
@@ -835,7 +858,7 @@ $listDoc
     required ${t.createPayload} payload,
     $writeParameters$operatorsParameter
   }) =>
-      ${upserted('''
+      ${upserted(checked(Operation.upsert, '''
 TaskEither.tryCatch(
         () => _tablesDB.upsertRow(
           databaseId: _databaseId,
@@ -845,7 +868,7 @@ TaskEither.tryCatch(
           $writeArgument
         ),
         ${upsert}Exception.fromError,
-      )''')}.chainEither(
+      )''', values: upsertValues))}.chainEither(
         (row) => $toDocument(row).mapLeft(${upsert}MalformedRow.new),
       );
 ''',
@@ -954,6 +977,11 @@ TaskEither.tryCatch(
       : 'data';
   String writeMany(Operation operation, String sdk, String doc) {
     final prefix = operation.prefix(t);
+    final rowsCheck = t.checksCreate
+        ? 'InvalidValue.refuseRows<${prefix}Exception>('
+              '[for (final row in rows) row.payload.invalidValues], '
+              '${prefix}InvalidValue.new).flatMap((_) => '
+        : '';
     return '''
   ${docComment(doc, indent: 2)}
   TaskEither<${prefix}Exception, PartialList<${t.document}>> ${operation.method(t)}({
@@ -963,7 +991,7 @@ TaskEither.tryCatch(
           ? TaskEither<${prefix}Exception, PartialList<${t.document}>>.left(
               ${prefix}TooManyRows(rows.length, _bulkBatchSize),
             )
-          : TaskEither<${prefix}Exception, PartialList<${t.document}>>.tryCatch(() async {
+          : ${rowsCheck}TaskEither<${prefix}Exception, PartialList<${t.document}>>.tryCatch(() async {
               if (rows.isEmpty) {
                 return PartialList(
                   items: const [],
@@ -979,7 +1007,7 @@ TaskEither.tryCatch(
               return list.rows
                   .map($toDocument)
                   .toPartialList(total: Option.of(list.total));
-            }, ${prefix}Exception.fromError);
+            }, ${prefix}Exception.fromError)${t.checksCreate ? ')' : ''};
 ''';
   }
 
@@ -1043,7 +1071,8 @@ TaskEither<${updateMany}Exception, Map<String, dynamic>>.fromPredicate(
   }) =>
       $updateManyStart
           .flatMap(
-            (data) => TaskEither.tryCatch(
+            (data) => ${checked(Operation.updateRows, '''
+TaskEither.tryCatch(
               () => _tablesDB.updateRows(
                 databaseId: _databaseId,
                 tableId: $tableId,
@@ -1051,7 +1080,7 @@ TaskEither<${updateMany}Exception, Map<String, dynamic>>.fromPredicate(
                 queries: filterQueries(where),
               ),
               ${updateMany}Exception.fromError,
-            ),
+            )''')},
           )
           .map((list) => list.total);
 ''',
@@ -1144,6 +1173,7 @@ TaskEither<${updateMany}Exception, Map<String, dynamic>>.fromPredicate(
     rowId: $id.value,
     data: payload.toData(),
     permissions: $operationPermissionsArgument,
+    $operationCreateValues
   );
 ''',
     if (offered.contains(Operation.update))
@@ -1161,6 +1191,7 @@ TaskEither<${updateMany}Exception, Map<String, dynamic>>.fromPredicate(
     rowId: $id.value,
     data: payload.toData(),
     ${policy == null ? 'permissions: permissions,' : ''}
+    $operationUpdateValues
 ${t.hasOperators ? '    operators: operators,\n' : ''}  );
 ''',
     if (offered.contains(Operation.upsert))
@@ -1178,6 +1209,7 @@ ${t.hasOperators ? '    operators: operators,\n' : ''}  );
     rowId: $id.value,
     data: payload.toData(),
     permissions: $operationPermissionsArgument,
+    $operationCreateValues
 ${t.hasOperators ? '    operators: operators,\n' : ''}  );
 ''',
     for (final (operation, word, bound) in [
@@ -1245,7 +1277,8 @@ ${operationMethods.join('\n')}
     Option<${t.idType}> $id = const Option.none(),
     $optionalWriteParameters
   }) =>
-      TaskEither.tryCatch(
+      ${checked(Operation.create, '''
+TaskEither.tryCatch(
         () => _tablesDB.createRow(
           databaseId: _databaseId,
           tableId: ${t.client}.$tableId,
@@ -1255,7 +1288,7 @@ ${operationMethods.join('\n')}
           transactionId: _transactionId.value,
         ),
         ${create}Exception.fromError,
-      ).map((row) => ${t.idType}(row.\$id));
+      )''')}.map((row) => ${t.idType}(row.\$id));
 ''',
     if (offered.contains(Operation.update))
       '''
@@ -1269,7 +1302,8 @@ ${operationMethods.join('\n')}
     $updateParameters$operatorsParameter
   }) =>
       $updateStart.flatMap(
-        ($updateValue) => TaskEither.tryCatch(
+        ($updateValue) => ${checked(Operation.update, '''
+TaskEither.tryCatch(
           () async {${t.hasOperators ? '\n            // The answer is not read: until the commit, the row it holds\n            // carries operators in place of their results.' : ''}
             await _tablesDB.updateRow(
               databaseId: _databaseId,
@@ -1282,7 +1316,7 @@ ${operationMethods.join('\n')}
             return unit;
           },
           ${update}Exception.fromError,
-        ),
+        )''')},
       );
 ''',
     if (offered.contains(Operation.upsert))
@@ -1293,7 +1327,7 @@ ${operationMethods.join('\n')}
     required ${t.idType} $id,
     required ${t.createPayload} payload,
     $writeParameters$operatorsParameter
-  }) => ${upserted('''
+  }) => ${upserted(checked(Operation.upsert, '''
 TaskEither.tryCatch(
     () async {
       await _tablesDB.upsertRow(
@@ -1307,7 +1341,7 @@ TaskEither.tryCatch(
       return unit;
     },
     ${upsert}Exception.fromError,
-  )''')};
+  )''', values: upsertValues))};
 ''',
     for (final (operation, word, bound, sdk) in [
       (Operation.increment, 'adding [by] to', 'max', 'incrementRowColumn'),

@@ -21,7 +21,7 @@ abstract final class LeadFields {
   static const updatedAt = DateTimeColumn<LeadDocument>(r'$updatedAt');
 
   /// `name`
-  static const name = StringColumn<LeadDocument>('name');
+  static const name = StringColumn<LeadDocument>('name', rule: LengthRule(255));
 
   /// `messengers`
   static const messengers = JsonColumn<LeadDocument>('messengers');
@@ -30,15 +30,22 @@ abstract final class LeadFields {
   static const settings = JsonColumn<LeadDocument>('settings');
 
   /// `labels`
-  static const labels = JsonColumn<LeadDocument>('labels');
+  static const labels = JsonColumn<LeadDocument>(
+    'labels',
+    rule: LengthRule(2048),
+  );
 
   /// `website`
-  static const website = UriColumn<LeadDocument>('website');
+  static const website = UriColumn<LeadDocument>(
+    'website',
+    rule: FormatRule(ColumnFormat.url),
+  );
 
   /// `callLength`
   static const callLength = DurationColumn<LeadDocument>(
     'callLength',
     DurationUnit.seconds,
+    rule: RangeRule(min: Some(0)),
   );
 
   /// The column with the [key] the server knows it by, when it is a [C], such

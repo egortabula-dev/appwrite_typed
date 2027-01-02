@@ -23,10 +23,16 @@ abstract final class CommentFields {
   static const updatedAt = DateTimeColumn<CommentDocument>(r'$updatedAt');
 
   /// `text`
-  static const text = StringColumn<CommentDocument>('text');
+  static const text = StringColumn<CommentDocument>(
+    'text',
+    rule: LengthRule(500),
+  );
 
   /// `rating`
-  static const rating = NumColumn<CommentDocument, int>('rating');
+  static const rating = NumColumn<CommentDocument, int>(
+    'rating',
+    rule: RangeRule(min: Some(0), max: Some(5)),
+  );
 
   /// `post`
   static const post = RelationColumn<CommentDocument, PostDocument>('post');

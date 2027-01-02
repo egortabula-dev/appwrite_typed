@@ -416,31 +416,33 @@ class ProductsClient {
 
     Option<ProductId> productId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: _productsTableId,
-              rowId: productId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
-            ),
-            CreateProductException.fromError,
-          )
-          .chainEither(
-            (row) =>
-                _toProductDocument(row).mapLeft(CreateProductMalformedRow.new),
-          )
-          .timedOut(_timeout, CreateProductTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'ProductsClient',
-              method: 'createProduct',
-              targetKind: CallTargetKind.table,
-              target: 'products',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateProductException>(CreateProductInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: _productsTableId,
+            rowId: productId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: permissions.toNullable(),
+          ),
+          CreateProductException.fromError,
+        ),
+      )
+      .chainEither(
+        (row) => _toProductDocument(row).mapLeft(CreateProductMalformedRow.new),
+      )
+      .timedOut(_timeout, CreateProductTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'ProductsClient',
+          method: 'createProduct',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+        ),
+      );
 
   /// Changes the columns set in [payload] on the product with [productId].
   ///
@@ -470,16 +472,20 @@ class ProductsClient {
                 ),
           )
           .flatMap(
-            (data) => TaskEither.tryCatch(
-              () => _tablesDB.updateRow(
-                databaseId: _databaseId,
-                tableId: _productsTableId,
-                rowId: productId.value,
-                data: data,
-                permissions: permissions.toNullable(),
-              ),
-              UpdateProductException.fromError,
-            ),
+            (data) => payload.invalidValues
+                .refuse<UpdateProductException>(UpdateProductInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(
+                    () => _tablesDB.updateRow(
+                      databaseId: _databaseId,
+                      tableId: _productsTableId,
+                      rowId: productId.value,
+                      data: data,
+                      permissions: permissions.toNullable(),
+                    ),
+                    UpdateProductException.fromError,
+                  ),
+                ),
           )
           .chainEither(
             (row) =>
@@ -522,16 +528,21 @@ class ProductsClient {
             ).mapLeft<UpsertProductException>(UpsertProductInvalidOperator.new),
           )
           .flatMap(
-            (data) => TaskEither.tryCatch(
-              () => _tablesDB.upsertRow(
-                databaseId: _databaseId,
-                tableId: _productsTableId,
-                rowId: productId.value,
-                data: data,
-                permissions: permissions.toNullable(),
-              ),
-              UpsertProductException.fromError,
-            ),
+            (data) => payload.invalidValues
+                .notReplacedBy(operators)
+                .refuse<UpsertProductException>(UpsertProductInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(
+                    () => _tablesDB.upsertRow(
+                      databaseId: _databaseId,
+                      tableId: _productsTableId,
+                      rowId: productId.value,
+                      data: data,
+                      permissions: permissions.toNullable(),
+                    ),
+                    UpsertProductException.fromError,
+                  ),
+                ),
           )
           .chainEither(
             (row) =>
@@ -745,26 +756,31 @@ class ProductsClient {
                   CreateProductsException,
                   PartialList<ProductDocument>
                 >.left(CreateProductsTooManyRows(rows.length, _bulkBatchSize))
-              : TaskEither<
-                  CreateProductsException,
-                  PartialList<ProductDocument>
-                >.tryCatch(() async {
-                  if (rows.isEmpty) {
-                    return PartialList(
-                      items: const [],
-                      failures: const [],
-                      total: const Some(0),
-                    );
-                  }
-                  final list = await _tablesDB.createRows(
-                    databaseId: _databaseId,
-                    tableId: _productsTableId,
-                    rows: [for (final row in rows) row.toRow()],
-                  );
-                  return list.rows
-                      .map(_toProductDocument)
-                      .toPartialList(total: Option.of(list.total));
-                }, CreateProductsException.fromError))
+              : InvalidValue.refuseRows<CreateProductsException>([
+                  for (final row in rows) row.payload.invalidValues,
+                ], CreateProductsInvalidValue.new).flatMap(
+                  (_) =>
+                      TaskEither<
+                        CreateProductsException,
+                        PartialList<ProductDocument>
+                      >.tryCatch(() async {
+                        if (rows.isEmpty) {
+                          return PartialList(
+                            items: const [],
+                            failures: const [],
+                            total: const Some(0),
+                          );
+                        }
+                        final list = await _tablesDB.createRows(
+                          databaseId: _databaseId,
+                          tableId: _productsTableId,
+                          rows: [for (final row in rows) row.toRow()],
+                        );
+                        return list.rows
+                            .map(_toProductDocument)
+                            .toPartialList(total: Option.of(list.total));
+                      }, CreateProductsException.fromError),
+                ))
           .timedOut(_timeout, CreateProductsTimedOut.new)
           .observed(
             _observer,
@@ -790,26 +806,31 @@ class ProductsClient {
                   UpsertProductsException,
                   PartialList<ProductDocument>
                 >.left(UpsertProductsTooManyRows(rows.length, _bulkBatchSize))
-              : TaskEither<
-                  UpsertProductsException,
-                  PartialList<ProductDocument>
-                >.tryCatch(() async {
-                  if (rows.isEmpty) {
-                    return PartialList(
-                      items: const [],
-                      failures: const [],
-                      total: const Some(0),
-                    );
-                  }
-                  final list = await _tablesDB.upsertRows(
-                    databaseId: _databaseId,
-                    tableId: _productsTableId,
-                    rows: [for (final row in rows) row.toRow()],
-                  );
-                  return list.rows
-                      .map(_toProductDocument)
-                      .toPartialList(total: Option.of(list.total));
-                }, UpsertProductsException.fromError))
+              : InvalidValue.refuseRows<UpsertProductsException>([
+                  for (final row in rows) row.payload.invalidValues,
+                ], UpsertProductsInvalidValue.new).flatMap(
+                  (_) =>
+                      TaskEither<
+                        UpsertProductsException,
+                        PartialList<ProductDocument>
+                      >.tryCatch(() async {
+                        if (rows.isEmpty) {
+                          return PartialList(
+                            items: const [],
+                            failures: const [],
+                            total: const Some(0),
+                          );
+                        }
+                        final list = await _tablesDB.upsertRows(
+                          databaseId: _databaseId,
+                          tableId: _productsTableId,
+                          rows: [for (final row in rows) row.toRow()],
+                        );
+                        return list.rows
+                            .map(_toProductDocument)
+                            .toPartialList(total: Option.of(list.total));
+                      }, UpsertProductsException.fromError),
+                ))
           .timedOut(_timeout, UpsertProductsTimedOut.new)
           .observed(
             _observer,
@@ -854,19 +875,23 @@ class ProductsClient {
                 ),
           )
           .flatMap(
-            (data) => TaskEither.tryCatch(
-              () => _tablesDB.updateRows(
-                databaseId: _databaseId,
-                tableId: _productsTableId,
-                data: {
-                  ...data,
-                  if (permissions case Some(:final value))
-                    r'$permissions': value,
-                },
-                queries: filterQueries(where),
-              ),
-              UpdateProductsException.fromError,
-            ),
+            (data) => payload.invalidValues
+                .refuse<UpdateProductsException>(UpdateProductsInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(
+                    () => _tablesDB.updateRows(
+                      databaseId: _databaseId,
+                      tableId: _productsTableId,
+                      data: {
+                        ...data,
+                        if (permissions case Some(:final value))
+                          r'$permissions': value,
+                      },
+                      queries: filterQueries(where),
+                    ),
+                    UpdateProductsException.fromError,
+                  ),
+                ),
           )
           .map((list) => list.total)
           .timedOut(_timeout, UpdateProductsTimedOut.new)
@@ -967,29 +992,32 @@ class StagedProductsClient {
 
     Option<ProductId> productId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: ProductsClient._productsTableId,
-              rowId: productId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
-              transactionId: _transactionId.value,
-            ),
-            CreateProductException.fromError,
-          )
-          .map((row) => ProductId(row.$id))
-          .timedOut(_timeout, CreateProductTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'StagedProductsClient',
-              method: 'createProduct',
-              targetKind: CallTargetKind.table,
-              target: 'products',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateProductException>(CreateProductInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: ProductsClient._productsTableId,
+            rowId: productId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: permissions.toNullable(),
+            transactionId: _transactionId.value,
+          ),
+          CreateProductException.fromError,
+        ),
+      )
+      .map((row) => ProductId(row.$id))
+      .timedOut(_timeout, CreateProductTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'StagedProductsClient',
+          method: 'createProduct',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+        ),
+      );
 
   /// Stages the change of the columns set in [payload] on the product with
   /// [productId].
@@ -1020,19 +1048,23 @@ class StagedProductsClient {
                 ),
           )
           .flatMap(
-            (data) => TaskEither.tryCatch(() async {
-              // The answer is not read: until the commit, the row it holds
-              // carries operators in place of their results.
-              await _tablesDB.updateRow(
-                databaseId: _databaseId,
-                tableId: ProductsClient._productsTableId,
-                rowId: productId.value,
-                data: data,
-                permissions: permissions.toNullable(),
-                transactionId: _transactionId.value,
-              );
-              return unit;
-            }, UpdateProductException.fromError),
+            (data) => payload.invalidValues
+                .refuse<UpdateProductException>(UpdateProductInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(() async {
+                    // The answer is not read: until the commit, the row it holds
+                    // carries operators in place of their results.
+                    await _tablesDB.updateRow(
+                      databaseId: _databaseId,
+                      tableId: ProductsClient._productsTableId,
+                      rowId: productId.value,
+                      data: data,
+                      permissions: permissions.toNullable(),
+                      transactionId: _transactionId.value,
+                    );
+                    return unit;
+                  }, UpdateProductException.fromError),
+                ),
           )
           .timedOut(_timeout, UpdateProductTimedOut.new)
           .observed(
@@ -1067,17 +1099,22 @@ class StagedProductsClient {
             ).mapLeft<UpsertProductException>(UpsertProductInvalidOperator.new),
           )
           .flatMap(
-            (data) => TaskEither.tryCatch(() async {
-              await _tablesDB.upsertRow(
-                databaseId: _databaseId,
-                tableId: ProductsClient._productsTableId,
-                rowId: productId.value,
-                data: data,
-                permissions: permissions.toNullable(),
-                transactionId: _transactionId.value,
-              );
-              return unit;
-            }, UpsertProductException.fromError),
+            (data) => payload.invalidValues
+                .notReplacedBy(operators)
+                .refuse<UpsertProductException>(UpsertProductInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(() async {
+                    await _tablesDB.upsertRow(
+                      databaseId: _databaseId,
+                      tableId: ProductsClient._productsTableId,
+                      rowId: productId.value,
+                      data: data,
+                      permissions: permissions.toNullable(),
+                      transactionId: _transactionId.value,
+                    );
+                    return unit;
+                  }, UpsertProductException.fromError),
+                ),
           )
           .timedOut(_timeout, UpsertProductTimedOut.new)
           .observed(
@@ -1215,6 +1252,7 @@ class ProductsClientOperations {
     rowId: productId.value,
     data: payload.toData(),
     permissions: permissions,
+    invalidValues: payload.invalidValues,
   );
 
   /// The change of the columns set in [payload] on the product with [productId].
@@ -1237,6 +1275,7 @@ class ProductsClientOperations {
     rowId: productId.value,
     data: payload.toData(),
     permissions: permissions,
+    invalidValues: payload.invalidValues,
     operators: operators,
   );
 
@@ -1261,6 +1300,7 @@ class ProductsClientOperations {
     rowId: productId.value,
     data: payload.toData(),
     permissions: permissions,
+    invalidValues: payload.invalidValues,
     operators: operators,
   );
 

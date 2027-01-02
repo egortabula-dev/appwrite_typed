@@ -43,6 +43,7 @@ sealed class UpsertProductsException
     UpsertProductsNoConnection() => FailureKind.noConnection,
     UpsertProductsTimedOut() => FailureKind.timedOut,
     UpsertProductsTooManyRows() => FailureKind.rejected,
+    UpsertProductsInvalidValue() => FailureKind.rejected,
     UpsertProductsUniqueViolation() => FailureKind.alreadyExists,
     UpsertProductsAlreadyExists() => FailureKind.alreadyExists,
     UpsertProductsForbidden() => FailureKind.forbidden,
@@ -92,6 +93,25 @@ class UpsertProductsTooManyRows extends UpsertProductsException
 
   /// How many rows one request takes.
   final int limit;
+}
+
+/// A value of one of the rows is one the server would refuse: too long, out of
+/// range or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpsertProductsInvalidValue extends UpsertProductsException
+    with UpsertProductsInvalidValueMappable {
+  /// Creates an [UpsertProductsInvalidValue].
+  const UpsertProductsInvalidValue(this.index, this.column, this.problem);
+
+  /// Which of the rows of the call it is, from 0.
+  final int index;
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

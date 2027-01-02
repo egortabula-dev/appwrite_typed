@@ -58,4 +58,25 @@ void main() {
     expect(withComment, post.copyWith(newComments: [comment]));
     expect('$withComment', contains('newComments'));
   });
+
+  test('a wrong value of a new comment is found in the post', () {
+    final long = post.copyWith(
+      title: 'P' * 256,
+      newComments: [
+        comment,
+        const CommentDraft(
+          payload: CommentCreatePayload(text: 'Hi', rating: Some(6)),
+        ),
+      ],
+    );
+
+    expect(post.copyWith(newComments: [comment]).invalidValues, isEmpty);
+    expect(long.invalidValues, const [
+      InvalidValue('title', ValueTooLong(length: 256, maxLength: 255)),
+      InvalidValue(
+        'comments.rating',
+        ValueOutOfRange(min: Some(0), max: Some(5)),
+      ),
+    ]);
+  });
 }

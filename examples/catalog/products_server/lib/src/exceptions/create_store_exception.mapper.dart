@@ -17,6 +17,7 @@ class CreateStoreExceptionMapper extends ClassMapperBase<CreateStoreException> {
       MapperContainer.globals.use(_instance = CreateStoreExceptionMapper._());
       CreateStoreNoConnectionMapper.ensureInitialized();
       CreateStoreTimedOutMapper.ensureInitialized();
+      CreateStoreInvalidValueMapper.ensureInitialized();
       CreateStoreUniqueViolationMapper.ensureInitialized();
       CreateStoreAlreadyExistsMapper.ensureInitialized();
       CreateStoreForbiddenMapper.ensureInitialized();
@@ -114,6 +115,58 @@ mixin CreateStoreTimedOutMappable {
   String toString() {
     return CreateStoreTimedOutMapper.ensureInitialized().stringifyValue(
       this as CreateStoreTimedOut,
+    );
+  }
+}
+
+class CreateStoreInvalidValueMapper
+    extends ClassMapperBase<CreateStoreInvalidValue> {
+  CreateStoreInvalidValueMapper._();
+
+  static CreateStoreInvalidValueMapper? _instance;
+  static CreateStoreInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = CreateStoreInvalidValueMapper._(),
+      );
+      CreateStoreExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreateStoreInvalidValue';
+
+  static String _$column(CreateStoreInvalidValue v) => v.column;
+  static const Field<CreateStoreInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(CreateStoreInvalidValue v) => v.problem;
+  static const Field<CreateStoreInvalidValue, ValueProblem> _f$problem = Field(
+    'problem',
+    _$problem,
+  );
+
+  @override
+  final MappableFields<CreateStoreInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static CreateStoreInvalidValue _instantiate(DecodingData data) {
+    return CreateStoreInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreateStoreInvalidValueMappable {
+  @override
+  String toString() {
+    return CreateStoreInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as CreateStoreInvalidValue,
     );
   }
 }

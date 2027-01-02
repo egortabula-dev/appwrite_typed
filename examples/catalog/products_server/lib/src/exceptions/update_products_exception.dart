@@ -47,6 +47,7 @@ sealed class UpdateProductsException
     UpdateProductsTimedOut() => FailureKind.timedOut,
     UpdateProductsNothingToUpdate() => FailureKind.rejected,
     UpdateProductsInvalidOperator() => FailureKind.rejected,
+    UpdateProductsInvalidValue() => FailureKind.rejected,
     UpdateProductsUniqueViolation() => FailureKind.alreadyExists,
     UpdateProductsConflict() => FailureKind.conflict,
     UpdateProductsForbidden() => FailureKind.forbidden,
@@ -101,6 +102,22 @@ class UpdateProductsInvalidOperator extends UpdateProductsException
 
   /// What is wrong, and in which column.
   final OperatorProblem problem;
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdateProductsInvalidValue extends UpdateProductsException
+    with UpdateProductsInvalidValueMappable {
+  /// Creates an [UpdateProductsInvalidValue].
+  const UpdateProductsInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

@@ -43,6 +43,7 @@ sealed class UpsertProductException
     UpsertProductNoConnection() => FailureKind.noConnection,
     UpsertProductTimedOut() => FailureKind.timedOut,
     UpsertProductInvalidOperator() => FailureKind.rejected,
+    UpsertProductInvalidValue() => FailureKind.rejected,
     UpsertProductUniqueViolation() => FailureKind.alreadyExists,
     UpsertProductForbidden() => FailureKind.forbidden,
     UpsertProductRejected() => FailureKind.rejected,
@@ -88,6 +89,22 @@ class UpsertProductInvalidOperator extends UpsertProductException
 
   /// What is wrong, and in which column.
   final OperatorProblem problem;
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpsertProductInvalidValue extends UpsertProductException
+    with UpsertProductInvalidValueMappable {
+  /// Creates an [UpsertProductInvalidValue].
+  const UpsertProductInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

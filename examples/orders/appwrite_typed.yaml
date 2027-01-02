@@ -7,6 +7,10 @@
 appwrite: "2.8"
 snapshot: schema.snapshot.json
 
+# Значения записи сверяются с ограничениями колонок (длина, границы, формат)
+# до запроса: негодное значение возвращается вариантом …InvalidValue.
+checkValues: true
+
 package:
   name: orders_client
   description: Client for the orders table.

@@ -43,6 +43,7 @@ sealed class GetOrCreateOrderException
   FailureKind get kind => switch (this) {
     GetOrCreateOrderNoConnection() => FailureKind.noConnection,
     GetOrCreateOrderTimedOut() => FailureKind.timedOut,
+    GetOrCreateOrderInvalidValue() => FailureKind.rejected,
     GetOrCreateOrderUniqueViolation() => FailureKind.alreadyExists,
     GetOrCreateOrderAlreadyExists() => FailureKind.alreadyExists,
     GetOrCreateOrderForbidden() => FailureKind.forbidden,
@@ -77,6 +78,23 @@ class GetOrCreateOrderTimedOut extends GetOrCreateOrderException
     implements TimedOutFailure {
   /// Creates a [GetOrCreateOrderTimedOut].
   const GetOrCreateOrderTimedOut();
+}
+
+/// There is no row to read, and one cannot be created: a value of the call is
+/// one the server would refuse, too long, out of range or malformed. No row was
+/// sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class GetOrCreateOrderInvalidValue extends GetOrCreateOrderException
+    with GetOrCreateOrderInvalidValueMappable {
+  /// Creates a [GetOrCreateOrderInvalidValue].
+  const GetOrCreateOrderInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// The row could not be created, because a value repeats one that a unique

@@ -43,6 +43,7 @@ sealed class CreateCommentException
   FailureKind get kind => switch (this) {
     CreateCommentNoConnection() => FailureKind.noConnection,
     CreateCommentTimedOut() => FailureKind.timedOut,
+    CreateCommentInvalidValue() => FailureKind.rejected,
     CreateCommentUniqueViolation() => FailureKind.alreadyExists,
     CreateCommentAlreadyExists() => FailureKind.alreadyExists,
     CreateCommentForbidden() => FailureKind.forbidden,
@@ -77,6 +78,22 @@ class CreateCommentTimedOut extends CreateCommentException
     implements TimedOutFailure {
   /// Creates a [CreateCommentTimedOut].
   const CreateCommentTimedOut();
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateCommentInvalidValue extends CreateCommentException
+    with CreateCommentInvalidValueMappable {
+  /// Creates a [CreateCommentInvalidValue].
+  const CreateCommentInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

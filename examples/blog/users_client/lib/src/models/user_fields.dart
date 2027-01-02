@@ -28,22 +28,34 @@ abstract final class UserFields {
   );
 
   /// `name`
-  static const name = StringColumn<UserDocument>('name');
+  static const name = StringColumn<UserDocument>('name', rule: LengthRule(255));
 
   /// `email`
-  static const email = StringColumn<UserDocument>('email');
+  static const email = StringColumn<UserDocument>(
+    'email',
+    rule: FormatRule(ColumnFormat.email),
+  );
 
   /// `phone_number`
-  static const phoneNumber = StringColumn<UserDocument>('phone_number');
+  static const phoneNumber = StringColumn<UserDocument>(
+    'phone_number',
+    rule: LengthRule(11),
+  );
 
   /// `bio`
   static const bio = StringColumn<UserDocument>('bio');
 
   /// `age`
-  static const age = NumColumn<UserDocument, int>('age');
+  static const age = NumColumn<UserDocument, int>(
+    'age',
+    rule: RangeRule(min: Some(12), max: Some(140)),
+  );
 
   /// `social`
-  static const social = ListColumn<UserDocument, String>('social');
+  static const social = ListColumn<UserDocument, String>.ruled(
+    'social',
+    FormatRule(ColumnFormat.url),
+  );
 
   /// `job`
   static const job = StringColumn<UserDocument>('job');
@@ -52,10 +64,16 @@ abstract final class UserFields {
   static const hasKids = BoolColumn<UserDocument>('has_kids');
 
   /// `height`
-  static const height = NumColumn<UserDocument, double>('height');
+  static const height = NumColumn<UserDocument, double>(
+    'height',
+    rule: RangeRule(min: Some(1.0), max: Some(300.0)),
+  );
 
   /// `inn_number`
-  static const innNumber = NumColumn<UserDocument, int>('inn_number');
+  static const innNumber = NumColumn<UserDocument, int>(
+    'inn_number',
+    rule: RangeRule(min: Some(12), max: Some(12)),
+  );
 
   /// The column with the [key] the server knows it by, when it is a [C], such
   /// as `StringColumn<UserDocument>`. `None` when the table has no such column,

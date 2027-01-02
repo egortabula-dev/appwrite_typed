@@ -6,6 +6,7 @@ import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/author_id.dart';
+import 'package:posts_client/src/models/comment_fields.dart';
 import 'package:posts_client/src/models/post_id.dart';
 
 part 'comment_create_payload.mapper.dart';
@@ -43,4 +44,14 @@ class CommentCreatePayload with CommentCreatePayloadMappable {
 
   /// The `data` argument of the SDK call.
   Map<String, dynamic> toData() => toMap();
+
+  /// The values the server would refuse, at most one for a column: too long,
+  /// out of range or malformed. Empty when nothing speaks against the payload.
+  ///
+  /// The client looks at them before it sends anything, and fails with the
+  /// first one. A form can show them all.
+  List<InvalidValue> get invalidValues => InvalidValue.of(toMap(), const [
+    CommentFields.text,
+    CommentFields.rating,
+  ]);
 }

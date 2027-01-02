@@ -17,6 +17,7 @@ class CreateUserExceptionMapper extends ClassMapperBase<CreateUserException> {
       MapperContainer.globals.use(_instance = CreateUserExceptionMapper._());
       CreateUserNoConnectionMapper.ensureInitialized();
       CreateUserTimedOutMapper.ensureInitialized();
+      CreateUserInvalidValueMapper.ensureInitialized();
       CreateUserUniqueViolationMapper.ensureInitialized();
       CreateUserAlreadyExistsMapper.ensureInitialized();
       CreateUserForbiddenMapper.ensureInitialized();
@@ -112,6 +113,56 @@ mixin CreateUserTimedOutMappable {
   String toString() {
     return CreateUserTimedOutMapper.ensureInitialized().stringifyValue(
       this as CreateUserTimedOut,
+    );
+  }
+}
+
+class CreateUserInvalidValueMapper
+    extends ClassMapperBase<CreateUserInvalidValue> {
+  CreateUserInvalidValueMapper._();
+
+  static CreateUserInvalidValueMapper? _instance;
+  static CreateUserInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = CreateUserInvalidValueMapper._());
+      CreateUserExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreateUserInvalidValue';
+
+  static String _$column(CreateUserInvalidValue v) => v.column;
+  static const Field<CreateUserInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(CreateUserInvalidValue v) => v.problem;
+  static const Field<CreateUserInvalidValue, ValueProblem> _f$problem = Field(
+    'problem',
+    _$problem,
+  );
+
+  @override
+  final MappableFields<CreateUserInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static CreateUserInvalidValue _instantiate(DecodingData data) {
+    return CreateUserInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreateUserInvalidValueMappable {
+  @override
+  String toString() {
+    return CreateUserInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as CreateUserInvalidValue,
     );
   }
 }

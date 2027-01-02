@@ -138,6 +138,7 @@ packages:
 | `settings` | mapping or path | optional: how the project is set up (platforms, sign-in, mail, webhooks, providers), for `awgen apply`; see [below](#the-project-in-the-spec-settings) |
 | `workspace` | bool | packages are pub workspace members (`resolution: workspace`); see [cli.md](cli.md) |
 | `testing` | bool | adds `lib/testing.dart` with `fakePost()`-style builders; see [testing.md](testing.md) |
+| `checkValues` | bool, default `false` | writes are checked against `size`, `min`, `max` and the `email`/`url`/`ip` format of their columns before the request: adds `...InvalidValue` to the write families and `invalidValues` to the payloads; see [tables.md](tables.md#values-checked-before-the-request-checkvalues). Not for tables in `uses` of a function |
 | `structs` | `{<ClassName>: {<key>: <field>}}` | JSON shapes for `json` columns, function bodies, vector metadata |
 | `package` | mapping | the one package of the short form |
 | `packages` | `{<package_name>: <package>}` | the long form |
@@ -157,7 +158,7 @@ it needs `auth`). `target: server`: `tables`, `buckets`, `vectors`, `users`,
 | `description` | yes | yes | written into `pubspec.yaml` only when the generator creates it |
 | `directory` | yes | yes | relative to the spec; long form default is the package name. Two packages in one directory are rejected |
 | `target` | yes | yes | `flutter` (default): package on `appwrite`, Dart `^3.12`. `server`: on `dart_appwrite`, Dart `^3.8`, for functions and backends |
-| `workspace`, `testing` | yes | yes | override the top-level value for this package |
+| `workspace`, `testing`, `checkValues` | yes | yes | override the top-level value for this package |
 | sections | at the top | `tables`, `buckets`, `vectors`, `auth`, `users`, `teams`, `messaging`, `functions` | |
 
 What `target` changes:

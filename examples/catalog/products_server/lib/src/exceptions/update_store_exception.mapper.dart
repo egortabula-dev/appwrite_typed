@@ -18,6 +18,7 @@ class UpdateStoreExceptionMapper extends ClassMapperBase<UpdateStoreException> {
       UpdateStoreNoConnectionMapper.ensureInitialized();
       UpdateStoreTimedOutMapper.ensureInitialized();
       UpdateStoreNothingToUpdateMapper.ensureInitialized();
+      UpdateStoreInvalidValueMapper.ensureInitialized();
       UpdateStoreNotFoundMapper.ensureInitialized();
       UpdateStoreUniqueViolationMapper.ensureInitialized();
       UpdateStoreConflictMapper.ensureInitialized();
@@ -154,6 +155,58 @@ mixin UpdateStoreNothingToUpdateMappable {
   String toString() {
     return UpdateStoreNothingToUpdateMapper.ensureInitialized().stringifyValue(
       this as UpdateStoreNothingToUpdate,
+    );
+  }
+}
+
+class UpdateStoreInvalidValueMapper
+    extends ClassMapperBase<UpdateStoreInvalidValue> {
+  UpdateStoreInvalidValueMapper._();
+
+  static UpdateStoreInvalidValueMapper? _instance;
+  static UpdateStoreInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = UpdateStoreInvalidValueMapper._(),
+      );
+      UpdateStoreExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdateStoreInvalidValue';
+
+  static String _$column(UpdateStoreInvalidValue v) => v.column;
+  static const Field<UpdateStoreInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(UpdateStoreInvalidValue v) => v.problem;
+  static const Field<UpdateStoreInvalidValue, ValueProblem> _f$problem = Field(
+    'problem',
+    _$problem,
+  );
+
+  @override
+  final MappableFields<UpdateStoreInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static UpdateStoreInvalidValue _instantiate(DecodingData data) {
+    return UpdateStoreInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdateStoreInvalidValueMappable {
+  @override
+  String toString() {
+    return UpdateStoreInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as UpdateStoreInvalidValue,
     );
   }
 }

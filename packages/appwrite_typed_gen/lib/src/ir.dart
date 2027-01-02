@@ -507,6 +507,47 @@ class ColumnIR {
     };
   }
 
+  /// The `ColumnRule` of the column as a Dart constant, or null when its
+  /// values are not checked before a request.
+  ///
+  /// The server keeps the text of an encrypted column longer than it was
+  /// written and measures that, so its size says nothing exact about the
+  /// text. The limits of `text` and the larger types are in bytes and far
+  /// off: they are left to the server.
+  String? get rule {
+    if (schema.raw['encrypt'] == true) return null;
+    switch (kind) {
+      case Kind.string:
+        if (schema.format case 'email' || 'url' || 'ip') {
+          return 'FormatRule(ColumnFormat.${schema.format})';
+        }
+        final size = schema.size;
+        return size == null || size <= 0 ? null : 'LengthRule($size)';
+      case Kind.integer || Kind.float:
+        final bounds = [
+          if (_ruleBound(schema.min) case final min?) 'min: Some($min)',
+          if (_ruleBound(schema.max) case final max?) 'max: Some($max)',
+        ];
+        return bounds.isEmpty ? null : 'RangeRule(${bounds.join(', ')})';
+      case Kind.boolean ||
+          Kind.datetime ||
+          Kind.enumeration ||
+          Kind.relation ||
+          Kind.geometry:
+        return null;
+    }
+  }
+
+  /// [value] as a bound of [rule]. Null for the limit of the type itself and
+  /// for a whole number the web cannot hold exactly: it does not compile
+  /// there.
+  String? _ruleBound(num? value) {
+    if (value == null || value >= 9e18 || value <= -9e18) return null;
+    if (kind == Kind.float) return '${value.toDouble()}';
+    final whole = value.toInt();
+    return whole.toDouble().toInt() == whole ? '$whole' : null;
+  }
+
   /// Whether the column has operators: see [operatorsRef].
   bool get takesOperators {
     if (kind == Kind.relation || conversion != null) return false;
@@ -869,6 +910,25 @@ class TableIR {
   /// the server.
   bool get hasOperators => spec.operations.contains('operators');
 
+  /// Whether the spec has the values of writes checked before they are sent.
+  late final bool checksValues;
+
+  /// The columns the client writes whose values can be checked.
+  Iterable<ColumnIR> get ruledColumns =>
+      writeColumns.where((column) => column.rule != null);
+
+  /// Whether the create payload, when there is one, is checked: it has a
+  /// value to check, of its own or in a new row created with it.
+  bool get checksCreate => checksValues && _hasRules({});
+
+  /// Whether the update payload, when there is one, is checked.
+  bool get checksUpdate => checksValues && ruledColumns.isNotEmpty;
+
+  bool _hasRules(Set<TableIR> seen) =>
+      seen.add(this) &&
+      (ruledColumns.isNotEmpty ||
+          newRowColumns.any((column) => column.related!._hasRules(seen)));
+
   /// The operations of the client that create rows from the create payload
   /// and so need every required column: `create`, `createRows` and
   /// `upsertRows`.
@@ -977,6 +1037,7 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
   for (final table in tables.values) {
     table
       ..peers = tables
+      ..checksValues = spec.checksValues
       ..isCreatedWith = createdWith.containsKey(table.id);
     final chosen = table.spec.columns?.map((column) => column.value).toSet();
     problems.guard(

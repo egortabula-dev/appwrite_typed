@@ -500,29 +500,36 @@ String _dateField(String name, String what) =>
 String _columnRef(ColumnIR column) {
   final row = column.owner.rowType;
   final key = literal(column.key);
+  final rule = switch (column.rule) {
+    final rule? => ', rule: $rule',
+    null => '',
+  };
   if (column.kind == Kind.relation) {
     return 'RelationColumn<$row, ${column.related!.rowType}>($key)';
   }
   if (column.isArray) {
     final own = column.ownEnum;
+    if (column.rule case final rule?) {
+      return 'ListColumn<$row, ${column.writeType}>.ruled($key, $rule)';
+    }
     return 'ListColumn<$row, ${column.writeType}>('
         '$key${own == null ? '' : ', ${own.holder}.valueOf'})';
   }
   switch (column.conversion) {
     case UriConversion():
-      return 'UriColumn<$row>($key)';
+      return 'UriColumn<$row>($key$rule)';
     case DurationConversion(:final unit):
-      return 'DurationColumn<$row>($key, DurationUnit.$unit)';
+      return 'DurationColumn<$row>($key, DurationUnit.$unit$rule)';
     case JsonConversion():
-      return 'JsonColumn<$row>($key)';
+      return 'JsonColumn<$row>($key$rule)';
     case null:
   }
   return switch (column.kind) {
     Kind.string when column.bucket != null =>
-      'Column<$row, ${column.writeType}>($key)',
-    Kind.string => 'StringColumn<$row>($key)',
-    Kind.integer => 'NumColumn<$row, int>($key)',
-    Kind.float => 'NumColumn<$row, double>($key)',
+      'Column<$row, ${column.writeType}>($key$rule)',
+    Kind.string => 'StringColumn<$row>($key$rule)',
+    Kind.integer => 'NumColumn<$row, int>($key$rule)',
+    Kind.float => 'NumColumn<$row, double>($key$rule)',
     Kind.boolean => 'BoolColumn<$row>($key)',
     Kind.datetime => 'DateTimeColumn<$row>($key)',
     Kind.enumeration =>
@@ -558,7 +565,10 @@ String emitFields(TableIR table, String package) {
   final hasByKey = table.columns.every(
     (column) => column.name != 'byKey' && column.name != '_byKey',
   );
-  if (hasByKey) uris.add(_fpdart);
+  final hasBounds = table.columns.any(
+    (column) => column.rule?.contains('Some(') ?? false,
+  );
+  if (hasByKey || hasBounds) uris.add(_fpdart);
   return '''
 ${imports(uris)}
 
@@ -686,6 +696,40 @@ String _payloadSummary(ColumnIR column) => column.kind != Kind.relation
     : '`${column.key}` — the id of the related row of '
           '`${column.related!.id}`.';
 
+/// The getter of a write payload of [table] with the values of its own
+/// columns, and of [newRows] created with the row, the server would refuse.
+String _invalidValuesGetter(
+  TableIR table, {
+  Iterable<ColumnIR> newRows = const [],
+}) {
+  final columns = [
+    for (final column in table.ruledColumns) '${table.fields}.${column.name},',
+  ];
+  final own = columns.isEmpty
+      ? ''
+      : 'InvalidValue.of(toMap(), const [${columns.join(' ')}])';
+  final nested = [
+    for (final column in newRows)
+      if (column.related!.checksCreate)
+        [
+          if (column.isArray)
+            'for (final row in ${column.newRowsName})'
+          else
+            'if (${column.newRowsName} case Some(value: final row))',
+          'for (final value in row.payload.invalidValues)',
+          'value.under(${literal(column.key)}),',
+        ].join(' '),
+  ];
+  final body = nested.isEmpty
+      ? own
+      : '[${own.isEmpty ? '' : '...$own,'} ${nested.join('\n')}]';
+  return '''
+
+  ${docComment('The values the server would refuse, at most one for a column: too long, out of range or malformed. Empty when nothing speaks against the payload.\n\nThe client looks at them before it sends anything, and fails with the first one. A form can show them all.', indent: 2)}
+  List<InvalidValue> get invalidValues => $body;
+''';
+}
+
 /// `order_create_payload.dart`.
 String emitCreatePayload(TableIR table, String package) {
   final name = table.createPayload;
@@ -773,6 +817,7 @@ if (${column.newRowsName} case Some(:final value))
 ${imports({
     ..._payloadUris(table, package, o: hasOption || one.isNotEmpty),
     for (final column in newRows) _model(package, '${column.related!.file}_draft'),
+    if (table.checksCreate && table.ruledColumns.isNotEmpty) _model(package, '${table.file}_fields'),
   })}
 
 part '${table.file}_create_payload.mapper.dart';
@@ -789,7 +834,7 @@ class $name with ${name}Mappable {
 
   /// The `data` argument of the SDK call.
   Map<String, dynamic> toData() $data
-}
+${table.checksCreate ? _invalidValuesGetter(table, newRows: newRows) : ''}}
 ''';
 }
 
@@ -814,7 +859,10 @@ String emitUpdatePayload(TableIR table, String package) {
   }
 
   return '''
-${imports(_payloadUris(table, package, o: true))}
+${imports({
+    ..._payloadUris(table, package, o: true),
+    if (table.checksUpdate) _model(package, '${table.file}_fields'),
+  })}
 
 part '${table.file}_update_payload.mapper.dart';
 
@@ -840,7 +888,7 @@ ${table.writeColumns.any((c) => c.name == 'isEmpty') ? '' : '''
 
   /// Whether no column is set to change, so there is nothing to send.
   bool get isEmpty => !isNotEmpty;
-'''}}
+'''}${table.checksUpdate ? _invalidValuesGetter(table) : ''}}
 ''';
 }
 

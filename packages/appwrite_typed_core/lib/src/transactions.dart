@@ -1,4 +1,5 @@
 import 'package:appwrite_typed_core/src/column_operators.dart';
+import 'package:appwrite_typed_core/src/column_rules.dart';
 import 'package:appwrite_typed_core/src/failures.dart';
 import 'package:fpdart/fpdart.dart';
 
@@ -126,8 +127,9 @@ final class TransactionRateLimited extends TransactionException
 ///
 /// `commit` refuses with it before any request too: an update that changes
 /// nothing, an `idempotentBy` that is not one of its creations, and an
-/// operation whose [RowOperation.problem] says an operator is wrong. The
-/// message then names the operation and the problem.
+/// operation with a [RowOperation.problem] of an operator or with a
+/// [RowOperation.invalidValue]. The message then names the operation and the
+/// problem.
 final class TransactionRejected extends TransactionException {
   /// Creates a [TransactionRejected].
   const TransactionRejected(this.message);
@@ -201,12 +203,16 @@ final class RowOperation {
   ///
   /// A row created this way gets no permissions but these: the server does
   /// not give its creator any, as it does for a row created one by one.
+  ///
+  /// [invalidValues] are the values of [data] the server would refuse, when
+  /// the caller has looked for them: see [invalidValue].
   RowOperation.create({
     required String databaseId,
     required String tableId,
     required String rowId,
     required Map<String, dynamic> data,
     required List<String> permissions,
+    Iterable<InvalidValue> invalidValues = const [],
   }) : this._(
          'create',
          databaseId,
@@ -215,6 +221,7 @@ final class RowOperation {
          Map.unmodifiable(data),
          Option.of(permissions),
          const Option.none(),
+         invalidValues.firstOption,
        );
 
   /// Changes the columns in [data] of the row [rowId], and its permissions
@@ -223,7 +230,7 @@ final class RowOperation {
   ///
   /// [operators] change more columns on the server, from the values the row
   /// has when the transaction is committed. A column [data] sets cannot have
-  /// an operator too.
+  /// an operator too. [invalidValues] are as in [RowOperation.create].
   factory RowOperation.update({
     required String databaseId,
     required String tableId,
@@ -231,6 +238,7 @@ final class RowOperation {
     required Map<String, dynamic> data,
     Option<List<String>> permissions = const Option.none(),
     List<ColumnOperator<Object?>> operators = const [],
+    Iterable<InvalidValue> invalidValues = const [],
   }) => RowOperation._withOperators(
     'update',
     databaseId,
@@ -239,6 +247,7 @@ final class RowOperation {
     data,
     permissions,
     operators,
+    invalidValues,
   );
 
   /// Creates the row [rowId] from [data], or replaces its columns when it
@@ -246,7 +255,7 @@ final class RowOperation {
   ///
   /// An operator of [operators] takes the place of the value [data] has for
   /// its column. On a new row it starts from an empty cell: an increment by
-  /// 5 gives 5.
+  /// 5 gives 5. [invalidValues] are as in [RowOperation.create].
   factory RowOperation.upsert({
     required String databaseId,
     required String tableId,
@@ -254,6 +263,7 @@ final class RowOperation {
     required Map<String, dynamic> data,
     required List<String> permissions,
     List<ColumnOperator<Object?>> operators = const [],
+    Iterable<InvalidValue> invalidValues = const [],
   }) => RowOperation._withOperators(
     'upsert',
     databaseId,
@@ -262,6 +272,7 @@ final class RowOperation {
     data,
     Option.of(permissions),
     operators,
+    invalidValues.notReplacedBy(operators),
   );
 
   factory RowOperation._withOperators(
@@ -272,6 +283,7 @@ final class RowOperation {
     Map<String, dynamic> data,
     Option<List<String>> permissions,
     List<ColumnOperator<Object?>> operators,
+    Iterable<InvalidValue> invalidValues,
   ) {
     final merged = ColumnOperator.merged(
       data,
@@ -286,6 +298,7 @@ final class RowOperation {
       Map.unmodifiable(merged.getOrElse((_) => data)),
       permissions,
       merged.getLeft(),
+      invalidValues.firstOption,
     );
   }
 
@@ -307,6 +320,7 @@ final class RowOperation {
            'value': by,
            if (max case Some(:final value)) 'max': value,
          },
+         const Option.none(),
          const Option.none(),
          const Option.none(),
        );
@@ -331,6 +345,7 @@ final class RowOperation {
          },
          const Option.none(),
          const Option.none(),
+         const Option.none(),
        );
 
   /// Deletes the row [rowId].
@@ -346,6 +361,7 @@ final class RowOperation {
          const {},
          const Option.none(),
          const Option.none(),
+         const Option.none(),
        );
 
   const RowOperation._(
@@ -356,6 +372,7 @@ final class RowOperation {
     this._data,
     this._permissions,
     this.problem,
+    this.invalidValue,
   );
 
   /// What the operation does: `create`, `update`, `upsert`, `increment`,
@@ -378,6 +395,11 @@ final class RowOperation {
   /// [TransactionsClient.commit] refuses the operation then, before any
   /// request.
   final Option<OperatorProblem> problem;
+
+  /// The first value the server would refuse, when the operation was made
+  /// with a check of its values. [TransactionsClient.commit] refuses it
+  /// then, before any request.
+  final Option<InvalidValue> invalidValue;
 
   /// Whether the operation changes nothing: an update with no columns and
   /// no permissions.

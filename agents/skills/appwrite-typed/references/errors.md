@@ -91,7 +91,9 @@ the rest appear where that outcome is possible.
 
 Some variants are decided before any request: `UpdatePostNothingToUpdate`
 (empty payload, no permissions, no operators), `UpdatePostInvalidOperator`
-(an operator argument the server would refuse), `TooManyRows` of the bulk
+(an operator argument the server would refuse), `...InvalidValue(column,
+problem)` of create, update and upsert (only with `checkValues: true` in the
+spec: a value breaks a limit of its column), `TooManyRows` of the bulk
 operations on the server (more rows than `bulkBatchSize`). Nothing was sent.
 
 Account operations have their own families in `appwrite_typed`

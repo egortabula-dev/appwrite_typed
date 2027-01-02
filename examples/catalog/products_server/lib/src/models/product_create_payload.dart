@@ -5,6 +5,7 @@
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:products_server/src/models/product_fields.dart';
 import 'package:products_server/src/models/product_kind.dart';
 
 part 'product_create_payload.mapper.dart';
@@ -70,4 +71,18 @@ class ProductCreatePayload with ProductCreatePayloadMappable {
 
   /// The `data` argument of the SDK call.
   Map<String, dynamic> toData() => toMap();
+
+  /// The values the server would refuse, at most one for a column: too long,
+  /// out of range or malformed. Empty when nothing speaks against the payload.
+  ///
+  /// The client looks at them before it sends anything, and fails with the
+  /// first one. A form can show them all.
+  List<InvalidValue> get invalidValues => InvalidValue.of(toMap(), const [
+    ProductFields.title,
+    ProductFields.sku,
+    ProductFields.price,
+    ProductFields.stock,
+    ProductFields.currency,
+    ProductFields.siteUrl,
+  ]);
 }

@@ -5,6 +5,7 @@
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
+import 'package:products_server/src/models/store_fields.dart';
 
 part 'store_update_payload.mapper.dart';
 
@@ -62,4 +63,12 @@ class StoreUpdatePayload with StoreUpdatePayloadMappable {
 
   /// Whether no column is set to change, so there is nothing to send.
   bool get isEmpty => !isNotEmpty;
+
+  /// The values the server would refuse, at most one for a column: too long,
+  /// out of range or malformed. Empty when nothing speaks against the payload.
+  ///
+  /// The client looks at them before it sends anything, and fails with the
+  /// first one. A form can show them all.
+  List<InvalidValue> get invalidValues =>
+      InvalidValue.of(toMap(), const [StoreFields.name]);
 }

@@ -483,7 +483,7 @@ $_held
       expect(
         files['lib/src/models/lead_fields.dart'],
         allOf(
-          contains("UriColumn<LeadDocument>('website')"),
+          contains('UriColumn<LeadDocument>('),
           contains('DurationUnit.minutes'),
         ),
       );

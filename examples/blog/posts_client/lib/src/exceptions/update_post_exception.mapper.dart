@@ -19,6 +19,7 @@ class UpdatePostExceptionMapper extends ClassMapperBase<UpdatePostException> {
       UpdatePostTimedOutMapper.ensureInitialized();
       UpdatePostNothingToUpdateMapper.ensureInitialized();
       UpdatePostInvalidOperatorMapper.ensureInitialized();
+      UpdatePostInvalidValueMapper.ensureInitialized();
       UpdatePostNotFoundMapper.ensureInitialized();
       UpdatePostUniqueViolationMapper.ensureInitialized();
       UpdatePostConflictMapper.ensureInitialized();
@@ -197,6 +198,56 @@ mixin UpdatePostInvalidOperatorMappable {
   String toString() {
     return UpdatePostInvalidOperatorMapper.ensureInitialized().stringifyValue(
       this as UpdatePostInvalidOperator,
+    );
+  }
+}
+
+class UpdatePostInvalidValueMapper
+    extends ClassMapperBase<UpdatePostInvalidValue> {
+  UpdatePostInvalidValueMapper._();
+
+  static UpdatePostInvalidValueMapper? _instance;
+  static UpdatePostInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(_instance = UpdatePostInvalidValueMapper._());
+      UpdatePostExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdatePostInvalidValue';
+
+  static String _$column(UpdatePostInvalidValue v) => v.column;
+  static const Field<UpdatePostInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(UpdatePostInvalidValue v) => v.problem;
+  static const Field<UpdatePostInvalidValue, ValueProblem> _f$problem = Field(
+    'problem',
+    _$problem,
+  );
+
+  @override
+  final MappableFields<UpdatePostInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static UpdatePostInvalidValue _instantiate(DecodingData data) {
+    return UpdatePostInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdatePostInvalidValueMappable {
+  @override
+  String toString() {
+    return UpdatePostInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as UpdatePostInvalidValue,
     );
   }
 }

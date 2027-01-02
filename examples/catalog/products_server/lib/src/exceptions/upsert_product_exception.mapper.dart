@@ -19,6 +19,7 @@ class UpsertProductExceptionMapper
       UpsertProductNoConnectionMapper.ensureInitialized();
       UpsertProductTimedOutMapper.ensureInitialized();
       UpsertProductInvalidOperatorMapper.ensureInitialized();
+      UpsertProductInvalidValueMapper.ensureInitialized();
       UpsertProductUniqueViolationMapper.ensureInitialized();
       UpsertProductForbiddenMapper.ensureInitialized();
       UpsertProductRejectedMapper.ensureInitialized();
@@ -160,6 +161,56 @@ mixin UpsertProductInvalidOperatorMappable {
   String toString() {
     return UpsertProductInvalidOperatorMapper.ensureInitialized()
         .stringifyValue(this as UpsertProductInvalidOperator);
+  }
+}
+
+class UpsertProductInvalidValueMapper
+    extends ClassMapperBase<UpsertProductInvalidValue> {
+  UpsertProductInvalidValueMapper._();
+
+  static UpsertProductInvalidValueMapper? _instance;
+  static UpsertProductInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = UpsertProductInvalidValueMapper._(),
+      );
+      UpsertProductExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpsertProductInvalidValue';
+
+  static String _$column(UpsertProductInvalidValue v) => v.column;
+  static const Field<UpsertProductInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(UpsertProductInvalidValue v) => v.problem;
+  static const Field<UpsertProductInvalidValue, ValueProblem> _f$problem =
+      Field('problem', _$problem);
+
+  @override
+  final MappableFields<UpsertProductInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static UpsertProductInvalidValue _instantiate(DecodingData data) {
+    return UpsertProductInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpsertProductInvalidValueMappable {
+  @override
+  String toString() {
+    return UpsertProductInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as UpsertProductInvalidValue,
+    );
   }
 }
 

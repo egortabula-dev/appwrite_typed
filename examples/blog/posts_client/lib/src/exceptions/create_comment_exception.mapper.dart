@@ -18,6 +18,7 @@ class CreateCommentExceptionMapper
       MapperContainer.globals.use(_instance = CreateCommentExceptionMapper._());
       CreateCommentNoConnectionMapper.ensureInitialized();
       CreateCommentTimedOutMapper.ensureInitialized();
+      CreateCommentInvalidValueMapper.ensureInitialized();
       CreateCommentUniqueViolationMapper.ensureInitialized();
       CreateCommentAlreadyExistsMapper.ensureInitialized();
       CreateCommentForbiddenMapper.ensureInitialized();
@@ -116,6 +117,56 @@ mixin CreateCommentTimedOutMappable {
   String toString() {
     return CreateCommentTimedOutMapper.ensureInitialized().stringifyValue(
       this as CreateCommentTimedOut,
+    );
+  }
+}
+
+class CreateCommentInvalidValueMapper
+    extends ClassMapperBase<CreateCommentInvalidValue> {
+  CreateCommentInvalidValueMapper._();
+
+  static CreateCommentInvalidValueMapper? _instance;
+  static CreateCommentInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = CreateCommentInvalidValueMapper._(),
+      );
+      CreateCommentExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreateCommentInvalidValue';
+
+  static String _$column(CreateCommentInvalidValue v) => v.column;
+  static const Field<CreateCommentInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(CreateCommentInvalidValue v) => v.problem;
+  static const Field<CreateCommentInvalidValue, ValueProblem> _f$problem =
+      Field('problem', _$problem);
+
+  @override
+  final MappableFields<CreateCommentInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static CreateCommentInvalidValue _instantiate(DecodingData data) {
+    return CreateCommentInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreateCommentInvalidValueMappable {
+  @override
+  String toString() {
+    return CreateCommentInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as CreateCommentInvalidValue,
     );
   }
 }

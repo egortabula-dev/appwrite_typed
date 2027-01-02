@@ -43,6 +43,7 @@ sealed class CreateProductException
   FailureKind get kind => switch (this) {
     CreateProductNoConnection() => FailureKind.noConnection,
     CreateProductTimedOut() => FailureKind.timedOut,
+    CreateProductInvalidValue() => FailureKind.rejected,
     CreateProductUniqueViolation() => FailureKind.alreadyExists,
     CreateProductAlreadyExists() => FailureKind.alreadyExists,
     CreateProductForbidden() => FailureKind.forbidden,
@@ -77,6 +78,22 @@ class CreateProductTimedOut extends CreateProductException
     implements TimedOutFailure {
   /// Creates a [CreateProductTimedOut].
   const CreateProductTimedOut();
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateProductInvalidValue extends CreateProductException
+    with CreateProductInvalidValueMappable {
+  /// Creates a [CreateProductInvalidValue].
+  const CreateProductInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

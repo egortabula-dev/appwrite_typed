@@ -49,6 +49,7 @@ sealed class UpdateProductException
     UpdateProductTimedOut() => FailureKind.timedOut,
     UpdateProductNothingToUpdate() => FailureKind.rejected,
     UpdateProductInvalidOperator() => FailureKind.rejected,
+    UpdateProductInvalidValue() => FailureKind.rejected,
     UpdateProductNotFound() => FailureKind.notFound,
     UpdateProductUniqueViolation() => FailureKind.alreadyExists,
     UpdateProductConflict() => FailureKind.conflict,
@@ -105,6 +106,22 @@ class UpdateProductInvalidOperator extends UpdateProductException
 
   /// What is wrong, and in which column.
   final OperatorProblem problem;
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class UpdateProductInvalidValue extends UpdateProductException
+    with UpdateProductInvalidValueMappable {
+  /// Creates an [UpdateProductInvalidValue].
+  const UpdateProductInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// No product with the requested id exists, or it is not readable. An id no row

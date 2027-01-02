@@ -25,31 +25,49 @@ abstract final class PostFields {
   static const updatedAt = DateTimeColumn<PostDocument>(r'$updatedAt');
 
   /// `title`
-  static const title = StringColumn<PostDocument>('title');
+  static const title = StringColumn<PostDocument>(
+    'title',
+    rule: LengthRule(255),
+  );
 
   /// `body`
   static const body = StringColumn<PostDocument>('body');
 
   /// `views`
-  static const views = NumColumn<PostDocument, int>('views');
+  static const views = NumColumn<PostDocument, int>(
+    'views',
+    rule: RangeRule(min: Some(0)),
+  );
 
   /// `likes`
-  static const likes = NumColumn<PostDocument, int>('likes');
+  static const likes = NumColumn<PostDocument, int>(
+    'likes',
+    rule: RangeRule(min: Some(0)),
+  );
 
   /// `type`
   static const type = EnumColumn<PostDocument, PostType>('type', _typeToValue);
 
   /// `videoId`
-  static const videoId = StringColumn<PostDocument>('videoId');
+  static const videoId = StringColumn<PostDocument>(
+    'videoId',
+    rule: LengthRule(255),
+  );
 
   /// `imageId`
-  static const imageId = Column<PostDocument, PostImageId>('imageId');
+  static const imageId = Column<PostDocument, PostImageId>(
+    'imageId',
+    rule: LengthRule(255),
+  );
 
   /// `user`
   static const user = RelationColumn<PostDocument, AuthorDocument>('user');
 
   /// `tags`
-  static const tags = ListColumn<PostDocument, String>('tags');
+  static const tags = ListColumn<PostDocument, String>.ruled(
+    'tags',
+    LengthRule(32),
+  );
 
   /// `scores`
   static const scores = ListColumn<PostDocument, int>('scores');
@@ -61,10 +79,16 @@ abstract final class PostFields {
   static const publishedAt = DateTimeColumn<PostDocument>('publishedAt');
 
   /// `rating`
-  static const rating = NumColumn<PostDocument, double>('rating');
+  static const rating = NumColumn<PostDocument, double>(
+    'rating',
+    rule: RangeRule(min: Some(0.0), max: Some(5.0)),
+  );
 
   /// `subtitle`
-  static const subtitle = StringColumn<PostDocument>('subtitle');
+  static const subtitle = StringColumn<PostDocument>(
+    'subtitle',
+    rule: LengthRule(20),
+  );
 
   /// `comments`
   static const comments = RelationColumn<PostDocument, CommentDocument>(

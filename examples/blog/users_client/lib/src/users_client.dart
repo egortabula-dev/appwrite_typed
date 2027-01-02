@@ -637,30 +637,33 @@ class UsersClient {
 
     Option<UserId> userId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: _usersTableId,
-              rowId: userId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
-            ),
-            CreateUserException.fromError,
-          )
-          .chainEither(
-            (row) => _toUserDocument(row).mapLeft(CreateUserMalformedRow.new),
-          )
-          .timedOut(_timeout, CreateUserTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'UsersClient',
-              method: 'createUser',
-              targetKind: CallTargetKind.table,
-              target: 'users',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateUserException>(CreateUserInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: _usersTableId,
+            rowId: userId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: permissions.toNullable(),
+          ),
+          CreateUserException.fromError,
+        ),
+      )
+      .chainEither(
+        (row) => _toUserDocument(row).mapLeft(CreateUserMalformedRow.new),
+      )
+      .timedOut(_timeout, CreateUserTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'UsersClient',
+          method: 'createUser',
+          targetKind: CallTargetKind.table,
+          target: 'users',
+        ),
+      );
 
   /// Changes the columns set in [payload] on the user with [userId].
   ///
@@ -677,16 +680,20 @@ class UsersClient {
             (_) => const UpdateUserNothingToUpdate(),
           )
           .flatMap(
-            (value) => TaskEither.tryCatch(
-              () => _tablesDB.updateRow(
-                databaseId: _databaseId,
-                tableId: _usersTableId,
-                rowId: userId.value,
-                data: value.toData(),
-                permissions: permissions.toNullable(),
-              ),
-              UpdateUserException.fromError,
-            ),
+            (value) => payload.invalidValues
+                .refuse<UpdateUserException>(UpdateUserInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(
+                    () => _tablesDB.updateRow(
+                      databaseId: _databaseId,
+                      tableId: _usersTableId,
+                      rowId: userId.value,
+                      data: value.toData(),
+                      permissions: permissions.toNullable(),
+                    ),
+                    UpdateUserException.fromError,
+                  ),
+                ),
           )
           .chainEither(
             (row) => _toUserDocument(row).mapLeft(UpdateUserMalformedRow.new),
@@ -780,29 +787,32 @@ class StagedUsersClient {
 
     Option<UserId> userId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: UsersClient._usersTableId,
-              rowId: userId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
-              transactionId: _transactionId.value,
-            ),
-            CreateUserException.fromError,
-          )
-          .map((row) => UserId(row.$id))
-          .timedOut(_timeout, CreateUserTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'StagedUsersClient',
-              method: 'createUser',
-              targetKind: CallTargetKind.table,
-              target: 'users',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateUserException>(CreateUserInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: UsersClient._usersTableId,
+            rowId: userId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: permissions.toNullable(),
+            transactionId: _transactionId.value,
+          ),
+          CreateUserException.fromError,
+        ),
+      )
+      .map((row) => UserId(row.$id))
+      .timedOut(_timeout, CreateUserTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'StagedUsersClient',
+          method: 'createUser',
+          targetKind: CallTargetKind.table,
+          target: 'users',
+        ),
+      );
 
   /// Stages the change of the columns set in [payload] on the user with
   /// [userId].
@@ -820,17 +830,21 @@ class StagedUsersClient {
             (_) => const UpdateUserNothingToUpdate(),
           )
           .flatMap(
-            (value) => TaskEither.tryCatch(() async {
-              await _tablesDB.updateRow(
-                databaseId: _databaseId,
-                tableId: UsersClient._usersTableId,
-                rowId: userId.value,
-                data: value.toData(),
-                permissions: permissions.toNullable(),
-                transactionId: _transactionId.value,
-              );
-              return unit;
-            }, UpdateUserException.fromError),
+            (value) => payload.invalidValues
+                .refuse<UpdateUserException>(UpdateUserInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(() async {
+                    await _tablesDB.updateRow(
+                      databaseId: _databaseId,
+                      tableId: UsersClient._usersTableId,
+                      rowId: userId.value,
+                      data: value.toData(),
+                      permissions: permissions.toNullable(),
+                      transactionId: _transactionId.value,
+                    );
+                    return unit;
+                  }, UpdateUserException.fromError),
+                ),
           )
           .timedOut(_timeout, UpdateUserTimedOut.new)
           .observed(
@@ -900,6 +914,7 @@ class UsersClientOperations {
     rowId: userId.value,
     data: payload.toData(),
     permissions: permissions,
+    invalidValues: payload.invalidValues,
   );
 
   /// The change of the columns set in [payload] on the user with [userId].
@@ -918,6 +933,7 @@ class UsersClientOperations {
     rowId: userId.value,
     data: payload.toData(),
     permissions: permissions,
+    invalidValues: payload.invalidValues,
   );
 
   /// The deletion of the user with [userId].

@@ -251,7 +251,7 @@ void main() {
             .run(),
       );
 
-      expect(failure, isA<UpsertPostRejected>());
+      expect(failure, isA<UpsertPostInvalidValue>());
     });
   });
 

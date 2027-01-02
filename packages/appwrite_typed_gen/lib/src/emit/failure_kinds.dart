@@ -21,6 +21,7 @@ const kindOfVariant = {
   'Rejected': 'rejected',
   'NothingToUpdate': 'rejected',
   'InvalidOperator': 'rejected',
+  'InvalidValue': 'rejected',
   'TooManyRows': 'rejected',
   'Malformed': 'malformed',
   'MalformedRow': 'malformed',

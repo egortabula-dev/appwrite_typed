@@ -40,6 +40,7 @@ sealed class CreatePostException
   FailureKind get kind => switch (this) {
     CreatePostNoConnection() => FailureKind.noConnection,
     CreatePostTimedOut() => FailureKind.timedOut,
+    CreatePostInvalidValue() => FailureKind.rejected,
     CreatePostUniqueViolation() => FailureKind.alreadyExists,
     CreatePostAlreadyExists() => FailureKind.alreadyExists,
     CreatePostForbidden() => FailureKind.forbidden,
@@ -74,6 +75,22 @@ class CreatePostTimedOut extends CreatePostException
     implements TimedOutFailure {
   /// Creates a [CreatePostTimedOut].
   const CreatePostTimedOut();
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreatePostInvalidValue extends CreatePostException
+    with CreatePostInvalidValueMappable {
+  /// Creates a [CreatePostInvalidValue].
+  const CreatePostInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

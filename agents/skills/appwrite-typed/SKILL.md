@@ -237,6 +237,7 @@ Frequent tasks, straight to the section:
 | A deploy broke a function | [cli.md, rollback](references/cli.md#rollback) |
 | A command fails and the cause is unclear | [cli.md, doctor](references/cli.md#doctor) |
 | Count, sum or group rows | [tables.md, Aggregations](references/tables.md#aggregations) |
+| Check a form field against `size`, `min`, `max` of its column | [tables.md, `checkValues`](references/tables.md#values-checked-before-the-request-checkvalues) |
 | A counter, or a change two users must not lose | [tables.md, Counters](references/tables.md#counters-increment--decrement) and the section after it |
 | Several writes, all or nothing | [tables.md, Transactions](references/tables.md#transactions) |
 | Map a client's failures in a repository; a create that is safe to repeat | [errors.md](references/errors.md#map-failures-to-domain-failures-in-a-repository) |

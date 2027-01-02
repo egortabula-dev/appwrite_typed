@@ -21,6 +21,10 @@ settings: settings.yaml
 # приложения, например fakePost(title: 'Привет').
 testing: true
 
+# Значения записи сверяются с ограничениями колонок (длина, границы, формат)
+# до запроса: негодное значение возвращается вариантом …InvalidValue.
+checkValues: true
+
 packages:
   users_client:
     description: Client for the users table.

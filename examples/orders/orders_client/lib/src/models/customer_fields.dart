@@ -21,10 +21,16 @@ abstract final class CustomerFields {
   static const updatedAt = DateTimeColumn<CustomerDocument>(r'$updatedAt');
 
   /// `name`
-  static const name = StringColumn<CustomerDocument>('name');
+  static const name = StringColumn<CustomerDocument>(
+    'name',
+    rule: LengthRule(128),
+  );
 
   /// `email`
-  static const email = StringColumn<CustomerDocument>('email');
+  static const email = StringColumn<CustomerDocument>(
+    'email',
+    rule: FormatRule(ColumnFormat.email),
+  );
 
   /// The column with the [key] the server knows it by, when it is a [C], such
   /// as `StringColumn<CustomerDocument>`. `None` when the table has no such

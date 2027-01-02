@@ -40,6 +40,7 @@ sealed class CreateStoreException
   FailureKind get kind => switch (this) {
     CreateStoreNoConnection() => FailureKind.noConnection,
     CreateStoreTimedOut() => FailureKind.timedOut,
+    CreateStoreInvalidValue() => FailureKind.rejected,
     CreateStoreUniqueViolation() => FailureKind.alreadyExists,
     CreateStoreAlreadyExists() => FailureKind.alreadyExists,
     CreateStoreForbidden() => FailureKind.forbidden,
@@ -74,6 +75,22 @@ class CreateStoreTimedOut extends CreateStoreException
     implements TimedOutFailure {
   /// Creates a [CreateStoreTimedOut].
   const CreateStoreTimedOut();
+}
+
+/// A value of the call is one the server would refuse: too long, out of range
+/// or malformed. Nothing was sent.
+@MappableClass(generateMethods: GenerateMethods.stringify)
+class CreateStoreInvalidValue extends CreateStoreException
+    with CreateStoreInvalidValueMappable {
+  /// Creates a [CreateStoreInvalidValue].
+  const CreateStoreInvalidValue(this.column, this.problem);
+
+  /// The key of the column on the server. For a row created with another it
+  /// starts with the relationship.
+  final String column;
+
+  /// What is wrong with the value.
+  final ValueProblem problem;
 }
 
 /// A value repeats one that a unique index requires to be unique.

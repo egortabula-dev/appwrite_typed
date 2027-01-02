@@ -20,6 +20,7 @@ class UpdateProductExceptionMapper
       UpdateProductTimedOutMapper.ensureInitialized();
       UpdateProductNothingToUpdateMapper.ensureInitialized();
       UpdateProductInvalidOperatorMapper.ensureInitialized();
+      UpdateProductInvalidValueMapper.ensureInitialized();
       UpdateProductNotFoundMapper.ensureInitialized();
       UpdateProductUniqueViolationMapper.ensureInitialized();
       UpdateProductConflictMapper.ensureInitialized();
@@ -200,6 +201,56 @@ mixin UpdateProductInvalidOperatorMappable {
   String toString() {
     return UpdateProductInvalidOperatorMapper.ensureInitialized()
         .stringifyValue(this as UpdateProductInvalidOperator);
+  }
+}
+
+class UpdateProductInvalidValueMapper
+    extends ClassMapperBase<UpdateProductInvalidValue> {
+  UpdateProductInvalidValueMapper._();
+
+  static UpdateProductInvalidValueMapper? _instance;
+  static UpdateProductInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = UpdateProductInvalidValueMapper._(),
+      );
+      UpdateProductExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'UpdateProductInvalidValue';
+
+  static String _$column(UpdateProductInvalidValue v) => v.column;
+  static const Field<UpdateProductInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(UpdateProductInvalidValue v) => v.problem;
+  static const Field<UpdateProductInvalidValue, ValueProblem> _f$problem =
+      Field('problem', _$problem);
+
+  @override
+  final MappableFields<UpdateProductInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static UpdateProductInvalidValue _instantiate(DecodingData data) {
+    return UpdateProductInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin UpdateProductInvalidValueMappable {
+  @override
+  String toString() {
+    return UpdateProductInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as UpdateProductInvalidValue,
+    );
   }
 }
 

@@ -455,30 +455,33 @@ class StoresClient {
 
     Option<StoreId> storeId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: _storesTableId,
-              rowId: storeId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
-            ),
-            CreateStoreException.fromError,
-          )
-          .chainEither(
-            (row) => _toStoreDocument(row).mapLeft(CreateStoreMalformedRow.new),
-          )
-          .timedOut(_timeout, CreateStoreTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'StoresClient',
-              method: 'createStore',
-              targetKind: CallTargetKind.table,
-              target: 'stores',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateStoreException>(CreateStoreInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: _storesTableId,
+            rowId: storeId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: permissions.toNullable(),
+          ),
+          CreateStoreException.fromError,
+        ),
+      )
+      .chainEither(
+        (row) => _toStoreDocument(row).mapLeft(CreateStoreMalformedRow.new),
+      )
+      .timedOut(_timeout, CreateStoreTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'StoresClient',
+          method: 'createStore',
+          targetKind: CallTargetKind.table,
+          target: 'stores',
+        ),
+      );
 
   /// Changes the columns set in [payload] on the store with [storeId].
   ///
@@ -495,16 +498,20 @@ class StoresClient {
             (_) => const UpdateStoreNothingToUpdate(),
           )
           .flatMap(
-            (value) => TaskEither.tryCatch(
-              () => _tablesDB.updateRow(
-                databaseId: _databaseId,
-                tableId: _storesTableId,
-                rowId: storeId.value,
-                data: value.toData(),
-                permissions: permissions.toNullable(),
-              ),
-              UpdateStoreException.fromError,
-            ),
+            (value) => payload.invalidValues
+                .refuse<UpdateStoreException>(UpdateStoreInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(
+                    () => _tablesDB.updateRow(
+                      databaseId: _databaseId,
+                      tableId: _storesTableId,
+                      rowId: storeId.value,
+                      data: value.toData(),
+                      permissions: permissions.toNullable(),
+                    ),
+                    UpdateStoreException.fromError,
+                  ),
+                ),
           )
           .chainEither(
             (row) => _toStoreDocument(row).mapLeft(UpdateStoreMalformedRow.new),
@@ -602,29 +609,32 @@ class StagedStoresClient {
 
     Option<StoreId> storeId = const Option.none(),
     Option<List<String>> permissions = const Option.none(),
-  }) =>
-      TaskEither.tryCatch(
-            () => _tablesDB.createRow(
-              databaseId: _databaseId,
-              tableId: StoresClient._storesTableId,
-              rowId: storeId.map((id) => id.value).getOrElse(ID.unique),
-              data: payload.toData(),
-              permissions: permissions.toNullable(),
-              transactionId: _transactionId.value,
-            ),
-            CreateStoreException.fromError,
-          )
-          .map((row) => StoreId(row.$id))
-          .timedOut(_timeout, CreateStoreTimedOut.new)
-          .observed(
-            _observer,
-            const ClientCall(
-              client: 'StagedStoresClient',
-              method: 'createStore',
-              targetKind: CallTargetKind.table,
-              target: 'stores',
-            ),
-          );
+  }) => payload.invalidValues
+      .refuse<CreateStoreException>(CreateStoreInvalidValue.new)
+      .flatMap(
+        (_) => TaskEither.tryCatch(
+          () => _tablesDB.createRow(
+            databaseId: _databaseId,
+            tableId: StoresClient._storesTableId,
+            rowId: storeId.map((id) => id.value).getOrElse(ID.unique),
+            data: payload.toData(),
+            permissions: permissions.toNullable(),
+            transactionId: _transactionId.value,
+          ),
+          CreateStoreException.fromError,
+        ),
+      )
+      .map((row) => StoreId(row.$id))
+      .timedOut(_timeout, CreateStoreTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'StagedStoresClient',
+          method: 'createStore',
+          targetKind: CallTargetKind.table,
+          target: 'stores',
+        ),
+      );
 
   /// Stages the change of the columns set in [payload] on the store with
   /// [storeId].
@@ -642,17 +652,21 @@ class StagedStoresClient {
             (_) => const UpdateStoreNothingToUpdate(),
           )
           .flatMap(
-            (value) => TaskEither.tryCatch(() async {
-              await _tablesDB.updateRow(
-                databaseId: _databaseId,
-                tableId: StoresClient._storesTableId,
-                rowId: storeId.value,
-                data: value.toData(),
-                permissions: permissions.toNullable(),
-                transactionId: _transactionId.value,
-              );
-              return unit;
-            }, UpdateStoreException.fromError),
+            (value) => payload.invalidValues
+                .refuse<UpdateStoreException>(UpdateStoreInvalidValue.new)
+                .flatMap(
+                  (_) => TaskEither.tryCatch(() async {
+                    await _tablesDB.updateRow(
+                      databaseId: _databaseId,
+                      tableId: StoresClient._storesTableId,
+                      rowId: storeId.value,
+                      data: value.toData(),
+                      permissions: permissions.toNullable(),
+                      transactionId: _transactionId.value,
+                    );
+                    return unit;
+                  }, UpdateStoreException.fromError),
+                ),
           )
           .timedOut(_timeout, UpdateStoreTimedOut.new)
           .observed(
@@ -724,6 +738,7 @@ class StoresClientOperations {
     rowId: storeId.value,
     data: payload.toData(),
     permissions: permissions,
+    invalidValues: payload.invalidValues,
   );
 
   /// The change of the columns set in [payload] on the store with [storeId].
@@ -742,6 +757,7 @@ class StoresClientOperations {
     rowId: storeId.value,
     data: payload.toData(),
     permissions: permissions,
+    invalidValues: payload.invalidValues,
   );
 
   /// The deletion of the store with [storeId].

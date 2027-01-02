@@ -28,22 +28,37 @@ abstract final class AuthorFields {
   );
 
   /// `name`
-  static const name = StringColumn<AuthorDocument>('name');
+  static const name = StringColumn<AuthorDocument>(
+    'name',
+    rule: LengthRule(255),
+  );
 
   /// `email`
-  static const email = StringColumn<AuthorDocument>('email');
+  static const email = StringColumn<AuthorDocument>(
+    'email',
+    rule: FormatRule(ColumnFormat.email),
+  );
 
   /// `phone_number`
-  static const phoneNumber = StringColumn<AuthorDocument>('phone_number');
+  static const phoneNumber = StringColumn<AuthorDocument>(
+    'phone_number',
+    rule: LengthRule(11),
+  );
 
   /// `bio`
   static const bio = StringColumn<AuthorDocument>('bio');
 
   /// `age`
-  static const age = NumColumn<AuthorDocument, int>('age');
+  static const age = NumColumn<AuthorDocument, int>(
+    'age',
+    rule: RangeRule(min: Some(12), max: Some(140)),
+  );
 
   /// `social`
-  static const social = ListColumn<AuthorDocument, String>('social');
+  static const social = ListColumn<AuthorDocument, String>.ruled(
+    'social',
+    FormatRule(ColumnFormat.url),
+  );
 
   /// `job`
   static const job = StringColumn<AuthorDocument>('job');
@@ -52,10 +67,16 @@ abstract final class AuthorFields {
   static const hasKids = BoolColumn<AuthorDocument>('has_kids');
 
   /// `height`
-  static const height = NumColumn<AuthorDocument, double>('height');
+  static const height = NumColumn<AuthorDocument, double>(
+    'height',
+    rule: RangeRule(min: Some(1.0), max: Some(300.0)),
+  );
 
   /// `inn_number`
-  static const innNumber = NumColumn<AuthorDocument, int>('inn_number');
+  static const innNumber = NumColumn<AuthorDocument, int>(
+    'inn_number',
+    rule: RangeRule(min: Some(12), max: Some(12)),
+  );
 
   /// The column with the [key] the server knows it by, when it is a [C], such
   /// as `StringColumn<AuthorDocument>`. `None` when the table has no such

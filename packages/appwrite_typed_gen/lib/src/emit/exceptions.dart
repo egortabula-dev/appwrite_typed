@@ -3,7 +3,17 @@ import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 
 /// What a variant carries.
-enum _Payload { none, message, failure, error, statusCode, problem, tooMany }
+enum _Payload {
+  none,
+  message,
+  failure,
+  error,
+  statusCode,
+  problem,
+  value,
+  rowValue,
+  tooMany,
+}
 
 class _Variant {
   const _Variant(
@@ -110,6 +120,20 @@ const _invalidOperator = _Variant(
   'An operator of the call has an argument the server would refuse, or two '
       'changes meet in one column. Nothing was sent.',
   payload: _Payload.problem,
+);
+
+const _invalidValue = _Variant(
+  'InvalidValue',
+  'A value of the call is one the server would refuse: too long, out of '
+      'range or malformed. Nothing was sent.',
+  payload: _Payload.value,
+);
+
+const _invalidRowValue = _Variant(
+  'InvalidValue',
+  'A value of one of the rows is one the server would refuse: too long, out '
+      'of range or malformed. Nothing was sent.',
+  payload: _Payload.rowValue,
 );
 
 const _timedOut = _Variant(
@@ -323,6 +347,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
     _unexpected,
   ],
   Operation.create => [
+    if (t.checksCreate) _invalidValue,
     _uniqueViolation,
     const _Variant(
       'AlreadyExists',
@@ -357,6 +382,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
       },
     ),
     if (t.hasOperators) _invalidOperator,
+    if (t.checksUpdate) _invalidValue,
     _notFound(t),
     _uniqueViolation,
     _Variant(
@@ -378,6 +404,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
   ],
   Operation.upsert => [
     if (t.hasOperators) _invalidOperator,
+    if (t.checksCreate) _invalidValue,
     _uniqueViolation,
     _Variant(
       'Forbidden',
@@ -442,6 +469,14 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
     _unexpected,
   ],
   Operation.getOrCreate => [
+    if (t.checksCreate)
+      const _Variant(
+        'InvalidValue',
+        'There is no row to read, and one cannot be created: a value of the '
+            'call is one the server would refuse, too long, out of range or '
+            'malformed. No row was sent.',
+        payload: _Payload.value,
+      ),
     _Variant(
       'UniqueViolation',
       'The row could not be created, because a value repeats one that a '
@@ -475,6 +510,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
   ],
   Operation.createRows => [
     _tooManyRows,
+    if (t.checksCreate) _invalidRowValue,
     _uniqueViolation,
     const _Variant(
       'AlreadyExists',
@@ -490,6 +526,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
   ],
   Operation.upsertRows => [
     _tooManyRows,
+    if (t.checksCreate) _invalidRowValue,
     _uniqueViolation,
     const _Variant(
       'AlreadyExists',
@@ -512,6 +549,7 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
                 'nothing to send.',
     ),
     if (t.hasOperators) _invalidOperator,
+    if (t.checksUpdate) _invalidValue,
     _uniqueViolation,
     _Variant(
       'Conflict',
@@ -583,6 +621,10 @@ List<_Variant> _variants(Operation operation, TableIR t) => switch (operation) {
   ],
 };
 
+const _columnDoc =
+    '/// The key of the column on the server. For a row created with another it\n'
+    '/// starts with the relationship.';
+
 /// `get_order_exception.dart` and its siblings.
 String emitException(Operation operation, TableIR table) {
   final prefix = operation.prefix(table);
@@ -647,6 +689,20 @@ String emitException(Operation operation, TableIR table) {
         'const $name(this.problem);\n\n'
             '/// What is wrong, and in which column.\n'
             'final OperatorProblem problem;',
+      _Payload.value =>
+        'const $name(this.column, this.problem);\n\n'
+            '$_columnDoc\n'
+            'final String column;\n\n'
+            '/// What is wrong with the value.\n'
+            'final ValueProblem problem;',
+      _Payload.rowValue =>
+        'const $name(this.index, this.column, this.problem);\n\n'
+            '/// Which of the rows of the call it is, from 0.\n'
+            'final int index;\n\n'
+            '$_columnDoc\n'
+            'final String column;\n\n'
+            '/// What is wrong with the value.\n'
+            'final ValueProblem problem;',
       _Payload.tooMany =>
         'const $name(this.count, this.limit);\n\n'
             '/// How many rows the call has.\n'

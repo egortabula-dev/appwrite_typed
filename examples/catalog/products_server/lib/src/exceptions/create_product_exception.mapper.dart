@@ -18,6 +18,7 @@ class CreateProductExceptionMapper
       MapperContainer.globals.use(_instance = CreateProductExceptionMapper._());
       CreateProductNoConnectionMapper.ensureInitialized();
       CreateProductTimedOutMapper.ensureInitialized();
+      CreateProductInvalidValueMapper.ensureInitialized();
       CreateProductUniqueViolationMapper.ensureInitialized();
       CreateProductAlreadyExistsMapper.ensureInitialized();
       CreateProductForbiddenMapper.ensureInitialized();
@@ -116,6 +117,56 @@ mixin CreateProductTimedOutMappable {
   String toString() {
     return CreateProductTimedOutMapper.ensureInitialized().stringifyValue(
       this as CreateProductTimedOut,
+    );
+  }
+}
+
+class CreateProductInvalidValueMapper
+    extends ClassMapperBase<CreateProductInvalidValue> {
+  CreateProductInvalidValueMapper._();
+
+  static CreateProductInvalidValueMapper? _instance;
+  static CreateProductInvalidValueMapper ensureInitialized() {
+    if (_instance == null) {
+      MapperContainer.globals.use(
+        _instance = CreateProductInvalidValueMapper._(),
+      );
+      CreateProductExceptionMapper.ensureInitialized();
+    }
+    return _instance!;
+  }
+
+  @override
+  final String id = 'CreateProductInvalidValue';
+
+  static String _$column(CreateProductInvalidValue v) => v.column;
+  static const Field<CreateProductInvalidValue, String> _f$column = Field(
+    'column',
+    _$column,
+  );
+  static ValueProblem _$problem(CreateProductInvalidValue v) => v.problem;
+  static const Field<CreateProductInvalidValue, ValueProblem> _f$problem =
+      Field('problem', _$problem);
+
+  @override
+  final MappableFields<CreateProductInvalidValue> fields = const {
+    #column: _f$column,
+    #problem: _f$problem,
+  };
+
+  static CreateProductInvalidValue _instantiate(DecodingData data) {
+    return CreateProductInvalidValue(data.dec(_f$column), data.dec(_f$problem));
+  }
+
+  @override
+  final Function instantiate = _instantiate;
+}
+
+mixin CreateProductInvalidValueMappable {
+  @override
+  String toString() {
+    return CreateProductInvalidValueMapper.ensureInitialized().stringifyValue(
+      this as CreateProductInvalidValue,
     );
   }
 }
