@@ -86,7 +86,7 @@ Knowing these lets you read any generated client quickly.
 | Failure | `sealed class <Op><Entity>Exception` with one final class per case; switch exhaustively | `GetPostNotFound`, `GetPostNoConnection`, `GetPostTimedOut`, `GetPostMalformedRow` |
 | Id | `extension type const <Entity>Id(String value)` | `PostId('abc')` |
 | Row read | `<Entity>Document` (all columns + loaded relations) | `PostDocument` |
-| Write | `<Entity>CreatePayload`, `<Entity>UpdatePayload` | `PostUpdatePayload(title: Some('x'))` |
+| Write | `<Entity>CreatePayload`, `<Entity>UpdatePayload`; `row.changesTo(edited)` builds the update from two rows | `PostUpdatePayload(title: Some('x'))` |
 | Filter / sort | typed, from `<Entity>Fields` | `where: [PostFields.views.greaterThan(10)]` |
 | Column operator | `<Entity>Operators`: server-side changes in `update`/`upsert` | `PostOperators.views` |
 | Optional value | `Option<T>` (fpdart), never `null` in the API | `offset: Some(25)` |

@@ -576,6 +576,35 @@ class ViewIR {
             loadOf(column).mode != RelationLoadMode.none,
       );
 
+  /// The columns `changesTo` of the model compares: the ones an update can
+  /// write that the model holds whole. A relationship read with a filter or
+  /// a limit is not one of them: writing the rows it gave would drop the
+  /// others.
+  ///
+  /// Empty when the model has no such method: the client does not update
+  /// rows, or a column takes its name.
+  Iterable<ColumnIR> get changeColumns =>
+      isProjection ||
+          !table.hasUpdatePayload ||
+          readColumns.any((column) => column.name == 'changesTo')
+      ? const []
+      : readColumns.where(
+          (column) =>
+              table.writeColumns.contains(column) &&
+              (column.kind != Kind.relation ||
+                  !(loadOf(column).spec?.hasOptions ?? false)),
+        );
+
+  /// The name of the parameter of `changesTo`: `edited`, unless a column is
+  /// named so.
+  String get editedName {
+    final names = {for (final column in readColumns) column.name};
+    return ['edited', 'editedRow'].firstWhere(
+      (name) => !names.contains(name),
+      orElse: () => 'otherEditedRow',
+    );
+  }
+
   /// Whether the model of the shape can hold a value of an enum: in a
   /// column of its own or in what a relationship loads.
   bool get carriesEnums => _reaches({});
@@ -751,6 +780,13 @@ class TableIR {
   bool get writesDrafts =>
       spec.operations.contains('createRows') ||
       spec.operations.contains('upsertRows');
+
+  /// Whether the package has the update payload of the table: the client
+  /// changes one row or many.
+  bool get hasUpdatePayload =>
+      spec.hasClient &&
+      (spec.operations.contains('update') ||
+          spec.operations.contains('updateRows'));
 
   /// Whether `update` and `upsert` take operators that change columns on
   /// the server.

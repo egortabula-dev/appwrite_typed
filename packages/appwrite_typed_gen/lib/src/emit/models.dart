@@ -275,6 +275,54 @@ Iterable<String> _readUris(ViewIR view, ColumnIR column, String package) =>
       ],
     };
 
+/// The value of the update payload for [column]: what differs between the
+/// row itself and the one named [edited].
+String _change(ViewIR view, ColumnIR column, String edited) {
+  final name = column.name;
+  final load = _loadMode(view, column);
+  final isWhole =
+      load == RelationLoadMode.all || load == RelationLoadMode.columns;
+  String ids(String rows) => isWhole ? '$rows.map((row) => row.id)' : rows;
+  final helper = switch (column.kind) {
+    Kind.enumeration when column.isArray => 'ofEnumList',
+    Kind.enumeration when !column.isPresent => 'ofOptionalEnum',
+    Kind.enumeration => 'ofEnum',
+    Kind.relation when column.isArray => 'ofRelatedIds',
+    _ => 'of',
+  };
+  final (
+    saved,
+    changed,
+  ) = column.kind == Kind.relation && column.isPresent && !column.isArray
+      ? (
+          isWhole ? '$name.id' : name,
+          isWhole ? '$edited.$name.id' : '$edited.$name',
+        )
+      : column.kind == Kind.relation
+      ? (ids(name), ids('$edited.$name'))
+      : (name, '$edited.$name');
+  return '$name: ColumnChanges.$helper($saved, $changed),';
+}
+
+/// The method `changesTo` of the model of [view], or nothing when it has no
+/// column to compare.
+String _changesTo(ViewIR view) {
+  final columns = view.changeColumns;
+  if (columns.isEmpty) return '';
+  final edited = view.editedName;
+  final payload = view.table.updatePayload;
+  final holdsIds = columns.any((column) => column.kind == Kind.relation);
+  return '''
+
+  ${docComment('What an update has to write to turn this row into [$edited]: the columns whose values differ. The others are left as they are, so a change somebody else made to them stays.\n\n'
+  'The payload is empty when nothing differs: see [$payload.isEmpty].'
+  '${holdsIds ? ' Related rows are compared by their ids, not by what is in them.' : ''}', indent: 2)}
+  $payload changesTo(${view.name} $edited) => $payload(
+    ${columns.map((column) => _change(view, column, edited)).join('\n')}
+  );
+''';
+}
+
 /// `order_document.dart`, or the model of a shape a named query declares.
 String emitDocument(ViewIR view, String package) {
   final table = view.table;
@@ -289,6 +337,10 @@ String emitDocument(ViewIR view, String package) {
   final name = view.name;
   final unknowns = _viewUnknowns(view, columns);
   if (unknowns.isNotEmpty) uris.add(_core);
+  final changes = _changesTo(view);
+  if (changes.isNotEmpty) {
+    uris.addAll({_core, _model(package, '${table.file}_update_payload')});
+  }
   final intro = view == table.view
       ? 'A row of the `${table.id}` table.'
       : view == table.eventView
@@ -337,7 +389,7 @@ class $name with ${name}Mappable${reportsClause(unknowns)} {
   final DateTime updatedAt;
 
   ${columns.map((c) => _readField(view, c)).join('\n\n')}
-${unknownValuesGetter(unknowns, 'this row and the rows it loads')}}
+$changes${unknownValuesGetter(unknowns, 'this row and the rows it loads')}}
 ''';
 }
 
@@ -634,7 +686,11 @@ class $name with ${name}Mappable {
 
   /// Whether at least one column is set to change.
   bool get isNotEmpty => toData().isNotEmpty;
-}
+${table.writeColumns.any((c) => c.name == 'isEmpty') ? '' : '''
+
+  /// Whether no column is set to change, so there is nothing to send.
+  bool get isEmpty => !isNotEmpty;
+'''}}
 ''';
 }
 

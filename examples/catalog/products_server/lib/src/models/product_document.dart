@@ -7,6 +7,7 @@ import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:products_server/src/models/product_id.dart';
 import 'package:products_server/src/models/product_kind.dart';
+import 'package:products_server/src/models/product_update_payload.dart';
 
 part 'product_document.mapper.dart';
 
@@ -89,6 +90,25 @@ class ProductDocument
   /// `site_url` — url, optional.
   @MappableField(key: 'site_url')
   final Option<String> siteUrl;
+
+  /// What an update has to write to turn this row into [edited]: the columns
+  /// whose values differ. The others are left as they are, so a change somebody
+  /// else made to them stays.
+  ///
+  /// The payload is empty when nothing differs: see
+  /// [ProductUpdatePayload.isEmpty].
+  ProductUpdatePayload changesTo(ProductDocument edited) =>
+      ProductUpdatePayload(
+        title: ColumnChanges.of(title, edited.title),
+        sku: ColumnChanges.of(sku, edited.sku),
+        price: ColumnChanges.of(price, edited.price),
+        stock: ColumnChanges.of(stock, edited.stock),
+        kind: ColumnChanges.ofEnum(kind, edited.kind),
+        isActive: ColumnChanges.of(isActive, edited.isActive),
+        currency: ColumnChanges.of(currency, edited.currency),
+        releasedAt: ColumnChanges.of(releasedAt, edited.releasedAt),
+        siteUrl: ColumnChanges.of(siteUrl, edited.siteUrl),
+      );
 
   /// The values of enums in this row and the rows it loads that this build does
   /// not know. Empty when it holds none.

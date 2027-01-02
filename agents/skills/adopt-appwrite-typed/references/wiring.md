@@ -490,6 +490,11 @@ No generated type appears in a repository's public API.
   );
   ```
 
+  When the code being replaced sends the whole model on save, send the
+  difference instead: read the row, `copyWith` the edited fields, pass
+  `row.changesTo(edited)`. A repository that gets separate nullable fields
+  uses `ColumnChanges.optional(value, clear: ...)`.
+
   With a permissions policy in the spec, `create` requires `ownerId`: the
   account id of the signed-in user, a plain string from the auth state.
 - **`PartialList`**, the result of list methods: `items`, `failures` (rows

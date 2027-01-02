@@ -9,6 +9,7 @@ import 'package:orders_client/src/models/customer_document.dart';
 import 'package:orders_client/src/models/order_id.dart';
 import 'package:orders_client/src/models/order_service.dart';
 import 'package:orders_client/src/models/order_status.dart';
+import 'package:orders_client/src/models/order_update_payload.dart';
 
 part 'order_document.mapper.dart';
 
@@ -91,6 +92,29 @@ class OrderDocument with OrderDocumentMappable implements ReportsUnknownValues {
   ///
   /// Loaded by the read methods. `None` when no row is related.
   final Option<CustomerDocument> customer;
+
+  /// What an update has to write to turn this row into [edited]: the columns
+  /// whose values differ. The others are left as they are, so a change somebody
+  /// else made to them stays.
+  ///
+  /// The payload is empty when nothing differs: see
+  /// [OrderUpdatePayload.isEmpty]. Related rows are compared by their ids, not
+  /// by what is in them.
+  OrderUpdatePayload changesTo(OrderDocument edited) => OrderUpdatePayload(
+    number: ColumnChanges.of(number, edited.number),
+    total: ColumnChanges.of(total, edited.total),
+    itemsCount: ColumnChanges.of(itemsCount, edited.itemsCount),
+    status: ColumnChanges.ofEnum(status, edited.status),
+    isPaid: ColumnChanges.of(isPaid, edited.isPaid),
+    services: ColumnChanges.ofEnumList(services, edited.services),
+    tags: ColumnChanges.of(tags, edited.tags),
+    comment: ColumnChanges.of(comment, edited.comment),
+    deliverAt: ColumnChanges.of(deliverAt, edited.deliverAt),
+    customer: ColumnChanges.of(
+      customer.map((row) => row.id),
+      edited.customer.map((row) => row.id),
+    ),
+  );
 
   /// The values of enums in this row and the rows it loads that this build does
   /// not know. Empty when it holds none.

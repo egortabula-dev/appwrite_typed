@@ -8,6 +8,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/post_card_user_document.dart';
 import 'package:posts_client/src/models/post_id.dart';
 import 'package:posts_client/src/models/post_type.dart';
+import 'package:posts_client/src/models/post_update_payload.dart';
 
 part 'post_card_document.mapper.dart';
 
@@ -78,6 +79,25 @@ class PostCardDocument
   ///
   /// Loaded with the columns chosen in the spec. `None` when no row is related.
   final Option<PostCardUserDocument> user;
+
+  /// What an update has to write to turn this row into [edited]: the columns
+  /// whose values differ. The others are left as they are, so a change somebody
+  /// else made to them stays.
+  ///
+  /// The payload is empty when nothing differs: see
+  /// [PostUpdatePayload.isEmpty]. Related rows are compared by their ids, not
+  /// by what is in them.
+  PostUpdatePayload changesTo(PostCardDocument edited) => PostUpdatePayload(
+    title: ColumnChanges.of(title, edited.title),
+    body: ColumnChanges.of(body, edited.body),
+    views: ColumnChanges.of(views, edited.views),
+    likes: ColumnChanges.of(likes, edited.likes),
+    type: ColumnChanges.ofEnum(type, edited.type),
+    user: ColumnChanges.of(
+      user.map((row) => row.id),
+      edited.user.map((row) => row.id),
+    ),
+  );
 
   /// The values of enums in this row and the rows it loads that this build does
   /// not know. Empty when it holds none.

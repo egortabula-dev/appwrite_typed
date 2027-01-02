@@ -8,6 +8,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/post_feed_comments_document.dart';
 import 'package:posts_client/src/models/post_feed_user_document.dart';
 import 'package:posts_client/src/models/post_id.dart';
+import 'package:posts_client/src/models/post_update_payload.dart';
 
 part 'post_feed_document.mapper.dart';
 
@@ -60,4 +61,19 @@ class PostFeedDocument with PostFeedDocumentMappable {
   /// Loaded with the columns chosen in the spec. Empty when no rows are
   /// related.
   final List<PostFeedCommentsDocument> comments;
+
+  /// What an update has to write to turn this row into [edited]: the columns
+  /// whose values differ. The others are left as they are, so a change somebody
+  /// else made to them stays.
+  ///
+  /// The payload is empty when nothing differs: see
+  /// [PostUpdatePayload.isEmpty]. Related rows are compared by their ids, not
+  /// by what is in them.
+  PostUpdatePayload changesTo(PostFeedDocument edited) => PostUpdatePayload(
+    title: ColumnChanges.of(title, edited.title),
+    user: ColumnChanges.of(
+      user.map((row) => row.id),
+      edited.user.map((row) => row.id),
+    ),
+  );
 }

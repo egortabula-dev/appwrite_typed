@@ -567,6 +567,10 @@ posts.updatePost(
   payload: const PostUpdatePayload(title: Some('New'), body: Some(None())),
 );                                     // TaskEither<UpdatePostException, PostDocument>
 
+// Update what an edit screen changed: the payload holds only the columns that differ.
+final changes = post.changesTo(post.copyWith(title: 'New', subtitle: const None()));
+if (!changes.isEmpty) posts.updatePost(postId: post.id, payload: changes);
+
 // Upsert: create, or replace the columns of an existing row. Same payload as create.
 posts.upsertPost(postId: id, payload: payload);   // TaskEither<UpsertPostException, PostDocument>
 
@@ -586,6 +590,12 @@ posts.deletePost(postId: id);          // TaskEither<DeletePostException, Unit>
 | `...InvalidOperator(problem)` | see Atomic column operators |
 | `...TimedOut` | no answer in time; a write may have gone through. Writes are never retried by the client |
 
+- `changesTo` is on every row model (main, slices, events) when the client has
+  `update` or `updateRows`. It compares related rows by id, skips a relation
+  read with `where`/`orderBy`/`limit`, and neither writes nor erases an enum
+  value this build does not know. From loose form fields build the payload
+  with `ColumnChanges.of(saved, edited)` and
+  `ColumnChanges.optional(value, clear: ...)`; do not write such helpers.
 - Upsert finds the row only by id, and needs every required column even for an
   existing row. An optional column missing from the payload keeps its value;
   to clear it, update. Upsert does not tell created from replaced.
