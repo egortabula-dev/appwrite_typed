@@ -277,6 +277,11 @@ abstract interface class OrderStore {
 
 ### A fake `TablesDB`
 
+A function that depends on `appwrite_typed_server` does not need one written
+by hand: `FakeTablesDB`, `FakeStorage` and the mixin `FakeService` of
+`package:appwrite_typed_server/testing.dart` keep rows and files in memory (see
+the appwrite-typed skill, references/testing.md). Without that package:
+
 The signatures are those of `dart_appwrite` 32.0.0; copy them from the SDK
 version the function depends on (`TablesDB` in
 `lib/services/tables_db.dart` of the package), because an override whose

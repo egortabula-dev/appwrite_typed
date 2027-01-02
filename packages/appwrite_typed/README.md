@@ -3457,15 +3457,18 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
 - **Тесты** подставляют свои клиенты, как `env`. Сервисы SDK
   (`TablesDB`, `Functions`, …) приходят в конструктор, поэтому подменять
   нужно только их: сырой `AppwriteServer.forExecution` и свой класс для
-  сервисов в функции не нужны.
+  сервисов в функции не нужны. Готовая база в памяти — `FakeTablesDB`, см.
+  [«База и файлы в памяти»](#база-и-файлы-в-памяти-faketablesdb-и-fakestorage).
 
 ```dart
+final tables = FakeTablesDB();
+
 ReportsRoutesImpl(
   env: const ReportsEnv(reportsRegion: 'eu'),
   clients: (_) => ReportsClients(
-    tablesDB: fakeTablesDB,
+    tablesDB: tables,
     users: fakeUsers,
-    databaseId: 'test',
+    databaseId: tables.databaseId,
   ),
 )
 ```
@@ -6730,8 +6733,8 @@ test('экран получает посты', () async {
 сравниваются: в тесте нужно держать один объект и сверять с ним.
 
 Подключать `testing.dart` нужно только в тестах: основной файл пакета его не
-экспортирует. Клиента, который сам хранит строки и фильтрует их без сервера,
-нет: клиент подменяется моком, как выше.
+экспортирует. В Flutter клиент подменяется моком, как выше; у серверных
+пакетов есть и база в памяти, см. ниже.
 
 **Функции без сервера: `FakeFunctions`.** `package:appwrite_typed/testing.dart`
 даёт `FakeFunctions` — `Functions` SDK, который вместо сервера вызывает
@@ -6758,6 +6761,79 @@ final reports = ReportsFunctionClient(functions: functions);
 и `getExecutions` читают сохранённые выполнения. Чтобы вызывать настоящую
 функцию в том же процессе, обработчик передаёт вызов в `FunctionTester`, см.
 [«Функции: пакет самой функции»](#функции-пакет-самой-функции).
+
+
+### База и файлы в памяти: `FakeTablesDB` и `FakeStorage`
+
+`package:appwrite_typed_server/testing.dart` даёт сервисы `dart_appwrite`,
+которые хранят всё в памяти теста. Сгенерированные клиенты с `target: server`
+и `TransactionsClient` работают с ними как с настоящими, поэтому логику
+функции или бэкенда можно проверить без сервера и без моков на каждый вызов:
+
+```dart
+import 'package:appwrite_typed_server/testing.dart';
+
+final tables = FakeTablesDB()
+  ..seed('products', [
+    {r'$id': 'p1', 'title': 'Чай', 'sku': 'tea', 'price': 10},
+  ]);
+final products = ProductsClient(
+  tablesDB: tables,
+  databaseId: tables.databaseId,
+);
+
+await products.incrementProduct(
+  productId: const ProductId('p1'),
+  column: ProductFields.stock,
+).run();
+expect(tables.row('products', 'p1')!['stock'], 1);
+```
+
+`FakeTablesDB`:
+
+- читает, создаёт, меняет и удаляет строки, по одной и много сразу (много —
+  всё или ничего);
+- фильтрует, сортирует и листает страницы, как сервер 2.8.2: `contains` и
+  `startsWith` не различают регистр, `equal` различает, пустая колонка не
+  подходит ни под один фильтр, кроме `isNull`;
+- применяет операторы и счётчики с их границами;
+- ведёт транзакции: до фиксации записей не видно, фиксируются все или ни
+  одной, а строка, которую поменяли мимо транзакции, даёт
+  `TransactionConflict`;
+- отвечает ошибками сервера: нет строки, id занят, счётчик вышел за предел.
+
+`seed(tableId, rows)` кладёт строки в том виде, в каком их отдаёт сервер: ключи
+— имена колонок. `rows(tableId)` и `row(tableId, rowId)` показывают, что лежит в
+таблице, `clear()` очищает всё. `now:` в конструкторе задаёт часы, по которым
+ставятся даты.
+
+Схемы фейк не знает, поэтому **не проверяет** типы и длину значений,
+обязательные колонки, уникальные индексы и права, **не подставляет** значения
+колонок по умолчанию и **не читает** связанные строки: связь возвращается
+такой, какой её записали, а для чтения с колонками связанной строки её кладут в
+`seed` вложенной. Полнотекстовый поиск, регулярные выражения, геометрия, векторы, фильтры по
+колонкам связанной строки, случайный порядок и агрегации он не изображает, а
+останавливает тест с `UnsupportedError`. На такой вызов отвечает сам тест:
+`tables.stub('createQuery', (call) async => RowList(...))`. То, что зависит от
+самого сервера, проверяют живым тестом.
+
+`FakeStorage` так же хранит файлы бакетов: загрузка, список, чтение,
+переименование и удаление; `seed`, `files`, `bytes`. Настройки бакета он не
+проверяет, а на `getFilePreview` отвечает `stub`.
+
+У обоих есть `calls` — что было вызвано и с чем, и `failWith` — следующий вызов
+не удастся:
+
+```dart
+tables.failWith(noConnectionError(), method: 'listRows');
+tables.failWith(appwriteError(503, 'general_server_error'), times: 2);
+```
+
+Для остальных сервисов (`Users`, `Functions`, …) то же даёт примесь
+`FakeService`: `final class FakeUsers with FakeService implements Users {}`, а
+ответы задаёт `stub`. Если метод переопределён в классе, он первым делом
+вызывает `received(...)`, чтобы вызов попал в `calls` и сработал `failWith`.
+Пример: `examples/catalog/products_server/test/fake_tables_test.dart`.
 
 ## Логи, аналитика и отчёты о сбоях
 
