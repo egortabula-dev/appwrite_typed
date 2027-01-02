@@ -646,7 +646,8 @@ class ReportsRoutesImpl extends ReportsRoutes {
 - Log with `request.log` / `request.error`: lines stay with their execution
   even when the runtime runs several executions at once. Do not use `print`.
 - The router answers 400 `{"type":"bad_request"}` before your method runs when
-  the body does not read as `input` (missing required field, wrong shape,
+  the body does not read as `input` (missing required field, a missing list
+  only when it is `{list: ..., required: true}`, wrong shape,
   unknown enum value, not JSON) or a required header is missing. Scalars are
   coerced by `dart_mappable`, not refused: `"7"` reads as 7 in an `int` field,
   `1.5` as 2, `5` as `"5"` in a string. Check strict types in the method if they

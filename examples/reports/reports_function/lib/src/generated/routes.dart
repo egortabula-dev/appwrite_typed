@@ -107,6 +107,13 @@ abstract class ReportsRoutes {
   /// `GET /tags`.
   FutureOr<List<String>> getTags(RouteRequest request);
 
+  /// `PUT /reports/$reportId/tags`.
+  FutureOr<ReportTags> setReportTags(
+    RouteRequest request, {
+    required ReportTags input,
+    required String reportId,
+  });
+
   /// `POST /views`. Started without waiting: the caller does not read the
   /// answer.
   ///

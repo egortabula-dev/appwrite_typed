@@ -143,10 +143,9 @@ void main() {
         '`required` and `default` exclude each other',
       ),
       (
-        'with a required list',
-        'structs:\n  LeadContact:\n'
-            '    value: {list: string, required: true}',
-        'a list takes neither `required` nor `default`',
+        'with a default of a list',
+        'structs:\n  LeadContact:\n    value: {list: string, default: a}',
+        'a list takes no `default`',
       ),
       (
         'with `!` in a mapping',
@@ -156,7 +155,7 @@ void main() {
       (
         'with `!` in a list',
         'structs:\n  LeadContact:\n    value: {list: string!}',
-        'a list takes no `!`',
+        'The key is marked by `required: true` next to `list`',
       ),
       (
         'with `!` after a type there is not',
@@ -297,6 +296,36 @@ structs:
       expect(
         short['lib/src/models/lead_contact.dart'],
         allOf(contains('final String value;'), contains('final Point at;')),
+      );
+    });
+
+    test('that is a required list has no default to fall back on', () {
+      // Act
+      final source = _generate(
+        _held,
+        structs: '''
+structs:
+  LeadContact:
+    tags: {list: string}
+    word_ids: {list: string, required: true}
+''',
+      )['lib/src/models/lead_contact.dart']!;
+
+      // Assert
+      expect(
+        source,
+        allOf(
+          contains(
+            'const LeadContact({\n'
+            '    required this.wordIds,\n'
+            '    this.tags = const [],\n',
+          ),
+          contains(
+            '/// `word_ids`. An object without it does not decode.\n'
+            "  @MappableField(key: 'word_ids')\n"
+            '  final List<String> wordIds;',
+          ),
+        ),
       );
     });
 

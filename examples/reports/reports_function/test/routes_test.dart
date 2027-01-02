@@ -357,6 +357,40 @@ void main() {
     expect(response.json, ['daily', 'weekly']);
   });
 
+  group('setReportTags', () {
+    test('tells an empty list from one that was not sent', () async {
+      // Act
+      final response = await _tester().put(
+        '/reports/r1/tags',
+        json: {'tags': <String>[]},
+      );
+
+      // Assert
+      expect(response.status, 200);
+      expect(response.json, {'tags': <String>[]});
+    });
+
+    for (final (what, body) in [
+      ('no list', <String, Object?>{}),
+      ('null for the list', {'tags': null}),
+    ]) {
+      test('answers 400 for $what', () async {
+        // Act
+        final response = await _tester().put('/reports/r1/tags', json: body);
+
+        // Assert
+        expect(response.status, 400);
+        expect(
+          response.json,
+          allOf(
+            containsPair('type', 'bad_request'),
+            containsPair('message', contains('tags')),
+          ),
+        );
+      });
+    }
+  });
+
   group('grantReader', () {
     test('gives the user the label, and keeps the others', () async {
       // Arrange

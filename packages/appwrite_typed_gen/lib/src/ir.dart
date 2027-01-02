@@ -105,10 +105,10 @@ class StructFieldIR {
       : 'Option<$valueType>';
 
   /// The constructor parameter of the field.
-  String get parameter => spec.isList
-      ? 'this.$name = const [],'
-      : spec.isRequired
+  String get parameter => spec.isRequired
       ? 'required this.$name,'
+      : spec.isList
+      ? 'this.$name = const [],'
       : 'this.$name = ${defaultLiteral ?? 'const Option.none()'},';
 
   /// The Dart constant for the default of the field, or null when it has

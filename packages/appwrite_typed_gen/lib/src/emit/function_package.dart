@@ -1159,10 +1159,10 @@ String _emitStruct(StructIR struct, String generated) {
       : field.spec.isRequired || field.spec.defaultValue != null
       ? valueType(field)
       : '${valueType(field)}?';
-  String parameter(StructFieldIR field) => field.spec.isList
-      ? 'this.${field.name} = const [],'
-      : field.spec.isRequired
+  String parameter(StructFieldIR field) => field.spec.isRequired
       ? 'required this.${field.name},'
+      : field.spec.isList
+      ? 'this.${field.name} = const [],'
       : switch (field.spec.defaultValue) {
           null => 'this.${field.name},',
           final String value when field.isEnum =>
@@ -1174,10 +1174,10 @@ String _emitStruct(StructIR struct, String generated) {
           final value => 'this.${field.name} = $value,',
         };
   String member(StructFieldIR field) {
-    final what = field.spec.isList
-        ? 'A key that is not there reads as an empty list.'
-        : field.spec.isRequired
+    final what = field.spec.isRequired
         ? 'An object without it does not read.'
+        : field.spec.isList
+        ? 'A key that is not there reads as an empty list.'
         : field.spec.defaultValue != null
         ? 'Reads as its default when the key is not there.'
         : 'Null when the key is not there; left out when null.';
