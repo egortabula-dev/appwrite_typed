@@ -7,7 +7,7 @@ permissions, relationships, aggregations, transactions and the server-only
 operations on many rows. Read it whenever the code calls a generated
 `<Table>sClient` (Flutter, `appwrite_typed`) or its server twin
 (`target: server`, `appwrite_typed_server`). Realtime streams of a table
-(`watch`, `streams`) are in [realtime.md](realtime.md).
+(`watch`, `live`, `streams`, `liveQueries`) are in [realtime.md](realtime.md).
 
 Names below come from the generated examples: `PostsClient`
 (`examples/blog/posts_client`), `OrdersClient` (`examples/orders/orders_client`),
@@ -119,6 +119,7 @@ tables:
 | `upsert` | `upsertPost` | no |
 | `increment`, `decrement` | `incrementPost`, `decrementPost` | no |
 | `watch` | `watchPosts`, `watchPost` (realtime.md) | no, Flutter only |
+| `live` | `livePosts`: a list that follows the table by itself (realtime.md); needs `list` and `watch` | no, Flutter only |
 | `operators` | `operators:` parameter of update/upsert, class `PostOperators` | no |
 | `createRows`, `upsertRows`, `updateRows`, `deleteRows` | `createProducts`, `upsertProducts`, `updateProducts`, `deleteProducts` | no, server only |
 | `permissions` | `getProductPermissions`, `setProductPermissions` | no, server only |

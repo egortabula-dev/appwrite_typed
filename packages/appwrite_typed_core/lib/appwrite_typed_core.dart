@@ -35,7 +35,7 @@ export 'src/own_enum_hook.dart';
 export 'src/pages.dart';
 export 'src/partial_list.dart';
 export 'src/presences.dart';
-export 'src/query.dart';
+export 'src/query.dart' hide SortKey, rowTestOf, sortKeyOf;
 export 'src/related_id_hook.dart';
 export 'src/row_permissions.dart';
 export 'src/session.dart';

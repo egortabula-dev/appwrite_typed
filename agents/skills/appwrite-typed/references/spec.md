@@ -165,7 +165,7 @@ What `target` changes:
 
 | | `flutter` | `server` |
 |---|---|---|
-| tables | all single-row operations, `watch`, `streams` | no `watch`, no `streams`; adds `createRows`, `upsertRows`, `updateRows`, `deleteRows`, `permissions` |
+| tables | all single-row operations, `watch`, `live`, `streams`, `liveQueries` | none of `watch`, `live`, `streams`, `liveQueries`; adds `createRows`, `upsertRows`, `updateRows`, `deleteRows`, `permissions` |
 | buckets | `watch` allowed | no `watch`; adds `tokens` |
 | `auth` | yes | rejected (use `users`) |
 | `users` | rejected | `ProjectUsersClient` |
@@ -189,6 +189,7 @@ Server code: [server.md](server.md).
 | `queries` | `{<methodName>: <query>}` | none | [named queries](#named-queries) |
 | `aggregates` | `{<methodName>: <aggregate>}` | none | [aggregates](#aggregates-streams-permissions-files) |
 | `streams` | `{<methodName>: {doc, where}}` | none | named Realtime streams, needs `watch` |
+| `liveQueries` | `{<methodName>: {doc, where, orderBy, limit}}` | none | named lists that follow the table by themselves, needs `list` and `watch` |
 | `permissions` | set name or `{read, update, delete, write}` | caller passes permissions | row permission policy |
 | `files` | `{<column>: <bucket id>}` | none | the column gets the bucket's id type |
 | `json` | `{<column>: <Struct> or {list: ...}}` | none | [custom types](#custom-column-types-structs-json-convert) |
@@ -198,7 +199,8 @@ Server code: [server.md](server.md).
 A named query (`queries.<name>`): `doc`, `where`, `orderBy`, `limit`,
 `allRows`, `by`, `orCreate`, `model`, `columns`, `relations`.
 An aggregate: `doc`, `model`, `select`, `where`, `groupBy`, `having`,
-`orderBy`. A stream: `doc`, `where`. A relation map: `columns`, `relations`,
+`orderBy`. A stream: `doc`, `where`. A live query: `doc`, `where`,
+`orderBy`, `limit`. A relation map: `columns`, `relations`,
 `where`, `orderBy`, `limit`.
 
 Keys the reader suggests a replacement for: `filter` → `where`, `as` →
@@ -220,6 +222,7 @@ Keys the reader suggests a replacement for: `filter` → `where`, `as` →
 | `upsert` | `upsertOrder` | no |
 | `increment`, `decrement` | `incrementOrder`, `decrementOrder` (numeric column, `LimitReached` at a bound) | no |
 | `watch` | `watchOrders`, `watchOrder`; Flutter only | no |
+| `live` | `liveOrders`, a list that follows the table; needs `list` and `watch`; Flutter only | no |
 | `operators` | `OrderOperators` and an `operators` list on `update`, `upsert`, `updateRows` | no |
 | `createRows`, `upsertRows`, `updateRows`, `deleteRows` | bulk methods `createOrders`, `upsertOrders`, `updateOrders`, `deleteOrders`; `target: server` only, not on a table with a relationship column | no |
 | `permissions` | `getOrderPermissions`, `setOrderPermissions`; `target: server` only | no |
@@ -634,6 +637,10 @@ users:
   `<=` on single-value columns of the row and `or`/`and` of those; no
   `orderBy`, `limit`, relations or arrays. A stream needs `where`.
   Dart: [realtime.md](realtime.md).
+- `liveQueries` (Flutter, needs `list` and `watch`): `{doc, where, orderBy,
+  limit}` with `$params`; `where` takes every operator of a named query on the
+  row's own columns. No related columns, `random`, `model`, `columns` or
+  `joins`; `limit` from 1 to 1000. Dart: [realtime.md](realtime.md).
 - `permissions`: `private`, `publicRead`, `usersRead`, `teamRead`, `team`,
   `readOnly`, or `{read, update, delete, write}` with roles such as `owner`,
   `user:$peerId`, `team:$teamId/agent`, `label:moderator`. Write roles
@@ -1213,7 +1220,7 @@ Each has its own reference; the spec shape lives there.
 ## How spec errors look
 
 ```text
-appwrite_typed.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, client, columns, convert, files, json, model, operations, permissions, plural, queries, relations, row, streams, where.
+appwrite_typed.yaml:6:5: Table `orders`: unknown key `querys`. Known keys: aggregates, client, columns, convert, createWith, enums, files, json, liveQueries, model, operations, permissions, plural, queries, relations, row, streams, where.
   ╷
 6 │     querys: {}
   │     ^^^^^^
@@ -1251,12 +1258,13 @@ point parsing stopped.
 | query parameter clashing with an existing method parameter (`$limit`) | rename it |
 | table `where` with a parameter, relation, array, search or `between`; `where` on a write-only client | see [table where](#rows-the-client-sees-where-of-a-table) |
 | `streams` with an operator Realtime does not take, a relation or array column, a filter through a relation; a stream without `where` or without `watch` | see [realtime.md](realtime.md) |
+| `live` or `liveQueries` without `list` or `watch`, on a `row:` table; a live query with a random order, a related column, a model of its own, a `limit` outside 1 to 1000 | see [realtime.md](realtime.md) |
 | geometry in `orderBy`, `by`, table or stream `where`, aggregates other than `count`, `groupBy`; geometry literal | pass it as a parameter |
 | `json`/`convert` on a wrong column type, array, `files` column, or a column with a default (except `duration`) | remove the key or change the column |
 | JSON column compared, sorted or aggregated; `convert` column aggregated; `Uri`/`Duration` literal in the spec | `isNull`/`isNotNull` only for JSON; pass values as parameters |
 | struct used by nothing, nested in itself, or referring to an unknown struct | fix `structs` |
 | `createRows`, `upsertRows`, `updateRows`, `deleteRows` or `permissions` operations outside `target: server`; bulk operations on a table with a relationship column | move to a server package; drop bulk operations on tables with relations |
-| `auth`, table `watch`/`streams` or bucket `watch` in a server package; `users` or bucket `tokens` in a Flutter package | move to a package of the right target |
+| `auth`, table `watch`/`live`/`streams`/`liveQueries` or bucket `watch` in a server package; `users` or bucket `tokens` in a Flutter package | move to a package of the right target |
 | two tables generating the same failure type name (e.g. a table whose `model` makes `<Model>Permissions` collide with another table's names) | change `model`/`plural` |
 | `messaging` without topics, a repeated topic, a numeric id unquoted, two topics with one Dart name | fix `topics` |
 | function errors (`uses` without `package`, Dart runtime below 3.8, `appwrite-typed-auth` as an id, ...) | see [functions.md](functions.md) |

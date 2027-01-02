@@ -194,6 +194,35 @@ buckets:
       }
     });
 
+    test('the live lists: those of the spec by the columns they name, the '
+        'one of any rows by every column of the table', () {
+      final live = usesOf(r'''
+    operations: [list, watch, live]
+    columns: [title]
+    liveQueries:
+      liveOfSlug: {where: [slug == $slug], orderBy: [title]}
+''');
+
+      expect(live.unknown, isEmpty);
+      expect(
+        [for (final use in live.ofColumn('posts', 'slug')) '$use'],
+        [
+          'live query `posts.liveOfSlug` (where)',
+          '`getPosts` with a filter of the application',
+          '`watchPosts` with a filter of the application',
+          '`livePosts` with a filter of the application',
+        ],
+      );
+      expect(
+        live.ofColumn('posts', 'title').map((use) => '$use'),
+        contains('live query `posts.liveOfSlug` (orderBy)'),
+      );
+      expect(
+        live.ofColumn('authors', 'born').join(),
+        '`getPosts` with a filter of the application',
+      );
+    });
+
     test('the queries an index is for, unless another one does', () {
       final posts = snapshot.table('posts');
       List<SchemaUse> without(IndexSchema index, [SchemaUses? of]) =>

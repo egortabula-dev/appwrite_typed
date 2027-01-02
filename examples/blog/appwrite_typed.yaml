@@ -148,6 +148,7 @@ packages:
           - decrement
           - delete
           - watch         # потоки событий Realtime: watchPosts и watchPost
+          - live          # живой список livePosts: сам следует за событиями
           # Атомарные операторы: update и upsert принимают список operators —
           # изменения, которые сервер делает сам от текущего значения строки:
           # PostOperators.tags.append(['dart']), PostOperators.isPinned.toggle().
@@ -191,6 +192,19 @@ packages:
             doc: Watches the posts rated below [maxRating].
             where:
               - rating < $maxRating
+
+        # Именованные живые списки: фильтры и порядок из спеки, а строки
+        # список обновляет сам. В модели поста есть автор, а событие связей
+        # не несёт, поэтому новый или изменённый пост список перечитывает.
+        liveQueries:
+          livePinnedPosts:
+            doc: The pinned posts, of the [type] when it is given, newest first.
+            where:
+              - isPinned == true
+              - type == $?type
+            orderBy:
+              - $createdAt: desc
+            limit: 20
 
         queries:
           # Срезы: у запроса своя модель с меньшим набором колонок. Лента

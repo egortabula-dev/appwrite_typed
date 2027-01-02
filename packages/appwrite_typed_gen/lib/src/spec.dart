@@ -544,6 +544,7 @@ class TableSpec {
     this.where = const [],
     this.aggregates = const [],
     this.streams = const [],
+    this.liveQueries = const [],
     this.files = const {},
     this.json = const {},
     this.conversions = const {},
@@ -573,6 +574,7 @@ class TableSpec {
     'decrement',
     'delete',
     'watch',
+    'live',
     'operators',
     ...serverOperations,
   ];
@@ -767,6 +769,7 @@ class TableSpec {
       where: where,
       aggregates: aggregates,
       streams: streams,
+      liveQueries: liveQueries,
       files: files,
       json: json,
       conversions: conversions,
@@ -797,6 +800,10 @@ class TableSpec {
 
   /// The named streams of row events of the client: the `streams` key.
   final List<StreamSpec> streams;
+
+  /// The named live lists of the client: the `liveQueries` key. Of a query
+  /// they have the filters, the order and the limit.
+  final List<QuerySpec> liveQueries;
 }
 
 /// A named stream of row events, declared under `streams` of a table: a
@@ -2983,12 +2990,14 @@ void checkServerTables(
         ),
       );
     }
-    if (table.operations.contains('watch') || table.streams.isNotEmpty) {
+    if (table.operations.any(const {'watch', 'live'}.contains) ||
+        table.streams.isNotEmpty ||
+        table.liveQueries.isNotEmpty) {
       problems.add(
         Problem(
-          '$at runs on a server: table `${table.id}` cannot `watch` rows or '
-          'declare `streams`. Realtime belongs to a package with '
-          '`target: flutter`.',
+          '$at runs on a server: table `${table.id}` cannot `watch` rows, '
+          'keep lists of them `live`, or declare `streams` or `liveQueries`. '
+          'Realtime belongs to a package with `target: flutter`.',
           span: table.span,
         ),
       );
@@ -3286,7 +3295,7 @@ class Spec {
       const {
         'model', 'plural', 'client', 'operations', 'columns', 'relations',
         'permissions', 'aggregates', 'files', 'json', 'convert', 'enums', //
-        'queries', 'where', 'streams', 'row', 'createWith',
+        'queries', 'where', 'streams', 'liveQueries', 'row', 'createWith',
       },
       hints: const {
         'nested': 'It is called `createWith`.',
@@ -3302,6 +3311,7 @@ class Spec {
     final problems = yaml.problems;
     final queries = problems.guard(() => yaml['queries']?.map());
     final streams = problems.guard(() => yaml['streams']?.map());
+    final liveQueries = problems.guard(() => yaml['liveQueries']?.map());
     final aggregates = problems.guard(() => yaml['aggregates']?.map());
     final hasClient = problems.guard(() => yaml['client']?.boolean()) ?? true;
     final row = problems.guard<String?>(
@@ -3351,10 +3361,12 @@ class Spec {
         }
         if (yaml['operations'] != null ||
             !(queries?.isEmpty ?? true) ||
-            !(streams?.isEmpty ?? true)) {
+            !(streams?.isEmpty ?? true) ||
+            !(liveQueries?.isEmpty ?? true)) {
           yaml['client']!.fail(
             '$at: `client: false` generates the models only, it cannot be '
-            'combined with `operations`, `queries` or `streams`.',
+            'combined with `operations`, `queries`, `streams` or '
+            '`liveQueries`.',
           );
         }
       })
@@ -3365,6 +3377,28 @@ class Spec {
             '$at: `streams` watch rows through Realtime, so they need `watch` '
             'in `operations`: it gives the client the `Realtime` the streams '
             'use.',
+          );
+        }
+      })
+      ..guard(() {
+        final offered = operations ?? const <String>{};
+        final live = offered.contains('live')
+            ? (yaml['operations']!, '`live` keeps')
+            : liveQueries != null && !liveQueries.isEmpty && hasClient
+            ? (yaml['liveQueries']!, '`liveQueries` keep')
+            : null;
+        if (live == null) return;
+        final (node, what) = live;
+        if (row != null) {
+          node.fail(
+            '$at holds the one row `$row`, and $what a list up to date. '
+            'Follow the row with `watch`.',
+          );
+        }
+        if (!offered.containsAll(const ['list', 'watch'])) {
+          node.fail(
+            '$at: $what a list up to date by the events of Realtime, and '
+            'this needs `list` and `watch` in `operations`.',
           );
         }
       });
@@ -3464,6 +3498,14 @@ class Spec {
                 ) ??
                 const <(SpecText, SpecNode)>[])
           ?problems.guard(() => _stream(id.value, name, node)),
+      ],
+      liveQueries: [
+        for (final (name, node)
+            in problems.guard<List<(SpecText, SpecNode)>?>(
+                  () => liveQueries?.entries(),
+                ) ??
+                const <(SpecText, SpecNode)>[])
+          ?problems.guard(() => _liveQuery(id.value, name, node)),
       ],
     );
     problems.guard(() {
@@ -3680,6 +3722,56 @@ class Spec {
       span: name.span,
       doc: (yaml['doc']?.text() ?? '').trim(),
       where: where,
+    );
+  }
+
+  /// The most rows a live list shows: `liveRowsMaxLimit` of the runtime.
+  static const _liveMaxLimit = 1000;
+
+  static QuerySpec _liveQuery(String table, SpecText name, SpecNode node) {
+    final at = 'Live query `$table.$name`';
+    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name.value)) {
+      throw GenerationException(
+        '$at: a live query is a method of the client, named in '
+        'lowerCamelCase, for example `liveUnpaidOrders`.',
+        span: name.span,
+      );
+    }
+    const shape =
+        'A live query gives the row model of the table: one with a shape of '
+        'its own is not supported.';
+    final yaml = node.map(at)
+      ..keys(
+        const {'doc', 'where', 'orderBy', 'limit'},
+        hints: const {
+          'filter': 'It is called `where`.',
+          'model': shape,
+          'columns': shape,
+          'relations': shape,
+          'joins':
+              'A change of a joined row sends no event of this table, so the '
+              'list would not follow it.',
+          'by': 'Follow one row with the `watch` operation.',
+          'allRows':
+              'A live list shows the first rows, and more with `showMore`.',
+        },
+      );
+    final limit = switch (yaml['limit']) {
+      null => null,
+      SpecScalar(:final int value) when value > 0 && value <= _liveMaxLimit =>
+        value,
+      final node => node.fail(
+        '$at: `limit` says how many rows the list shows at first, from 1 to '
+        '$_liveMaxLimit.',
+      ),
+    };
+    return QuerySpec(
+      name: name.value,
+      span: name.span,
+      doc: (yaml['doc']?.text() ?? '').trim(),
+      where: _where(yaml, at),
+      orderBy: _orderBy(yaml, at),
+      limit: limit,
     );
   }
 

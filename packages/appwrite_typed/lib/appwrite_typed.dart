@@ -19,6 +19,7 @@ export 'src/file_urls.dart';
 export 'src/function_executions.dart';
 export 'src/identities.dart';
 export 'src/jwt.dart';
+export 'src/live_rows.dart';
 export 'src/locale.dart';
 export 'src/mfa.dart';
 export 'src/oauth_token.dart' show OAuthToken;

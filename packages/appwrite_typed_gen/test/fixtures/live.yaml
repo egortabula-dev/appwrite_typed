@@ -1,0 +1,13 @@
+# A table whose lists follow the events of Realtime by themselves. No other
+# spec of the repository has every key of `liveQueries`.
+appwrite: "2.8"
+package: {name: chat_client}
+tables:
+  messages:
+    operations: [list, watch, live]
+    liveQueries:
+      liveRoom:
+        doc: The messages of the room, the newest first.
+        where: [room == $room]
+        orderBy: [{$createdAt: desc}]
+        limit: 50

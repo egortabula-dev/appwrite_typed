@@ -176,7 +176,8 @@ void main() {
 
     test('with `client: false`', () {
       refused(
-        'cannot be combined with `operations`, `queries` or `streams`',
+        'cannot be combined with `operations`, `queries`, `streams` or '
+            '`liveQueries`',
         '    client: false\n    streams:\n      watchSome:\n'
             '        where: [total > 1]\n',
       );

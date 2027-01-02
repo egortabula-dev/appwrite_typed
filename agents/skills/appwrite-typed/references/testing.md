@@ -295,6 +295,25 @@ when(() => posts.watchPost(postId: id)).thenAnswer(
 );
 ```
 
+A live list (`live`, `liveQueries`) is a `LiveRows<D>`. Stub the method with
+`LiveRows.fromStates`; `refresh` and `showMore` answer with success, or with
+`onRefresh:` and `onShowMore:`:
+
+```dart
+when(() => posts.livePosts(orderBy: any(named: 'orderBy'))).thenReturn(
+  LiveRows.fromStates(
+    Stream.fromIterable([
+      const LiveRowsState.loading(),
+      LiveRowsState(rows: [fakePost(title: 'New')], hasMore: true),
+      LiveRowsState(
+        rows: [fakePost(title: 'New')],
+        problem: const Some(WatchNoConnection()),
+      ),
+    ]),
+  ),
+);
+```
+
 `AuthClient.state` is a `ValueStream<AuthUserState>` (rxdart). Stub it with a
 `BehaviorSubject` (add `rxdart` to `dev_dependencies`):
 

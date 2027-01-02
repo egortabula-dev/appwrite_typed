@@ -437,7 +437,10 @@ void main() {
         () => Spec.fromYaml(
           _spec().replaceFirst('delete]', 'delete, watch]'),
         ),
-        _fails('table `posts` cannot `watch` rows or declare `streams`'),
+        _fails(
+          'table `posts` cannot `watch` rows, keep lists of them `live`, or '
+          'declare `streams` or `liveQueries`',
+        ),
       );
     });
 

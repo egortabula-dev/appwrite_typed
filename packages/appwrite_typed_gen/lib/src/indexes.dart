@@ -131,6 +131,12 @@ List<IndexNeed> indexNeedsOf(
         needs.addAll(needsOfQuery(query, table));
       });
     }
+    for (final query in table.spec.liveQueries) {
+      found.guard(() {
+        QueryIR.ofLive(query, table);
+        needs.addAll(needsOfQuery(query, table));
+      });
+    }
     for (final aggregate in table.spec.aggregates) {
       found.guard(() {
         AggregateIR(aggregate, table);

@@ -91,7 +91,8 @@ Knowing these lets you read any generated client quickly.
 | Column operator | `<Entity>Operators`: server-side changes in `update`/`upsert` | `PostOperators.views` |
 | Optional value | `Option<T>` (fpdart), never `null` in the API | `offset: Some(25)` |
 | Page | `PartialList<T>`: `items`, `failures` (rows that did not decode), `total: Option<int>`, `nextCursor: Option<PostId>` for the next page (never `items.last`) | `getPosts(cursorAfter: page.nextCursor)` |
-| Live data | `Stream<RowEventResult<Id, EventDocument>>` | `watchPosts()` |
+| Live list | `LiveRows<PostDocument>`: `states` of a list that follows the table by itself | `livePosts(orderBy: [PostFields.createdAt.desc])` |
+| Live events | `Stream<RowEventResult<Id, EventDocument>>` | `watchPosts()` |
 | Enum | Dart enum implementing `ServerEnum`; read as `EnumValue<E>` so an unknown server value is reported, not thrown | `PostType` |
 | Success with no value | `Unit` | `deletePost(...)` |
 
@@ -101,7 +102,7 @@ Names come from the server ids unless the spec overrides them:
 |---|---|
 | table id `posts` | model `Post` (singular), client `PostsClient`, methods `getPost` / `getPosts`; `model:` and `plural:` in the spec replace them |
 | operation on a table | failure family `<Op><Model>Exception`; lists and named queries share `Get<Plural>Exception` |
-| key under `queries`, `aggregates`, `streams`, a function's `routes` | the method name, as written |
+| key under `queries`, `aggregates`, `streams`, `liveQueries`, a function's `routes` | the method name, as written |
 | slice `model: PostPreview` | `PostPreviewDocument` |
 | listed columns of relation `posts.user` | `PostUserDocument` |
 | bucket | `<Plural>Client`, `<Model>File`, `<Model>Id`; failures are the shared `UploadFileException`, `GetFileException`, ... |
@@ -190,9 +191,9 @@ A package beside a `target: server` package or a function stays on Dart
 
 | The need | Where it goes |
 |---|---|
-| A read with a fixed shape: filters with parameters, sort, another column set, related rows, an aggregate, a live stream | the spec (`queries`, slices, `relations`, `aggregates`, `streams`), then `generate` |
+| A read with a fixed shape: filters with parameters, sort, another column set, related rows, an aggregate, a live list or stream | the spec (`queries`, slices, `relations`, `aggregates`, `liveQueries`, `streams`), then `generate` |
 | A filter or sort the user picks at run time | no spec change: `getPosts(where: [...], orderBy: [...])` with `<Entity>Fields` |
-| A method the client lacks (`upsert`, `increment`, `watch`, bulk writes) | add the operation to `operations` in the spec, then `generate` |
+| A method the client lacks (`upsert`, `increment`, `watch`, `live`, bulk writes) | add the operation to `operations` in the spec, then `generate` |
 | Domain models, joining several clients, caching, optimistic updates, repeating a write | the repository |
 | What a function route does | `lib/routes.dart` of the function package (yours; the generator creates it once) |
 | An Appwrite API that [limits.md](references/limits.md) marks as not covered | a small hand-written client beside the generated package, over the same SDK service, returning `TaskEither`; see "Escape hatch" in limits.md |
@@ -210,7 +211,7 @@ table of contents.
 | Add or change a table, operation, named query, filter, sort, `where`, `columns`, slice, relation, custom column type, index, environment; understand a spec error | [spec.md](references/spec.md) |
 | Run `generate`, `pull`, `sync`, `check`, `apply`, `indexes`, `deploy`, `rollback`, `doctor`, `audit`, `init`; CI checks; where generated packages get `appwrite_typed` from | [cli.md](references/cli.md) |
 | Read, list, page, create, update, upsert, increment, delete rows; relations; aggregations; transactions; row permissions; bulk writes on the server | [tables.md](references/tables.md) |
-| Watch rows live; reconnects and missed events; team, account and execution events; Presence | [realtime.md](references/realtime.md) |
+| Live lists; watch rows; reconnects and missed events; team, account and execution events; Presence | [realtime.md](references/realtime.md) |
 | Sign-in and sign-up of every kind, auth state stream, `AuthStore`, sessions, several accounts on one device, JWT, MFA, passkeys, OAuth, identities, verification, recovery, prefs and labels | [auth.md](references/auth.md) |
 | Teams, memberships, invitations, roles (client and server) | [teams.md](references/teams.md) |
 | Topic subscriptions on the device; sending email, SMS, push from the server | [messaging.md](references/messaging.md) |
@@ -241,7 +242,7 @@ Frequent tasks, straight to the section:
 | A counter, or a change two users must not lose | [tables.md, Counters](references/tables.md#counters-increment--decrement) and the section after it |
 | Several writes, all or nothing | [tables.md, Transactions](references/tables.md#transactions) |
 | Map a client's failures in a repository; a create that is safe to repeat | [errors.md](references/errors.md#map-failures-to-domain-failures-in-a-repository) |
-| A list that stays live and survives a lost connection | [realtime.md, resync](references/realtime.md#connection-lost-and-events-missed-resync) |
+| A list that stays live and survives a lost connection | [realtime.md, live lists](references/realtime.md#a-list-that-follows-the-table-live-livequeries) |
 | A live list filtered by a related row (posts of one author) | [realtime.md, relation](references/realtime.md#a-live-list-filtered-by-a-relation) |
 | Stay signed in between launches, also offline | [auth.md, AuthStore](references/auth.md#keep-the-account-between-launches-authstore) |
 | Upload a file and keep its id in a row | [storage.md](references/storage.md#upload-a-file) |
@@ -311,7 +312,8 @@ the generated API already offers starts at step 5.
 | Repeating a write after `NoConnection` / `TimedOut` | a second row, or an increment applied twice | create with your own id and treat `AlreadyExists` as done; see errors.md |
 | Expecting `NotSignedIn` from a table call after the session ended | tables answer `Forbidden` (or `NotFound`) as to a guest | watch `AuthClient.state`; see auth.md |
 | Expecting `signUp` to sign in | it only creates the account | call `signInWithEmailPassword` after it |
-| Treating a `watch` stream as complete after a reconnect | events of the gap are lost | on `RowEventsMissed` read the data again |
+| Treating a `watch` stream as complete after a reconnect | events of the gap are lost | on `RowEventsMissed` read the data again, or use `live`, which does it |
+| Keeping a list in step with `watch` events by hand | order, paging, rows that stop matching and outages are easy to get wrong | `live` or `liveQueries`; see realtime.md |
 | Keeping function clients or `AppwriteServer` in a global | the execution key lives one execution | build them per execution (`clients(request)`) |
 | Language features newer than Dart 3.8 in a function or `target: server` package | an Appwrite runtime on Dart 3.8 cannot build it | keep to 3.8 there |
 | Editing a file under a generated `lib/`, or the snapshot | the next `generate` / `pull` deletes the edit | change the spec, or the server and `pull` |

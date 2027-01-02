@@ -349,6 +349,11 @@ final class _Hints {
       'streams', 'additionalProperties', 'properties', //
     ]);
     _map(stream, ['where'])['items'] = _ref('condition.${table.id}');
+    final live = _map(properties, [
+      'liveQueries', 'additionalProperties', 'properties', //
+    ]);
+    _map(live, ['where'])['items'] = _ref('condition.${table.id}');
+    _map(live, ['orderBy'])['items'] = _order(table);
     final aggregate = _map(properties, [
       'aggregates', 'additionalProperties', 'properties', //
     ]);

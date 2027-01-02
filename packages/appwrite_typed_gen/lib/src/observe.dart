@@ -62,10 +62,10 @@ final class ObservedTarget {
 ///
 /// [clients] maps the name of a client class to what its calls work on. For
 /// each such class this adds the `observer` and `timeout` parameters to its
-/// constructor, wraps every public method that returns a `TaskEither` or a
-/// `Stream` in `.observed(...)`, and puts the time limit of the client on
-/// every one that returns a `TaskEither`: on running out it fails with the
-/// `TimedOut` variant of the failure type the method declares.
+/// constructor, wraps every public method that returns a `TaskEither`, a
+/// `Stream` or a `LiveRows` in `.observed(...)`, and puts the time limit of
+/// the client on every one that returns a `TaskEither`: on running out it
+/// fails with the `TimedOut` variant of the failure type the method declares.
 ///
 /// The methods of the families in [ObservedTarget.reads] are also repeated as
 /// the `retry` parameter says, inside the time limit. A method that reads
@@ -282,7 +282,11 @@ class _Edits extends RecursiveAstVisitor<void> {
         node.isSetter ||
         node.isStatic ||
         method.startsWith('_') ||
-        !(returns.startsWith('TaskEither<') || returns.startsWith('Stream<'))) {
+        !const [
+          'TaskEither<',
+          'Stream<',
+          'LiveRows<',
+        ].any(returns.startsWith)) {
       return;
     }
     final body = node.body;

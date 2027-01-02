@@ -614,6 +614,7 @@ class FunctionSpec {
     'get': [KeyScope.rowsRead],
     'list': [KeyScope.rowsRead],
     'watch': [KeyScope.rowsRead],
+    'live': [KeyScope.rowsRead],
     'create': [KeyScope.rowsWrite],
     'update': [KeyScope.rowsWrite],
     'upsert': [KeyScope.rowsWrite],
