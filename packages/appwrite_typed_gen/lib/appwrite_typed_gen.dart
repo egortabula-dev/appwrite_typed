@@ -13,5 +13,6 @@ export 'src/indexes.dart'
 export 'src/key_scope.dart';
 export 'src/pending.dart' show notAppliedYet;
 export 'src/schema.dart';
+export 'src/schema_uses.dart' show SchemaUse, SchemaUses, UseKind;
 export 'src/server.dart';
 export 'src/spec.dart';

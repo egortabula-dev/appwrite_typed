@@ -420,6 +420,20 @@ $rest
         '$err',
         contains('  ! notes.title: in the snapshot, not in the file'),
       );
+
+      expect(await awgen(['check', '--format', 'json']), 1);
+      expect('$err', isEmpty);
+      final server = ((jsonDecode('$out') as Map)['servers'] as List).single;
+      expect(
+        ((server as Map)['changes'] as List).single,
+        allOf(
+          containsPair('place', 'notes.title'),
+          containsPair(
+            'affects',
+            contains(containsPair('name', 'NoteDocument')),
+          ),
+        ),
+      );
     });
 
     test('needs a snapshot', () async {
