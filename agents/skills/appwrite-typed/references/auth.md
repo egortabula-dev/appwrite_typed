@@ -385,7 +385,8 @@ runs once more; a second `AlreadySignedIn` is a fault to report, not a loop.
   Some(Duration(...))` asks for a shorter session than the project allows.
 - The server does not tell a wrong password from an unknown email
   (`SignInInvalidCredentials`), nor a taken email from a taken id
-  (`SignUpAlreadyExists`).
+  (`SignUpAlreadyExists`). With the default random id it means the email is
+  taken: say that to the person.
 - Sign-up, recovery requests and password changes are limited to about ten
   per hour per address: `…RateLimited`.
 - `SignUpWeakPassword(problem)` / `UpdateAuthUserWeakPassword` /

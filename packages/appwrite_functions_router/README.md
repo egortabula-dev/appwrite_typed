@@ -233,6 +233,23 @@ router
       }));
 ```
 
+A hook may also give another answer, in place of the router's own refusals
+too. A function with its own format of errors needs no more than this:
+
+```dart
+router.beforeSend(
+  (req, response) => switch (response.body) {
+    {'type': 'bad_request', 'message': final String message} =>
+      RouteResponse.json(
+        {'code': 'invalid_input', 'details': message},
+        status: response.status,
+        headers: response.headers,
+      ),
+    _ => response,
+  },
+);
+```
+
 Hooks run in the order they were added. When one throws, the exception is
 logged and the answer is a 500 that no hook sees. `RouteError.toResponse()`
 gives the answer a refusal is sent as.

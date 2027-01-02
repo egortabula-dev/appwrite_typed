@@ -605,7 +605,7 @@ posts.deletePost(postId: id);          // TaskEither<DeletePostException, Unit>
 
 | Failure | Meaning / what to do |
 |---|---|
-| `CreatePostAlreadyExists` | the id is taken. After a retry with your own id: the first attempt went through, read the row |
+| `CreatePostAlreadyExists` | the id is taken. After a retry with your own id: the first attempt went through, read the row. `upsertPost` makes the repeat succeed instead, but it overwrites **any** row with that id the caller may update (with a server key: anyone's). Use it only with a random id made for this write |
 | `...UniqueViolation` | a unique index rejects a value |
 | `...Rejected(message)` | the server rejected the data: out of range, too long, bad format |
 | `...MalformedRow` | written, but the answer does not decode: regenerate against the current schema |
@@ -821,6 +821,10 @@ final transactions = TransactionsClient(
 | New row id | the app gives it | server may give it |
 | New row permissions | always passed | creator's by default |
 
+Take `commit` unless the app must know **which step failed** (the server does
+not say it for a `commit`) or a step needs the result of the one before: then
+`run` + `staged`, with `mapLeft` on each step.
+
 **One request: `commit`.** Every writing client has `operations`: the same
 writes as values, nothing sent.
 
@@ -906,8 +910,10 @@ step); permissions at staging (`TransactionForbidden` early); a row changed
 from outside after staging, or a taken id → `TransactionConflict`; updating or
 deleting a missing row fails at staging (`...NotFound` for the step,
 `TransactionRejected` for `commit`); expired → `TransactionExpired`; operation
-limit (100 on Free, 1000 on Pro) → `TransactionLimitExceeded`, the client never
-splits a write.
+limit (100 on Free, 1000 on Pro) → `TransactionLimitExceeded`. The client never
+splits a write, on purpose: it would no longer be all or nothing. Splitting it
+yourself gives that up too, so say so to the user and make every part safe to
+repeat.
 
 **Related rows created together.** Create the row pointed at first, then the
 rows that point at it, and write the link on the side that stores it: the

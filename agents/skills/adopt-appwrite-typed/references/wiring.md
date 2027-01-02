@@ -46,6 +46,19 @@ Read a generated `pubspec.yaml` first: it is the truth for versions.
   pinned version. No `dependency_overrides`: the pin ties the SDK to the
   server line (README «Версии и совместимость»). If the app needs another SDK
   because its server is on another line, stop and ask.
+- **`appwrite` 29 brings push plugins**, used or not: it depends on
+  `flutter_background_service` and `flutter_local_notifications ^22.3.1`.
+  The Android build then needs `minSdk` 24 and core library desugaring
+  (`isCoreLibraryDesugaringEnabled = true` and
+  `coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")` in
+  `android/app/build.gradle.kts`): check both before the first build. An app
+  with an older `flutter_local_notifications` raises it; no
+  `dependency_overrides`. An app without Appwrite pushes configures nothing
+  else: delivery starts only from a subscription
+  (`PushClient`, `Push.subscribe`).
+  The permissions the plugins add to the merged manifest can be removed with
+  `tools:node="remove"` when a store objects and no other plugin needs them
+  (not tried by this library): tell the user, do not do it silently.
 - **Dart SDK.** The generated pubspec has its own lower bound (`environment`).
   If the app's Flutter is older, stop and ask.
 - **They are Flutter packages**, because the core imports Flutter. Whatever

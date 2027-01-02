@@ -610,6 +610,26 @@ void main() {
       expect(response.headers['x-b'], '1');
     });
 
+    test('can give the refusals of the router another body', () async {
+      final response = await testerOf(
+        FunctionRouter()
+          ..beforeSend(
+            (req, response) => switch (response.body) {
+              {'type': 'bad_request', 'message': final String message} =>
+                RouteResponse.json(
+                  {'code': 'invalid_input', 'details': message},
+                  status: response.status,
+                  headers: response.headers,
+                ),
+              _ => response,
+            },
+          )
+          ..post('/', (req) => throw const RouteError.badRequest('no title')),
+      ).post('/');
+      expect(response.status, 400);
+      expect(response.json, {'code': 'invalid_input', 'details': 'no title'});
+    });
+
     test('a hook that throws gives a 500 no hook sees', () async {
       final response = await testerOf(
         FunctionRouter()
