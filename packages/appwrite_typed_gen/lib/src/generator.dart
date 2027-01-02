@@ -193,8 +193,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
         table.writesDrafts) {
       dart['${models}_create_payload.dart'] = emitCreatePayload(table, package);
     }
-    if (operations.contains(Operation.update) ||
-        operations.contains(Operation.updateRows)) {
+    if (table.hasUpdatePayload) {
       dart['${models}_update_payload.dart'] = emitUpdatePayload(table, package);
     }
     if (table.writesDrafts) {

@@ -8,6 +8,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/post_id.dart';
 import 'package:posts_client/src/models/post_image_id.dart';
 import 'package:posts_client/src/models/post_type.dart';
+import 'package:posts_client/src/models/post_update_payload.dart';
 import 'package:posts_client/src/models/post_user_document.dart';
 
 part 'post_document.mapper.dart';
@@ -106,6 +107,33 @@ class PostDocument with PostDocumentMappable implements ReportsUnknownValues {
 
   /// `subtitle` — varchar(20), optional.
   final Option<String> subtitle;
+
+  /// What an update has to write to turn this row into [edited]: the columns
+  /// whose values differ. The others are left as they are, so a change somebody
+  /// else made to them stays.
+  ///
+  /// The payload is empty when nothing differs: see
+  /// [PostUpdatePayload.isEmpty]. Related rows are compared by their ids, not
+  /// by what is in them.
+  PostUpdatePayload changesTo(PostDocument edited) => PostUpdatePayload(
+    title: ColumnChanges.of(title, edited.title),
+    body: ColumnChanges.of(body, edited.body),
+    views: ColumnChanges.of(views, edited.views),
+    likes: ColumnChanges.of(likes, edited.likes),
+    type: ColumnChanges.ofEnum(type, edited.type),
+    videoId: ColumnChanges.of(videoId, edited.videoId),
+    imageId: ColumnChanges.of(imageId, edited.imageId),
+    user: ColumnChanges.of(
+      user.map((row) => row.id),
+      edited.user.map((row) => row.id),
+    ),
+    tags: ColumnChanges.of(tags, edited.tags),
+    scores: ColumnChanges.of(scores, edited.scores),
+    isPinned: ColumnChanges.of(isPinned, edited.isPinned),
+    publishedAt: ColumnChanges.of(publishedAt, edited.publishedAt),
+    rating: ColumnChanges.of(rating, edited.rating),
+    subtitle: ColumnChanges.of(subtitle, edited.subtitle),
+  );
 
   /// The values of enums in this row and the rows it loads that this build does
   /// not know. Empty when it holds none.

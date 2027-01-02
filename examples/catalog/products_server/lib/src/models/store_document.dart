@@ -6,6 +6,7 @@ import 'package:appwrite_typed_server/appwrite_typed_server.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:products_server/src/models/store_id.dart';
+import 'package:products_server/src/models/store_update_payload.dart';
 
 part 'store_document.mapper.dart';
 
@@ -69,4 +70,18 @@ class StoreDocument with StoreDocumentMappable {
   /// `delivery_area` — polygon, optional.
   @MappableField(key: 'delivery_area')
   final Option<GeoPolygon> deliveryArea;
+
+  /// What an update has to write to turn this row into [edited]: the columns
+  /// whose values differ. The others are left as they are, so a change somebody
+  /// else made to them stays.
+  ///
+  /// The payload is empty when nothing differs: see
+  /// [StoreUpdatePayload.isEmpty].
+  StoreUpdatePayload changesTo(StoreDocument edited) => StoreUpdatePayload(
+    name: ColumnChanges.of(name, edited.name),
+    location: ColumnChanges.of(location, edited.location),
+    pickup: ColumnChanges.of(pickup, edited.pickup),
+    route: ColumnChanges.of(route, edited.route),
+    deliveryArea: ColumnChanges.of(deliveryArea, edited.deliveryArea),
+  );
 }

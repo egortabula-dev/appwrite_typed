@@ -7,6 +7,7 @@ import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:users_client/src/models/user_gender.dart';
 import 'package:users_client/src/models/user_id.dart';
+import 'package:users_client/src/models/user_update_payload.dart';
 
 part 'user_document.mapper.dart';
 
@@ -93,6 +94,26 @@ class UserDocument with UserDocumentMappable implements ReportsUnknownValues {
 
   /// `job` — text, optional.
   final Option<String> job;
+
+  /// What an update has to write to turn this row into [edited]: the columns
+  /// whose values differ. The others are left as they are, so a change somebody
+  /// else made to them stays.
+  ///
+  /// The payload is empty when nothing differs: see
+  /// [UserUpdatePayload.isEmpty].
+  UserUpdatePayload changesTo(UserDocument edited) => UserUpdatePayload(
+    gender: ColumnChanges.ofEnum(gender, edited.gender),
+    name: ColumnChanges.of(name, edited.name),
+    email: ColumnChanges.of(email, edited.email),
+    phoneNumber: ColumnChanges.of(phoneNumber, edited.phoneNumber),
+    bio: ColumnChanges.of(bio, edited.bio),
+    age: ColumnChanges.of(age, edited.age),
+    social: ColumnChanges.of(social, edited.social),
+    job: ColumnChanges.of(job, edited.job),
+    hasKids: ColumnChanges.of(hasKids, edited.hasKids),
+    height: ColumnChanges.of(height, edited.height),
+    innNumber: ColumnChanges.of(innNumber, edited.innNumber),
+  );
 
   /// The values of enums in this row and the rows it loads that this build does
   /// not know. Empty when it holds none.

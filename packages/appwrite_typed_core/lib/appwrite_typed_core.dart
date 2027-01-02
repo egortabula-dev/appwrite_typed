@@ -13,6 +13,7 @@ export 'src/appwrite_target.dart';
 export 'src/avatars.dart';
 export 'src/call_retry.dart';
 export 'src/call_timeout.dart';
+export 'src/column_changes.dart';
 export 'src/column_conversions.dart';
 export 'src/column_operators.dart';
 export 'src/enum_value.dart';

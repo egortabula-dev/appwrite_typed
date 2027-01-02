@@ -82,4 +82,7 @@ class UserUpdatePayload with UserUpdatePayloadMappable {
 
   /// Whether at least one column is set to change.
   bool get isNotEmpty => toData().isNotEmpty;
+
+  /// Whether no column is set to change, so there is nothing to send.
+  bool get isEmpty => !isNotEmpty;
 }

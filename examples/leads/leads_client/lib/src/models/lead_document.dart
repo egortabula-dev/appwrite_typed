@@ -8,6 +8,7 @@ import 'package:fpdart/fpdart.dart';
 import 'package:leads_client/src/models/lead_contact.dart';
 import 'package:leads_client/src/models/lead_id.dart';
 import 'package:leads_client/src/models/lead_settings.dart';
+import 'package:leads_client/src/models/lead_update_payload.dart';
 
 part 'lead_document.mapper.dart';
 
@@ -72,6 +73,21 @@ class LeadDocument with LeadDocumentMappable implements ReportsUnknownValues {
   /// seconds.
   @MappableField(hook: DurationHook(DurationUnit.seconds))
   final Duration callLength;
+
+  /// What an update has to write to turn this row into [edited]: the columns
+  /// whose values differ. The others are left as they are, so a change somebody
+  /// else made to them stays.
+  ///
+  /// The payload is empty when nothing differs: see
+  /// [LeadUpdatePayload.isEmpty].
+  LeadUpdatePayload changesTo(LeadDocument edited) => LeadUpdatePayload(
+    name: ColumnChanges.of(name, edited.name),
+    messengers: ColumnChanges.of(messengers, edited.messengers),
+    settings: ColumnChanges.of(settings, edited.settings),
+    labels: ColumnChanges.of(labels, edited.labels),
+    website: ColumnChanges.of(website, edited.website),
+    callLength: ColumnChanges.of(callLength, edited.callLength),
+  );
 
   /// The values of enums in this row and the rows it loads that this build does
   /// not know. Empty when it holds none.
