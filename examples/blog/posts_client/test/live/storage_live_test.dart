@@ -688,6 +688,88 @@ void main() {
     ]);
   });
 
+  test('files are listed and watched by folder', () async {
+    // `_` stands for any character in a pattern of the database: the folder
+    // must still be matched letter by letter.
+    final top = PostImageFolder.covers.inside('st_$run');
+    final folders = {
+      PostImageId('st-$run-in-top'): top,
+      PostImageId('st-$run-in-sub'): top.inside('sub'),
+      PostImageId('st-$run-in-near'): PostImageFolder.covers.inside('st-$run'),
+      PostImageId('st-$run-in-next'): PostImageFolder.covers.inside(
+        'st_${run}0',
+      ),
+      PostImageId('st-$run-in-root'): PostImageFolder.root,
+    };
+    final [inTop, inSub, _, _, inRoot] = folders.keys.toList();
+    addTearDown(() async {
+      for (final id in folders.keys) {
+        await images.deletePostImage(postImageId: id).run();
+      }
+    });
+    Future<List<PostImageId>> idsWhere(
+      ColumnFilter<PostImageFile> filter,
+    ) async => [
+      for (final file in _right(
+        await images
+            .getPostImages(
+              where: [filter, PostImageFields.id.isIn(folders.keys.toList())],
+              orderBy: [PostImageFields.folder.asc],
+            )
+            .run(),
+      ).items)
+        file.id,
+    ];
+    final events = <FileEventResult<PostImageId>>[];
+    final subscription = images
+        .watchPostImages(where: [PostImageFields.folder.equal(top)])
+        .listen(events.add);
+    await Future<void>.delayed(const Duration(seconds: 2));
+
+    for (final MapEntry(key: id, value: folder) in folders.entries) {
+      final file = _right(
+        await images
+            .uploadPostImage(
+              file: picture('folder-$run.png'),
+              postImageId: Option.of(id),
+              folder: Option.of(folder),
+              permissions: Option.of([Permission.read(Role.any())]),
+            )
+            .run(),
+      );
+      expect(file.folder, folder);
+    }
+    await Future<void>.delayed(const Duration(seconds: 2));
+    await subscription.cancel();
+
+    expect(await idsWhere(PostImageFields.folder.equal(top)), [inTop]);
+    expect(await idsWhere(PostImageFields.folder.within(top)), [inTop, inSub]);
+    expect(
+      await idsWhere(PostImageFields.folder.equal(PostImageFolder.root)),
+      [inRoot],
+    );
+    expect(
+      await idsWhere(PostImageFields.folder.within(PostImageFolder.covers)),
+      hasLength(4),
+    );
+    expect(
+      await idsWhere(PostImageFields.folder.within(PostImageFolder.root)),
+      hasLength(5),
+    );
+    if (fileSecurity || readableByAnyone) {
+      expect(
+        [
+          for (final event in events)
+            switch (_right(event)) {
+              FileCreated(:final file) => file.id,
+              final other => fail('unexpected $other'),
+            },
+        ],
+        [inTop],
+      );
+    }
+  });
+
   test('a guest uploads into a bucket that lets anyone create', () async {
     final id = PostImageId('st-$run-guest');
 

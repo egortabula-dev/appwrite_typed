@@ -216,7 +216,8 @@ final class FakeStorage with FakeService implements Storage {
       r'$updatedAt': date,
       r'$permissions': permissions,
       'name': name,
-      'folder': folder,
+      // As the server keeps it: with a slash at the end.
+      'folder': folder.isEmpty || folder.endsWith('/') ? folder : '$folder/',
       'signature': '',
       'mimeType': mimeType,
       'sizeOriginal': bytes.length,

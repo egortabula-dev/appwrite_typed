@@ -121,6 +121,9 @@ packages:
         # принимает ещё и Realtime.
         operations:
           [upload, get, list, update, delete, download, view, preview, watch]
+        # Папки приложения: загрузка и фильтр по папке берут PostImageFolder,
+        # а не строку.
+        folders: [covers, covers/drafts]
 
     tables:
       posts:

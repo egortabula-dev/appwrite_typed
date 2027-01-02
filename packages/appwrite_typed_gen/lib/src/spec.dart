@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:appwrite_typed_gen/src/delivery.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/function_spec.dart';
@@ -1777,6 +1779,7 @@ class BucketSpec {
     required this.model,
     required this.plural,
     required this.operations,
+    this.folders = const [],
     this.permissions,
     this.span,
   });
@@ -1784,7 +1787,9 @@ class BucketSpec {
   /// Reads the description of the bucket [id].
   factory BucketSpec.read(SpecText id, SpecMap yaml) {
     final at = 'Bucket `$id`';
-    yaml.keys(const {'model', 'plural', 'operations', 'permissions'});
+    yaml.keys(const {
+      'model', 'plural', 'operations', 'folders', 'permissions', //
+    });
     final operations = _operations(
       yaml,
       at,
@@ -1805,6 +1810,7 @@ class BucketSpec {
       model: yaml['model']?.text(),
       plural: yaml['plural']?.text(),
       operations: operations,
+      folders: _folders(yaml['folders'], at),
       permissions: PermissionPolicy.read(at, permissions),
     );
     return bucket;
@@ -1834,6 +1840,40 @@ class BucketSpec {
       );
     }
     return BucketSpec.read(id, yaml);
+  }
+
+  /// The paths [node] lists, each as the server keeps it: with a slash at
+  /// the end.
+  static List<String> _folders(SpecNode? node, String at) {
+    if (node == null) return const [];
+    final list = node.list();
+    if (list.isEmpty) {
+      node.fail(
+        '$at: `folders` is empty. List the folders of the bucket, as in '
+        '`[covers, covers/drafts]`, or remove the key.',
+      );
+    }
+    final folders = <String>[];
+    for (final item in list.items) {
+      final path = item.name();
+      final folder = path.endsWith('/') ? path : '$path/';
+      final segments = folder.substring(0, folder.length - 1).split('/');
+      // The rules of the server, which would refuse the upload.
+      if (segments.any((it) => const {'', '.', '..'}.contains(it)) ||
+          folder.contains(RegExp(r'[\x00-\x1F\x7F]')) ||
+          utf8.encode(folder).length > 2048) {
+        item.fail(
+          '$at: `$path` in `folders` is not a folder. Write names joined by '
+          '`/`, without one at the start, such as `covers/drafts`. The root '
+          'of the bucket is always there as `root`.',
+        );
+      }
+      if (folders.contains(folder)) {
+        item.fail('$at: `folders` lists `$path` twice.');
+      }
+      folders.add(folder);
+    }
+    return folders;
   }
 
   /// The names of the operations a bucket client can offer.
@@ -1882,6 +1922,10 @@ class BucketSpec {
 
   /// The operations the client offers, a subset of [allOperations].
   final Set<String> operations;
+
+  /// The virtual folders the application keeps files in, each with a slash
+  /// at the end; empty when the spec does not list them.
+  final List<String> folders;
 
   /// The permissions the client gives to every file it uploads, or null
   /// when the caller passes them with each call.

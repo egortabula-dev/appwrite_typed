@@ -1722,6 +1722,84 @@ $body
       expect(files.keys, contains('lib/src/models/post_cover_id.dart'));
     });
 
+    test('take a folder as text when the spec lists none', () {
+      // Act
+      final files = generateWith('buckets:\n  covers: {}');
+
+      // Assert
+      expect(
+        files['lib/src/models/cover_file.dart'],
+        contains("folder = FolderColumn<CoverFile, String>('folder')"),
+      );
+      expect(
+        files['lib/src/covers_client.dart'],
+        contains('Option<String> folder = const Option.none(),'),
+      );
+      expect(files.keys, isNot(contains('lib/src/models/cover_folder.dart')));
+    });
+
+    test('get a type with a constant for each folder the spec lists', () {
+      // Act
+      final files = generateWith(
+        'buckets:\n  covers:\n'
+        '    folders: [drafts, drafts/old/, 2026, root, length]',
+      );
+      final folder = files['lib/src/models/cover_folder.dart']!;
+
+      // Assert
+      expect(
+        folder,
+        contains('extension type const CoverFolder._(String _path)'),
+      );
+      for (final constant in [
+        "root = CoverFolder._('')",
+        "drafts = CoverFolder._('drafts/')",
+        "draftsOld = CoverFolder._('drafts/old/')",
+        "value2026 = CoverFolder._('2026/')",
+        // Names the type has already.
+        "rootValue = CoverFolder._('root/')",
+        "lengthValue = CoverFolder._('length/')",
+      ]) {
+        expect(folder, contains('static const $constant;'));
+      }
+      expect(
+        files['lib/src/models/cover_file.dart'],
+        contains("folder = FolderColumn<CoverFile, CoverFolder>('folder')"),
+      );
+      expect(
+        files['lib/src/covers_client.dart'],
+        contains('Option<CoverFolder> folder = const Option.none(),'),
+      );
+      expect(
+        files['lib/src/models/models.dart'],
+        contains('cover_folder.dart'),
+      );
+    });
+
+    test('refuse a folder the server would refuse, a repeated one and an '
+        'empty list', () {
+      for (final (folders, problem) in [
+        ('[/drafts]', 'is not a folder'),
+        ('[drafts//old]', 'is not a folder'),
+        ('[../drafts]', 'is not a folder'),
+        ('[""]', 'is not a folder'),
+        ('[drafts, drafts/]', 'twice'),
+        ('[]', 'is empty'),
+      ]) {
+        expect(
+          () => generateWith('buckets:\n  covers:\n    folders: $folders'),
+          throwsA(
+            isA<GenerationException>().having(
+              (e) => e.message,
+              'message',
+              contains(problem),
+            ),
+          ),
+          reason: folders,
+        );
+      }
+    });
+
     test('have no preview when the bucket does not transform images', () {
       // Arrange
       final schema = snapshot(transformations: false);

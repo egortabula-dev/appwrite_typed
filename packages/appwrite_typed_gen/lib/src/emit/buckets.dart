@@ -5,6 +5,18 @@ import 'package:appwrite_typed_gen/src/spec.dart';
 
 const _core = 'package:appwrite_typed/appwrite_typed.dart';
 
+/// What the type of a folder has besides the constants of the folders: its
+/// own members and those of the text it is.
+const _folderMembers = {
+  'root', 'inside', //
+  'allMatches', 'codeUnitAt', 'codeUnits', 'compareTo', 'contains',
+  'endsWith', 'indexOf', 'isEmpty', 'isNotEmpty', 'lastIndexOf', 'length',
+  'matchAsPrefix', 'padLeft', 'padRight', 'replaceAll', 'replaceAllMapped',
+  'replaceFirst', 'replaceFirstMapped', 'replaceRange', 'runes', 'split',
+  'splitMapJoin', 'startsWith', 'substring', 'toLowerCase', 'toUpperCase',
+  'trim', 'trimLeft', 'trimRight', //
+};
+
 /// A storage bucket resolved to Dart names.
 class BucketIR {
   /// Resolves [spec] against the settings of the bucket in the snapshot.
@@ -44,6 +56,12 @@ class BucketIR {
 
   /// `PostImageToken`.
   String get tokenType => '${model}Token';
+
+  /// Whether the spec lists the folders of the bucket.
+  bool get hasFolders => spec.folders.isNotEmpty;
+
+  /// `PostImageFolder`, or plain text when the spec lists no folders.
+  String get folderType => hasFolders ? '${model}Folder' : 'String';
 
   /// `PostImageFields`.
   String get fields => '${model}Fields';
@@ -90,10 +108,40 @@ class BucketIR {
 extension type const $idType(String value) implements Object {}
 ''';
 
+  /// `post_image_folder.dart`.
+  String emitFolder() {
+    final constants = enumConstants(spec.folders, members: _folderMembers);
+    return '''
+/// A virtual folder of the `$id` bucket: one the spec lists, one [inside] it,
+/// or [root].
+///
+/// It is the text the server keeps, with a slash at the end, so it can be
+/// compared with the `folder` of a `$fileType`.
+extension type const $folderType._(String _path) implements String {
+  /// The folder at [path], whether the spec lists it or not.
+  $folderType(String path)
+    : this._(path.isEmpty || path.endsWith('/') ? path : '\$path/');
+
+  /// The root of the bucket.
+  static const root = $folderType._('');
+
+${constants.entries.map((entry) => '''
+${docComment('The folder `${entry.key}`.', indent: 2)}
+  static const ${entry.value} = $folderType._(${literal(entry.key)});
+''').join('\n')}
+  /// The folders the spec lists, in its order.
+  static const List<$folderType> values = [${constants.values.join(', ')}];
+
+  /// The folder at [path] inside this one, such as one for each user.
+  $folderType inside(String path) => $folderType('\$_path\$path');
+}
+''';
+  }
+
   /// `post_image_file.dart`.
   String emitFile(String package) =>
       '''
-${imports({_core, 'package:$package/src/models/${file}_id.dart'})}
+${imports({_core, 'package:$package/src/models/${file}_id.dart', if (hasFolders) 'package:$package/src/models/${file}_folder.dart'})}
 
 /// The description of a file of the `$id` bucket.
 typedef $fileType = StoredFile<$idType>;
@@ -115,6 +163,9 @@ abstract final class $fields {
 
   /// The file name.
   static const name = StringColumn<$fileType>('name');
+
+  /// The virtual folder of the file.
+  static const folder = FolderColumn<$fileType, $folderType>('folder');
 
   /// The MIME type the server detected.
   static const mimeType = StringColumn<$fileType>('mimeType');
@@ -167,7 +218,7 @@ abstract final class $fields {
       if (has('upload'))
         '''
   /// Uploads [file] as ${article(noun)} $noun, into the virtual [folder]
-  /// when it is given, such as `covers/`.
+  /// when it is given${hasFolders ? '' : ', such as `covers/`'}.
   ///
   /// The extension is checked against the bucket before anything is sent,
   /// and so is the size when the file is given as bytes. Pass [$idParameter]
@@ -183,7 +234,7 @@ abstract final class $fields {
     $policyParameters
     Option<$idType> $idParameter = const Option.none(),
     $uploadPermissions
-    Option<String> folder = const Option.none(),
+    Option<$folderType> folder = const Option.none(),
     Option<void Function(UploadProgress progress)> onProgress =
         const Option.none(),
   }) => _files.upload(

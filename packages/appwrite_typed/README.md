@@ -4036,7 +4036,45 @@ Image.network('$url');
 
 **Папки.** `folder` у `upload`, например `covers/`, кладёт файл в
 виртуальную папку; она видна в `PostImageFile.folder` (с косой чертой на
-конце, пустая для корня бакета).
+конце, пустая для корня бакета). Отбирает файлы по папке поле
+`PostImageFields.folder`, в списке и, кроме `within`, в событиях:
+
+```dart
+images.getPostImages(where: [PostImageFields.folder.equal('covers')]);
+images.getPostImages(where: [PostImageFields.folder.within('covers')]);
+```
+
+`equal` берёт файлы самой папки, `within` — ещё и всех вложенных. Косую черту
+на конце писать не обязательно, корень бакета — пустая строка.
+
+Чтобы не писать папки строками, их перечисляют в спеке:
+
+```yaml
+buckets:
+  images:
+    model: PostImage
+    folders: [covers, covers/drafts]
+```
+
+Появляется тип `PostImageFolder` с константами `covers`, `coversDrafts` и
+`root`, и загрузка вместе с фильтром принимает его вместо строки. Вложенную
+папку, которой в спеке нет, даёт `inside`:
+
+```dart
+images.uploadPostImage(
+  file: file,
+  folder: Some(PostImageFolder.covers.inside(userId.value)),
+);
+images.getPostImages(
+  where: [PostImageFields.folder.within(PostImageFolder.covers)],
+);
+```
+
+`PostImageFile.folder` остаётся строкой: на сервере могут быть и другие папки.
+С константой она сравнивается напрямую: `file.folder == PostImageFolder.covers`.
+Заводить папки на сервере не нужно: папка есть, пока в ней есть файл. Спросить у
+сервера, какие папки есть, нельзя: такого метода у него нет. Перенести файл в
+другую папку тоже нельзя, `update` меняет только имя и права.
 
 **Прогресс.** Файл больше 5 МБ уходит частями, и `onProgress` у `upload`
 вызывается после каждой. 100 % приходит один раз, когда файл на сервере
@@ -4098,7 +4136,7 @@ if (failure?.fileId case Some(:final value)) {
 прозрачность, поворот, фон и формат; тот же класс принимает `previewPostImage`.
 
 **Фильтры списка.** `PostImageFields` даёт типизированные поля: `id`, `name`,
-`mimeType`, `size`, `signature`, `createdAt`, `updatedAt`. По остальным полям
+`folder`, `mimeType`, `size`, `signature`, `createdAt`, `updatedAt`. По остальным полям
 файла сервер не фильтрует. Параметр `search` ищет по именам; поиск делит имя
 на слова по дефисам и точкам.
 
@@ -4163,7 +4201,7 @@ images
 `PostImageFields`. Приходят события только тех файлов, которые подписчик
 может читать.
 
-Не сделано: список папок бакета (папку файла задаёт `folder` при загрузке), создание и настройка самих бакетов.
+Не сделано: создание и настройка самих бакетов.
 
 ### Videos: видео из файлов бакета
 
@@ -10124,6 +10162,9 @@ Appwrite 2.8.0, SDK `dart_appwrite 32.0.0`: сгенерированный
 | Что | Результат |
 |---|---|
 | `uploadPostImage` PNG со своим id в папку `frl389/`; `getPostImage` | имя, `image/png`, размер, `folder` `frl389/` |
+| `getPostImages` с фильтром по папке `frl389`, без косой черты на конце | этот файл |
+| В клиенте Flutter (`posts_client`, Appwrite 2.8.2): файлы в `covers/st_1/`, `covers/st_1/sub/`, `covers/st-1/`, `covers/st_10/` и в корне; `equal` и `within` по `covers/st_1/` и по корню | `equal` — только сама папка; `within` — ещё `sub/`, но не папки с похожим именем; `within` по корню — все |
+| `watchPostImages` с `folder.equal` при загрузке этих файлов | событие одного файла, из `covers/st_1/` |
 | `getPostImages` с фильтром по id и поиском; `updatePostImage` с новым именем; `downloadPostImage`, `viewPostImage`, `previewPostImage` шириной 4 в PNG | один файл; новое имя; те же байты дважды; PNG |
 | `viewUrl` | адрес из конечной точки, проекта и id |
 | `createPostImageToken` без срока; ссылка `viewUrl` с его секретом и без, гостем | токен бакета `images` этого файла, бессрочный; `200` с токеном, `404` без |

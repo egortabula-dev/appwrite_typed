@@ -39,6 +39,7 @@ packages:
         model: PostImage       # optional; default: singular of the bucket id
         plural: PostImages     # optional; default: the bucket id
         operations: [upload, get, list, update, delete, download, view, preview, watch]
+        folders: [covers, covers/drafts]   # optional: gives PostImageFolder
         permissions: private   # optional: permissions of every uploaded file
     tables:
       posts:
@@ -79,7 +80,8 @@ Examples: `examples/blog/posts_client/lib/src/post_images_client.dart`,
 | `PostImagesClient` | client of the bucket |
 | `PostImageId` | extension type over `String` for file ids of this bucket |
 | `typedef PostImageFile = StoredFile<PostImageId>` | file description: `id`, `name`, `folder`, `mimeType`, `size`, `signature` (MD5), `createdAt`, `updatedAt`, `permissions` |
-| `PostImageFields` | typed filter fields: `id`, `name`, `mimeType`, `size`, `signature`, `createdAt`, `updatedAt` |
+| `PostImageFields` | typed filter fields: `id`, `name`, `folder`, `mimeType`, `size`, `signature`, `createdAt`, `updatedAt` |
+| `PostImageFolder` | with `folders` in the spec: a folder of the bucket, text with a constant for each, `root`, `values`, `inside(path)` |
 | `typedef PostImageToken = FileToken<PostImageId>` | server with `tokens` only |
 | `PostImagesClient.bucketId`, `.maximumFileSize`, `.allowedExtensions` | static constants from the snapshot (`maximumFileSize` 0 = no own limit; empty extensions = any) |
 
@@ -151,7 +153,12 @@ result.match(
   after each. 100% comes once, when the server has the whole file, also for a
   smaller file, which goes in one request.
 - **Folder**: `folder` puts the file in a virtual folder; it reads back as
-  `PostImageFile.folder` with a trailing slash, empty for the root.
+  `PostImageFile.folder` (a `String`) with a trailing slash, empty for the
+  root. With `folders` in the spec the parameter takes `PostImageFolder`
+  instead of text: `PostImageFolder.covers`, and
+  `PostImageFolder.covers.inside(userId)` for a folder inside it that the
+  spec does not list. A folder needs no creating, and a file cannot be moved
+  to another one.
 - **Retry**: pass your own `postImageId`; a repeated upload then fails with
   `UploadFileAlreadyExists` instead of storing a duplicate (a file over 5 MB
   that is already whole is returned as a success, its content not compared).
@@ -199,6 +206,10 @@ await images.deletePostImage(postImageId: id).run();
 
 - Filters: only the fields in `PostImageFields`; the server does not filter by
   other file attributes. `size` is `NumColumn<_, int>` (`greaterThan`, ...).
+- By folder: `PostImageFields.folder.equal('covers')` is the files of the
+  folder itself, `PostImageFields.folder.within('covers')` also those of the
+  folders inside it. The trailing slash is added when missing; `''` (or
+  `PostImageFolder.root`) is the root. `within` is not accepted by `watch`.
 - `search` matches file names; the server splits names into words at hyphens
   and dots.
 - `getAllPostImages` asks for the next page only when the listener is ready,
@@ -554,8 +565,8 @@ final start = here.toOption().flatMap((found) => found.country);   // Option<Loc
 - Realtime file events on the server: no Realtime there.
 - Filtering files by attributes other than `PostImageFields` (`sizeActual`,
   `bucketId`, ...): the server rejects them.
-- Listing folders: `folder` is set on upload and read back, but there is no
-  call that lists folders; filter or search by name instead.
+- Asking the server which folders a bucket has, or moving a file to another
+  folder: it has no such calls. Filter by `PostImageFields.folder`.
 - Avatars: screenshot time zone and headers; redirects; non-public URLs.
 - Not verified live: file tokens on the Flutter side (n/a), antivirus refusal.
 

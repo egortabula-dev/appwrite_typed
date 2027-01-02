@@ -3,6 +3,7 @@
 // dart format off
 
 import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:posts_client/src/models/post_image_folder.dart';
 import 'package:posts_client/src/models/post_image_id.dart';
 
 /// The description of a file of the `images` bucket.
@@ -22,6 +23,9 @@ abstract final class PostImageFields {
 
   /// The file name.
   static const name = StringColumn<PostImageFile>('name');
+
+  /// The virtual folder of the file.
+  static const folder = FolderColumn<PostImageFile, PostImageFolder>('folder');
 
   /// The MIME type the server detected.
   static const mimeType = StringColumn<PostImageFile>('mimeType');

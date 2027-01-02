@@ -126,7 +126,10 @@ void main() {
         // Act
         final page = await _value(
           images.getPostImages(
-            where: [PostImageFields.id.equal(_imageId)],
+            where: [
+              PostImageFields.id.equal(_imageId),
+              PostImageFields.folder.equal('frl389'),
+            ],
             search: const Some('red'),
           ),
         );
