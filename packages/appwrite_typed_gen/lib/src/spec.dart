@@ -2,6 +2,7 @@ import 'package:appwrite_typed_gen/src/delivery.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/function_spec.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/own_enum_spec.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
 import 'package:appwrite_typed_gen/src/settings_spec.dart';
 import 'package:appwrite_typed_gen/src/spec_reader.dart';
@@ -544,6 +545,7 @@ class TableSpec {
     this.files = const {},
     this.json = const {},
     this.conversions = const {},
+    this.enums = const {},
     this.inherited = const {},
     this.row,
     this.span,
@@ -644,6 +646,10 @@ class TableSpec {
   /// The columns read as another Dart type than their server type gives,
   /// column key to that type: the `convert` key.
   final Map<String, ConversionSpec> conversions;
+
+  /// The enums of the application the enum columns are read as, by column
+  /// key: the `enums` key.
+  final Map<String, OwnEnumSpec> enums;
 
   /// The keys of [files], [json] and [conversions] that come from the
   /// `schema` of the spec and not from the package. Such a column may not be
@@ -761,6 +767,7 @@ class TableSpec {
       files: files,
       json: json,
       conversions: conversions,
+      enums: enums,
       inherited: inherited,
       row: row,
       span: span,
@@ -3091,7 +3098,7 @@ class Spec {
     yaml.keys(
       const {
         'model', 'plural', 'client', 'operations', 'columns', 'relations',
-        'permissions', 'aggregates', 'files', 'json', 'convert', //
+        'permissions', 'aggregates', 'files', 'json', 'convert', 'enums', //
         'queries', 'where', 'streams', 'row',
       },
       hints: const {
@@ -3217,6 +3224,16 @@ class Spec {
                 const <(SpecText, SpecNode)>[])
           column.value: ?problems.guard(
             () => ConversionSpec.read(id.value, column, node),
+          ),
+      },
+      enums: {
+        for (final (column, node)
+            in problems.guard<List<(SpecText, SpecNode)>?>(
+                  () => yaml['enums']?.map().entries(),
+                ) ??
+                const <(SpecText, SpecNode)>[])
+          column.value: ?problems.guard(
+            () => OwnEnumSpec.read(id.value, column, node),
           ),
       },
       aggregates: [

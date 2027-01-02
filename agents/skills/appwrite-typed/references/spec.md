@@ -176,6 +176,7 @@ Server code: [server.md](server.md).
 | `files` | `{<column>: <bucket id>}` | none | the column gets the bucket's id type |
 | `json` | `{<column>: <Struct> or {list: ...}}` | none | [custom types](#custom-column-types-structs-json-convert) |
 | `convert` | `{<column>: uri or {type: duration, unit: ...}}` | none | [custom types](#custom-column-types-structs-json-convert) |
+| `enums` | `{<column>: {type, import, constants}}` | generated enums | [the app's own enum](#the-apps-own-enum-enums) |
 
 A named query (`queries.<name>`): `doc`, `where`, `orderBy`, `limit`,
 `allRows`, `by`, `orCreate`, `model`, `columns`, `relations`.
@@ -717,6 +718,40 @@ default cannot take `json` or `uri` (`duration` can). Values of these types
 cannot be written as literals in the spec: use a parameter
 (`website == $site`). The `Uri` and `Duration` mappers are global in
 `dart_mappable`; an app mapper for them changes how generated models read.
+
+### The app's own enum: `enums`
+
+An enum column (one value or an array) read as an enum the application
+declares, in place of a generated one:
+
+```yaml
+tables:
+  orders:
+    enums:
+      status:
+        type: OrderStatus
+        import: package:orders_domain/orders_domain.dart   # package: only
+      services:
+        type: OrderService
+        import: package:orders_domain/orders_domain.dart
+        constants: {gift-wrap: wrapping}   # server value: constant, only where the name differs
+```
+
+- Reads give `EnumValue<OrderStatus>`, with `UnknownValue` for a value the
+  enum has no constant for. Payloads, filters and query parameters take
+  `OrderStatus`. The enum is not a `ServerEnum`: it has no `.value`, and
+  `EnumValue.raw` does not apply. Use `OrderStatusValues.valueOf(status)`.
+- The package exports the enum and `OrderStatusValues`, whose exhaustive
+  `switch` is the check: after `generate` the package does not compile when
+  the enum and the column have parted. Fix the enum, the column or
+  `constants`, never the generated file.
+- The package of the enum must be in `dependencies` of the generated
+  `pubspec.yaml` (the first one gets `any`: replace it with `path:`, or keep
+  it in a pub workspace). For a server or function package it needs Dart
+  `^3.8` and no Flutter.
+- The same enum may serve several columns only with equal values and
+  `constants`. Only table columns: enums of `structs`, `prefs` and routes are
+  generated as before.
 
 ## Indexes for queries
 

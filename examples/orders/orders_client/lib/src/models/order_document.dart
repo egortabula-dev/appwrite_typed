@@ -7,8 +7,8 @@ import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:orders_client/src/models/customer_document.dart';
 import 'package:orders_client/src/models/order_id.dart';
-import 'package:orders_client/src/models/order_service.dart';
-import 'package:orders_client/src/models/order_status.dart';
+import 'package:orders_client/src/models/order_service_values.dart';
+import 'package:orders_client/src/models/order_status_values.dart';
 import 'package:orders_client/src/models/order_update_payload.dart';
 
 part 'order_document.mapper.dart';
@@ -16,12 +16,7 @@ part 'order_document.mapper.dart';
 /// A row of the `orders` table.
 @MappableClass(
   hook: OptionHook(),
-  includeCustomMappers: [
-    OptionMapper(),
-    EnumValueMapper(),
-    ServerEnumMapper<OrderService>(OrderService.values),
-    ServerEnumMapper<OrderStatus>(OrderStatus.values),
-  ],
+  includeCustomMappers: [OptionMapper(), EnumValueMapper()],
 )
 class OrderDocument with OrderDocumentMappable implements ReportsUnknownValues {
   /// Creates an [OrderDocument].
@@ -71,12 +66,18 @@ class OrderDocument with OrderDocumentMappable implements ReportsUnknownValues {
   final int itemsCount;
 
   /// `status` — enum, required.
+  @MappableField(
+    hook: OwnEnumHook(OrderStatus.values, OrderStatusValues.valueOf),
+  )
   final EnumValue<OrderStatus> status;
 
   /// `isPaid` — boolean, default `false`.
   final bool isPaid;
 
   /// `services` — enum array.
+  @MappableField(
+    hook: OwnEnumHook(OrderService.values, OrderServiceValues.valueOf),
+  )
   final List<EnumValue<OrderService>> services;
 
   /// `tags` — varchar(32) array.

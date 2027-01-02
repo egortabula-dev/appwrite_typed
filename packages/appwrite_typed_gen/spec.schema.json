@@ -1451,6 +1451,37 @@
             ]
           }
         },
+        "enums": {
+          "type": "object",
+          "description": "Enum columns read as an enum the application declares, in place of a generated one. A value the enum has no constant for is still read as an unknown one.",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "type",
+              "import"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "pattern": "^[A-Z][A-Za-z0-9_]*$",
+                "description": "The name of the enum, such as OrderStatus."
+              },
+              "import": {
+                "type": "string",
+                "pattern": "^package:[a-z_][a-z0-9_]*/[A-Za-z0-9_./-]+\\.dart$",
+                "description": "The library that declares the enum, such as package:orders_domain/orders_domain.dart. The generated package depends on its package."
+              },
+              "constants": {
+                "type": "object",
+                "description": "The constants the enum names otherwise than awgen would, by the value on the server: `in-progress: pending`.",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
         "convert": {
           "type": "object",
           "description": "Columns read as another type than their server type gives, in the models, the payloads and the filters.",

@@ -1,0 +1,7 @@
+name: orders_domain
+description: What the application knows of an order, whatever keeps it.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.8.0

@@ -861,7 +861,8 @@ Future<void> grantReader(RouteRequest request, {required String userId}) async {
 
 - A table value is a list of operations, or the same settings as a table of a
   server package (`operations`, `columns`, `model`, `plural`, `where`,
-  `queries`, `aggregates`, `relations`, `json`, `convert`, `permissions`).
+  `queries`, `aggregates`, `relations`, `json`, `convert`, `enums`,
+  `permissions`).
   `operations` are required and non-empty because the key scopes come from them;
   nothing is taken by default. Exception: `client: false` (models only).
   `watch`, `streams` and `files` are refused (no Realtime in a function).

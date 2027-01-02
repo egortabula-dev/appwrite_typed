@@ -19,6 +19,19 @@ tables:
     # сам, передать их руками или забыть нельзя.
     permissions: usersRead
 
+    # Статус и услуги заказа у приложения уже есть: пакет orders_domain не
+    # знает про Appwrite. Модели, записи и фильтры берут его enum, а значение,
+    # для которого в нём нет константы, по-прежнему читается как UnknownValue.
+    enums:
+      status:
+        type: OrderStatus
+        import: package:orders_domain/orders_domain.dart
+      services:
+        type: OrderService
+        import: package:orders_domain/orders_domain.dart
+        # Значение на сервере: константа, если имя не то, что дал бы awgen.
+        constants: {gift-wrap: wrapping}
+
     # Заказ читается вместе с клиентом целиком.
     relations:
       customer: all

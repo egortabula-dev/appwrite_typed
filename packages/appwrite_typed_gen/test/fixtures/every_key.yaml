@@ -19,6 +19,7 @@ schema:
       columns:
         title: varchar(64)
         views: {type: integer, min: 0}
+        mood: {type: enum, values: [very-good, bad]}
         place: point
         line: {type: text, json: {list: Line}}
         minutes: {type: integer, convert: {type: duration, unit: minutes}}
@@ -51,6 +52,11 @@ packages:
       users: {client: false}
       notes:
         permissions: {read: [any], update: [owner]}
+        enums:
+          mood:
+            type: Mood
+            import: package:notes_domain/notes_domain.dart
+            constants: {very-good: great}
         queries:
           findNotes:
             where:

@@ -36,8 +36,8 @@ abstract interface class ServerEnum implements Enum {
 /// whole, such as an array of an enum: there the values read with it have to
 /// be sent back, or the write would erase them.
 ///
-/// [E] is always a generated enum, a [ServerEnum]. The type does not say so
-/// because `dart_mappable` reads and writes a generic type with a bound only
+/// [E] is a generated enum, a [ServerEnum], or an enum of the application
+/// the spec names under `enums` of a table. The type does not say so because `dart_mappable` reads and writes a generic type with a bound only
 /// when the bound is a type it knows by itself.
 @immutable
 sealed class EnumValue<E> {
@@ -159,6 +159,8 @@ class EnumValueMapper extends SimpleMapper1<EnumValue<dynamic>> {
 
   @override
   EnumValue<A> decode<A>(Object value) => switch (value) {
+    // An `OwnEnumHook` of the field has read it.
+    final EnumValue<A> value => value,
     final String raw => switch (MapperContainer.globals.get<Object>(A)) {
       // A generated model lists the mapper of every enum it reads next to
       // this one, and the mapper found for `A` holds constants of `A` only.

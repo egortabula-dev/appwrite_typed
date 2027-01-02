@@ -15,12 +15,7 @@ class OrderDocumentMapper extends ClassMapperBase<OrderDocument> {
   static OrderDocumentMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = OrderDocumentMapper._());
-      MapperContainer.globals.useAll([
-        OptionMapper(),
-        EnumValueMapper(),
-        ServerEnumMapper<OrderService>(OrderService.values),
-        ServerEnumMapper<OrderStatus>(OrderStatus.values),
-      ]);
+      MapperContainer.globals.useAll([OptionMapper(), EnumValueMapper()]);
       CustomerDocumentMapper.ensureInitialized();
     }
     return _instance!;
@@ -63,6 +58,7 @@ class OrderDocumentMapper extends ClassMapperBase<OrderDocument> {
   static const Field<OrderDocument, EnumValue<OrderStatus>> _f$status = Field(
     'status',
     _$status,
+    hook: OwnEnumHook(OrderStatus.values, OrderStatusValues.valueOf),
   );
   static bool _$isPaid(OrderDocument v) => v.isPaid;
   static const Field<OrderDocument, bool> _f$isPaid = Field(
@@ -74,7 +70,13 @@ class OrderDocumentMapper extends ClassMapperBase<OrderDocument> {
   static List<EnumValue<OrderService>> _$services(OrderDocument v) =>
       v.services;
   static const Field<OrderDocument, List<EnumValue<OrderService>>> _f$services =
-      Field('services', _$services, opt: true, def: const []);
+      Field(
+        'services',
+        _$services,
+        opt: true,
+        def: const [],
+        hook: OwnEnumHook(OrderService.values, OrderServiceValues.valueOf),
+      );
   static List<String> _$tags(OrderDocument v) => v.tags;
   static const Field<OrderDocument, List<String>> _f$tags = Field(
     'tags',

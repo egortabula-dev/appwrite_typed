@@ -1,5 +1,6 @@
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/own_enum_spec.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 import 'package:source_span/source_span.dart';
@@ -251,6 +252,10 @@ class ColumnIR {
   /// its server type does.
   ConversionIR? conversion;
 
+  /// The enum of the application the column is read as, when the spec names
+  /// one in place of the generated.
+  OwnEnumSpec? ownEnum;
+
   /// What the column holds.
   final Kind kind;
 
@@ -286,12 +291,14 @@ class ColumnIR {
   bool get isRequiredOnCreate =>
       schema.isRequired && defaultValue == null && !isArray;
 
-  /// The name of the generated enum.
+  /// The name of the enum: the one of the application, when the spec names
+  /// it, or the generated one.
   ///
   /// A constant is one element, so the enum of an array is named in the
   /// singular: `OrderService` for `services`. It keeps the name of the column
   /// when the singular is the name of another class of the table.
   String get enumName {
+    if (ownEnum case final ownEnum?) return ownEnum.type;
     final own = pascal(key);
     if (!isArray) return '${owner.model}$own';
     final one = pascal(singular(key));
@@ -300,6 +307,34 @@ class ColumnIR {
         owner.enums.any((other) => other != this && pascal(other.key) == one);
     return '${owner.model}${isTaken ? own : one}';
   }
+
+  /// The file under `models` that brings the enum, without `.dart`.
+  String get enumFile => snake(ownEnum?.holder ?? enumName);
+
+  /// The expression for the value on the server of the constant [constant].
+  String enumValueOf(String constant) => switch (ownEnum) {
+    final ownEnum? => '${ownEnum.holder}.valueOf($constant)',
+    null => '$constant.value',
+  };
+
+  /// The constant of the enum of each value the server allows.
+  Map<String, String> get constants {
+    final own = ownEnum?.constants ?? const {};
+    final named = enumConstants(
+      schema.elements.where((value) => !own.containsKey(value)),
+    );
+    return {
+      for (final value in schema.elements)
+        value: own[value]?.value ?? named[value]!,
+    };
+  }
+
+  /// The hook of the field of the column in a model or a payload, when its
+  /// type needs one.
+  String? get hook => switch (ownEnum) {
+    final own? => 'OwnEnumHook(${own.type}.values, ${own.holder}.valueOf)',
+    null => conversion?.hook,
+  };
 
   /// Whether a value read from the column can hold a value of an enum: the
   /// column is one, or holds JSON of a struct that has one.
@@ -361,9 +396,9 @@ class ColumnIR {
       ? 'const KnownValue($defaultLiteral)'
       : defaultLiteral;
 
-  /// The constant of the generated enum that holds [value].
+  /// The constant of the enum that holds [value].
   String enumConstantOf(String value) =>
-      enumConstants(schema.elements)[value] ?? enumConstant(value);
+      constants[value] ?? enumConstant(value);
 
   /// The Dart constant for [defaultValue].
   String get defaultLiteral => switch (defaultValue) {
@@ -450,7 +485,8 @@ class ColumnIR {
     if (isArray) {
       return kind == Kind.datetime
           ? 'ArrayOperators<$row, DateTime>($key)'
-          : 'ListOperators<$row, $writeType>($key)';
+          : 'ListOperators<$row, $writeType>($key'
+                '${ownEnum == null ? '' : ', ${ownEnum!.holder}.valueOf'})';
     }
     final bounds = [
       if (_bound(schema.min) case final min?) 'min: Option.of($min)',
@@ -1014,8 +1050,13 @@ List<TableIR> resolve(Spec spec, Snapshot snapshot) {
             : DurationConversion(read.unit!);
       });
     }
+    for (final MapEntry(:key, value: own) in table.spec.enums.entries) {
+      if (_isAhead(table, key)) continue;
+      problems.guard(() => _giveEnum(table, key, own));
+    }
   }
   problems.throwIfAny();
+  _checkOwnEnums(tables.values);
   for (final table in tables.values) {
     problems.guard(() {
       table.view = _view(
@@ -1601,3 +1642,80 @@ String _listed(List<String> keys) => switch (keys) {
     '${most.map((key) => '`$key`').join(', ')} and `$last`',
   [] => '',
 };
+
+/// Has the column [key] of [table] read as the enum [own] of the
+/// application.
+void _giveEnum(TableIR table, String key, OwnEnumSpec own) {
+  final at = At('Table `${table.id}`, `enums`', own.span);
+  final column = table.columns.where((c) => c.key == key).firstOrNull;
+  if (column == null) {
+    throw GenerationException(
+      '$at: the table has no column `$key`.',
+      span: at.span,
+      hint: didYouMean(key, [for (final column in table.enums) column.key]),
+    );
+  }
+  if (column.kind != Kind.enumeration) {
+    throw GenerationException(
+      '$at: `$key` is not an enum column.',
+      span: at.span,
+    );
+  }
+  for (final MapEntry(key: value, value: constant) in own.constants.entries) {
+    if (column.schema.elements.contains(value)) continue;
+    throw GenerationException(
+      '$at: `constants` of `$key` names the value `$value`, which the column '
+      'does not have. Its values are ${column.schema.elements.join(', ')}.',
+      span: constant.span ?? at.span,
+      hint: didYouMean(value, column.schema.elements),
+    );
+  }
+  column.ownEnum = own;
+  final values = <String, String>{};
+  for (final MapEntry(key: value, value: constant)
+      in column.constants.entries) {
+    final other = values[constant];
+    values[constant] = value;
+    if (other == null) continue;
+    throw GenerationException(
+      '$at: the values `$other` and `$value` of `$key` would both be '
+      '`${own.type}.$constant`. Name the constant of each under `constants`.',
+      span: at.span,
+    );
+  }
+}
+
+/// Checks that an enum of the application means the same in every column of
+/// [tables] that is read as it: the values of its constants are written once
+/// for the package.
+void _checkOwnEnums(Iterable<TableIR> tables) {
+  final first = <String, ColumnIR>{};
+  for (final table in tables) {
+    for (final column in table.enums) {
+      final own = column.ownEnum;
+      if (own == null) continue;
+      final other = first.putIfAbsent(own.type, () => column);
+      final at = At('Table `${table.id}`, `enums`', own.span);
+      final what = '`${other.owner.id}.${other.key}`';
+      if (other.ownEnum!.import != own.import) {
+        throw GenerationException(
+          '$at: `${own.type}` of `${column.key}` is imported from another '
+          'library than the one of $what. A package takes one enum of a name.',
+          span: at.span,
+        );
+      }
+      final here = column.constants;
+      final there = other.constants;
+      if (here.length == there.length &&
+          here.entries.every((entry) => there[entry.key] == entry.value)) {
+        continue;
+      }
+      throw GenerationException(
+        '$at: `${own.type}` cannot be the enum of both `${column.key}` and '
+        '$what: their values or `constants` differ, and a constant has one '
+        'value on the server. Leave one of the columns with a generated enum.',
+        span: at.span,
+      );
+    }
+  }
+}

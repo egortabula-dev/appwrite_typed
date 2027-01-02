@@ -1,5 +1,6 @@
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
+import 'package:appwrite_typed_gen/src/own_enum_spec.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 
 const _core = 'package:appwrite_typed/appwrite_typed.dart';
@@ -118,6 +119,27 @@ String emitEnum(ColumnIR column) => emitServerEnum(
   values: column.schema.elements,
 );
 
+/// `order_status_values.dart`: an enum the application declares, which the
+/// package gives on, and what its constants are on the server. The `switch`
+/// has every constant, so an enum that lacks one or has one more does not
+/// compile.
+String emitOwnEnum(ColumnIR column) {
+  final OwnEnumSpec(:type, :holder, :import) = column.ownEnum!;
+  return '''
+import '$import' show $type;
+
+export '$import' show $type;
+
+${docComment('What the constants of [$type] are on the server.\n\nThe values are those of the `${column.key}` column of the `${column.owner.id}` table. When this does not compile, [$type] and the column have parted: give the enum the constant, give the column the value, or name the constant under `enums` of the table in the spec.')}
+abstract final class $holder {
+  /// The value of [value] on the server.
+  static String valueOf($type value) => switch (value) {
+    ${column.constants.entries.map((entry) => '$type.${entry.value} => ${literal(entry.key)},').join('\n')}
+  };
+}
+''';
+}
+
 /// An enum of the [values] the server allows somewhere, which [doc] names.
 ///
 /// Its constants are the values the package was generated with. A read gives
@@ -153,18 +175,21 @@ $constants;
 /// `dart_mappable` its `Option` fields and the enums named in [enums].
 ///
 /// [mappers] are the mappers of the columns read as another type than their
-/// server type gives. [hooks] run around the class next to the one of
+/// server type gives. [hasOwnEnum] says that the model reads an enum of the
+/// application, which has no mapper: a hook of its field stands for one.
+/// [hooks] run around the class next to the one of
 /// `Option`.
 String modelAnnotation({
   required bool hasOption,
   Iterable<String> enums = const [],
   Iterable<String> mappers = const [],
   List<String> hooks = const [],
+  bool hasOwnEnum = false,
 }) {
   final names = enums.toSet().toList()..sort();
   final all = [
     if (hasOption) 'OptionMapper()',
-    if (names.isNotEmpty) 'EnumValueMapper()',
+    if (names.isNotEmpty || hasOwnEnum) 'EnumValueMapper()',
     for (final name in names) 'ServerEnumMapper<$name>($name.values)',
     ...mappers.toSet().toList()..sort(),
   ];
@@ -187,7 +212,7 @@ Iterable<String> convertedMappers(Iterable<ColumnIR> columns) =>
 String fieldAnnotation(ColumnIR column, {String? hook}) {
   final arguments = [
     if (column.key != column.name) 'key: ${literal(column.key)}',
-    if (hook ?? column.conversion?.hook case final hook?) 'hook: $hook',
+    if (hook ?? column.hook case final hook?) 'hook: $hook',
   ];
   return arguments.isEmpty ? '' : '@MappableField(${arguments.join(', ')})\n';
 }
@@ -203,8 +228,12 @@ Iterable<String> _convertedUris(ColumnIR column, String package) =>
 
 Iterable<String> _enumsOf(Iterable<ColumnIR> columns) => [
   for (final column in columns)
-    if (column.kind == Kind.enumeration) column.enumName,
+    if (column.kind == Kind.enumeration && column.ownEnum == null)
+      column.enumName,
 ];
+
+bool _hasOwnEnum(Iterable<ColumnIR> columns) =>
+    columns.any((column) => column.ownEnum != null);
 
 String _readTypeOf(ViewIR view, ColumnIR column) => column.isArray
     ? 'List<${view.readType(column)}>'
@@ -257,7 +286,7 @@ Iterable<String> _readUris(ViewIR view, ColumnIR column, String package) =>
     switch ((column.kind, _loadMode(view, column))) {
       (Kind.enumeration, _) => [
         _core,
-        _model(package, snake(column.enumName)),
+        _model(package, column.enumFile),
       ],
       (Kind.relation, RelationLoadMode.all) => [
         _model(package, '${column.related!.file}_document'),
@@ -359,7 +388,7 @@ ${imports(uris)}
 part '${view.file}.mapper.dart';
 
 ${docComment(intro)}
-@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns), mappers: convertedMappers(columns))})
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns), hasOwnEnum: _hasOwnEnum(columns), mappers: convertedMappers(columns))})
 class $name with ${name}Mappable${reportsClause(unknowns)} {
   /// Creates ${article(name)} [$name].
   const $name({
@@ -418,7 +447,7 @@ ${docComment('The columns of a row of the `${related.id}` table that `${view.pat
 ///
 /// The spec lists them under `relations`. The other columns of the related
 /// row are not requested from the server.
-@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns), mappers: convertedMappers(columns))})
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: _enumsOf(columns), hasOwnEnum: _hasOwnEnum(columns), mappers: convertedMappers(columns))})
 class $name with ${name}Mappable${reportsClause(unknowns)} {
   /// Creates ${article(name)} [$name].
   const $name({
@@ -461,7 +490,11 @@ String _columnRef(ColumnIR column) {
   if (column.kind == Kind.relation) {
     return 'RelationColumn<$row, ${column.related!.rowType}>($key)';
   }
-  if (column.isArray) return 'ListColumn<$row, ${column.writeType}>($key)';
+  if (column.isArray) {
+    final own = column.ownEnum;
+    return 'ListColumn<$row, ${column.writeType}>('
+        '$key${own == null ? '' : ', ${own.holder}.valueOf'})';
+  }
   switch (column.conversion) {
     case UriConversion():
       return 'UriColumn<$row>($key)';
@@ -480,7 +513,10 @@ String _columnRef(ColumnIR column) {
     Kind.boolean => 'BoolColumn<$row>($key)',
     Kind.datetime => 'DateTimeColumn<$row>($key)',
     Kind.enumeration =>
-      'EnumColumn<$row, ${column.enumName}>($key, _${column.name}ToValue)',
+      'EnumColumn<$row, ${column.enumName}>($key, ${switch (column.ownEnum) {
+        final own? => '${own.holder}.valueOf',
+        null => '_${column.name}ToValue',
+      }})',
     Kind.geometry => 'GeometryColumn<$row, ${column.writeType}>($key)',
     Kind.relation => throw StateError('unreachable'),
   };
@@ -499,7 +535,7 @@ String emitFields(TableIR table, String package) {
     _core,
     _rowTypeUri(table, package),
     _model(package, '${table.file}_id'),
-    for (final column in table.enums) _model(package, snake(column.enumName)),
+    for (final column in table.enums) _model(package, column.enumFile),
     for (final column in table.relations) _rowTypeUri(column.related!, package),
     for (final column in table.columns)
       if (column.bucket case final bucket?) _model(package, bucket.idFile),
@@ -530,7 +566,7 @@ abstract final class ${table.fields} {
 
   ${hasByKey ? _byKey(table) : ''}
 
-  ${table.enums.where((c) => !c.isArray).map((c) => 'static String _${c.name}ToValue(${c.enumName} value) => value.value;').join('\n\n')}
+  ${table.enums.where((c) => !c.isArray && c.ownEnum == null).map((c) => 'static String _${c.name}ToValue(${c.enumName} value) => value.value;').join('\n\n')}
 }
 ''';
 }
@@ -568,7 +604,7 @@ String emitOperators(TableIR table, String package) {
     _rowTypeUri(table, package),
     for (final column in columns)
       if (column.kind == Kind.enumeration)
-        _model(package, snake(column.enumName))
+        _model(package, column.enumFile)
       else if (column.bucket case final bucket?)
         _model(package, bucket.idFile),
   };
@@ -594,7 +630,7 @@ Set<String> _payloadUris(TableIR table, String package, {required bool o}) => {
   if (o) _fpdart,
   for (final column in table.writeColumns)
     if (column.kind == Kind.enumeration)
-      _model(package, snake(column.enumName))
+      _model(package, column.enumFile)
     else if (column.kind == Kind.relation)
       _model(package, '${column.related!.file}_id')
     else if (column.bucket case final bucket?)

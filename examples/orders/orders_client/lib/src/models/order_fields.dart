@@ -7,8 +7,8 @@ import 'package:fpdart/fpdart.dart';
 import 'package:orders_client/src/models/customer_document.dart';
 import 'package:orders_client/src/models/order_document.dart';
 import 'package:orders_client/src/models/order_id.dart';
-import 'package:orders_client/src/models/order_service.dart';
-import 'package:orders_client/src/models/order_status.dart';
+import 'package:orders_client/src/models/order_service_values.dart';
+import 'package:orders_client/src/models/order_status_values.dart';
 
 /// Typed references to the columns of the `orders` table.
 ///
@@ -35,14 +35,17 @@ abstract final class OrderFields {
   /// `status`
   static const status = EnumColumn<OrderDocument, OrderStatus>(
     'status',
-    _statusToValue,
+    OrderStatusValues.valueOf,
   );
 
   /// `isPaid`
   static const isPaid = BoolColumn<OrderDocument>('isPaid');
 
   /// `services`
-  static const services = ListColumn<OrderDocument, OrderService>('services');
+  static const services = ListColumn<OrderDocument, OrderService>(
+    'services',
+    OrderServiceValues.valueOf,
+  );
 
   /// `tags`
   static const tags = ListColumn<OrderDocument, String>('tags');
@@ -84,6 +87,4 @@ abstract final class OrderFields {
     'deliverAt': deliverAt,
     'customer': customer,
   };
-
-  static String _statusToValue(OrderStatus value) => value.value;
 }

@@ -136,7 +136,7 @@ Not supported:
 | Appwrite type | Dart | Notes |
 |---|---|---|
 | `varchar`, `string`, `text`, `mediumtext`, `longtext`, `email`, `url`, `ip` | `String` | |
-| `string` enum | generated enum; read as `EnumValue<E>` | see [errors.md](errors.md), unknown values |
+| `string` enum | generated enum, or the app's own under `enums` (spec.md); read as `EnumValue<E>` | see [errors.md](errors.md), unknown values |
 | `integer`, `bigint` | `int` | |
 | `double` | `double` | |
 | `boolean` | `bool` | |
