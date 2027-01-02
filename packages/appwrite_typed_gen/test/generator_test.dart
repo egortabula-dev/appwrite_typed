@@ -287,6 +287,39 @@ packages:
       }
     });
 
+    test('silences the lint about long lines only where there is one', () {
+      // Act
+      const long =
+          'getTheNewestOfAllTheAuthorsWhoWereEverPublishedByThisHouse'
+          'OrByAnyOtherHouseThatItHasBoughtSince';
+      final files = _generate(
+        '  authors:\n'
+        '    queries:\n'
+        '      $long:\n'
+        '        orderBy: [{\$createdAt: desc}]\n',
+      );
+
+      // Assert
+      final sources = files.entries.where((file) => file.key.endsWith('.dart'));
+      final silenced = {
+        for (final MapEntry(key: path, value: content) in sources)
+          if (content.contains(
+            '// ignore_for_file: lines_longer_than_80_chars, '
+            'unnecessary_ignore\n',
+          ))
+            path,
+      };
+      final long80 = {
+        for (final MapEntry(key: path, value: content) in sources)
+          if (content
+              .split('\n')
+              .any((line) => line.length > 80 && !line.startsWith('export ')))
+            path,
+      };
+      expect(silenced, long80);
+      expect(silenced, isNotEmpty);
+    });
+
     test('pins the SDK and asks for the cores of the generator', () {
       // Act
       final pubspec = _generate('  authors: {}')['pubspec.yaml']!;

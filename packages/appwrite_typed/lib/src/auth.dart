@@ -239,7 +239,7 @@ sealed class AuthCallback {
         ).flatMap((expire) => Option.fromNullable(DateTime.tryParse(expire))),
       )) {
         (EmailVerificationCallback._action, final expiresAt) => Option.of(
-          EmailVerificationCallback._(
+          EmailVerificationCallback(
             userId: userId,
             secret: secret,
             expiresAt: expiresAt,
@@ -257,7 +257,7 @@ sealed class AuthCallback {
           ),
         ),
         (RecoveryCallback._action, final expiresAt) => Option.of(
-          RecoveryCallback._(
+          RecoveryCallback(
             userId: userId,
             secret: secret,
             expiresAt: expiresAt,
@@ -280,10 +280,14 @@ sealed class AuthCallback {
 
 /// A link that verifies the email of the account.
 final class EmailVerificationCallback extends AuthCallback {
-  const EmailVerificationCallback._({
+  /// The link of an email, from what its address carried: for an application
+  /// that does not get the address itself, for example when a site reads it
+  /// and hands [userId] and [secret] on. With the whole address use
+  /// [AuthCallback.parse], which also tells what the link is for.
+  const EmailVerificationCallback({
     required super.userId,
     required super.secret,
-    required super.expiresAt,
+    super.expiresAt = const Option.none(),
   }) : super._();
 
   static const _action = 'verifyEmail';
@@ -294,10 +298,14 @@ final class EmailVerificationCallback extends AuthCallback {
 
 /// A link that lets the user set a new password.
 final class RecoveryCallback extends AuthCallback {
-  const RecoveryCallback._({
+  /// The link of an email, from what its address carried: for an application
+  /// that does not get the address itself, for example when a site reads it
+  /// and hands [userId] and [secret] on. With the whole address use
+  /// [AuthCallback.parse], which also tells what the link is for.
+  const RecoveryCallback({
     required super.userId,
     required super.secret,
-    required super.expiresAt,
+    super.expiresAt = const Option.none(),
   }) : super._();
 
   static const _action = 'recoverPassword';

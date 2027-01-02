@@ -887,6 +887,11 @@ switch (AuthCallback.parse(incomingUri)) {
     break; // not an auth link
 }
 
+// A site read the link and handed over only its userId and secret
+// (also EmailVerificationCallback; never build a URI just to parse it)
+final callback = RecoveryCallback(userId: userId, secret: secret);
+await auth.confirmRecovery(callback, newPassword: newPassword).run();
+
 // Verification by code (signed-in user)
 final verify = await auth.sendEmailVerificationCode().run(); // keep the Right
 await auth.confirmEmailVerificationCode(challenge, code: code).run();
