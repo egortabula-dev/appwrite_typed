@@ -6,6 +6,7 @@ import 'package:appwrite_typed_gen/src/environment.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/generator.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
+import 'package:appwrite_typed_gen/src/schema_uses.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 
 /// Where the schema comes from. Implemented over HTTP and faked in tests.
@@ -870,19 +871,51 @@ Future<({List<String> tables, List<String> buckets})> outsideOf(
 /// One difference between the schema of a server and a snapshot.
 final class SchemaChange {
   /// Creates a [SchemaChange].
-  const SchemaChange(this.description, {required this.breaksClient});
+  const SchemaChange(
+    this.description, {
+    required this.breaksClient,
+    this.place = '',
+    this.uses,
+    this.note,
+    this.isUnused = false,
+  });
 
   /// What differs, such as `notes.title: size 64 → 128`.
   final String description;
 
   /// Whether a client generated from the snapshot can fail against the
-  /// server because of it: a read that does not decode, or a write the
-  /// server refuses.
+  /// server because of it: a read that does not decode, or a write or a
+  /// query the server refuses.
   ///
-  /// It is judged by the two schemas alone, and it is `true` for whatever is
-  /// not known to be harmless. So it is also `true` for a column the spec
-  /// leaves out of its packages, which no client reads.
+  /// It is `true` for whatever is not known to be harmless. Without the uses
+  /// of the packages it is judged by the two schemas alone, and then it is
+  /// also `true` for a column no package works with.
   final bool breaksClient;
+
+  /// The part of the schema it is in, such as `notes.title` or
+  /// `bucket photos`.
+  final String place;
+
+  /// What of the packages it reaches, or null when that is not known. Empty
+  /// for a change that reaches none and for one they all survive.
+  final List<SchemaUse>? uses;
+
+  /// What the change means, when the description does not say it.
+  final String? note;
+
+  /// Whether it would break a client that worked with [place], and no
+  /// package does.
+  final bool isUnused;
+
+  /// The same change in other words.
+  SchemaChange describedAs(String description) => SchemaChange(
+    description,
+    breaksClient: breaksClient,
+    place: place,
+    uses: uses,
+    note: note,
+    isUnused: isUnused,
+  );
 
   @override
   String toString() => description;
@@ -894,20 +927,49 @@ final class SchemaChange {
 /// Empty when they are the same. [generated] is what the packages are
 /// generated from, when that is more than [local]: what only it has and the
 /// server has not is missed by a client all the same.
+///
+/// With [uses], what the packages do with the schema, a difference breaks a
+/// client only when one of them works with what it is in.
 List<SchemaChange> diffSnapshots(
   Snapshot local,
   PullResult pulled, {
   Snapshot? generated,
+  SchemaUses? uses,
 }) {
   final withClient = generated ?? local;
   final server = pulled.snapshot;
   final changes = <SchemaChange>[];
-  void add(String description, {required bool breaksClient}) =>
-      changes.add(SchemaChange(description, breaksClient: breaksClient));
+  // [reached] is what of the packages works with the part that changed.
+  void add(
+    String place,
+    String what, {
+    required bool breaksClient,
+    List<SchemaUse> Function(SchemaUses uses)? reached,
+    bool isHarmless = false,
+    String? note,
+  }) {
+    final found =
+        uses != null && reached != null && (breaksClient || isHarmless)
+        ? reached(uses)
+        : const <SchemaUse>[];
+    // What a package that does not fit the snapshot uses is not known.
+    final isKnown = uses != null && uses.unknown.isEmpty && reached != null;
+    changes.add(
+      SchemaChange(
+        '$place: $what',
+        breaksClient: breaksClient && (!isKnown || found.isNotEmpty),
+        place: place,
+        uses: isKnown || found.isNotEmpty ? found : null,
+        note: note,
+        isUnused: breaksClient && isKnown && found.isEmpty,
+      ),
+    );
+  }
 
   if (local.appwrite != server.appwrite) {
     add(
-      'Appwrite: ${local.appwrite} → ${server.appwrite}',
+      'Appwrite',
+      '${local.appwrite} → ${server.appwrite}',
       breaksClient: true,
     );
   }
@@ -916,8 +978,10 @@ List<SchemaChange> diffSnapshots(
     localTables.remove(id);
     // A table nothing says anything of has no client yet.
     add(
-      '$id: the table is not on the server',
+      id,
+      'the table is not on the server',
       breaksClient: withClient.tables.any((table) => table.id == id),
+      reached: (uses) => uses.ofTable(id),
     );
   }
   for (final table in server.tables) {
@@ -925,7 +989,11 @@ List<SchemaChange> diffSnapshots(
     if (known == null) {
       // The spec got a table since the snapshot was written: there is no
       // client of it yet to break.
-      add('${table.id}: the table is not in the snapshot', breaksClient: false);
+      add(
+        table.id,
+        'the table is not in the snapshot',
+        breaksClient: false,
+      );
       continue;
     }
     final before = {for (final c in known.columns) c.key: c};
@@ -934,14 +1002,18 @@ List<SchemaChange> diffSnapshots(
       // A client that does not know a column leaves it out of what it
       // creates, which the server takes unless the column is required.
       add(
-        '${table.id}.$key: on the server, not in the snapshot',
+        '${table.id}.$key',
+        'on the server, not in the snapshot',
         breaksClient: after[key]!.isRequired,
+        reached: (uses) => uses.ofCreating(table.id),
       );
     }
     for (final key in before.keys.where((k) => !after.containsKey(k))) {
       add(
-        '${table.id}.$key: in the snapshot, not on the server',
+        '${table.id}.$key',
+        'in the snapshot, not on the server',
         breaksClient: true,
+        reached: (uses) => uses.ofColumn(table.id, key),
       );
     }
     for (final key in after.keys.where(before.containsKey)) {
@@ -953,12 +1025,18 @@ List<SchemaChange> diffSnapshots(
         final current = jsonEncode(now[property]);
         if (old == current) continue;
         add(
-          '${table.id}.$key: $property $old → $current',
+          '${table.id}.$key',
+          '$property $old → $current',
           breaksClient: !columnStillFits(
             property,
             was[property],
             now[property],
           ),
+          reached: (uses) =>
+              uses.ofProperty(table.id, key, property, now[property]),
+          note: property == 'elements'
+              ? _aboutValues(was[property], now[property])
+              : null,
         );
       }
     }
@@ -974,14 +1052,16 @@ List<SchemaChange> diffSnapshots(
       // With a unique one another row with the same values is now refused,
       // which every write has a failure for.
       add(
-        '${table.id}: $index: on the server, not in the snapshot',
+        table.id,
+        '$index: on the server, not in the snapshot',
         breaksClient: false,
       );
     }
     for (final MapEntry(:key, value: index) in before.entries) {
       if (after.containsKey(key)) continue;
       add(
-        '${table.id}: $index: in the snapshot, not on the server',
+        table.id,
+        '$index: in the snapshot, not on the server',
         breaksClient: switch (index.type) {
           // A read by these columns may now find one row of several.
           IndexSchema.unique => !table.hasUniqueIndexOn(index.columns),
@@ -990,24 +1070,31 @@ List<SchemaChange> diffSnapshots(
           // The same answers, only slower.
           _ => false,
         },
+        reached: (uses) => uses.ofIndex(table.id, index, table),
+        isHarmless: index.type == IndexSchema.key,
+        note: index.type == IndexSchema.key
+            ? 'The answers are the same, only slower.'
+            : null,
       );
     }
   }
   for (final id in localTables.keys) {
-    add('$id: the table is no longer in the spec', breaksClient: false);
+    add(id, 'the table is no longer in the spec', breaksClient: false);
   }
   final localBuckets = {for (final bucket in local.buckets) bucket.id: bucket};
   for (final id in pulled.missingBuckets) {
     localBuckets.remove(id);
     add(
-      'bucket $id: not on the server',
+      'bucket $id',
+      'not on the server',
       breaksClient: withClient.buckets.any((bucket) => bucket.id == id),
+      reached: (uses) => uses.ofBucket(id),
     );
   }
   for (final bucket in server.buckets) {
     final known = localBuckets.remove(bucket.id);
     if (known == null) {
-      add('bucket ${bucket.id}: not in the snapshot', breaksClient: false);
+      add('bucket ${bucket.id}', 'not in the snapshot', breaksClient: false);
       continue;
     }
     final properties = {...known.raw.keys, ...bucket.raw.keys}.toList()..sort();
@@ -1016,17 +1103,19 @@ List<SchemaChange> diffSnapshots(
       final current = jsonEncode(bucket.raw[property]);
       if (old == current) continue;
       add(
-        'bucket ${bucket.id}: $property $old → $current',
+        'bucket ${bucket.id}',
+        '$property $old → $current',
         breaksClient: !bucketStillFits(
           property,
           known.raw[property],
           bucket.raw[property],
         ),
+        reached: (uses) => uses.ofBucket(bucket.id, property),
       );
     }
   }
   for (final id in localBuckets.keys) {
-    add('bucket $id: no longer in the spec', breaksClient: false);
+    add('bucket $id', 'no longer in the spec', breaksClient: false);
   }
   final localVectors = {
     for (final collection in local.vectors) collection.path: collection,
@@ -1034,15 +1123,18 @@ List<SchemaChange> diffSnapshots(
   for (final path in pulled.missingVectors) {
     localVectors.remove(path);
     add(
-      'vectors $path: not on the server',
+      'vectors $path',
+      'not on the server',
       breaksClient: withClient.vectors.any((one) => one.path == path),
+      reached: (uses) => uses.ofVectors(path),
     );
   }
   for (final collection in server.vectors) {
     final known = localVectors.remove(collection.path);
     if (known == null) {
       add(
-        'vectors ${collection.path}: not in the snapshot',
+        'vectors ${collection.path}',
+        'not in the snapshot',
         breaksClient: false,
       );
       continue;
@@ -1056,18 +1148,44 @@ List<SchemaChange> diffSnapshots(
       final current = jsonEncode(collection.raw[property]);
       if (old == current) continue;
       add(
-        'vectors ${collection.path}: $property $old → $current',
+        'vectors ${collection.path}',
+        '$property $old → $current',
         // A vector of another length is refused, both ways. Whether the
         // documents have permissions of their own, or the collection is
         // enabled, is the business of the server.
         breaksClient: property == 'dimension' || property == r'$id',
+        reached: (uses) => uses.ofVectors(collection.path),
       );
     }
   }
   for (final path in localVectors.keys) {
-    add('vectors $path: no longer in the spec', breaksClient: false);
+    add('vectors $path', 'no longer in the spec', breaksClient: false);
   }
   return changes;
+}
+
+/// What the change of the values of an enum from [was] to [now] means for a
+/// client that is out already.
+String? _aboutValues(Object? was, Object? now) {
+  if (was is! List<Object?> || now is! List<Object?>) return null;
+  final added = now.where((value) => !was.contains(value)).toList();
+  final removed = was.where((value) => !now.contains(value)).toList();
+  if (added.isEmpty && removed.isEmpty) {
+    return 'The same values in another order.';
+  }
+  String listed(List<Object?> values) =>
+      values.map((value) => '`$value`').join(', ');
+  final them = removed.length == 1 ? 'it' : 'them';
+  final gone =
+      'The server takes no ${listed(removed)} any more; rows with $them are '
+      'still read.';
+  return [
+    if (removed.isNotEmpty) gone,
+    if (added.isNotEmpty)
+      'A client generated before reads ${listed(added)} as an unknown value.',
+    if (added.isNotEmpty && removed.isNotEmpty)
+      'If this is a new name of a value, the rows keep the old one.',
+  ].join(' ');
 }
 
 /// The types of a column a generated model holds in the same Dart type and

@@ -378,28 +378,53 @@ environment).
 | Flag | Meaning |
 |---|---|
 | `--env <name>`, `-e` | with `environments`: only this one, or `all` (the default) |
-| `--breaking` | exit 1 only for differences marked `!` |
+| `--breaking` | exit 1 only for differences marked `!`, or when the packages can no longer be generated |
+| `--format <text\|json\|github>` | `json`: one document on stdout; `github`: the text plus annotations of GitHub Actions on the lines of the spec |
 | `--data` | as for `pull` |
 | `--from-config <path>` | compare the snapshot with the [file of the Appwrite CLI](#from-the-file-of-the-appwrite-cli), not with the server |
 
 ```text
 Environment `dev`: the server schema matches the snapshot
 Environment `prod`: the server schema differs from the snapshot:
-  ! invoices: the table is not on the server
+  ! payments: the table is not on the server
+      shop_client: client `PaymentsClient`
     orders.legacy_code: on the server, not in the snapshot
   ! orders.due_at: in the snapshot, not on the server
+      shop_client: query `orders.getOverdue` (where, orderBy), model `OrderDocument`, `createOrder`
+    orders.old_note: in the snapshot, not on the server
+      no client is affected
 ```
 
+Under a difference is what it reaches in each package. One that reaches
+nothing is not marked.
+
 `!` marks what a client generated from the snapshot may not survive on that
-server (a read that fails to decode, a write refused): a missing table,
+server (a read that fails to decode, a request refused): a missing table,
 bucket or column; a new required column; changed `required`, `array`,
 relation or incompatible type; removed default; removed enum values; smaller
 `size`/`max` or larger `min`; a missing unique or fulltext index; bucket
 changes other than loosening; a sign-in function that differs. Not marked:
 type changes within a family (`varchar`/`text`/...; `integer`/`bigint`),
 added enum values (they read as `UnknownValue`), new defaults, a missing
-plain index, an extra index. It judges the schema only, so a column the spec
-leaves out of `columns` is marked too.
+plain index, an extra index.
+
+- Lower limits and removed enum values reach writes only: the server still
+  reads, filters and updates rows with the old values.
+- `filters of the application in ...` means that only a filter written in the
+  application could name the column: search the code for
+  `<Model>Fields.<column>` before you call it harmless.
+- It judges by the spec as it is now. Builds released from an older spec may
+  still use a column: ask before it is deleted from a production server.
+- `With this schema these will not be generated` (only for the `pullFrom`
+  server): fix the named lines of the spec together with `sync`.
+- `Warning: ... does not fit the snapshot`: uses are not known, so everything
+  that may break is marked. Usually the spec is ahead: `sync` first.
+
+JSON: `{differs, breaks, servers: [{environment, error, differs, breaks,
+changes: [{place, message, breaks, note, affects: [{package, kind, name, in,
+file, line, column}]}], generation, functions, schema, settings, notes,
+outside}]}`. `affects` is null when not known. A wrong spec or a missing
+snapshot prints no document: exit 2, text on stderr.
 
 Tables and buckets of the server that the spec does not name are listed on
 stdout and never fail the command. An environment that cannot be asked (no
@@ -672,7 +697,7 @@ Handling it:
 | Code | Meaning |
 |---|---|
 | 0 | done; for `check` and `generate --check`, no difference |
-| 1 | `check`: server differs from the snapshot (with `--breaking`: a `!` difference) or from the `schema` of the spec. `pull`, `sync` without a terminal: the server differs from the `schema`. `generate --check`: packages differ from the spec. `doctor`: something is not in order |
+| 1 | `check`: server differs from the snapshot (with `--breaking`: a `!` difference, or packages that can no longer be generated) or from the `schema` of the spec. `pull`, `sync` without a terminal: the server differs from the `schema`. `generate --check`: packages differ from the spec. `doctor`: something is not in order |
 | 2 | could not do the work: spec error, no key, no snapshot, no connection, wrong server line, an environment that could not be checked, an index that failed to build, a failed function build |
 | 64 | command line not understood: unknown command or option, option of another command, no command, `--diff` without `--dry-run`/`--check` |
 | 70 | a bug in awgen (printed with a stack trace); not a spec mistake: report it as is |

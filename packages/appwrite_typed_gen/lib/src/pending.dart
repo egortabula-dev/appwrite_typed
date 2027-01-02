@@ -4,6 +4,7 @@ import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/schema_plan.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
+import 'package:appwrite_typed_gen/src/schema_uses.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
 
@@ -176,8 +177,9 @@ TableSchema _withOtherSides(
 List<SchemaChange> diffPending(
   ProjectSpec project,
   Snapshot? snapshot,
-  Snapshot server,
-) {
+  Snapshot server, {
+  SchemaUses? uses,
+}) {
   final pending = _pendingOf(project, snapshot);
   final tables = {for (final table in pending.tables) table.id};
   final buckets = {for (final bucket in pending.buckets) bucket.id};
@@ -225,11 +227,10 @@ List<SchemaChange> diffPending(
       missingTables: const [],
       missingBuckets: const [],
       missingVectors: const [],
-    )))
+    ), uses: uses))
       if (change.breaksClient)
-        SchemaChange(
+        change.describedAs(
           change.description.replaceAll('in the snapshot', 'in the schema'),
-          breaksClient: true,
         ),
   ];
 }

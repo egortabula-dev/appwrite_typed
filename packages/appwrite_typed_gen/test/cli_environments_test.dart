@@ -231,9 +231,11 @@ $tables
         'Environment `prod`: the server schema differs from the snapshot:\n'
             '    notes.legacy: on the server, not in the snapshot\n'
             '  ! notes.due: in the snapshot, not on the server\n'
+            '      notes_client: model `NoteDocument`, `createNote`, '
+            '`updateNote`\n'
             '`!` marks what a client generated from the snapshot may not '
-            'survive: a read that fails to decode, or a write the server '
-            'refuses.\n'
+            'survive: a read that fails to decode, or a request the '
+            'server refuses.\n'
             'The snapshot is the schema of `dev`. Where it is `dev` that '
             'differs, `awgen sync` regenerates the packages; another '
             'environment has to catch up with it. `awgen indexes --env <name>` '
@@ -260,6 +262,7 @@ $tables
         startsWith(
           'Environment `prod`: the server schema differs from the snapshot:\n'
           '  ! tags: the table is not on the server\n'
+          '      notes_client: client `TagsClient`\n'
           // What else differs there is still told.
           '  ! notes.note: in the snapshot, not on the server\n',
         ),
@@ -287,6 +290,176 @@ $tables
 
       prod.tables['notes'] = [_column('title')];
       expect(await awgen(['check', '--breaking']), 1);
+    });
+
+    group('with what the packages do with the schema', () {
+      const spec = '''
+tables:
+  notes:
+    columns: [title, note]
+    operations: [get, create]
+    queries:
+      getByStage:
+        doc: Reads the notes of a stage.
+        where: [stage == open]
+        orderBy: [rank]
+''';
+
+      Map<String, dynamic> stage(List<String> values) => {
+        ..._column('stage'),
+        'type': 'string',
+        'format': 'enum',
+        'elements': values,
+      };
+
+      List<Map<String, dynamic>> columns({
+        List<String> values = const ['open', 'done'],
+      }) => [
+        _column('title'),
+        _column('note'),
+        _column('rank'),
+        _column('legacy'),
+        stage(values),
+      ];
+
+      setUp(() async {
+        writeSpec(tables: spec);
+        dev.tables['notes'] = columns();
+        prod.tables['notes'] = columns();
+        expect(await awgen(['pull']), 0, reason: '$err');
+      });
+
+      test('a column no package works with is not marked', () async {
+        prod.tables['notes']!.removeWhere((c) => c['key'] == 'legacy');
+
+        expect(await awgen(['check', '--breaking']), 0);
+
+        expect(
+          '$err',
+          contains(
+            '    notes.legacy: in the snapshot, not on the server\n'
+            '      no client is affected\n',
+          ),
+        );
+      });
+
+      test('a query is named with the keys that name the column', () async {
+        prod.tables['notes']!.removeWhere((c) => c['key'] == 'rank');
+
+        expect(await awgen(['check', '--breaking']), 1);
+
+        expect(
+          '$err',
+          contains(
+            '  ! notes.rank: in the snapshot, not on the server\n'
+            '      notes_client: query `notes.getByStage` (orderBy)\n',
+          ),
+        );
+      });
+
+      test('a value of an enum that is gone stops the packages from being '
+          'generated, where the schema is pulled from', () async {
+        prod.tables['notes'] = columns(values: ['done']);
+        // The client only filters by it, which the server still takes.
+        expect(await awgen(['check', '--breaking']), 0, reason: '$err');
+        expect('$err', contains('The server takes no `open` any more'));
+        expect('$err', isNot(contains('will not be generated')));
+
+        dev.tables['notes'] = columns(values: ['done']);
+        expect(await awgen(['check', '--breaking']), 1);
+        expect(
+          '$err',
+          allOf(
+            contains('With this schema these will not be generated:'),
+            contains('appwrite_typed.yaml:14:17: notes_client: Query'),
+          ),
+        );
+      });
+
+      test('a package that does not fit the snapshot makes nothing '
+          'harmless', () async {
+        writeSpec(tables: spec.replaceFirst('[rank]', '[rang]'));
+        prod.tables['notes']!.removeWhere((c) => c['key'] == 'legacy');
+
+        expect(await awgen(['check', '--breaking']), 1);
+
+        expect(
+          '$err',
+          allOf(
+            contains('Warning: `notes_client` does not fit the snapshot'),
+            contains('  ! notes.legacy: in the snapshot'),
+          ),
+        );
+      });
+
+      test('`--format json` prints one document and nothing else', () async {
+        prod.tables['notes']!.removeWhere((c) => c['key'] == 'rank');
+
+        expect(await awgen(['check', '--format', 'json']), 1);
+
+        expect('$err', isEmpty);
+        final found = jsonDecode('$out') as Map<String, dynamic>;
+        expect(found, containsPair('breaks', true));
+        final [inDev as Map, inProd as Map] = found['servers'] as List;
+        expect(inDev, containsPair('environment', 'dev'));
+        expect(inDev, containsPair('differs', false));
+        expect(inProd['changes'], [
+          {
+            'place': 'notes.rank',
+            'message': 'notes.rank: in the snapshot, not on the server',
+            'breaks': true,
+            'note': null,
+            'affects': [
+              {
+                'package': 'notes_client',
+                'kind': 'query',
+                'name': 'notes.getByStage',
+                'in': ['orderBy'],
+                'file': p.split(p.normalize(specPath)).join('/').substring(1),
+                'line': 15,
+                'column': 19,
+              },
+            ],
+          },
+        ]);
+
+        await prod.close();
+        expect(await awgen(['check', '--format', 'json', '-e', 'prod']), 2);
+        expect(
+          ((jsonDecode('$out') as Map)['servers'] as List).single,
+          containsPair('error', startsWith('Cannot reach')),
+        );
+      });
+
+      test('`--format github` puts a difference on the line of the spec it '
+          'reaches', () async {
+        prod.tables['notes']!.removeWhere(
+          (c) => const ['rank', 'legacy'].contains(c['key']),
+        );
+
+        expect(
+          await awgen(
+            ['check', '--format', 'github'],
+            variables: {..._keys, 'GITHUB_WORKSPACE': directory.path},
+          ),
+          1,
+        );
+
+        expect('$err', contains('  ! notes.rank:'));
+        final [_, error, warning] = '$out'.trim().split('\n');
+        expect(
+          error,
+          '::error file=appwrite_typed.yaml,line=15,col=19,title=awgen '
+          'check%3A prod::notes.rank: in the snapshot, not on the '
+          'server%0Anotes_client: query `notes.getByStage` (orderBy)',
+        );
+        expect(
+          warning,
+          '::warning file=appwrite_typed.yaml,line=1,title=awgen '
+          'check%3A prod::notes.legacy: in the snapshot, not on '
+          'the server%0Ano client is affected',
+        );
+      });
     });
 
     test('of one environment leaves the others alone', () async {

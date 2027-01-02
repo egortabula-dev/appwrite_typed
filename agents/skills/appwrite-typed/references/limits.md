@@ -290,7 +290,7 @@ All need a package with `target: server` or the `appwrite_typed_server` core
 |---|---|
 | Generate from a spec and a schema snapshot | Yes: `awgen generate`, `sync` (cli.md) |
 | First spec from an existing server | Yes: `awgen init` |
-| Detect server drift in CI | Yes: `awgen check` (exit 1 on drift, `--breaking`) |
+| Detect server drift in CI | Yes: `awgen check` (exit 1 on drift, `--breaking`, `--format json` or `github`; names the queries, models and methods a change reaches) |
 | Check generated packages match the spec | Yes: `generate --check`, `--dry-run` |
 | Several servers (dev/prod) | Yes: `environments` (spec.md) |
 | One table in several packages | Yes (spec.md) |

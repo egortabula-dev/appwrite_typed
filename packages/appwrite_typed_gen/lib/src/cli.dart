@@ -4,6 +4,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:appwrite_typed_gen/src/check_report.dart';
 import 'package:appwrite_typed_gen/src/config_source.dart';
 import 'package:appwrite_typed_gen/src/delivery.dart';
 import 'package:appwrite_typed_gen/src/deploy.dart';
@@ -28,6 +29,7 @@ import 'package:appwrite_typed_gen/src/schema_apply.dart';
 import 'package:appwrite_typed_gen/src/schema_import.dart';
 import 'package:appwrite_typed_gen/src/schema_plan.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
+import 'package:appwrite_typed_gen/src/schema_uses.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
 import 'package:appwrite_typed_gen/src/settings_import.dart';
 import 'package:appwrite_typed_gen/src/settings_plan.dart';
@@ -1738,13 +1740,28 @@ final class _Check extends _SpecCommand {
           '`all`. Every one of them when left out. Only for a spec with '
           '`environments`.',
     );
-    argParser.addFlag(
-      'breaking',
-      negatable: false,
-      help:
-          'Fail only for a difference marked `!`: one a client generated '
-          'from the snapshot may not survive. The others are still printed.',
-    );
+    argParser
+      ..addFlag(
+        'breaking',
+        negatable: false,
+        help:
+            'Fail only for a difference marked `!`: one a client generated '
+            'from the snapshot may not survive, or packages that can no longer '
+            'be generated. The others are still printed.',
+      )
+      ..addOption(
+        'format',
+        allowed: [for (final format in CheckFormat.values) format.name],
+        defaultsTo: CheckFormat.text.name,
+        allowedHelp: {
+          CheckFormat.text.name: 'Lines for a person.',
+          CheckFormat.json.name: 'One JSON document on the standard output.',
+          CheckFormat.github.name:
+              'The lines, and annotations of GitHub Actions on the lines of '
+              'the spec.',
+        },
+        help: 'How to print what was found.',
+      );
   }
 
   @override
@@ -1773,15 +1790,97 @@ final class _Check extends _SpecCommand {
       'command then ends with 2 whatever the others say.\n'
       '\n'
       'A difference a client generated from the snapshot may not survive is\n'
-      'marked with `!`: a read that fails to decode, or a write the server\n'
-      'refuses. It is judged by the schema alone, so a column the spec leaves\n'
-      'out of its packages is marked too.';
+      'marked with `!`: a read that fails to decode, or a request the server\n'
+      'refuses. Under it is what it reaches in each package: queries, models,\n'
+      'methods. One that reaches none is not marked. This is read from the\n'
+      'spec as it is now: a build of the application made before may use '
+      'more.';
+
+  CheckFormat get _format =>
+      CheckFormat.values.byName(argResults!.option('format')!);
+
+  /// Where the lines for a person go: nowhere when the JSON document, which
+  /// has everything they say, is all there is on the standard output.
+  ({StringSink out, StringSink err}) get _sinks => _format == CheckFormat.json
+      ? (out: StringBuffer(), err: StringBuffer())
+      : (out: io.out, err: io.err);
+
+  /// Prints [servers] in the format asked for, when it is not the lines for
+  /// a person, and returns the exit code.
+  int _finish(List<CheckedServer> servers) {
+    final root = switch (io.environment['GITHUB_WORKSPACE']) {
+      final String workspace when workspace.isNotEmpty => workspace,
+      _ => p.current,
+    };
+    switch (_format) {
+      case CheckFormat.text:
+        break;
+      case CheckFormat.json:
+        io.out.writeln(checkJson(servers, root: root));
+      case CheckFormat.github:
+        checkAnnotations(
+          servers,
+          specPath: specPath,
+          root: root,
+        ).forEach(io.out.writeln);
+    }
+    if (servers.any((server) => server.error != null)) return exitFailed;
+    final isFailed = argResults!.flag('breaking')
+        ? servers.any((server) => server.breaks)
+        : servers.any((server) => server.differs);
+    return isFailed ? exitDiffers : 0;
+  }
+
+  /// What the packages of [spec] do with [generated], what they are
+  /// generated from. Warns of the packages that do not fit it.
+  SchemaUses _usesOf(ProjectSpec spec, Snapshot generated) {
+    final uses = SchemaUses.of(spec, generated);
+    for (final MapEntry(key: package, value: error) in uses.unknown.entries) {
+      io.err.writeln(
+        'Warning: `$package` does not fit the snapshot, so what it uses is not '
+        'known, and every difference that may break it is marked: '
+        '${error.message}',
+      );
+    }
+    return uses;
+  }
+
+  /// What stops the packages of [spec], generated from [generated] until
+  /// now, once the schema [found] is pulled.
+  List<(String, Problem)> _generationWith(
+    ProjectSpec spec, {
+    required Snapshot generated,
+    required Snapshot found,
+  }) {
+    final next = withPending(spec, found);
+    return _hasAll(spec, next)
+        ? newGenerationProblems(spec, before: generated, after: next)
+        : const [];
+  }
+
+  void _tellGeneration(StringSink err, List<(String, Problem)> generation) {
+    if (generation.isEmpty) return;
+    err
+      ..writeln('With this schema these will not be generated:')
+      ..writeln(
+        renderProblems([
+          for (final (package, problem) in generation)
+            Problem(
+              '$package: ${problem.message}',
+              span: problem.span,
+              hint: problem.hint,
+            ),
+        ]),
+      );
+  }
 
   @override
   Future<int> run() async {
     final config = configPath(without: const ['data', 'env']);
     final spec = readSpec();
     if (config != null) return _config(spec, config);
+    final (:out, :err) = _sinks;
+    final servers = <CheckedServer>[];
     final declared = spec.schema;
     final checked = checkedEnvironmentsOf(
       spec,
@@ -1802,7 +1901,7 @@ final class _Check extends _SpecCommand {
         'no function to deploy and no provider that signs in through the '
         'function.',
       );
-      return 0;
+      return _finish(servers);
     }
     // Values only the process has: a secret left out of CI is not checked.
     final values = {
@@ -1810,7 +1909,7 @@ final class _Check extends _SpecCommand {
         for (final variable in function.env)
           variable.key: ?io.environment[variable.key],
     };
-    final root = p.dirname(p.absolute(specPath));
+    final directory = p.dirname(p.absolute(specPath));
     // What is wrong with the files is wrong once, not once for every
     // server.
     final pulled = snapshotOf(spec);
@@ -1822,15 +1921,14 @@ final class _Check extends _SpecCommand {
     final snapshot = hasSchema(spec)
         ? pulled ?? Snapshot(appwrite: spec.appwrite, tables: const [])
         : null;
-    var differs = false;
-    var differsFromSnapshot = false;
-    var breaks = false;
-    var failed = false;
+    final generated = snapshot == null ? null : withPending(spec, snapshot);
+    final uses = generated == null ? null : _usesOf(spec, generated);
     for (final environment in checked) {
       final List<SchemaChange> schema;
       final List<String> function;
       final List<SchemaStep> ahead;
       final SettingsPlan? project;
+      var generation = const <(String, Problem)>[];
       try {
         if (snapshot == null) {
           schema = const [];
@@ -1844,10 +1942,19 @@ final class _Check extends _SpecCommand {
             ...diffSnapshots(
               snapshot,
               found,
-              generated: withPending(spec, snapshot),
+              generated: generated,
+              uses: uses,
             ),
-            ...diffPending(spec, snapshot, found.snapshot),
+            ...diffPending(spec, snapshot, found.snapshot, uses: uses),
           ];
+          // Only the schema of this one is ever pulled.
+          if (environment.name == spec.pullFrom && schema.isNotEmpty) {
+            generation = _generationWith(
+              spec,
+              generated: generated!,
+              found: found.snapshot,
+            );
+          }
         }
         ahead = declared == null
             ? const []
@@ -1867,7 +1974,7 @@ final class _Check extends _SpecCommand {
           for (final own in deployed)
             ...(await planFunction(
               own,
-              directory: p.join(root, own.package!.directory),
+              directory: p.join(directory, own.package!.directory),
               values: values,
               database: environment.database,
               server: functionServerFor(environment),
@@ -1877,8 +1984,11 @@ final class _Check extends _SpecCommand {
       } on GenerationException catch (error) {
         // One server that cannot be asked does not hide what the others
         // say; a run with a single one fails as any command does.
-        if (checked.length == 1) rethrow;
-        failed = true;
+        // The other formats have a place for it.
+        if (checked.length == 1 && _format == CheckFormat.text) rethrow;
+        servers.add(
+          CheckedServer(name: environment.name, error: error.message),
+        );
         io.err.writeln(
           [
             '${environment.label}could not be checked: ${error.message}',
@@ -1887,35 +1997,51 @@ final class _Check extends _SpecCommand {
         );
         continue;
       }
-      if (hasSchema(spec)) {
-        final outside = await outsideOf(spec, sourceFor(environment));
-        for (final (what, ids) in [
-          ('tables', outside.tables),
-          ('buckets', outside.buckets),
-        ]) {
-          if (ids.isEmpty) continue;
-          io.out.writeln(
-            _sentence(
-              environment,
-              '$what of the server that are not in the spec: '
-              '${ids.join(', ')}',
-            ),
-          );
-        }
+      final outside = hasSchema(spec)
+          ? await outsideOf(spec, sourceFor(environment))
+          : (tables: const <String>[], buckets: const <String>[]);
+      servers.add(
+        CheckedServer(
+          name: environment.name,
+          outside: outside,
+          notes: project?.notes ?? const [],
+          changes: schema,
+          generation: generation,
+          functions: function,
+          schema: [
+            for (final step in ahead) (place: step.place, drift: step.drift),
+          ],
+          settings: [
+            for (final step in project?.steps ?? const <SettingsStep>[])
+              (place: step.place, drift: step.drift),
+          ],
+        ),
+      );
+      for (final (what, ids) in [
+        ('tables', outside.tables),
+        ('buckets', outside.buckets),
+      ]) {
+        if (ids.isEmpty) continue;
+        out.writeln(
+          _sentence(
+            environment,
+            '$what of the server that are not in the spec: '
+            '${ids.join(', ')}',
+          ),
+        );
       }
       if (hasServer && schema.isEmpty && function.isEmpty) {
-        io.out.writeln(
+        out.writeln(
           _sentence(environment, 'the server schema matches the snapshot'),
         );
       }
       if (declared != null) {
         if (ahead.isEmpty) {
-          io.out.writeln(
+          out.writeln(
             _sentence(environment, 'the server is what the schema says'),
           );
         } else {
-          differs = true;
-          io.err
+          err
             ..writeln(
               _sentence(environment, 'the server is not what the schema says:'),
             )
@@ -1930,15 +2056,14 @@ final class _Check extends _SpecCommand {
       }
       if (project case (:final steps, :final notes)) {
         for (final note in notes) {
-          io.out.writeln(_sentence(environment, note));
+          out.writeln(_sentence(environment, note));
         }
         if (steps.isEmpty) {
-          io.out.writeln(
+          out.writeln(
             _sentence(environment, 'the project is set up as the spec says'),
           );
         } else {
-          differs = true;
-          io.err
+          err
             ..writeln(
               _sentence(
                 environment,
@@ -1952,15 +2077,7 @@ final class _Check extends _SpecCommand {
         }
       }
       if (schema.isEmpty && function.isEmpty) continue;
-      differs = true;
-      differsFromSnapshot = true;
-      // A function that is not what the spec needs is one sign-in fails
-      // with.
-      breaks =
-          breaks ||
-          function.isNotEmpty ||
-          schema.any((change) => change.breaksClient);
-      io.err
+      err
         ..writeln(
           _sentence(
             environment,
@@ -1968,20 +2085,26 @@ final class _Check extends _SpecCommand {
           ),
         )
         ..writeAll([
-          for (final change in schema)
-            '  ${change.breaksClient ? '!' : ' '} $change\n',
+          for (final change in schema) describeChange(change),
           for (final difference in function) '  ! $difference\n',
         ]);
+      _tellGeneration(err, generation);
     }
-    if (differsFromSnapshot) {
-      if (breaks) {
-        io.err.writeln(
+    if (servers.any(
+      (server) => server.changes.isNotEmpty || server.functions.isNotEmpty,
+    )) {
+      if (servers.any(
+        (server) =>
+            server.functions.isNotEmpty ||
+            server.changes.any((change) => change.breaksClient),
+      )) {
+        err.writeln(
           '`!` marks what a client generated from the snapshot may not '
-          'survive: a read that fails to decode, or a write the server '
+          'survive: a read that fails to decode, or a request the server '
           'refuses.',
         );
       }
-      io.err.writeln(switch (spec.pullFrom) {
+      err.writeln(switch (spec.pullFrom) {
         null =>
           'Run `awgen sync` to regenerate the package, or '
               '`awgen deploy` when it is the function that differs.',
@@ -1993,19 +2116,34 @@ final class _Check extends _SpecCommand {
               'need, `awgen deploy --env <name>` is for the function.',
       });
     }
-    if (failed) return exitFailed;
-    return (argResults!.flag('breaking') ? breaks : differs) ? exitDiffers : 0;
+    return _finish(servers);
   }
+
+  /// Whether [snapshot] has every part of the schema the packages of [spec]
+  /// name: without one of them nothing is pulled.
+  bool _hasAll(ProjectSpec spec, Snapshot snapshot) =>
+      spec.tableIds.every(
+        (id) => snapshot.tables.any((table) => table.id == id),
+      ) &&
+      spec.bucketIds.every(
+        (id) => snapshot.buckets.any((bucket) => bucket.id == id),
+      ) &&
+      spec.vectorCollections.every(
+        (one) => snapshot.vectors.any(
+          (known) => known.path == '${one.database}/${one.id}',
+        ),
+      );
 
   /// Compares the snapshot of [spec] with the file of the Appwrite CLI at
   /// [path].
   Future<int> _config(ProjectSpec spec, String path) async {
+    final (:out, :err) = _sinks;
     if (!hasSchema(spec)) {
-      io.out.writeln(
+      out.writeln(
         'Nothing to compare with $path: the spec has no tables and no '
         'buckets.',
       );
-      return 0;
+      return _finish(const []);
     }
     final own = snapshotOf(spec);
     if (needsSnapshot(spec, own)) {
@@ -2036,26 +2174,45 @@ final class _Check extends _SpecCommand {
       missingBuckets: pulled.missingBuckets,
       missingVectors: const <String>[],
     );
+    final generated = withPending(spec, snapshot);
+    final uses = _usesOf(spec, generated);
     final changes = [
-      ...diffSnapshots(
-        comparableWith(found.snapshot, snapshot),
-        found,
-        generated: withPending(spec, snapshot),
-      ),
-      ...diffPending(spec, snapshot, found.snapshot),
+      for (final change in [
+        ...diffSnapshots(
+          comparableWith(found.snapshot, snapshot),
+          found,
+          generated: generated,
+          uses: uses,
+        ),
+        ...diffPending(spec, snapshot, found.snapshot, uses: uses),
+      ])
+        change.describedAs(
+          change.description.replaceAll('on the server', 'in the file'),
+        ),
     ];
+    final generation = changes.isEmpty
+        ? const <(String, Problem)>[]
+        : _generationWith(spec, generated: generated, found: found.snapshot);
     final outside = await outsideOf(spec, source);
+    final servers = [
+      CheckedServer(
+        name: null,
+        changes: changes,
+        generation: generation,
+        outside: outside,
+      ),
+    ];
     for (final (what, ids) in [
       ('tables', outside.tables),
       ('buckets', outside.buckets),
     ]) {
       if (ids.isEmpty) continue;
-      io.out.writeln(
+      out.writeln(
         'Also in $path, and not in the spec: $what ${ids.join(', ')}',
       );
     }
-    if (changes.isEmpty) io.out.writeln('The snapshot matches $path');
-    io.out.writeln(
+    if (changes.isEmpty) out.writeln('The snapshot matches $path');
+    out.writeln(
       'Not checked, for that takes the server: ${[
         'which Appwrite it runs',
         'whether every row has a value in the required columns',
@@ -2065,28 +2222,26 @@ final class _Check extends _SpecCommand {
         if (hasFunction) 'the functions',
       ].join(', ')}.',
     );
-    if (changes.isEmpty) return 0;
+    if (changes.isEmpty) return _finish(servers);
     final breaks = changes.any((change) => change.breaksClient);
-    io.err
+    err
       ..writeln('$path differs from the snapshot:')
       ..writeAll([
-        for (final change in changes)
-          '  ${change.breaksClient ? '!' : ' '} '
-              '${change.description.replaceAll('on the server', 'in the file')}'
-              '\n',
+        for (final change in changes) describeChange(change),
       ]);
+    _tellGeneration(err, generation);
     if (breaks) {
-      io.err.writeln(
+      err.writeln(
         '`!` marks what a client generated from the snapshot may not survive '
         'once the server is what the file says.',
       );
     }
-    io.err.writeln(
+    err.writeln(
       why ??
           'Run `awgen sync --from-config $path` to regenerate the packages, '
               'or `appwrite pull tables` when it is the file that is behind.',
     );
-    return !argResults!.flag('breaking') || breaks ? exitDiffers : 0;
+    return _finish(servers);
   }
 
   /// What `apply` would change on the server of [environment].

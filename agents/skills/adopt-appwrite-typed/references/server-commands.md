@@ -357,7 +357,9 @@ project.` *(seen)*. They can also come from the variables `APPWRITE_ENDPOINT`,
 environment (`APPWRITE_API_KEY_DEV`, `APPWRITE_API_KEY_PROD`) and run
 `check`: it exits 1 when any environment differs and 2 when one could not be
 asked. Where the environments differ harmlessly all the time, use
-`check --breaking`, which exits 1 only for a difference marked `!`.
+`check --breaking`, which exits 1 only for what breaks a generated client or
+the generation. In GitHub Actions add `--format github`: each difference then
+shows on the line of the spec it reaches.
 
 A step looks like this (GitHub Actions syntax; adapt to the CI the repository
 already uses, and keep the same command):
