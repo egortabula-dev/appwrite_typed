@@ -42,7 +42,7 @@ appwrite_typed.yaml ──┐
                       ├─ awgen generate ─► packages/<name>/lib/**   (never edit)
 schema.snapshot.json ─┘                    packages/<name>/pubspec.yaml (yours, kept)
         ▲                                  packages/<name>/test/      (yours, kept)
-        └─ awgen pull (API key, user's yes)
+        └─ awgen pull (API key, user's yes; or --from-config, no key)
 ```
 
 - **Change the spec, not the output.** `generate` deletes and rewrites `lib/`
