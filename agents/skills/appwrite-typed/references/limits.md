@@ -211,7 +211,8 @@ Flutter `AuthClient` covers 60 of the 62 Account methods of self-hosted 2.8
 | Can I ... | Answer |
 |---|---|
 | Upload, list, read, download, view, preview, update, delete files | Yes: all 8 client methods via the bucket client (storage.md) |
-| Virtual folders on upload | Yes: `folder` parameter of `upload`; read back as `PostImageFile.folder` |
+| Virtual folders | Yes: `folder` parameter of `upload`, filters `PostImageFields.folder.equal` and `.within`, typed names with `folders` in the spec (storage.md) |
+| List the folders of a bucket, move a file to another folder | **No**: the server has no such calls |
 | Typed file ids in table columns | Yes: `files` in the spec |
 | Direct file URLs | Yes (storage.md) |
 | Create or configure buckets | Server only: `ProjectBuckets`. Not from Flutter |

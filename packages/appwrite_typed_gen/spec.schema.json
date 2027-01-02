@@ -2132,6 +2132,16 @@
                           "description": "What the function does with the files of the bucket. Each gives the key of the function its scopes: reads `files.read`, writes `files.write`, tokens `tokens.read` and `tokens.write`.",
                           "minItems": 1
                         },
+                        "folders": {
+                          "type": "array",
+                          "minItems": 1,
+                          "uniqueItems": true,
+                          "items": {
+                            "type": "string",
+                            "pattern": "^[^/]+(/[^/]+)*/?$"
+                          },
+                          "description": "The virtual folders the application keeps files in, such as `covers` or `covers/drafts`. They give the type PostImageFolder with a constant for each, which uploadPostImage and the filter PostImageFields.folder then take instead of text. Folders of the server that are not here are still read."
+                        },
                         "permissions": {
                           "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",
                           "oneOf": [
@@ -6270,6 +6280,16 @@
               ]
             },
             "description": "The operations the client offers. Defaults to upload, get, list, delete and download. watch adds realtime streams of file events and makes the client take a Realtime; a package with `target: server` has no watch. tokens, only with `target: server`, adds the file tokens and makes the client take a Tokens. The direct links (viewUrl, downloadUrl, previewUrl) are always generated."
+          },
+          "folders": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[^/]+(/[^/]+)*/?$"
+            },
+            "description": "The virtual folders the application keeps files in, such as `covers` or `covers/drafts`. They give the type PostImageFolder with a constant for each, which uploadPostImage and the filter PostImageFields.folder then take instead of text. Folders of the server that are not here are still read."
           },
           "permissions": {
             "description": "The permissions the client gives to every file it uploads, in the same form as for a table. Needs file security on the bucket.",

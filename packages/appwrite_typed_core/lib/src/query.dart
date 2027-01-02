@@ -526,6 +526,31 @@ final class IdColumn<R, I extends Object> extends Column<R, I> {
   const IdColumn() : super(r'$id');
 }
 
+/// The virtual folder of a file, as text or as the folder type [F] the spec
+/// gives the bucket.
+///
+/// The server keeps a folder with a slash at the end and compares it as
+/// text. A folder may be given here without the slash: it is added. The
+/// empty one is the root of the bucket.
+final class FolderColumn<R, F extends String> extends Column<R, F> {
+  /// Creates a reference to the column stored under [key].
+  const FolderColumn(super.key);
+
+  @override
+  String encode(F value) =>
+      value.isEmpty || value.endsWith('/') ? value : '$value/';
+
+  /// Files in [folder] and in every folder inside it, at any depth. The
+  /// root matches every file.
+  ///
+  /// To leave out the folders inside, use [equal].
+  ColumnFilter<R> within(F folder) => ColumnFilter._(
+    folder.isEmpty
+        ? null
+        : (p) => WireQuery.startsWith('$p$key', encode(folder)),
+  );
+}
+
 /// An array column holding elements of [V].
 final class ListColumn<R, V extends Object> {
   /// Creates a reference to the column stored under [key].

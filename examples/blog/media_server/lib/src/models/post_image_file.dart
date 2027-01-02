@@ -26,6 +26,9 @@ abstract final class PostImageFields {
   /// The file name.
   static const name = StringColumn<PostImageFile>('name');
 
+  /// The virtual folder of the file.
+  static const folder = FolderColumn<PostImageFile, String>('folder');
+
   /// The MIME type the server detected.
   static const mimeType = StringColumn<PostImageFile>('mimeType');
 

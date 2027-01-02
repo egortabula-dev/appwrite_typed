@@ -339,6 +339,8 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
     final files = {
       'lib/src/models/${bucket.file}_id.dart': bucket.emitId(),
       'lib/src/models/${bucket.file}_file.dart': bucket.emitFile(package),
+      if (bucket.hasFolders)
+        'lib/src/models/${bucket.file}_folder.dart': bucket.emitFolder(),
       'lib/src/${snake(bucket.client)}.dart': observe(
         bucket.emitClient(package),
         clients: {

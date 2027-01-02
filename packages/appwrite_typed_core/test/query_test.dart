@@ -411,4 +411,34 @@ void main() {
       );
     });
   });
+
+  group('a folder of a file', () {
+    const folder = FolderColumn<Object, String>('folder');
+    List<String> queries(Filter<Object> filter) => filterQueries([filter]);
+
+    test('is compared as the server keeps it, with a slash at the end', () {
+      expect(queries(folder.equal('covers')), [
+        WireQuery.equal('folder', 'covers/'),
+      ]);
+      expect(queries(folder.equal('covers/')), [
+        WireQuery.equal('folder', 'covers/'),
+      ]);
+      expect(queries(folder.isIn(['covers', ''])), [
+        WireQuery.equal('folder', ['covers/', '']),
+      ]);
+      expect(folder.equal('covers').matches({'folder': 'covers/'}), isTrue);
+      expect(folder.equal('').matches({'folder': 'covers/'}), isFalse);
+    });
+
+    test('matches with the folders inside it, and not with one whose name '
+        'only starts the same', () {
+      expect(queries(folder.within('covers')), [
+        WireQuery.startsWith('folder', 'covers/'),
+      ]);
+    });
+
+    test('the root with the folders inside it is every file', () {
+      expect(queries(folder.within('')), isEmpty);
+    });
+  });
 }

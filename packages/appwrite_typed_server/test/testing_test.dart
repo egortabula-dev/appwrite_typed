@@ -451,6 +451,13 @@ void main() {
 
     expect(made.sizeOriginal, 6);
     expect(made.mimeType, 'text/plain');
+    final inFolder = await storage.createFile(
+      bucketId: 'other',
+      fileId: 'f1',
+      file: file,
+      folder: 'covers',
+    );
+    expect(inFolder.folder, 'covers/');
     await expectLater(
       storage.createFile(bucketId: 'docs', fileId: 'f2', file: file),
       _fails(409, 'storage_file_already_exists'),
