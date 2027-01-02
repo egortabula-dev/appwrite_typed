@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.4.0](https://github.com/egortabula-dev/appwrite_typed/compare/v3.3.0...v3.4.0) (2027-01-02)
+
+
+### Features
+
+* **core:** let LineObserver keep expected failures out of the error log ([7e13cd6](https://github.com/egortabula-dev/appwrite_typed/commit/7e13cd66ee376ddcd65fae4bd0f3d941a1b52e55))
+* **gen:** a list of a struct can be required ([8ca1b6b](https://github.com/egortabula-dev/appwrite_typed/commit/8ca1b6bddb9eb1197e8c8f8c1d595bb30dff4540))
+* **gen:** create a row together with its new related rows ([40b0d97](https://github.com/egortabula-dev/appwrite_typed/commit/40b0d9793f43d941657fd4e9abbb124d14476bf2))
+* **gen:** describe functions once, next to the packages that call them ([51fe1f0](https://github.com/egortabula-dev/appwrite_typed/commit/51fe1f03bd5b21362da81993aecd229a44af8bea))
+* **gen:** generate from the schema what the snapshot does not have yet ([738ddc8](https://github.com/egortabula-dev/appwrite_typed/commit/738ddc8e64023ca986b460cf04b2c8d7d5331a8b))
+
+
+### Bug Fixes
+
+* **gen:** an own enum with @MappableEnum builds ([eee19ea](https://github.com/egortabula-dev/appwrite_typed/commit/eee19ea3cb172c2c975d8c7f763317c8bbd71bde))
+
 ## [3.3.0](https://github.com/egortabula-dev/appwrite_typed/compare/v3.2.0...v3.3.0) (2027-01-02)
 
 
