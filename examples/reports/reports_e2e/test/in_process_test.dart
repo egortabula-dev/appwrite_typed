@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:appwrite_typed/testing.dart';
+import 'package:appwrite_typed_server/testing.dart';
 import 'package:dart_appwrite/dart_appwrite.dart' as sdk;
 import 'package:dart_appwrite/models.dart' as models;
 import 'package:flutter_test/flutter_test.dart';
@@ -22,28 +23,20 @@ function.ReportsClients _clients(function.RouteRequest request) =>
       users: _NoUsers(),
       functions: _NoFunctions(),
       videos: sdk.Videos(sdk.Client()),
-      databaseId: 'in-process',
+      databaseId: _memory.databaseId,
     );
 
-final _memory = MemoryTablesDB();
+final _memory = FakeTablesDB();
 
 /// The users of a project that has none.
-final class _NoUsers implements sdk.Users {
+final class _NoUsers with FakeService implements sdk.Users {
   @override
   Future<models.User> get({required String userId}) async =>
-      throw sdk.AppwriteException('User not found', 404, 'user_not_found');
-
-  @override
-  Object? noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('${invocation.memberName}');
+      throw appwriteError(404, 'user_not_found');
 }
 
 /// Functions the routes never call.
-final class _NoFunctions implements sdk.Functions {
-  @override
-  Object? noSuchMethod(Invocation invocation) =>
-      throw UnimplementedError('${invocation.memberName}');
-}
+final class _NoFunctions with FakeService implements sdk.Functions {}
 
 /// Routes whose `getTags` is not written yet.
 final class _Unfinished extends ReportsRoutesImpl {

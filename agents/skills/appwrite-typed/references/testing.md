@@ -21,6 +21,7 @@ or a live test.
 - [Test without a network: NoConnection and TimedOut](#test-without-a-network-noconnection-and-timedout)
 - [Test the kept account offline](#test-the-kept-account-offline)
 - [Test function clients without a server: FakeFunctions](#test-function-clients-without-a-server-fakefunctions)
+- [Server packages: FakeTablesDB and FakeStorage](#server-packages-faketablesdb-and-fakestorage)
 - [Live tests against a real server](#live-tests-against-a-real-server)
 - [Not supported / limits](#not-supported--limits)
 - [See also](#see-also)
@@ -227,7 +228,8 @@ void main() {
   with `any(named: 'where')` (register `<List<Filter<PostDocument>>>[]` as a
   fallback) unless the filter is what the test is about.
 - Server packages (`dart_appwrite`) are mocked the same way with
-  `package:test`.
+  `package:test`, or run on rows in memory: see
+  [FakeTablesDB](#server-packages-faketablesdb-and-fakestorage).
 
 Testing the generated client itself against a mocked SDK (`TablesDB`) is
 also possible (see `examples/leads/leads_client/test/leads_client_test.dart`),
@@ -497,6 +499,61 @@ final functions = FakeFunctions({
 
 Testing the function package itself with `FunctionTester` is in [functions.md](functions.md).
 
+## Server packages: FakeTablesDB and FakeStorage
+
+`package:appwrite_typed_server/testing.dart` has the services of
+`dart_appwrite` that keep everything in memory. Clients with `target: server`,
+the clients of a generated function and `TransactionsClient` run on them
+unchanged, so prefer them to a mock per call or a fake written by hand:
+
+```dart
+import 'package:appwrite_typed_server/testing.dart';
+
+final tables = FakeTablesDB()
+  ..seed('products', [
+    {r'$id': 'p1', 'title': 'Tea', 'sku': 'tea', 'price': 10},   // column keys
+  ]);
+final products = ProductsClient(
+  tablesDB: tables,
+  databaseId: tables.databaseId,
+);
+
+await products.incrementProduct(
+  productId: const ProductId('p1'),
+  column: ProductFields.stock,
+).run();
+expect(tables.row('products', 'p1')!['stock'], 1);
+
+tables.failWith(noConnectionError(), method: 'listRows');        // next call fails
+tables.failWith(appwriteError(503, 'general_server_error'), times: 2);
+expect(tables.calls.map((call) => call.method), contains('incrementRowColumn'));
+```
+
+- **Imitated** (as Appwrite 2.8.2 answers): get, list, create, update, upsert
+  and delete of one row and of many; filters, sorting, limit, offset, cursors,
+  `select`; operators; counters with their limits; transactions, all or
+  nothing, with `transaction_conflict` when a row was changed from outside;
+  404 of a missing row, 409 of a taken id.
+- **Not imitated, and not reported either**: the schema. Types, lengths,
+  required columns, unique indexes, permissions are not checked; column
+  defaults are not filled in (a model that requires the column then fails to
+  map: seed it); a relationship reads back as it was written, so seed it
+  nested when the query reads columns of the related row.
+- **Refused with `UnsupportedError`**: search, `regex`, geometry, vectors,
+  filters by a related column, random order, aggregates and joins
+  (`createQuery`). Answer them in the test:
+  `tables.stub('createQuery', (call) async => models.RowList(...))`.
+- `FakeTablesDB(now: () => clock)` sets the dates of the rows.
+  `rows(tableId)`, `row(tableId, rowId)` and `clear()` look at and empty it.
+- `FakeStorage()` does the same for buckets: `seed(bucketId, fileId, bytes,
+  name:)`, `files(bucketId)`, `bytes(bucketId, fileId)`; previews through
+  `stub('getFilePreview', ...)`.
+- Any other service: `final class FakeUsers with FakeService implements Users
+  {}` plus `stub(method, answer)`. A method overridden in the class calls
+  `received(method, arguments)` first, or `calls` and `failWith` miss it.
+
+Whole example: `examples/catalog/products_server/test/fake_tables_test.dart`.
+
 ## Live tests against a real server
 
 Behaviour that depends on the server (permissions, indexes, query semantics,
@@ -578,8 +635,8 @@ Mark slow suites with `@Timeout(Duration(minutes: 3))` before `library;`.
 
 ## Not supported / limits
 
-- **No in-memory client** that stores and filters rows: mock the generated
-  client.
+- **No in-memory client for Flutter packages** that stores and filters rows:
+  mock the generated client. Server packages have `FakeTablesDB`.
 - **No generated tests** for the client; write them by hand.
 - **No builders for aggregate results**, payloads or failures: construct them
   directly (all have public constructors).
@@ -588,8 +645,8 @@ Mark slow suites with `@Timeout(Duration(minutes: 3))` before `library;`.
 - `AuthUser`, `StoredFile` and sessions are not equal by content: compare
   the same instance.
 - `FakeFunctions` implements the Flutter SDK's `Functions` only; for a server
-  function client, mock the generated client or the `dart_appwrite`
-  `Functions` service.
+  function client, mock the generated client, or give it a class
+  `with FakeService implements Functions`.
 - A mocked client skips the observer, timeouts and retries: test those on a
   real client (offline host, local silent server) or live.
 
