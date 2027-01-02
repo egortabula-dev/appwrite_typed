@@ -15,12 +15,7 @@ class OrderUpdatePayloadMapper extends ClassMapperBase<OrderUpdatePayload> {
   static OrderUpdatePayloadMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = OrderUpdatePayloadMapper._());
-      MapperContainer.globals.useAll([
-        OptionMapper(),
-        EnumValueMapper(),
-        ServerEnumMapper<OrderService>(OrderService.values),
-        ServerEnumMapper<OrderStatus>(OrderStatus.values),
-      ]);
+      MapperContainer.globals.useAll([OptionMapper(), EnumValueMapper()]);
     }
     return _instance!;
   }
@@ -55,6 +50,7 @@ class OrderUpdatePayloadMapper extends ClassMapperBase<OrderUpdatePayload> {
     _$status,
     opt: true,
     def: const Option.none(),
+    hook: OwnEnumHook(OrderStatus.values, OrderStatusValues.valueOf),
   );
   static Option<bool> _$isPaid(OrderUpdatePayload v) => v.isPaid;
   static const Field<OrderUpdatePayload, Option<bool>> _f$isPaid = Field(
@@ -72,6 +68,7 @@ class OrderUpdatePayloadMapper extends ClassMapperBase<OrderUpdatePayload> {
     _$services,
     opt: true,
     def: const Option.none(),
+    hook: OwnEnumHook(OrderService.values, OrderServiceValues.valueOf),
   );
   static Option<List<String>> _$tags(OrderUpdatePayload v) => v.tags;
   static const Field<OrderUpdatePayload, Option<List<String>>> _f$tags = Field(

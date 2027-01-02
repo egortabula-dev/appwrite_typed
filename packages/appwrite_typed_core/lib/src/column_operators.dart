@@ -388,13 +388,6 @@ final class StringOperators<R> {
       : _ok(key, WireOperator.stringReplace(search, replacement));
 }
 
-Object _element<V extends Object>(String key, V value) =>
-    ListColumn<Never, V>(key).encode(value);
-
-List<Object> _elements<V extends Object>(String key, List<V> values) => [
-  for (final value in values) _element(key, value),
-];
-
 /// An operator of [values], unless one of them is a number that is not
 /// finite: JSON has no form for it.
 ColumnOperator<R> _finiteOr<R>(
@@ -421,31 +414,38 @@ ColumnOperator<R> _listed<R>(
 @immutable
 base class ArrayOperators<R, V extends Object> {
   /// Creates the operators of the column stored under [key].
-  const ArrayOperators(this.key);
+  ///
+  /// The second argument converts an element to its value on the server,
+  /// for an enum the application declares itself.
+  const ArrayOperators(this.key, [this._toValue]);
 
   /// The column key on the server.
   final String key;
+
+  final Object Function(V value)? _toValue;
+
+  Object _element(V value) => ListColumn<R, V>(key, _toValue).encode(value);
+
+  List<Object> _elements(List<V> values) => values.map(_element).toList();
 
   /// Adds [values] to the end.
   ///
   /// An empty [values] fails the call with [OperatorEmptyValues] and sends
   /// nothing, the payload included: leave the operator out instead.
   ColumnOperator<R> append(List<V> values) =>
-      _listed(key, _elements(key, values), WireOperator.arrayAppend);
+      _listed(key, _elements(values), WireOperator.arrayAppend);
 
   /// Adds [values] to the start.
   ColumnOperator<R> prepend(List<V> values) =>
-      _listed(key, _elements(key, values), WireOperator.arrayPrepend);
+      _listed(key, _elements(values), WireOperator.arrayPrepend);
 
   /// Puts [value] at [index], moving the elements from there on. Fails with
   /// the rejection of the call when [index] is past the end of the array.
   ColumnOperator<R> insert(int index, V value) => index < 0
       ? _bad(OperatorNegativeIndex(key))
-      : _finiteOr(
-          key,
-          [value],
-          () => _ok(key, WireOperator.arrayInsert(index, _element(key, value))),
-        );
+      : _finiteOr(key, [
+          value,
+        ], () => _ok(key, WireOperator.arrayInsert(index, _element(value))));
 
   /// Leaves one of each equal element. The order of the elements is not
   /// kept: the server may sort them.
@@ -460,21 +460,21 @@ base class ArrayOperators<R, V extends Object> {
 /// does not find a date in it by its value.
 final class ListOperators<R, V extends Object> extends ArrayOperators<R, V> {
   /// Creates the operators of the column stored under [key].
-  const ListOperators(super.key);
+  const ListOperators(super.key, [super._toValue]);
 
   /// Removes every element equal to [value]. A value the array does not
   /// hold changes nothing.
   ColumnOperator<R> remove(V value) => _finiteOr(key, [
     value,
-  ], () => _ok(key, WireOperator.arrayRemove(_element(key, value))));
+  ], () => _ok(key, WireOperator.arrayRemove(_element(value))));
 
   /// Keeps only the elements that [values] holds too.
   ColumnOperator<R> intersect(List<V> values) =>
-      _listed(key, _elements(key, values), WireOperator.arrayIntersect);
+      _listed(key, _elements(values), WireOperator.arrayIntersect);
 
   /// Removes the elements that [values] holds.
   ColumnOperator<R> diff(List<V> values) =>
-      _listed(key, _elements(key, values), WireOperator.arrayDiff);
+      _listed(key, _elements(values), WireOperator.arrayDiff);
 
   /// Keeps only the elements that meet [condition].
   ColumnOperator<R> filter(ArrayCondition<V> condition) => _finiteOr(
@@ -484,7 +484,7 @@ final class ListOperators<R, V extends Object> extends ArrayOperators<R, V> {
       key,
       WireOperator.arrayFilter(
         condition._condition,
-        condition._value.map((value) => _element(key, value)).toNullable(),
+        condition._value.map((value) => _element(value)).toNullable(),
       ),
     ),
   );

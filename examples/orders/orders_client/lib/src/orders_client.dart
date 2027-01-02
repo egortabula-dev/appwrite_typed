@@ -526,7 +526,7 @@ class OrdersClient {
       _getOrders(
             where: [
               OrderFields.services.contains(OrderService.express),
-              OrderFields.services.notContains(OrderService.giftWrap),
+              OrderFields.services.notContains(OrderService.wrapping),
             ],
             limit: limit,
             offset: offset,

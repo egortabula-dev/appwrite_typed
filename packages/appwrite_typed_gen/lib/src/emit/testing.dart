@@ -183,7 +183,7 @@ String _fallbacks({
   final enums = <String, String>{
     for (final table in tables)
       for (final column in table.enums)
-        if (has(snake(column.enumName)))
+        if (has(column.enumFile))
           column.enumName: column.enumConstantOf(column.schema.elements.first),
   };
   final values = [

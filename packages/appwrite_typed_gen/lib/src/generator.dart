@@ -149,7 +149,9 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
     }
     dart['${models}_fields.dart'] = emitFields(table, package);
     for (final column in table.enums) {
-      dart['lib/src/models/${snake(column.enumName)}.dart'] = emitEnum(column);
+      dart['lib/src/models/${column.enumFile}.dart'] = column.ownEnum == null
+          ? emitEnum(column)
+          : emitOwnEnum(column);
     }
   }
   // The table each failure type was written for.
@@ -486,7 +488,26 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
   // A class of a table, a bucket, the account or the teams cannot take the
   // name of one of the runtime package, nor of another of the package: the
   // barrel exports both, and neither would compile.
-  final owners = <String, String>{};
+  final owners = <String, String>{
+    for (final table in tables)
+      for (final column in table.enums)
+        if (column.ownEnum case final own?)
+          own.type: 'lib/src/models/${column.enumFile}.dart',
+  };
+  for (final table in tables) {
+    for (final column in table.enums) {
+      final own = column.ownEnum;
+      if (own == null || !{...libraryNames, ...runtime}.contains(own.type)) {
+        continue;
+      }
+      throw GenerationException(
+        'Table `${table.id}`, `enums`: the generated package already sees '
+        'another `${own.type}`, which its runtime or a library it uses '
+        'declares. Rename the enum in the application.',
+        span: own.span,
+      );
+    }
+  }
   for (final MapEntry(key: path, value: source) in dart.entries) {
     for (final match in declared.allMatches(source)) {
       final name = match[1]!;
@@ -505,6 +526,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
     }
   }
   final taken = {
+    ...owners.keys,
     ...libraryNames,
     ...runtime,
     for (final source in dart.values)
@@ -1050,7 +1072,12 @@ Map<String, GeneratedPackage> generateProject(
       p.normalize(p.join(root, spec.directory)): problems.guard(() {
         final output = p.normalize(p.join(root, spec.directory));
         final files = generate(spec, snapshot);
-        final pubspec = files.remove('pubspec.yaml')!;
+        final enumPackages = ownEnumPackages(spec.tables)
+          ..remove(spec.packageName);
+        final pubspec = withDependencies(
+          files.remove('pubspec.yaml')!,
+          enumPackages,
+        );
         final line = _coreVersions;
         _checkPubspec(
           'Package `${spec.packageName}`',
@@ -1063,12 +1090,14 @@ Map<String, GeneratedPackage> generateProject(
               'dart_mappable': null,
               'flutter': null,
               'fpdart': null,
+              for (final name in enumPackages) name: null,
             },
             Target.server => {
               'appwrite_typed_server': line,
               'dart_appwrite': Version.parse(dartAppwriteSdkVersion),
               'dart_mappable': null,
               'fpdart': null,
+              for (final name in enumPackages) name: null,
             },
           },
           workspace: spec.isWorkspaceMember,
@@ -1129,6 +1158,7 @@ GeneratedPackage _functionPackage(
   final clients = function.hasClients
       ? _usedClients(spec, function, snapshot, database, functions)
       : null;
+  final enumPackages = ownEnumPackages(function.uses)..remove(served.name);
   final emitted = emitFunctionPackage(
     function,
     resolveStructs(spec.structs),
@@ -1145,6 +1175,7 @@ GeneratedPackage _functionPackage(
         'appwrite_typed_server': _coreVersions,
         'dart_appwrite': Version.parse(dartAppwriteSdkVersion),
         'fpdart': null,
+        for (final name in enumPackages) name: null,
       },
     },
     span: served.span,
@@ -1179,7 +1210,13 @@ GeneratedPackage _functionPackage(
         path: path.endsWith('.dart')
             ? _format(formatter, path, source)
             : path == 'pubspec.yaml' && !isOnPubDev
-            ? deliver(source, output: output, checkout: checkout)
+            ? deliver(
+                withDependencies(source, enumPackages),
+                output: output,
+                checkout: checkout,
+              )
+            : path == 'pubspec.yaml'
+            ? withDependencies(source, enumPackages)
             : source,
     },
     owned: const [functionGeneratedDir],
@@ -1455,6 +1492,34 @@ UsedClients _usedClients(
         '  dart_appwrite: $dartAppwriteSdkVersion\n'
         '  fpdart: ^1.2.0\n',
   );
+}
+
+/// The packages with the enums of the application the columns of [tables]
+/// are read as: the generated package depends on them.
+Set<String> ownEnumPackages(Iterable<TableSpec> tables) => {
+  for (final table in tables)
+    for (final own in table.enums.values) own.package,
+};
+
+/// [pubspec] with [packages] under `dependencies`, in their order. Where a
+/// package comes from only the user knows, so it is any version of it: they
+/// write a `path:` in its place, or keep it in a pub workspace.
+String withDependencies(String pubspec, Iterable<String> packages) {
+  final lines = pubspec.split('\n');
+  for (final name in packages) {
+    if (lines.any((line) => line.startsWith('  $name:'))) continue;
+    final start = lines.indexOf('dependencies:') + 1;
+    var at = start;
+    while (at < lines.length &&
+        lines[at].startsWith('  ') &&
+        (lines[at].startsWith('   ') ||
+            lines[at].trimLeft().startsWith('#') ||
+            lines[at].trim().compareTo(name) < 0)) {
+      at++;
+    }
+    lines.insert(at, '  $name: any');
+  }
+  return lines.join('\n');
 }
 
 /// Fails when [manifest] of a package, which is the user's once it is

@@ -6,8 +6,8 @@ import 'package:appwrite_typed/appwrite_typed.dart';
 import 'package:dart_mappable/dart_mappable.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:orders_client/src/models/customer_id.dart';
-import 'package:orders_client/src/models/order_service.dart';
-import 'package:orders_client/src/models/order_status.dart';
+import 'package:orders_client/src/models/order_service_values.dart';
+import 'package:orders_client/src/models/order_status_values.dart';
 
 part 'order_update_payload.mapper.dart';
 
@@ -17,12 +17,7 @@ part 'order_update_payload.mapper.dart';
 /// column the value is itself an [Option]: `Some(None)` clears the column.
 @MappableClass(
   hook: OptionHook(),
-  includeCustomMappers: [
-    OptionMapper(),
-    EnumValueMapper(),
-    ServerEnumMapper<OrderService>(OrderService.values),
-    ServerEnumMapper<OrderStatus>(OrderStatus.values),
-  ],
+  includeCustomMappers: [OptionMapper(), EnumValueMapper()],
   generateMethods:
       GenerateMethods.encode |
       GenerateMethods.equals |
@@ -54,12 +49,18 @@ class OrderUpdatePayload with OrderUpdatePayloadMappable {
   final Option<int> itemsCount;
 
   /// `status` — enum, required.
+  @MappableField(
+    hook: OwnEnumHook(OrderStatus.values, OrderStatusValues.valueOf),
+  )
   final Option<OrderStatus> status;
 
   /// `isPaid` — boolean, default `false`.
   final Option<bool> isPaid;
 
   /// `services` — enum array.
+  @MappableField(
+    hook: OwnEnumHook(OrderService.values, OrderServiceValues.valueOf),
+  )
   final Option<List<EnumValue<OrderService>>> services;
 
   /// `tags` — varchar(32) array.

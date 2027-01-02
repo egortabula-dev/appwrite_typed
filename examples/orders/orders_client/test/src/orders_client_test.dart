@@ -581,7 +581,7 @@ void main() {
         OrderUpdatePayload(
           services: Some([
             ...order.services,
-            const KnownValue(OrderService.giftWrap),
+            const KnownValue(OrderService.wrapping),
           ]),
         ).toData(),
         {

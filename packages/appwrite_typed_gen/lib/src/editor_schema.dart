@@ -276,6 +276,23 @@ final class _Hints {
       };
     }
 
+    final enums = _map(properties, ['enums']);
+    final own = enums['additionalProperties'];
+    enums['additionalProperties'] = false;
+    enums['properties'] = {
+      for (final column in table.columns)
+        if (column.elements.isNotEmpty)
+          column.key: {
+            'description': _describe(column),
+            'allOf': [own],
+            'properties': {
+              'constants': {
+                'propertyNames': {'enum': column.elements},
+              },
+            },
+          },
+    };
+
     final query = _map(properties, [
       'queries', 'additionalProperties', 'properties', //
     ]);

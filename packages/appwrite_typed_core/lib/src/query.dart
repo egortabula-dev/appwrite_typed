@@ -529,17 +529,24 @@ final class IdColumn<R, I extends Object> extends Column<R, I> {
 /// An array column holding elements of [V].
 final class ListColumn<R, V extends Object> {
   /// Creates a reference to the column stored under [key].
-  const ListColumn(this.key);
+  ///
+  /// The second argument converts an element to its value on the server,
+  /// for an enum the application declares itself.
+  const ListColumn(this.key, [this._toValue]);
 
   /// The column key on the server.
   final String key;
 
+  final Object Function(V value)? _toValue;
+
   /// Converts an element to the form Appwrite expects in a query.
-  Object encode(V value) => switch (value) {
-    DateTime() => _encodeDate(value),
-    ServerEnum() => value.value,
-    _ => value,
-  };
+  Object encode(V value) =>
+      _toValue?.call(value) ??
+      switch (value) {
+        DateTime() => _encodeDate(value),
+        ServerEnum() => value.value,
+        _ => value,
+      };
 
   /// Rows where the array has no value.
   ColumnFilter<R> isNull() => ColumnFilter._((p) => WireQuery.isNull('$p$key'));

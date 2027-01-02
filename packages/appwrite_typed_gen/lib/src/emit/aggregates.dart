@@ -71,7 +71,7 @@ class _Value {
     required this.function,
     required this.column,
     required this.type,
-    this.enumName,
+    this.enumColumn,
     this.tableId = '',
   });
 
@@ -87,8 +87,8 @@ class _Value {
   /// The Dart type of the value when it is present.
   final String type;
 
-  /// The name of the enum [type] is a value of, when it is one.
-  final String? enumName;
+  /// The column of an enum [type] is a value of, when it is one.
+  final ColumnIR? enumColumn;
 
   /// Whether the value is missing when no row matched.
   bool get isOptional => !function.counts;
@@ -352,9 +352,9 @@ class AggregateIR {
         _Function.sum => column!.writeType,
         _Function.min || _Function.max => column?.readType ?? system[key]!,
       },
-      enumName: switch (function) {
+      enumColumn: switch (function) {
         _Function.min ||
-        _Function.max when column?.kind == Kind.enumeration => column!.enumName,
+        _Function.max when column?.kind == Kind.enumeration => column,
         _ => null,
       },
     );
@@ -452,8 +452,8 @@ class AggregateIR {
     // columns it takes the smallest or the largest value of.
     final enums = {
       for (final group in _groups)
-        if (group.column.kind == Kind.enumeration) group.column.enumName,
-      for (final value in _values) ?value.enumName,
+        if (group.column.kind == Kind.enumeration) group.column,
+      for (final value in _values) ?value.enumColumn,
     };
     final unknowns = [
       for (final group in _groups)
@@ -464,7 +464,7 @@ class AggregateIR {
             one: unknownEnum('${group.tableId}.${group.column.key}'),
           ),
       for (final value in _values)
-        if (value.enumName != null)
+        if (value.enumColumn != null)
           unknownElement(
             value.alias,
             optional: value.isOptional,
@@ -478,8 +478,8 @@ class AggregateIR {
       if (hasOption || enums.isNotEmpty)
         'package:appwrite_typed/appwrite_typed.dart',
       if (hasOption) 'package:fpdart/fpdart.dart',
-      for (final name in enums)
-        'package:$package/src/models/${snake(name)}.dart',
+      for (final column in enums)
+        'package:$package/src/models/${column.enumFile}.dart',
     };
     final what = isGrouped
         ? 'for one group of rows of the `${table.id}` table, grouped by '
@@ -491,7 +491,7 @@ ${imports(uris)}
 part '${snake(model)}.mapper.dart';
 
 ${docComment('What `${spec.name}` computes $what.\n\nA value other than a count is `None` when no row with a value matched.')}
-@MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums)})
+@MappableClass(${modelAnnotation(hasOption: hasOption, enums: enums.where((c) => c.ownEnum == null).map((c) => c.enumName), hasOwnEnum: enums.any((c) => c.ownEnum != null))})
 class $model with ${model}Mappable${reportsClause(unknowns)} {
   /// Creates ${article(model)} [$model].
   const $model({
@@ -503,11 +503,21 @@ class $model with ${model}Mappable${reportsClause(unknowns)} {
   static const $model Function(Map<String, dynamic>) fromMap =
       ${model}Mapper.fromMap;
 
-  ${_groups.map((c) => '/// The `${c.key}` the rows of the group share.\n${c.key == c.name ? '' : '@MappableField(key: ${literal(c.key)})\n'}final ${_groupType(c)} ${c.name};').join('\n\n')}
+  ${_groups.map((c) => '/// The `${c.key}` the rows of the group share.\n${_annotation(c.key == c.name ? null : c.key, c.column)}final ${_groupType(c)} ${c.name};').join('\n\n')}
 
-  ${_values.map((v) => '/// ${v.doc}\nfinal ${v.fieldType} ${v.alias};').join('\n\n')}
+  ${_values.map((v) => '/// ${v.doc}\n${_annotation(null, v.enumColumn)}final ${v.fieldType} ${v.alias};').join('\n\n')}
 ${unknownValuesGetter(unknowns, 'this result')}}
 ''';
+  }
+
+  /// The annotation of a field: the [key] it is read from, when it is not
+  /// its name, and the hook of an enum of the application [column] has.
+  String _annotation(String? key, ColumnIR? column) {
+    final arguments = [
+      if (key != null) 'key: ${literal(key)}',
+      if (column?.ownEnum != null) 'hook: ${column!.hook}',
+    ];
+    return arguments.isEmpty ? '' : '@MappableField(${arguments.join(', ')})\n';
   }
 
   /// The method of the client that runs the query.

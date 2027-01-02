@@ -14,6 +14,8 @@ dependencies:
   flutter:
     sdk: flutter
   fpdart: ^1.2.0
+  orders_domain:
+    path: ../orders_domain
 
 dev_dependencies:
   build_runner: ^2.15.1

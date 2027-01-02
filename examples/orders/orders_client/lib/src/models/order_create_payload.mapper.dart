@@ -15,12 +15,7 @@ class OrderCreatePayloadMapper extends ClassMapperBase<OrderCreatePayload> {
   static OrderCreatePayloadMapper ensureInitialized() {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = OrderCreatePayloadMapper._());
-      MapperContainer.globals.useAll([
-        OptionMapper(),
-        EnumValueMapper(),
-        ServerEnumMapper<OrderService>(OrderService.values),
-        ServerEnumMapper<OrderStatus>(OrderStatus.values),
-      ]);
+      MapperContainer.globals.useAll([OptionMapper(), EnumValueMapper()]);
     }
     return _instance!;
   }
@@ -47,6 +42,7 @@ class OrderCreatePayloadMapper extends ClassMapperBase<OrderCreatePayload> {
   static const Field<OrderCreatePayload, OrderStatus> _f$status = Field(
     'status',
     _$status,
+    hook: OwnEnumHook(OrderStatus.values, OrderStatusValues.valueOf),
   );
   static bool _$isPaid(OrderCreatePayload v) => v.isPaid;
   static const Field<OrderCreatePayload, bool> _f$isPaid = Field(
@@ -58,7 +54,13 @@ class OrderCreatePayloadMapper extends ClassMapperBase<OrderCreatePayload> {
   static List<EnumValue<OrderService>> _$services(OrderCreatePayload v) =>
       v.services;
   static const Field<OrderCreatePayload, List<EnumValue<OrderService>>>
-  _f$services = Field('services', _$services, opt: true, def: const []);
+  _f$services = Field(
+    'services',
+    _$services,
+    opt: true,
+    def: const [],
+    hook: OwnEnumHook(OrderService.values, OrderServiceValues.valueOf),
+  );
   static List<String> _$tags(OrderCreatePayload v) => v.tags;
   static const Field<OrderCreatePayload, List<String>> _f$tags = Field(
     'tags',
