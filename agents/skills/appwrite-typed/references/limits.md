@@ -297,6 +297,7 @@ All need a package with `target: server` or the `appwrite_typed_server` core
 | One table in several packages | Yes (spec.md) |
 | Pin awgen for a project | Yes: a package `tool/awgen` (`awgen init --tool`), the spec key `awgen` (cli.md) |
 | Find out what is wrong with a setup | Yes: `awgen doctor` (cli.md) |
+| Find raw SDK calls that are not moved yet | Yes: `awgen audit` (cli.md) |
 | Create tables, columns, indexes, buckets, vector databases | Yes: `schema` in the spec, `awgen apply` (cli.md) |
 | Set up the project (platforms, sign-in, policies, webhooks, ...) | Yes: `settings` in the spec, `awgen apply` (spec.md) |
 | Commands that write to the server | Only `apply`, `indexes`, `deploy` and `rollback` |

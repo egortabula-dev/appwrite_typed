@@ -64,6 +64,12 @@ its columns would be your guess, and so would the result.
 
 ## 3. Take the inventory
 
+Run `awgen audit <app directory> --draft <new file>` first (README «Что ещё не
+переведено: `awgen audit`»): it finds the calls, follows the ids through
+constants and arguments and drafts the tables with their `operations`. It needs
+`pub get` in the packages. The patterns below are for what it leaves: the
+queries, the calls whose id it could not tell, and the configuration.
+
 Search the whole application repository (`lib/` and every package), without
 generated files. Start from the SDK services and follow each instance to the
 calls made on it.
