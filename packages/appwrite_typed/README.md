@@ -7240,12 +7240,22 @@ await users.updatePrefs(id, (prefs) => prefs.copyWith(onboarded: true)).run();
 
 await users.blockUser(id).run();
 final page = await users.getUsers(search: const Some('ann')).run();
+
+// Точное совпадение, а не поиск текста.
+final found = await users
+    .getUsers(where: [ProjectUserFields.email.equal(email.toLowerCase())])
+    .run();
+
+// Свой вход через соцсеть: аккаунт у провайдера уже проверен функцией.
+final linked = await users
+    .getUserByIdentity(provider: 'google', providerUid: googleId)
+    .run(); // никто не привязан: GetProjectUserNotFound
 ```
 
 | Метод | Что делает | Ошибка |
 |---|---|---|
 | `getUser` | пользователь по id | `GetProjectUserException` |
-| `getUsers` | страница пользователей: `search`, `limit` (25, если не задан), `after`, `total` | `ListProjectUsersException` |
+| `getUsers` | страница пользователей: фильтры `where` и сортировка `orderBy` по `ProjectUserFields` (`email`, `phone`, `name`, `id`, `isActive`, `isEmailVerified`, `isPhoneVerified`, `labels`, `registeredAt`, `passwordUpdatedAt`, `accessedAt`), `search`, `limit` (25, если не задан), `after`, `total` | `ListProjectUsersException` |
 | `createUser` | новый пользователь; всё необязательно, без `userId` id выбирает сервер | `CreateProjectUserException` |
 | `importUser` | пользователь с паролем, захешированным другой системой: входит со старым паролем, политика паролей не применяется. Почта обязательна | `CreateProjectUserException` |
 | `updateName`, `updateEmail`, `updatePhone`, `updatePassword` | одно поле аккаунта | `UpdateProjectUserException` |
@@ -7263,6 +7273,7 @@ final page = await users.getUsers(search: const Some('ann')).run();
 | `deleteUserMfaAuthenticator` | убрать приложение-аутентификатор | `UpdateProjectUserException` |
 | `getUserMfaRecoveryCodes`, `createUserMfaRecoveryCodes`, `regenerateUserMfaRecoveryCodes` | коды восстановления: прочитать, создать первые (если уже есть — `AlreadyExists`), заменить новыми | `GetProjectUserException`, `UpdateProjectUserException` |
 | `getUserMfaChallengeCode` | код вызова MFA для приложения, которое доставляет его само; вызова нет или он истёк — `NotFound` | `GetProjectUserException` |
+| `getUserByIdentity` | пользователь, к которому привязан аккаунт `providerUid` провайдера `provider` (имя как у `AuthIdentity.provider`: `google`, `apple`); не привязан — `NotFound` | `GetProjectUserException` |
 | `getUserIdentities`, `deleteUserIdentity` | аккаунты пользователя у OAuth-провайдеров; отвязать один | `GetProjectUserException`, `UpdateProjectUserException` |
 | `getUserMemberships` | членства в командах; все роли в `unknownRoles`, `isOwner` для владельца | `GetProjectUserException` |
 | `getUserTargets`, `getUserTarget`, `createUserTarget`, `updateUserTarget`, `deleteUserTarget` | цели для сообщений: почта, телефон, устройство. `createUserTarget` берёт `MessagingProviderType` из `package:dart_appwrite/enums.dart`; что провайдер `providerId` существует, сервер не проверяет | `GetProjectUserException`, `UpdateProjectUserException` |
@@ -9224,6 +9235,9 @@ Appwrite 2.8.0, SDK `dart_appwrite 32.0.0`: сгенерированный
 | `createUser` со своим id, почтой, паролем и именем; `getUser` | пользователь, активен, настройки по умолчанию |
 | `createUser` с занятым id | `CreateProjectUserAlreadyExists` |
 | `getUsers` с поиском по почте | пользователь в странице, `total` |
+| `getUsers` с фильтром по точной почте и статусу; по части почты; по метке и id | один пользователь; пусто; один пользователь |
+| `updateEmail` заглавными буквами, затем фильтр по почте строчными и заглавными | сервер хранит почту строчными: строчными находит, заглавными нет |
+| `getUserByIdentity` с неизвестным `providerUid` | `GetProjectUserNotFound`. С привязанным аккаунтом на сервере не проверено: нужен вход через провайдера |
 | `updateLabels` при метке `vip`, которой нет в спеке | `labels` `{premium}`, `unknownLabels` `{vip}`, `vip` на сервере осталась |
 | `updatePrefs` при настройке `other`, которой нет в спеке | `theme` и `onboarded` записаны, `other` на месте |
 | `updateName`, `setEmailVerified`, `blockUser`, `unblockUser` | новое имя, почта подтверждена, статус меняется туда и обратно |

@@ -105,9 +105,69 @@ void main() {
       expect(page.total.toNullable(), greaterThanOrEqualTo(1));
     });
 
+    test('finds the user by its exact email and state', () async {
+      // Act
+      final page = await _value(
+        users.getUsers(
+          where: [
+            ProjectUserFields.email.equal(_email),
+            ProjectUserFields.isActive.equal(true),
+          ],
+          orderBy: [ProjectUserFields.registeredAt.desc],
+        ),
+      );
+      final part = await _value(
+        users.getUsers(where: [ProjectUserFields.email.equal(_suffix)]),
+      );
+
+      // Assert
+      expect(page.items.map((user) => user.id), [_id]);
+      expect(part.items, isEmpty);
+    });
+
+    test('the email is kept in lower case, and compared as it is', () async {
+      // Arrange
+      final typed = 'New-$_email'.toUpperCase();
+      await _value(users.updateEmail(_id, typed));
+
+      // Act
+      final lower = await _value(
+        users.getUsers(
+          where: [ProjectUserFields.email.equal(typed.toLowerCase())],
+        ),
+      );
+      final upper = await _value(
+        users.getUsers(where: [ProjectUserFields.email.equal(typed)]),
+      );
+      await _value(users.updateEmail(_id, _email));
+
+      // Assert
+      expect(lower.items.map((user) => user.id), [_id]);
+      expect(upper.items, isEmpty);
+    });
+
+    test('nobody is linked to an unknown account of a provider', () async {
+      // Act
+      final failure = await _failure(
+        users.getUserByIdentity(provider: 'google', providerUid: _suffix),
+      );
+
+      // Assert
+      expect(failure, isA<GetProjectUserNotFound>());
+    });
+
     test('changes the labels and keeps one the spec does not list', () async {
       // Arrange: a label only the server knows.
       await sdk.updateLabels(userId: _id.value, labels: ['vip']);
+      final vip = await _value(
+        users.getUsers(
+          where: [
+            ProjectUserFields.id.equal(_id.value),
+            ProjectUserFields.labels.contains('vip'),
+          ],
+        ),
+      );
+      expect(vip.items, hasLength(1));
 
       // Act
       final user = await _value(

@@ -33,6 +33,7 @@ export 'src/team_exceptions.dart';
 export 'src/teams.dart';
 export 'src/topics.dart';
 export 'src/transactions.dart';
+export 'src/user_fields.dart';
 export 'src/users.dart';
 export 'src/vectors_db.dart';
 export 'src/videos.dart';
