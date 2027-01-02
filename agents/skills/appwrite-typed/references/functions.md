@@ -103,9 +103,31 @@ Route keys:
 | `output` | struct or `{list: ...}` that a 2xx carries, `redirect`, or `{stream: T}` (an answer in parts, see "Answer in parts") | method returns `Unit`, body not read |
 | `status` | status of success: 200-299 except 204 with a struct or list; 301, 302, 303, 307, 308 with `output: redirect`; a list (`[200, 201]`) with `output` lets the handler pick | 200; 302 for a redirect |
 | `errors` | status (100-599, not 2xx) -> `Name` or `{name, body, doc}` | none |
+| `query` | parameters of the query string, typed as in `env`; see "Query string" | none |
 | `headers` | header name -> `$param` or `$?param` | none |
 | `async` | start without waiting; see below | `false` |
 | `doc` | doc comment of the method | "Calls `POST /reports` ..." |
+
+### Query string
+
+```yaml
+listReports:
+  method: GET
+  path: /reports                                    # never `/reports?...`
+  query:
+    period: string!                                 # required String period
+    after: string                                   # Option<String> after
+    page-size: {type: int, default: 20, name: pageSize}   # int pageSize = 20
+```
+
+- Types `string`, `int`, `double`, `bool`; a mapping takes `type`, `required`,
+  `default`, `name` (without it the key in lowerCamelCase). Values are encoded
+  by the client; `None` is not sent, a default always is.
+- The function gets them read: `required String period`, `String? after`,
+  `required int pageSize`. A missing required one, or one that does not read,
+  is 400 before the method, naming the parameter and never its value.
+- One value per parameter: for a list use `POST` with `input`. No secrets in
+  the query: the execution keeps its path.
 
 ### Answer in parts
 
@@ -592,7 +614,7 @@ class ReportsRoutesImpl extends ReportsRoutes {
 }
 ```
 
-- Parameters match the client's: path parameters, headers, `input`. The first
+- Parameters match the client's: path and query parameters, headers, `input`. The first
   argument is the router's `RouteRequest`: `context` (the
   `AppwriteContext`), `userId` (signed-in caller or null), `trigger`, `event`,
   `header(name)`, `param(name)`, `query`, `text`, `bytes`, `json`, `jsonMap`,
@@ -1217,8 +1239,8 @@ redeploy "up to date", `--dry-run`, a changed variable rebuilding the code. The
 
 ## Not supported / limits
 
-- Query string parameters on routes: not supported on the client or the
-  function. Put values in the path, a header or the body.
+- A parameter of the query with several values (`?tag=a&tag=b`): not
+  supported. Put the list in the body.
 - Headers shared by all calls of a client (app version and the like): not
   supported; declare the header on each route.
 - Response headers are not read by the generated client.

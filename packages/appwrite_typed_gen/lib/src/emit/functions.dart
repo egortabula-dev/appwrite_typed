@@ -611,6 +611,19 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
         'required String ${header.parameter},'
       else
         'Option<String> ${header.parameter} = const Option.none(),',
+    for (final QueryParamSpec(
+          :parameter,
+          :dartType,
+          :defaultLiteral,
+          :isRequired,
+        )
+        in route.query)
+      if (isRequired)
+        'required $dartType $parameter,'
+      else if (defaultLiteral != null)
+        '$dartType $parameter = $defaultLiteral,'
+      else
+        'Option<$dartType> $parameter = const Option.none(),',
     if (route.isAsync) 'Option<DateTime> at = const Option.none(),',
   ];
   final headers = [
@@ -624,12 +637,27 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
           ' ${literal(header.header)}: value,',
         ].join(),
   ];
+  String asText(QueryParamSpec parameter, String value) =>
+      parameter.type == 'string' ? value : "'\$$value'";
+  final query = [
+    for (final parameter in route.query)
+      if (parameter.isRequired || parameter.defaultValue != null)
+        "'${parameter.key}': ${asText(parameter, parameter.parameter)},"
+      else
+        [
+          'if (${parameter.parameter} case Some(:final value))',
+          " '${parameter.key}': ${asText(parameter, 'value')},",
+        ].join(),
+  ];
+  final path = query.isEmpty
+      ? _path(route)
+      : 'pathWithQuery(${_path(route)}, {${query.join(' ')}})';
   final arguments = [
     if (route.streamed)
       'method: ${literal(route.method)}'
     else
       'method: ExecutionMethod.${_sdkMethod(route.method)}',
-    'path: ${_path(route)}',
+    'path: $path',
     if (route.input case final input?)
       'body: Some(jsonEncode(${_encode(input)}))',
     if (route.rawInput) 'body: Some(input)',
@@ -655,6 +683,13 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
     for (final header in route.headers)
       '`${header.header}` from [${header.parameter}]',
   ];
+  final queried = [
+    for (final parameter in route.query)
+      '`${parameter.key}` from [${parameter.parameter}]',
+  ];
+  final queryNote = queried.isEmpty
+      ? null
+      : 'Puts ${queried.join(', ')} in the query.';
   final headerNote = sent.isEmpty ? null : 'Sends ${sent.join(', ')}.';
   const redirectNote =
       'The function answers with a redirect: this is where it sends the '
@@ -671,6 +706,7 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
     if (route.streamed) streamNote,
     if (route.rawInput) rawNote,
     ?headerNote,
+    ?queryNote,
     if (route.isAsync) asyncNote,
     if (route.redirect) redirectNote,
   ];

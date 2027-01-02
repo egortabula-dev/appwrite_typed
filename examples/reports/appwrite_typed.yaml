@@ -64,6 +64,15 @@ functions:
           429: {name: QuotaExceeded, body: Quota}
           422: InvalidPeriod
           503: Busy              # 5xx тоже ответ функции, если тело не пустое
+      listReports:               # /reports?period=week&page-size=20
+        method: GET
+        path: /reports
+        query:                   # параметры строки запроса с типами, как у env
+          period: string!        # обязательный
+          after: string          # необязательный: Option<String>
+          page-size: {type: int, default: 20, name: pageSize}
+          drafts: {type: bool, default: false}
+        output: {list: Report}
       getReport:
         method: GET
         path: /reports/$reportId # $reportId — параметр метода

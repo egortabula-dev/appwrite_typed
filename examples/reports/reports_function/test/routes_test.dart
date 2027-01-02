@@ -284,6 +284,31 @@ void main() {
     });
   });
 
+  group('listReports', () {
+    test('reads the query, with its defaults', () async {
+      final response = await _tester().get('/reports?period=a+b&page-size=1');
+
+      expect(response.status, 200);
+      expect(
+        (response.json! as List<Object?>).single,
+        allOf(containsPair('id', 'a b 1'), containsPair('total', 1)),
+      );
+    });
+
+    for (final (query, message) in [
+      ('', '`period` is required in the query.'),
+      ('?period=a&page-size=ten', '`page-size` of the query is not an int.'),
+      ('?period=a&drafts=maybe', '`drafts` of the query is not true or false.'),
+    ]) {
+      test('answers 400 for `$query`', () async {
+        final response = await _tester().get('/reports$query');
+
+        expect(response.status, 400);
+        expect(response.json, containsPair('message', message));
+      });
+    }
+  });
+
   group('getReport', () {
     test('reads the parameter of the path and an optional header', () async {
       // Act

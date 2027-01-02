@@ -633,6 +633,45 @@ void main() {
       expect(router, contains('RouteError.badRequest('));
     });
 
+    test('reads the query into the types of its parameters', () {
+      // Act
+      final files = functionPackage('''
+  reports:
+    package: {}
+    routes:
+      list:
+        method: GET
+        query:
+          period: string!
+          limit: {type: int, default: 20}
+          drafts: bool
+''').files;
+
+      // Assert
+      expect(
+        _squashed(files['lib/src/generated/routes.dart']!),
+        contains('requiredStringperiod,requiredintlimit,bool?drafts,'),
+      );
+      final router = _squashed(files['lib/src/generated/router.dart']!);
+      expect(router, contains("_queryNeed(query,'period',_queryString)"));
+      expect(router, contains("_queryMaybe(query,'limit',_queryInt)??20"));
+      expect(router, contains("_queryMaybe(query,'drafts',_queryBool)"));
+      // Only the types it has.
+      expect(router, isNot(contains('_queryDouble')));
+    });
+
+    test('has no parameter of the query named `request`', () {
+      expect(
+        () => functionPackage('''
+  reports:
+    package: {}
+    routes:
+      list: {method: GET, query: {request: string}}
+'''),
+        _fails(r'`$request` is what every method'),
+      );
+    });
+
     test('reads its environment, and checks it before every route', () {
       // Act
       final files = functionPackage('''

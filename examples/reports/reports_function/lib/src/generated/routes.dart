@@ -71,6 +71,15 @@ abstract class ReportsRoutes {
     required String idempotencyKey,
   });
 
+  /// `GET /reports`.
+  FutureOr<List<Report>> listReports(
+    RouteRequest request, {
+    required String period,
+    String? after,
+    required int pageSize,
+    required bool drafts,
+  });
+
   /// `GET /reports/$reportId`.
   ///
   /// Refuses by throwing [GetReportError].

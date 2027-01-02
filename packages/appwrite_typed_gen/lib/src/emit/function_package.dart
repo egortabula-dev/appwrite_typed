@@ -374,6 +374,11 @@ List<String> _parameters(RouteSpec route) => [
       'required String ${header.parameter}'
     else
       'String? ${header.parameter}',
+  for (final parameter in route.query)
+    if (parameter.isRequired || parameter.defaultValue != null)
+      'required ${parameter.dartType} ${parameter.parameter}'
+    else
+      '${parameter.dartType}? ${parameter.parameter}',
 ];
 
 String _signature(RouteSpec route) {
@@ -759,6 +764,18 @@ String _handlerBodyOf(RouteSpec route) {
         '${header.parameter}: _header(request, ${literal(header.header)})'
       else
         '${header.parameter}: request.header(${literal(header.header)})',
+    for (final parameter in route.query)
+      if (parameter.isRequired)
+        '${parameter.parameter}: '
+            '_queryNeed(query, ${literal(parameter.key)}, '
+            '_query${pascal(parameter.type)})'
+      else
+        [
+          '${parameter.parameter}: ',
+          '_queryMaybe(query, ${literal(parameter.key)}, ',
+          '_query${pascal(parameter.type)})',
+          if (parameter.defaultLiteral case final value?) ' ?? $value',
+        ].join(),
   ];
   final call = arguments.isEmpty
       ? 'routes.${route.name}(request)'
@@ -767,6 +784,7 @@ String _handlerBodyOf(RouteSpec route) {
   final body = [
     if (route.input case final input?)
       'final input = _read(() => ${_read(input)});',
+    if (route.query.isNotEmpty) 'final query = _query(request);',
     if (route.streamed)
       'return _parts($call, (item) => ${_writeItem(route.output!)});'
     else if (route.redirect) ...[
@@ -814,7 +832,7 @@ ${function.triggers.isNotEmpty ? _triggersRouterDoc(function) : '''
 /// served by [routes].
 ///
 /// A body that does not read as the route takes it, or a required header
-/// that is missing, is answered 400 before [routes] is called.'''}${events.isEmpty ? '' : '\n/// So is an event whose row does not read as the model of its table.'}${cors == null ? '' : '\n///\n/// Every answer carries the CORS headers of `cors` of the spec, and an\n/// OPTIONS request to a path of a route is answered 204: the preflight of\n/// a browser.'}
+/// that is missing, is answered 400 before [routes] is called.${function.routes.any((route) => route.query.isNotEmpty) ? '\n/// So is a parameter of the query that is missing or does not read.' : ''}'''}${events.isEmpty ? '' : '\n/// So is an event whose row does not read as the model of its table.'}${cors == null ? '' : '\n///\n/// Every answer carries the CORS headers of `cors` of the spec, and an\n/// OPTIONS request to a path of a route is answered 204: the preflight of\n/// a browser.'}
 FunctionRouter ${function.buildRouter}(${function.routesClass} routes) {
 $eventFunctions${eventFunctions.isEmpty ? '' : '\n'}  final router = FunctionRouter(logRequests: ${function.logsRequests})
 ${hasEnv && function.triggers.isEmpty ? _checkEnv : ''}
@@ -822,7 +840,7 @@ ${hasEnv && function.triggers.isEmpty ? _checkEnv : ''}
   routes.configure(router);
   return router;
 }
-${cors?.helpers ?? ''}${readsBody ? _readBody : ''}${readsObjects ? _readObject : ''}${hasRequiredHeader ? _readHeader : ''}${function.streams ? _sendParts : ''}''';
+${cors?.helpers ?? ''}${readsBody ? _readBody : ''}${readsObjects ? _readObject : ''}${hasRequiredHeader ? _readHeader : ''}${_queryHelpers(function)}${function.streams ? _sendParts : ''}''';
 }
 
 const _checkEnv = '''
@@ -885,6 +903,86 @@ String _header(RouteRequest request, String name) =>
     request.header(name) ??
     (throw RouteError.badRequest('The header `$name` is required.'));
 ''';
+
+/// What reads the parameters of the query of [function], and a reader of
+/// each type they have. A refusal names the parameter, never its value.
+String _queryHelpers(FunctionSpec function) {
+  final parameters = [for (final route in function.routes) ...route.query];
+  if (parameters.isEmpty) return '';
+  final types = {for (final parameter in parameters) parameter.type};
+  return [
+    _readQuery,
+    if (parameters.any((parameter) => parameter.isRequired)) _needQuery,
+    for (final type in types) _queryParsers[type]!,
+  ].join();
+}
+
+const _readQuery = '''
+
+/// The parameters of the query of [request], or a refusal with 400 when it
+/// is not encoded as one.
+Map<String, String> _query(RouteRequest request) {
+  try {
+    return Uri.splitQueryString(request.context.req.queryString);
+  } on Object {
+    throw const RouteError.badRequest('The query does not read.');
+  }
+}
+
+T? _queryMaybe<T extends Object>(
+  Map<String, String> query,
+  String key,
+  T Function(String key, String value) parse,
+) => switch (query[key]) {
+  null => null,
+  final value => parse(key, value),
+};
+''';
+
+const _needQuery = r'''
+
+T _queryNeed<T extends Object>(
+  Map<String, String> query,
+  String key,
+  T Function(String key, String value) parse,
+) =>
+    _queryMaybe(query, key, parse) ??
+    (throw RouteError.badRequest('`$key` is required in the query.'));
+''';
+
+/// The functions that read a parameter of the query of each type.
+const _queryParsers = {
+  'string': '''
+
+String _queryString(String key, String value) => value;
+''',
+  'int': r'''
+
+int _queryInt(String key, String value) =>
+    int.tryParse(value) ??
+    (throw RouteError.badRequest('`$key` of the query is not an int.'));
+''',
+  'double': r'''
+
+double _queryDouble(String key, String value) =>
+    switch (double.tryParse(value)) {
+      final number? when number.isFinite => number,
+      _ => throw RouteError.badRequest(
+        '`$key` of the query is not a number.',
+      ),
+    };
+''',
+  'bool': r'''
+
+bool _queryBool(String key, String value) => switch (value) {
+  'true' => true,
+  'false' => false,
+  _ => throw RouteError.badRequest(
+    '`$key` of the query is not true or false.',
+  ),
+};
+''',
+};
 
 String _emitErrors(
   FunctionSpec function,
@@ -952,7 +1050,7 @@ String _emitEnv(FunctionSpec function) {
         '${variable.name}: _need(environment, $key, $parse),',
       EnvVarSpec(defaultValue: final value?) =>
         '${variable.name}: _maybe(environment, $key, $parse) ?? '
-            '${_literal(variable, value)},',
+            '${scalarLiteral(variable.type, value)},',
       _ => '${variable.name}: _maybe(environment, $key, $parse),',
     };
   }
@@ -960,7 +1058,7 @@ String _emitEnv(FunctionSpec function) {
   String parameter(EnvVarSpec variable) => switch (variable) {
     EnvVarSpec(isRequired: true) => 'required this.${variable.name},',
     EnvVarSpec(defaultValue: final value?) =>
-      'this.${variable.name} = ${_literal(variable, value)},',
+      'this.${variable.name} = ${scalarLiteral(variable.type, value)},',
     _ => 'this.${variable.name},',
   };
   final types = {for (final variable in function.env) variable.type};
@@ -1038,13 +1136,6 @@ bool _bool(String key, String value) => switch (value.trim().toLowerCase()) {
   _ => throw StateError('The variable $key is not true or false.'),
 };
 ''',
-};
-
-/// The Dart constant of the default [value] of [variable].
-String _literal(EnvVarSpec variable, Object value) => switch (value) {
-  final String value => literal(value),
-  final num value when variable.type == 'double' => '${value.toDouble()}',
-  _ => '$value',
 };
 
 /// The class of the JSON objects of [struct] in a function package.

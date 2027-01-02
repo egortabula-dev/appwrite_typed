@@ -658,6 +658,7 @@ class RouteSpec {
     this.errors = const [],
     this.isAsync = false,
     this.headers = const [],
+    this.query = const [],
     this.redirect = false,
     this.status,
     this.statuses = const [],
@@ -686,7 +687,7 @@ class RouteSpec {
     }
     yaml.keys(const {
       'doc', 'method', 'path', 'input', 'output', 'errors', 'async',
-      'headers', 'status', //
+      'headers', 'query', 'status', //
     });
     final methodNode = yaml['method'];
     final method = methodNode?.name() ?? 'POST';
@@ -699,10 +700,12 @@ class RouteSpec {
     final pathNode = yaml['path'];
     final path = pathNode?.text() ?? '/';
     // `?` after a parameter marks it optional; anywhere else it is a query.
-    final query = path.replaceAll(RegExp(r'(?<=/\$\w+)\?(?=/|$)'), '');
-    if (!path.startsWith('/') || query.contains('?') || path.contains('#')) {
+    final plain = path.replaceAll(RegExp(r'(?<=/\$\w+)\?(?=/|$)'), '');
+    if (!path.startsWith('/') || plain.contains('?') || path.contains('#')) {
       pathNode!.fail(
-        '$at: `path` starts with `/` and holds no query and no fragment.',
+        '$at: `path` starts with `/` and holds no query and no fragment.'
+        '${path.contains('?') ? ' The parameters of the query are listed '
+                  'apart: `query: {limit: int}`.' : ''}',
       );
     }
     final segments = path.split('/').skip(1).toList();
@@ -764,6 +767,16 @@ class RouteSpec {
       ...reservedParameters,
       if (rawInput) rawContentType,
     };
+    final queryNode = yaml['query'];
+    final query = [
+      for (final (key, node)
+          in queryNode?.map('$at, `query`').entries() ??
+              const <(SpecText, SpecNode)>[])
+        QueryParamSpec.read(at, key, node),
+    ];
+    if (queryNode != null && query.isEmpty) {
+      queryNode.fail('$at, `query` names no parameter.');
+    }
     final sent = <String>{};
     for (final header in headers) {
       if (!sent.add(header.header.toLowerCase())) {
@@ -779,6 +792,17 @@ class RouteSpec {
           '`${header.parameter}`, which the method already has. Give it '
           'another name: `${header.header}: {name: ...}`.',
           span: header.span,
+        );
+      }
+    }
+    for (final parameter in query) {
+      if (!taken.add(parameter.parameter)) {
+        throw GenerationException(
+          '$at: `${parameter.key}` of `query` would be the parameter '
+          '`${parameter.parameter}`, which the method already has. Give it '
+          'another name: `${parameter.key}: {type: ${parameter.type}, '
+          'name: ...}`.',
+          span: parameter.span,
         );
       }
     }
@@ -878,6 +902,7 @@ class RouteSpec {
       errors: errors,
       isAsync: isAsync,
       headers: headers,
+      query: query,
       redirect: redirect,
       status: status,
       statuses: statuses,
@@ -1049,6 +1074,9 @@ class RouteSpec {
   /// The headers the method sends, each a parameter of it.
   final List<HeaderSpec> headers;
 
+  /// The parameters of the query string, each a parameter of the method.
+  final List<QueryParamSpec> query;
+
   /// Whether the route only starts the function and returns at once.
   final bool isAsync;
 
@@ -1136,6 +1164,7 @@ class RouteSpec {
       ...parameters,
       ?optionalParameter,
       for (final header in headers) header.parameter,
+      for (final parameter in query) parameter.parameter,
     ]) {
       if (parameter == 'request') {
         throw GenerationException(
@@ -1267,6 +1296,164 @@ class HeaderSpec {
 
   /// Where the header is listed in the spec file.
   final SourceSpan? span;
+}
+
+/// A parameter of the query string of a route: `limit` in
+/// `/reports?limit=20`.
+class QueryParamSpec {
+  /// Creates a [QueryParamSpec].
+  const QueryParamSpec({
+    required this.key,
+    required this.parameter,
+    required this.type,
+    this.isRequired = false,
+    this.defaultValue,
+    this.span,
+  });
+
+  /// Reads the parameter [key] of the query of the route at [at], written as
+  /// a variable of `env`: `string!`, `int`, or a mapping with `type`.
+  factory QueryParamSpec.read(String at, SpecText key, SpecNode node) {
+    final where = '$at, `query`, `$key`';
+    // Characters that stand for themselves in a query.
+    if (!RegExp(r'^[A-Za-z0-9._~-]+$').hasMatch(key.value)) {
+      throw GenerationException(
+        '$where: a parameter of the query is named with letters, digits, '
+        '`-`, `_`, `.` and `~`.',
+        span: key.span,
+      );
+    }
+    final (:settings, :type, :isRequired, :defaultValue) = _readScalar(
+      where,
+      node,
+      what: 'parameter',
+      always: 'is always sent',
+      keys: const {'type', 'required', 'default', 'name'},
+    );
+    final nameNode = settings?['name'];
+    final name = nameNode?.name() ?? camel(key.value);
+    if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name) ||
+        dartKeywords.contains(name)) {
+      throw GenerationException(
+        '$where: the parameter of the method would be named `$name`, which is '
+        'not a name a Dart parameter can have. Give it one: `{type: $type, '
+        'name: ...}`.',
+        span: nameNode?.span ?? key.span,
+      );
+    }
+    return QueryParamSpec(
+      key: key.value,
+      parameter: name,
+      type: type,
+      isRequired: isRequired,
+      defaultValue: defaultValue,
+      span: key.span,
+    );
+  }
+
+  /// The name as it is sent.
+  final String key;
+
+  /// The name of the parameter of the method that gives its value.
+  final String parameter;
+
+  /// The type in the spec: `string`, `int`, `double` or `bool`.
+  final String type;
+
+  /// Whether the method cannot be called without it.
+  final bool isRequired;
+
+  /// What is sent, and what the function takes, when the caller gives none.
+  final Object? defaultValue;
+
+  /// Where the parameter is listed in the spec file.
+  final SourceSpan? span;
+
+  /// The Dart type of a value.
+  String get dartType => structScalars[type]!;
+
+  /// The Dart constant of [defaultValue], or null.
+  String? get defaultLiteral => scalarLiteral(type, defaultValue);
+}
+
+/// The Dart constant of [value] of the scalar [type] of the spec, or null
+/// without one.
+String? scalarLiteral(String type, Object? value) => switch (value) {
+  null => null,
+  final String value => literal(value),
+  final num value when type == 'double' => '${value.toDouble()}',
+  _ => '$value',
+};
+
+/// Reads a plain value at [where]: a type alone, with `!` when it is
+/// required, or a mapping of [keys]. [what] it is and [always] are words of
+/// the messages.
+({SpecMap? settings, String type, bool isRequired, Object? defaultValue})
+_readScalar(
+  String where,
+  SpecNode node, {
+  required String what,
+  required String always,
+  required Set<String> keys,
+}) {
+  final settings = switch (node) {
+    SpecScalar(value: String()) => null,
+    SpecMap() => node.map(where)..keys(keys),
+    _ => node.fail(
+      '$where must be a type, as `string!`, or a mapping with `type`.',
+    ),
+  };
+  final typeNode = settings == null
+      ? node
+      : settings.need('type', '$where needs `type`.');
+  final written = typeNode.name();
+  final isMarked = written.endsWith('!');
+  if (isMarked && settings != null) {
+    typeNode.fail(
+      '$where: `!` goes with a type written alone. In a mapping the '
+      '$what is marked by `required: true`.',
+    );
+  }
+  final type = isMarked ? written.substring(0, written.length - 1) : written;
+  if (!structScalars.containsKey(type)) {
+    typeNode.fail(
+      '$where: unknown type `$type`. Known types: '
+      '${structScalars.keys.join(', ')}.',
+      hint: didYouMean(type, structScalars.keys),
+    );
+  }
+  final isRequired = isMarked || (settings?['required']?.boolean() ?? false);
+  final defaultNode = settings?['default'];
+  final defaultValue = switch (defaultNode) {
+    null => null,
+    SpecScalar(:final value?) => value,
+    _ => defaultNode.fail('$where: the default must be a single value.'),
+  };
+  if (isRequired && defaultNode != null) {
+    node.fail(
+      '$where: `required` and `default` exclude each other: a required '
+      '$what $always.',
+    );
+  }
+  final fits = switch (type) {
+    _ when defaultValue == null => true,
+    'string' => defaultValue is String,
+    'int' => defaultValue is int,
+    'double' => defaultValue is num,
+    _ => defaultValue is bool,
+  };
+  if (!fits) {
+    defaultNode!.fail(
+      '$where: the default `$defaultValue` is not a value of the type '
+      '`$type`.',
+    );
+  }
+  return (
+    settings: settings,
+    type: type,
+    isRequired: isRequired,
+    defaultValue: defaultValue,
+  );
 }
 
 /// A refusal a route answers with: a status of the answer that the
@@ -1458,15 +1645,13 @@ class EnvVarSpec {
         span: key.span,
       );
     }
-    final settings = switch (node) {
-      SpecScalar(value: String()) => null,
-      SpecMap() => node.map(
-        where,
-      )..keys(const {'type', 'required', 'default', 'name', 'secret'}),
-      _ => node.fail(
-        '$where must be a type, as `string!`, or a mapping with `type`.',
-      ),
-    };
+    final (:settings, :type, :isRequired, :defaultValue) = _readScalar(
+      where,
+      node,
+      what: 'variable',
+      always: 'is always set',
+      keys: const {'type', 'required', 'default', 'name', 'secret'},
+    );
     final nameNode = settings?['name'];
     final name = nameNode?.name() ?? camel(key.value.toLowerCase());
     if (!RegExp(r'^[a-z][A-Za-z0-9]*$').hasMatch(name) ||
@@ -1477,51 +1662,6 @@ class EnvVarSpec {
         'not a name a Dart field can have. Give it one: `{type: ..., name: '
         '...}`.',
         span: nameNode?.span ?? key.span,
-      );
-    }
-    final typeNode = settings == null
-        ? node
-        : settings.need('type', '$where needs `type`.');
-    final written = typeNode.name();
-    final isMarked = written.endsWith('!');
-    if (isMarked && settings != null) {
-      typeNode.fail(
-        '$where: `!` goes with a type written alone. In a mapping the '
-        'variable is marked by `required: true`.',
-      );
-    }
-    final type = isMarked ? written.substring(0, written.length - 1) : written;
-    if (!structScalars.containsKey(type)) {
-      typeNode.fail(
-        '$where: unknown type `$type`. Known types: '
-        '${structScalars.keys.join(', ')}.',
-        hint: didYouMean(type, structScalars.keys),
-      );
-    }
-    final isRequired = isMarked || (settings?['required']?.boolean() ?? false);
-    final defaultNode = settings?['default'];
-    final defaultValue = switch (defaultNode) {
-      null => null,
-      SpecScalar(:final value?) => value,
-      _ => defaultNode.fail('$where: the default must be a single value.'),
-    };
-    if (isRequired && defaultNode != null) {
-      node.fail(
-        '$where: `required` and `default` exclude each other: a required '
-        'variable is always set.',
-      );
-    }
-    final fits = switch (type) {
-      _ when defaultValue == null => true,
-      'string' => defaultValue is String,
-      'int' => defaultValue is int,
-      'double' => defaultValue is num,
-      _ => defaultValue is bool,
-    };
-    if (!fits) {
-      defaultNode!.fail(
-        '$where: the default `$defaultValue` is not a value of the type '
-        '`$type`.',
       );
     }
     return EnvVarSpec(

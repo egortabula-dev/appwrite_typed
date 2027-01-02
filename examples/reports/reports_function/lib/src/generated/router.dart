@@ -16,6 +16,7 @@ import 'package:reports_function/src/generated/routes.dart';
 ///
 /// A body that does not read as the route takes it, or a required header
 /// that is missing, is answered 400 before [routes] is called.
+/// So is a parameter of the query that is missing or does not read.
 /// So is an event whose row does not read as the model of its table.
 FunctionRouter buildReportsRouter(ReportsRoutes routes) {
   // A row of `report_views` created.
@@ -42,6 +43,17 @@ FunctionRouter buildReportsRouter(ReportsRoutes routes) {
         idempotencyKey: _header(request, 'Idempotency-Key'),
       );
       return RouteResponse.json(output.toMap());
+    })
+    ..get('/reports', (request) async {
+      final query = _query(request);
+      final output = await routes.listReports(
+        request,
+        period: _queryNeed(query, 'period', _queryString),
+        after: _queryMaybe(query, 'after', _queryString),
+        pageSize: _queryMaybe(query, 'page-size', _queryInt) ?? 20,
+        drafts: _queryMaybe(query, 'drafts', _queryBool) ?? false,
+      );
+      return RouteResponse.json([for (final item in output) item.toMap()]);
     })
     ..get('/reports/:reportId', (request) async {
       final output = await routes.getReport(
@@ -112,6 +124,45 @@ T _read<T>(T Function() read) {
 String _header(RouteRequest request, String name) =>
     request.header(name) ??
     (throw RouteError.badRequest('The header `$name` is required.'));
+
+/// The parameters of the query of [request], or a refusal with 400 when it
+/// is not encoded as one.
+Map<String, String> _query(RouteRequest request) {
+  try {
+    return Uri.splitQueryString(request.context.req.queryString);
+  } on Object {
+    throw const RouteError.badRequest('The query does not read.');
+  }
+}
+
+T? _queryMaybe<T extends Object>(
+  Map<String, String> query,
+  String key,
+  T Function(String key, String value) parse,
+) => switch (query[key]) {
+  null => null,
+  final value => parse(key, value),
+};
+
+T _queryNeed<T extends Object>(
+  Map<String, String> query,
+  String key,
+  T Function(String key, String value) parse,
+) =>
+    _queryMaybe(query, key, parse) ??
+    (throw RouteError.badRequest('`$key` is required in the query.'));
+
+String _queryString(String key, String value) => value;
+
+int _queryInt(String key, String value) =>
+    int.tryParse(value) ??
+    (throw RouteError.badRequest('`$key` of the query is not an int.'));
+
+bool _queryBool(String key, String value) => switch (value) {
+  'true' => true,
+  'false' => false,
+  _ => throw RouteError.badRequest('`$key` of the query is not true or false.'),
+};
 
 /// The answer whose parts are [items], as events with the JSON of each. The
 /// last event says that the answer is whole: a connection can close before

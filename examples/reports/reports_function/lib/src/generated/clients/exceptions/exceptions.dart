@@ -11,3 +11,4 @@ export 'get_report_views_exception.dart';
 export 'get_tags_exception.dart';
 export 'get_views_exception.dart';
 export 'grant_reader_exception.dart';
+export 'list_reports_exception.dart';

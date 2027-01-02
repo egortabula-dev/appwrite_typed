@@ -48,6 +48,22 @@ class ReportsRoutesImpl extends ReportsRoutes {
     );
   }
 
+  /// Reports named after what the query asks for, two of them at most.
+  @override
+  FutureOr<List<Report>> listReports(
+    RouteRequest request, {
+    required String period,
+    required int pageSize,
+    required bool drafts,
+    String? after,
+  }) => [
+    for (var i = 1; i <= pageSize && i <= 2; i++)
+      Report(
+        id: [period, ?after, if (drafts) 'draft', '$i'].join(' '),
+        total: pageSize.toDouble(),
+      ),
+  ];
+
   @override
   FutureOr<Report> getReport(
     RouteRequest request, {

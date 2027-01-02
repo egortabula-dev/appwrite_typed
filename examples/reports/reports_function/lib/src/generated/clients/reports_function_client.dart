@@ -61,6 +61,38 @@ class ReportsFunctionClient {
         ),
       );
 
+  /// Calls `GET /reports` of the function `reports` and waits for its answer.
+  ///
+  /// Puts `period` from [period], `after` from [after], `page-size` from
+  /// [pageSize], `drafts` from [drafts] in the query.
+  TaskEither<ListReportsException, List<Report>> listReports({
+    required String period,
+    Option<String> after = const Option.none(),
+    int pageSize = 20,
+    bool drafts = false,
+  }) => _executions
+      .call(
+        method: ExecutionMethod.gET,
+        path: pathWithQuery('/reports', {
+          'period': period,
+          if (after case Some(:final value)) 'after': value,
+          'page-size': '$pageSize',
+          'drafts': '$drafts',
+        }),
+      )
+      .mapLeft(ListReportsException.fromFailure)
+      .chainEither(ListReportsException.fromResponse)
+      .timedOut(_timeout, ListReportsTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'ReportsFunctionClient',
+          method: 'listReports',
+          targetKind: CallTargetKind.function,
+          target: 'reports',
+        ),
+      );
+
   /// Calls `GET /reports/$reportId` of the function `reports` and waits for its
   /// answer.
   ///
