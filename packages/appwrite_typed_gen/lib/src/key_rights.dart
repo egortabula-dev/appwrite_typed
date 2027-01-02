@@ -28,9 +28,8 @@ List<CommandRights> rightsFor(ProjectSpec spec, String? environment) {
     ],
   };
   final functions = [
-    for (final package in spec.packages)
-      for (final function in package.functions)
-        if (function.deploy != null) function,
+    for (final function in spec.allFunctions)
+      if (function.deploy != null) function,
   ];
   final hasAuthFunction = functionProvidersOf(spec).isNotEmpty;
   final deploys = functions.isNotEmpty || hasAuthFunction;

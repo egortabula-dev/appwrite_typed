@@ -130,9 +130,7 @@ Future<List<Map<String, dynamic>>> functionsToDelete(
 }
 
 Set<String> _declaredIn(ProjectSpec spec) => {
-  for (final package in spec.packages)
-    for (final function in package.functions) function.id,
-  for (final function in spec.functionPackages) function.id,
+  for (final function in spec.allFunctions) function.id,
   if (functionProvidersOf(spec).isNotEmpty) authFunctionId,
 };
 

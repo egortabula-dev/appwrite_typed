@@ -88,19 +88,9 @@ packages:
     target: server
     description: Server client for the products table and the pricing function.
     # Функция, которую сервер вызывает с ключом: клиент тот же, что во
-    # Flutter, и ещё читает выполнения всех и удаляет их.
-    functions:
-      pricing:
-        routes:
-          getPrice:
-            method: GET
-            path: /prices/$sku
-            output: Price
-            errors:
-              404: NotFound
-          recalculate:
-            path: /recalculate
-            async: true
+    # Flutter, и ещё читает выполнения всех и удаляет их. Сама функция
+    # описана один раз, в `functions` внизу; пакет называет её по id.
+    functions: [pricing]
     tables:
       products:
         operations: [get, list, create, update, upsert, increment, decrement, delete, operators, createRows, upsertRows, updateRows, deleteRows, permissions]
@@ -143,3 +133,19 @@ packages:
       product_hints:
         database: catalog_vectors
         metadata: ProductHint
+
+# Функции проекта, рядом с `packages`: каждая описана один раз. Клиент
+# получает пакет, который называет функцию в своём списке `functions`;
+# функция, которую не называет никто, остаётся без клиента.
+functions:
+  pricing:
+    routes:
+      getPrice:
+        method: GET
+        path: /prices/$sku
+        output: Price
+        errors:
+          404: NotFound
+      recalculate:
+        path: /recalculate
+        async: true

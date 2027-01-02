@@ -199,7 +199,20 @@
             "$ref": "#/$defs/messaging"
           },
           "functions": {
-            "$ref": "#/$defs/functions"
+            "description": "The functions the package calls. A list names functions described under `functions` at the top of the spec, by id: the package gets a client of each, and the function is described once however many packages call it. A mapping describes the functions here, by function id, as the top-level `functions` does.",
+            "oneOf": [
+              {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "$ref": "#/$defs/functions"
+              }
+            ]
           }
         }
       }
@@ -1559,7 +1572,7 @@
     "functions": {
       "type": "object",
       "minProperties": 1,
-      "description": "The functions of the project the application calls, by function id. Each gets a client, `<Name>FunctionClient`, with a method per route and `getExecution` and `getExecutions`, and each route a sealed family of its failures. What a route takes and answers is described here: the server checks none of it, and nothing is pulled into the snapshot.",
+      "description": "The functions of the project, by function id. In a spec with `package`, each gets a client in that package. Next to `packages`, a function is described here once: a package that calls it names it in its own `functions` list and gets the client, and a function no package names gets none. A client is `<Name>FunctionClient`, with a method per route and `getExecution` and `getExecutions`, and each route a sealed family of its failures. What a route takes and answers is described here: the server checks none of it, and nothing is pulled into the snapshot.",
       "propertyNames": {
         "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,35}$"
       },

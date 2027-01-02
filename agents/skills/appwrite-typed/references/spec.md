@@ -95,8 +95,16 @@ packages:
   so they share types; put separate areas into separate packages. One package
   for everything suits an app of three or four tables.
 - **`package` and `packages` never go together**, and with `packages` the
-  sections `tables`, `buckets`, `vectors`, `auth`, `teams`, `users`,
-  `messaging` and `functions` go under a package, not at the top.
+  sections `tables`, `buckets`, `vectors`, `auth`, `teams`, `users` and
+  `messaging` go under a package, not at the top.
+- **With `packages`, describe functions once, at the top**, and name them in
+  the packages that call them: `functions: [social_auth]` under the package.
+  Only a package that names a function gets its client; a function nobody
+  names (started by a schedule or an event) has none, and its own package,
+  `check` and `deploy` work all the same. Never add a package only to hold
+  functions. A mapping under a package (the function described there) still
+  reads, but a function described under two packages is not compared between
+  them: move it to the top. See [functions.md](functions.md).
 - **A related table must be listed** in the package that reads the relation.
   If it belongs to another package, list it with `client: false`: the
   generator needs its schema for types and gives only its id type, filter
@@ -126,7 +134,8 @@ packages:
 | `structs` | `{<ClassName>: {<key>: <field>}}` | JSON shapes for `json` columns, function bodies, vector metadata |
 | `package` | mapping | the one package of the short form |
 | `packages` | `{<package_name>: <package>}` | the long form |
-| `tables`, `buckets`, `vectors`, `auth`, `users`, `teams`, `messaging`, `functions` | sections | the short form only; with `packages` they go under each package |
+| `tables`, `buckets`, `vectors`, `auth`, `users`, `teams`, `messaging` | sections | the short form only; with `packages` they go under each package |
+| `functions` | `{<function_id>: <function>}` | short form: the functions of the one package, each with a client. Long form: every function of the project, described once; a package calls one by naming it, `functions: [<function_id>]` |
 
 Every package needs at least one section. Flutter: `tables`, `buckets`,
 `vectors`, `auth`, `messaging` or `functions` (`teams` alone is not enough:
@@ -1211,6 +1220,7 @@ point parsing stopped.
 | table or bucket of the spec not on the `pullFrom` server | `pull` writes nothing and names them; create on the server or remove from the spec |
 | `environments` without `pullFrom`, with top-level `endpoint`/`project`/`database`, or without `database` while there are tables | fix as the message says |
 | `package` and `packages` together; two packages in one `directory`; a package with no section | keep one form; separate directories; add a section |
+| a package lists a function the top-level `functions` does not describe, or one without `routes`; a function described both at the top and under a package | describe it once at the top; leave a function without routes out of the packages |
 | `target` other than `flutter`/`server` | fix the value |
 | unknown key anywhere | a typo; the message suggests the key |
 | wrong value shape (list for a table, number for text) | fix as the message says |
