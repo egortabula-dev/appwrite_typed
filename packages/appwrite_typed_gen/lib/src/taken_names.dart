@@ -2005,6 +2005,8 @@ const Set<String> serverRuntimeNames = {
   'ProjectTeams',
   'ProjectTopic',
   'ProjectTopics',
+  'ProjectUserFields',
+  'ProjectUserRow',
   'ProjectUsers',
   'PushContent',
   'PushTargetId',

@@ -112,13 +112,50 @@ class _FakeUsers implements Users {
     List<String>? queries,
     String? search,
     bool? total,
-  }) => _answer(
-    'list ${queries?.length ?? 0} $search $total',
-    () => models.UserList.fromMap({
-      'total': 2,
-      'users': [stored, _user(id: 'u2')],
-    }),
-  );
+  }) {
+    lastQueries = queries ?? const [];
+    return _answer(
+      'list ${lastQueries.length} $search $total',
+      () => models.UserList.fromMap({
+        'total': 2,
+        'users': [stored, _user(id: 'u2')],
+      }),
+    );
+  }
+
+  /// The identities a search for them gives, and the queries it was asked.
+  List<String> identityOwners = const [];
+  List<String> lastQueries = const [];
+
+  @override
+  Future<models.IdentityList> listIdentities({
+    List<String>? queries,
+    String? search,
+    bool? total,
+  }) {
+    lastQueries = queries ?? const [];
+    return _answer(
+      'listIdentities',
+      () => models.IdentityList.fromMap({
+        'total': identityOwners.length,
+        'identities': [
+          for (final owner in identityOwners)
+            {
+              r'$id': 'i1',
+              r'$createdAt': '2026-12-09T00:00:00.000+00:00',
+              r'$updatedAt': '2026-12-09T00:00:00.000+00:00',
+              'userId': owner,
+              'provider': 'google',
+              'providerUid': '42',
+              'providerEmail': '',
+              'providerAccessToken': '',
+              'providerAccessTokenExpiry': '',
+              'providerRefreshToken': '',
+            },
+        ],
+      }),
+    );
+  }
 
   @override
   Future<models.User> updateLabels({
@@ -412,6 +449,55 @@ void main() {
       expect(users.calls, ['list 1 ann true']);
     },
   );
+
+  test('list sends the filters and the sort orders', () async {
+    final users = _FakeUsers(stored: _user());
+
+    await _client(users)
+        .list(
+          where: [
+            ProjectUserFields.email.equal('ann@example.com'),
+            ProjectUserFields.isActive.equal(true),
+            ProjectUserFields.labels.contains('premium'),
+          ],
+          orderBy: [ProjectUserFields.registeredAt.desc],
+        )
+        .run();
+
+    expect(users.lastQueries, [
+      Query.equal('email', 'ann@example.com'),
+      Query.equal('status', true),
+      Query.containsAny('labels', ['premium']),
+      Query.orderDesc('registration'),
+    ]);
+  });
+
+  test('byIdentity reads the user the provider account is linked to', () async {
+    final users = _FakeUsers(stored: _user())..identityOwners = ['u1'];
+
+    final user = await _client(
+      users,
+    ).byIdentity(provider: 'google', providerUid: '42').run();
+
+    expect(user.toNullable()?.id, const _UserId('u1'));
+    expect(users.calls, ['listIdentities', 'get u1']);
+    expect(users.lastQueries, [
+      Query.equal('provider', 'google'),
+      Query.equal('providerUid', '42'),
+      Query.limit(1),
+    ]);
+  });
+
+  test('byIdentity is NotFound when nobody is linked to it', () async {
+    final users = _FakeUsers(stored: _user());
+
+    final result = await _client(
+      users,
+    ).byIdentity(provider: 'google', providerUid: '42').run();
+
+    expect(result.getLeft().toNullable(), isA<GetProjectUserNotFound>());
+    expect(users.calls, ['listIdentities']);
+  });
 
   test('updateLabels keeps the labels the spec does not list', () async {
     // Arrange

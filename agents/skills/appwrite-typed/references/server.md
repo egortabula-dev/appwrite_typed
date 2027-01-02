@@ -301,6 +301,11 @@ await users.updatePrefs(id, (prefs) => prefs.copyWith(onboarded: true)).run();
 
 await users.blockUser(id).run();
 final page = await users.getUsers(search: const Some('ann')).run();
+
+// One exact email. The server keeps emails in lower case: lower the value.
+final found = await users
+    .getUsers(where: [ProjectUserFields.email.equal(email.toLowerCase())])
+    .run();
 ```
 
 Methods (ids are typed: `AuthUserId`, `SessionId`, `TargetId`, `IdentityId`,
@@ -309,7 +314,7 @@ Methods (ids are typed: `AuthUserId`, `SessionId`, `TargetId`, `IdentityId`,
 | Group | Method(s) and parameters | Returns | Failure |
 |---|---|---|---|
 | Read | `getUser(userId)` | `AuthUser` | `GetProjectUserException` |
-| List | `getUsers({search, limit, after, total = true})`; `limit` 25 if `None`; `after` is the last user id of the page; `search` looks in name, email, phone, id | `PartialList<AuthUser>` | `ListProjectUsersException` |
+| List | `getUsers({where, orderBy, search, limit, after, total = true})`; `limit` 25 if `None`; `after` is the last user id of the page; `search` looks for a part of name, email, phone, id; `where`/`orderBy` take `ProjectUserFields` (`email`, `phone`, `name`, `id`, `isActive`, `isEmailVerified`, `isPhoneVerified`, `labels`, `registeredAt`, `passwordUpdatedAt`, `accessedAt`) | `PartialList<AuthUser>` | `ListProjectUsersException` |
 | Create | `createUser({userId, email, phone, password, name})`, all `Option`; no `userId` -> server picks | `AuthUser` | `CreateProjectUserException` |
 | Import | `importUser({required email, required HashedPassword password, userId, name})`: signs in with the old password, password policy not applied | `AuthUser` | `CreateProjectUserException` |
 | Account fields | `updateName(userId, name)`, `updateEmail(userId, email)`, `updatePhone(userId, phone)`, `updatePassword(userId, password)` | `AuthUser` | `UpdateProjectUserException` |
@@ -329,6 +334,7 @@ Methods (ids are typed: `AuthUserId`, `SessionId`, `TargetId`, `IdentityId`,
 | | `getUserMfaRecoveryCodes(userId)` | `List<String>` | `GetProjectUserException` |
 | | `createUserMfaRecoveryCodes(userId)` (first codes; existing -> `AlreadyExists`), `regenerateUserMfaRecoveryCodes(userId)` | `List<String>` | `UpdateProjectUserException` |
 | | `getUserMfaChallengeCode(userId, challengeId)`: the code of an MFA challenge for an app that delivers it itself; no or expired challenge -> `NotFound` | `AuthUserMfaCode` | `GetProjectUserException` |
+| By OAuth account | `getUserByIdentity({required provider, required providerUid})`: `provider` is `'google'`, `'apple'`...; nobody linked -> `NotFound` | `AuthUser` | `GetProjectUserException` |
 | Identities | `getUserIdentities(userId)` | `List<AuthUserIdentity>` | `GetProjectUserException` |
 | | `deleteUserIdentity(identityId)` (no user id) | `Unit` | `UpdateProjectUserException` |
 | Memberships | `getUserMemberships(userId)`: every role lands in `unknownRoles`; `isOwner` for owners | `List<AuthUserMembership>` | `GetProjectUserException` |

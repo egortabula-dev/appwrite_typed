@@ -2,6 +2,7 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:appwrite_typed_server/src/connection.dart';
 import 'package:appwrite_typed_server/src/hashed_password.dart';
 import 'package:appwrite_typed_server/src/session.dart';
+import 'package:appwrite_typed_server/src/user_fields.dart';
 import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:dart_appwrite/enums.dart' as enums;
 import 'package:dart_appwrite/models.dart' as models;
@@ -163,13 +164,17 @@ final class ProjectUsers<I extends Object, P, L> {
 
   /// Reads a page of users.
   ///
-  /// [search] looks for the text in the name, the email, the phone number
-  /// and the id. [limit] is the size of the page, 25 unless set; the next
+  /// [where] keeps the users every filter matches, such as one exact email,
+  /// and [orderBy] sorts them: `ProjectUserFields` names what they can be
+  /// filtered and sorted by. [search] looks for the text in the name, the
+  /// email, the phone number and the id. [limit] is the size of the page, 25 unless set; the next
   /// page starts after the [PartialList.nextRowId] of this one, given as
   /// [after]. With [total] the server also counts the users that match,
   /// which costs a query on a large project.
   TaskEither<ListProjectUsersException, PartialList<AuthAccount<I, P, L>>>
   list({
+    List<Filter<ProjectUserRow>> where = const [],
+    List<Sort<ProjectUserRow>> orderBy = const [],
     Option<String> search = const Option.none(),
     Option<int> limit = const Option.none(),
     Option<I> after = const Option.none(),
@@ -178,6 +183,8 @@ final class ProjectUsers<I extends Object, P, L> {
       _call(
         () => _users.list(
           queries: [
+            ...filterQueries(where),
+            for (final sort in orderBy) sort.toQuery(),
             if (limit case Some(:final value)) Query.limit(value),
             if (after case Some(:final value)) Query.cursorAfter(_idOf(value)),
           ],
@@ -629,6 +636,29 @@ final class ProjectUsers<I extends Object, P, L> {
           list.identities,
           (identity) => _reader.identity(identity.toMap()),
         ),
+      );
+
+  /// Reads the user linked to the account [providerUid] at the OAuth
+  /// [provider], such as `google`: the two fields of [AuthIdentity] with
+  /// these names. `NotFound` when no user is linked to it.
+  TaskEither<GetProjectUserException, AuthAccount<I, P, L>> byIdentity({
+    required String provider,
+    required String providerUid,
+  }) =>
+      _call(
+        () => _users.listIdentities(
+          queries: [
+            Query.equal('provider', provider),
+            Query.equal('providerUid', providerUid),
+            Query.limit(1),
+          ],
+        ),
+        getProjectUserExceptionOf,
+      ).flatMap(
+        (list) => switch (list.identities) {
+          [final identity, ...] => get(_reader.toId(identity.userId)),
+          _ => TaskEither.left(const GetProjectUserNotFound()),
+        },
       );
 
   /// Unlinks the identity [identityId]: its user no longer signs in through
