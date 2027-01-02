@@ -103,6 +103,90 @@ void main() {
     }
   });
 
+  group('a post and its comment created together', () {
+    final comments = CommentsClient(
+      tablesDB: tablesDB,
+      databaseId: 'production',
+    );
+
+    Future<Option<PostId>> postOf(CommentId id) async {
+      final row = await tablesDB.getRow(
+        databaseId: 'production',
+        tableId: 'comments',
+        rowId: id.value,
+      );
+      return Option.fromNullable(row.data['post'] as String?).map(PostId.new);
+    }
+
+    // Deleting a post deletes its comments on the server.
+    test('are linked when the comment names the post: commit', () async {
+      final postId = newId('parent-commit');
+      final commentId = CommentId('tx-$run-child-commit');
+
+      final result = await transactions.commit([
+        posts.operations.createPost(
+          postId: postId,
+          payload: _post('Parent'),
+          permissions: const [],
+        ),
+        comments.operations.createComment(
+          commentId: commentId,
+          payload: CommentCreatePayload(text: 'Child', post: Some(postId)),
+          permissions: const [],
+        ),
+      ]).run();
+
+      _right(result);
+      expect(await postOf(commentId), Some(postId));
+    });
+
+    test('are linked when the comment names the post: staged', () async {
+      final postId = newId('parent-staged');
+      final commentId = CommentId('tx-$run-child-staged');
+
+      final result = await inTransaction(
+        (tx) => posts
+            .staged(tx)
+            .createPost(payload: _post('Parent'), postId: Some(postId))
+            .mapLeft<Object>((e) => e)
+            .flatMap(
+              (_) => comments
+                  .staged(tx)
+                  .createComment(
+                    payload: CommentCreatePayload(
+                      text: 'Child',
+                      post: Some(postId),
+                    ),
+                    commentId: Some(commentId),
+                  )
+                  .mapLeft((e) => e),
+            ),
+      ).run();
+
+      _right(result);
+      expect(await postOf(commentId), Some(postId));
+    });
+
+    test('conflict when the post lists the new comment', () async {
+      final commentId = CommentId('tx-$run-child-listed');
+
+      final result = await transactions.commit([
+        comments.operations.createComment(
+          commentId: commentId,
+          payload: const CommentCreatePayload(text: 'Child'),
+          permissions: const [],
+        ),
+        posts.operations.createPost(
+          postId: newId('parent-lists'),
+          payload: _post('Parent').copyWith(comments: [commentId]),
+          permissions: const [],
+        ),
+      ]).run();
+
+      expect(_left(result), isA<TransactionConflict>());
+    });
+  });
+
   test('a committed transaction applies every staged operation', () async {
     final id = newId('committed');
 

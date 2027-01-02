@@ -883,6 +883,17 @@ deleting a missing row fails at staging (`...NotFound` for the step,
 limit (100 on Free, 1000 on Pro) → `TransactionLimitExceeded`, the client never
 splits a write.
 
+**Related rows created together.** Create the row pointed at first, then the
+rows that point at it, and write the link on the side that stores it: the
+comment gets `post: Some(postId)`, the post never gets
+`comments: [commentId]`. Checked on 2.8.2, the same for `commit` and
+`staged`: listing the new children in the parent (one-to-many), or a two-way
+one-to-one whose target was created earlier, fails the commit with
+`TransactionConflict`; listing ids of rows created later in the transaction
+commits but leaves the relation **empty**. A one-to-many without a back column
+has no working order: make the relation two-way on the server. Do not build a
+nested map with `RowOperation.create` for this.
+
 `TransactionException` variants: `TransactionConflict`, `TransactionRejected(message)`,
 `TransactionExpired`, `TransactionLimitExceeded`, `TransactionForbidden`,
 `TransactionRateLimited`, `TransactionNoConnection`, `TransactionTimedOut`,
