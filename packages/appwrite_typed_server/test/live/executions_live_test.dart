@@ -141,22 +141,45 @@ void main() {
     });
 
     test('a queued execution is not deleted until it ends', () async {
-      // Act
-      final started = await _value(
-        executions.start(method: ExecutionMethod.gET, path: _path),
-      );
-      made.add(started);
-      final failure = await _failure(executions.delete(started));
+      // Act: a warm function ends before a single delete arrives, so many
+      // are started at once and each deleted as soon as it is queued; the
+      // server is still busy with some.
+      ExecutionId? busy;
+      DeleteExecutionException? failure;
+      for (var round = 0; round < 5 && busy == null; round++) {
+        final started = <ExecutionId>[];
+        final deleted = <Either<DeleteExecutionException, Unit>>[];
+        await Future.wait([
+          for (var i = 0; i < 24; i++)
+            () async {
+              final id = await _value(
+                executions.start(method: ExecutionMethod.gET, path: _path),
+              );
+              made.add(id);
+              final result = await executions.delete(id).run();
+              started.add(id);
+              deleted.add(result);
+            }(),
+        ]);
+        for (final (index, result) in deleted.indexed) {
+          if (result case Left(:final value)) {
+            busy = started[index];
+            failure = value;
+          } else {
+            made.remove(started[index]);
+          }
+        }
+      }
 
       // Assert
       expect(failure, isA<DeleteExecutionRejected>());
       for (var i = 0; i < 20; i++) {
-        final state = (await _recorded(executions, started)).state;
+        final state = (await _recorded(executions, busy!)).state;
         if (state == ExecutionState.completed) break;
         await Future<void>.delayed(const Duration(milliseconds: 500));
       }
-      await _value(executions.delete(started));
-      made.remove(started);
+      await _value(executions.delete(busy!));
+      made.remove(busy);
     });
 
     test('a function that is not there is unavailable', () async {

@@ -10,6 +10,7 @@ coverage/
 /packages/*/pubspec.lock
 /examples/*/*_client/pubspec.lock
 /examples/*/*_server/pubspec.lock
+/examples/*/*_domain/pubspec.lock
 /examples/*/*_function/pubspec.lock
 /examples/*/*_e2e/pubspec.lock
 
