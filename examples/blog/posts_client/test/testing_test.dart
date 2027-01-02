@@ -7,6 +7,8 @@ import 'package:posts_client/testing.dart';
 class _MockPostsClient extends Mock implements PostsClient {}
 
 void main() {
+  setUpAll(() => registerPostsClientFallbackValues(registerFallbackValue));
+
   test('a row is made of the fields the test is about', () {
     final post = fakePost(
       title: 'Hello',
@@ -43,5 +45,44 @@ void main() {
         PartialList.of([fakePost(title: 'Hello')]),
       ),
     );
+  });
+
+  test('`any` takes the payload, the filters and the column of a call', () {
+    final posts = _MockPostsClient();
+    when(
+      () => posts.createPost(
+        payload: any(named: 'payload'),
+        postId: any(named: 'postId'),
+      ),
+    ).thenReturn(TaskEither.right(fakePost()));
+    when(
+      () => posts.updatePost(
+        postId: any(named: 'postId'),
+        payload: any(named: 'payload'),
+      ),
+    ).thenReturn(TaskEither.right(fakePost()));
+    when(
+      () => posts.getPosts(where: any(named: 'where')),
+    ).thenReturn(TaskEither.right(PartialList.of(const [])));
+    when(
+      () => posts.incrementPost(
+        postId: any(named: 'postId'),
+        column: any(named: 'column'),
+      ),
+    ).thenReturn(TaskEither.right(fakePost()));
+
+    posts.createPost(
+      payload: const PostCreatePayload(
+        title: 'Hello',
+        views: 0,
+        likes: 0,
+        type: PostType.text,
+      ),
+    );
+
+    final sent = verify(
+      () => posts.createPost(payload: captureAny(named: 'payload')),
+    ).captured.single;
+    expect((sent as PostCreatePayload).title, 'Hello');
   });
 }

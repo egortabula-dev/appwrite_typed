@@ -10,6 +10,7 @@
 /// needs two.
 library;
 
+import 'package:fpdart/fpdart.dart';
 import 'package:media_server/media_server.dart';
 
 final _moment = DateTime.utc(2026);
@@ -34,3 +35,14 @@ PostImageFile fakePostImageFile({
   updatedAt: updatedAt ?? _moment,
   permissions: permissions,
 );
+
+/// Registers a value for `any` and `captureAny` of `mocktail`, for each type
+/// the methods of the clients of this package take: optional parameters,
+/// payloads, structs, enums. Call it once:
+///
+/// ```dart
+/// setUpAll(() => registerMediaServerFallbackValues(registerFallbackValue));
+/// ```
+void registerMediaServerFallbackValues(void Function(Object value) register) {
+  register(const Option<Never>.none());
+}

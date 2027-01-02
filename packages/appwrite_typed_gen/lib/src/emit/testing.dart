@@ -28,9 +28,11 @@ class _Field {
 const _moment = '_moment';
 
 /// `testing.dart`: a function for each model a test of the application may
-/// need, which fills in every field the test does not care about. Null when
-/// the package has no such model.
-String? emitTesting({
+/// need, which fills in every field the test does not care about, and the one
+/// that gives `any` of `mocktail` its values. [emitted] has the files of the
+/// package so far.
+String emitTesting({
+  required Set<String> emitted,
   required String package,
   required List<TableIR> tables,
   required List<StructIR> structs,
@@ -141,7 +143,13 @@ String? emitTesting({
       ]),
     ],
   ].join('\n\n');
-  if (fakes.isEmpty) return null;
+  final fallbacks = _fallbacks(
+    package: package,
+    emitted: emitted,
+    tables: tables,
+    structs: structs,
+  );
+  final source = '$fakes\n$fallbacks';
   return '''
 /// Models of `$package` for the tests of the application.
 ///
@@ -151,11 +159,87 @@ String? emitTesting({
 /// needs two.
 library;
 
-${imports({'package:$package/$package.dart', if (RegExp(r'\b(Option|Unit)\b').hasMatch(fakes)) 'package:fpdart/fpdart.dart'})}
+${imports({'package:$package/$package.dart', if (RegExp(r'\b(Option|Unit)\b').hasMatch(source)) 'package:fpdart/fpdart.dart'})}
 
-${fakes.contains(_moment) ? 'final $_moment = DateTime.utc(2026);\n' : ''}
+${source.contains(_moment) ? 'final $_moment = DateTime.utc(2026);\n' : ''}
 $fakes
+
+$fallbacks
 ''';
+}
+
+/// The function that registers a value of every type of this package a method
+/// of its clients takes. An id is a string for `any`, and lists, dates and
+/// plain values have one in `mocktail` itself.
+String _fallbacks({
+  required String package,
+  required Set<String> emitted,
+  required List<TableIR> tables,
+  required List<StructIR> structs,
+}) {
+  bool has(String file) => emitted.contains('lib/src/models/$file.dart');
+  final enums = <String, String>{
+    for (final table in tables)
+      for (final column in table.enums)
+        if (has(snake(column.enumName)))
+          column.enumName: column.enumConstantOf(column.schema.elements.first),
+  };
+  final values = [
+    'const Option<Never>.none()',
+    for (final table in tables) ...[
+      if (has('${table.file}_create_payload')) _createPayload(table),
+      if (has('${table.file}_update_payload')) 'const ${table.updatePayload}()',
+      // The column of `increment` and `decrement`.
+      if ({'increment', 'decrement'}.any(table.spec.operations.contains))
+        if (table.columns.where(_isNumber).firstOrNull case final column?)
+          '${table.fields}.${column.name}',
+    ],
+    for (final MapEntry(key: name, value: constant) in enums.entries)
+      '$name.$constant',
+    for (final struct in structs) 'fake${struct.name}()',
+  ];
+  return '''
+/// Registers a value for `any` and `captureAny` of `mocktail`, for each type
+/// the methods of the clients of this package take: optional parameters,
+/// payloads, structs, enums. Call it once:
+///
+/// ```dart
+/// setUpAll(() => register${pascal(package)}FallbackValues(registerFallbackValue));
+/// ```
+void register${pascal(package)}FallbackValues(
+  void Function(Object value) register,
+) {
+  ${values.map((value) => 'register($value);').join('\n')}
+}''';
+}
+
+bool _isNumber(ColumnIR column) =>
+    !column.isArray &&
+    column.conversion == null &&
+    (column.kind == Kind.integer || column.kind == Kind.float);
+
+/// The smallest new row of [table]: its required columns.
+String _createPayload(TableIR table) {
+  final fields = [
+    for (final column in table.writeColumns)
+      if (column.isRequiredOnCreate) _column(column, table.view),
+  ];
+  final isConstant = fields.every((field) => field.isConstant);
+  String value(_Field field) {
+    // A payload takes the value of an enum as it is.
+    final known = RegExp(r'^const KnownValue\((.*)\)$').firstMatch(field.value);
+    if (known != null) return known[1]!;
+    if (field.type == 'double') {
+      return field.value.replaceFirst(RegExp(r'\.0$'), '');
+    }
+    return isConstant
+        ? field.value.replaceFirst(RegExp('^const '), '')
+        : field.value;
+  }
+
+  return '${isConstant ? 'const ' : ''}${table.createPayload}('
+      '${fields.map((field) => '${field.name}: ${value(field)}').join(', ')}'
+      ')';
 }
 
 String _fake(String name, String model, Iterable<_Field> fields) =>
