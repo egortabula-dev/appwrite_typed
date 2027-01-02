@@ -40,7 +40,7 @@ const appwriteServerVersion = '2.8';
 
 /// The version of the generator, the one in its `pubspec.yaml`: a test keeps
 /// the two the same. The cores the generated code runs on share it.
-const generatorVersion = '3.2.0'; // x-release-please-version
+const generatorVersion = '3.3.0'; // x-release-please-version
 
 /// The exact version of the Flutter SDK, `appwrite`, that generated Flutter
 /// packages depend on.
