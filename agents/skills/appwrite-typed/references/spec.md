@@ -331,6 +331,13 @@ table whose own model reads no relations; no relation back to the row being
 read (`posts.comments.post`; set `post: none` in `comments.relations` or list
 the comment's columns); no `relations` next to `columns: all` or `id`.
 
+**Creating related rows with the row**: `createWith: [comments]` on a table
+lists the relationship columns whose new rows its create payload takes
+(`newComments: [CommentDraft(...)]`). The table needs `create` or `upsert`;
+the related one may have `client: false`, and its required columns must be in
+its `columns`. What it does at run time: tables.md, "A row with its new
+related rows".
+
 **Narrowing a relation to many rows** (only in a named query that has a
 `model`, only at the first level): `where`, `orderBy`, `limit` pick which
 related rows come with each row. From `examples/blog`:

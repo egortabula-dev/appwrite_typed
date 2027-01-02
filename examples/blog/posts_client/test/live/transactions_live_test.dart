@@ -165,6 +165,88 @@ void main() {
       expect(await postOf(commentId), Some(postId));
     });
 
+    test('are created by the post itself: commit, repeated too', () async {
+      final postId = newId('nested-commit');
+      final commentId = CommentId('tx-$run-nested-commit');
+      final create = posts.operations.createPost(
+        postId: postId,
+        payload: _post('Parent').copyWith(
+          newComments: [
+            CommentDraft(
+              id: Some(commentId),
+              payload: const CommentCreatePayload(text: 'Child'),
+              permissions: Some([Permission.write(Role.user('someone'))]),
+            ),
+          ],
+        ),
+        permissions: [Permission.read(Role.any())],
+      );
+
+      for (var attempt = 0; attempt < 2; attempt++) {
+        _right(
+          await transactions.commit([create], idempotentBy: Some(create)).run(),
+        );
+      }
+
+      expect(await postOf(commentId), Some(postId));
+      final row = await tablesDB.getRow(
+        databaseId: 'production',
+        tableId: 'comments',
+        rowId: commentId.value,
+      );
+      expect(row.$permissions, [
+        Permission.update(Role.user('someone')),
+        Permission.delete(Role.user('someone')),
+      ]);
+    });
+
+    test('are created by the post itself: staged', () async {
+      final postId = newId('nested-staged');
+      final commentId = CommentId('tx-$run-nested-staged');
+
+      final result = await inTransaction(
+        (tx) => posts
+            .staged(tx)
+            .createPost(
+              postId: Some(postId),
+              payload: _post('Parent').copyWith(
+                newComments: [
+                  CommentDraft(
+                    id: Some(commentId),
+                    payload: const CommentCreatePayload(text: 'Child'),
+                  ),
+                ],
+              ),
+            )
+            .mapLeft<Object>((e) => e),
+      ).run();
+
+      _right(result);
+      expect(await postOf(commentId), Some(postId));
+    });
+
+    test('are created by the post itself: a create alone', () async {
+      final postId = newId('nested-alone');
+      final commentId = CommentId('tx-$run-nested-alone');
+
+      final created = await posts
+          .createPost(
+            postId: Some(postId),
+            payload: _post('Parent').copyWith(
+              newComments: [
+                CommentDraft(
+                  id: Some(commentId),
+                  payload: const CommentCreatePayload(text: 'Child'),
+                ),
+              ],
+            ),
+          )
+          .run();
+
+      expect(_right(created).id, postId);
+      expect(await postOf(commentId), Some(postId));
+    });
+
     test('conflict when the post lists the new comment', () async {
       final commentId = CommentId('tx-$run-child-listed');
 

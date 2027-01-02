@@ -27,6 +27,7 @@ export 'src/geometry.dart';
 export 'src/json_text_hook.dart';
 export 'src/locale.dart';
 export 'src/mapping_failure.dart';
+export 'src/new_related_row.dart';
 export 'src/observer.dart' hide observeStream, safely;
 export 'src/option_mapper.dart';
 export 'src/own_enum_hook.dart';

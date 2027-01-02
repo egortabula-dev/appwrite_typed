@@ -69,6 +69,20 @@ class OptionMapper extends SimpleMapper1<Option<dynamic>> {
       <T>(Object? Function<V>() f) => f<Option<T>>();
 }
 
+/// Leaves a field out of the encoded map of its class, which must use
+/// [OptionHook].
+///
+/// A create payload holds the new related rows of a row in fields of their
+/// own, and its `toData` writes them into the columns of the relationships.
+/// The fields still count in `==`, `copyWith` and `toString`.
+class NotAColumnHook extends MappingHook {
+  /// Creates a [NotAColumnHook].
+  const NotAColumnHook();
+
+  @override
+  Object? beforeEncode(Object? value) => const _Absent();
+}
+
 /// Drops the keys of `None` fields from the encoded map of a class.
 ///
 /// See [OptionMapper].

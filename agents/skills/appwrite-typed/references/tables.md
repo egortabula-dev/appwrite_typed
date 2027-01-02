@@ -923,8 +923,41 @@ comment gets `post: Some(postId)`, the post never gets
 one-to-one whose target was created earlier, fails the commit with
 `TransactionConflict`; listing ids of rows created later in the transaction
 commits but leaves the relation **empty**. A one-to-many without a back column
-has no working order: make the relation two-way on the server. Do not build a
-nested map with `RowOperation.create` for this.
+has no working order: use `createWith`. Never build a nested map by hand with
+`RowOperation.create`.
+
+**A row with its new related rows: `createWith`.** With `createWith:
+[comments]` on `posts` in the spec, `PostCreatePayload` takes
+`newComments: [CommentDraft(payload: ..., id: ..., permissions: ...)]` next to
+`comments` (ids); a relation to one row gets an `Option`, `newUser`. Works for
+every kind of relation in `create`, `upsert`, `orCreate`, `staged` and
+`operations`; all or nothing, one operation of the transaction limit.
+
+```dart
+final create = posts.operations.createPost(
+  postId: postId,
+  payload: PostCreatePayload(
+    title: title, views: 0, likes: 0, type: PostType.text,
+    newComments: [
+      for (final text in texts)
+        CommentDraft(payload: CommentCreatePayload(text: text)),
+    ],
+  ),
+  permissions: permissions,
+);
+transactions.commit([create], idempotentBy: Some(create));
+```
+
+- `permissions: None` of a draft: the permissions of the parent row. With a
+  `permissions` policy on the related table the draft requires its parameters
+  (`ownerId`) instead.
+- **A taken id of a draft is not refused**: the server overwrites that row
+  when the caller may update it. Leave `id` out unless it is needed.
+- **No events for the new related rows**: `watch`, functions and webhooks of
+  that table do not see them. When they must, create the rows with operations
+  of their own, in the order above.
+- The caller needs the create permission of the related table.
+- Do not set both `user` and `newUser`. `update` payloads take ids only.
 
 `TransactionException` variants: `TransactionConflict`, `TransactionRejected(message)`,
 `TransactionExpired`, `TransactionLimitExceeded`, `TransactionForbidden`,

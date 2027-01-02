@@ -279,6 +279,14 @@ final class _Hints {
       };
     }
 
+    final relationships = [
+      for (final column in table.columns)
+        if (column.type == ColumnShape.relationship)
+          (column.key, _describe(column)),
+    ];
+    if (relationships.isNotEmpty) {
+      _map(properties, ['createWith'])['items'] = _choice(relationships);
+    }
     final enums = _map(properties, ['enums']);
     final own = enums['additionalProperties'];
     enums['additionalProperties'] = false;
