@@ -66,6 +66,11 @@ Read a generated `pubspec.yaml` first: it is the truth for versions.
   compiling, even in an otherwise pure-Dart repository package.
 - **`generate` owns the package directory**: `lib/`, `pubspec.yaml` and
   `analysis_options.yaml` are rewritten on each run. Never hand-edit them.
+- **Read the `README.md` of a generated package before its code**: every
+  client with its methods and signatures, the models, the failures. `generate`
+  rewrites only what is between its lines `<!-- awgen:begin ... -->` and
+  `<!-- awgen:end -->`; notes of the project go above or below them. A README
+  without those lines is never touched.
 - **Pub workspace (also under melos).** With `workspace: true` in the spec
   the generated pubspec says `resolution: workspace`; list the package under
   `workspace:` of the root `pubspec.yaml` yourself and run the root

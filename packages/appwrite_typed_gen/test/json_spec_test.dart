@@ -62,7 +62,15 @@ void main() {
       final json = generateProject(file('appwrite_typed.json').path);
       expect(json.keys, yaml.keys);
       for (final MapEntry(key: name, value: package) in yaml.entries) {
-        expect(json[name]!.files, package.files);
+        // The README names the file it is generated from, and nothing else
+        // may differ.
+        expect(json[name]!.files['README.md'], contains('appwrite_typed.json'));
+        expect({
+          for (final MapEntry(:key, :value) in json[name]!.files.entries)
+            key: key == 'README.md'
+                ? value.replaceAll('appwrite_typed.json', 'appwrite_typed.yaml')
+                : value,
+        }, package.files);
         expect(json[name]!.scaffold, package.scaffold);
       }
     });

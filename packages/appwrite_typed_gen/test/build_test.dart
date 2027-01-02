@@ -160,7 +160,8 @@ ${more.replaceAll(RegExp('^(?=.)', multiLine: true), '    ')}
     spec(doc: 'Two.');
     expect(await generate(), 0);
     expect(commands, isEmpty);
-    expect(told().first, 'people  1 file changed, no build needed');
+    // The client and the README.
+    expect(told().first, 'people  2 files changed, no build needed');
 
     spec(doc: 'Two.', more: _model);
     expect(await generate(), 0, reason: '$err');
@@ -253,7 +254,7 @@ ${more.replaceAll(RegExp('^(?=.)', multiLine: true), '    ')}
       0,
     );
     expect('$err', isNotEmpty);
-    expect('$out', contains('people  1 file changed, no build needed'));
+    expect('$out', contains('people  2 files changed, no build needed'));
     expect(watched, hasLength(3));
     for (final names in watched) {
       expect(names, {'appwrite_typed.yaml', 'schema.snapshot.json'});
