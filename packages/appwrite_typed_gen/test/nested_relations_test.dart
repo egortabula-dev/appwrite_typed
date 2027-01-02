@@ -150,6 +150,73 @@ void main() {
       );
     });
 
+    test('loads the dates of the server when they are listed', () {
+      final files = _generate(r'''
+    operations: [get, list]
+    relations:
+      author: {columns: [$updatedAt, name, $createdAt], relations: {company: [$createdAt]}}
+      comments: {columns: [$id], relations: {author: id}}
+''');
+      String file(String path) => _squashed(files[path]!);
+
+      expect(
+        file('lib/src/posts_client.dart'),
+        contains(
+          r"'*','author.name',r'author.$createdAt',r'author.$updatedAt',"
+          r"r'author.company.$createdAt',r'comments.$id',"
+          r"r'comments.author.$id'",
+        ),
+      );
+      expect(
+        file('lib/src/models/post_author_document.dart'),
+        allOf(
+          contains(
+            'requiredthis.id,requiredthis.createdAt,requiredthis.updatedAt,'
+            'requiredthis.name,',
+          ),
+          contains(
+            r"@MappableField(key:r'$createdAt')finalDateTimecreatedAt;",
+          ),
+          contains(
+            r"@MappableField(key:r'$updatedAt')finalDateTimeupdatedAt;",
+          ),
+        ),
+      );
+      expect(
+        file('lib/src/models/post_author_company_document.dart'),
+        allOf(contains('createdAt;'), isNot(contains('updatedAt;'))),
+      );
+      expect(
+        file('lib/testing.dart'),
+        contains(
+          'fakePostAuthorCompany({CompanyIdid=constCompanyId('
+          "'company'),DateTime?createdAt,})",
+        ),
+      );
+    });
+
+    test('a map without columns is told to read the id only', () {
+      List<String> notes(String author) => [
+        for (final note in ProjectSpec.fromYaml(
+          'appwrite: "2.8"\npackage: {name: blog_client}\n'
+          'tables:\n'
+          '  posts:\n'
+          '    relations:\n'
+          '      author: $author\n$_others',
+        ).notes)
+          note.message,
+      ];
+
+      expect(
+        notes('{relations: {company: [title]}}').single,
+        allOf(contains('`posts.author` has no `columns`'), contains('only')),
+      );
+      expect(
+        notes(r'{columns: [$id], relations: {company: [title]}}'),
+        isEmpty,
+      );
+    });
+
     test('gives each level a model of its own', () {
       expect(
         model('post_feed_author_document'),

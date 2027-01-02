@@ -212,11 +212,15 @@ void main() {
     expect(card.type, const KnownValue(PostType.text));
     expect(card.views, 10);
     expect(card.body, const Option<String>.none());
+    final author = card.user.toNullable()!;
+    expect(author.createdAt.isUtc, isTrue);
+    expect(DateTime.now().difference(author.createdAt).inHours, 0);
     expect(
       card.user,
       Option.of(
         PostCardUserDocument(
           id: userId,
+          createdAt: author.createdAt,
           name: userName,
           gender: const KnownValue(AuthorGender.other),
         ),

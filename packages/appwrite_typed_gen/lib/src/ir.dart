@@ -524,6 +524,7 @@ class ViewIR {
     required this.loads,
     this.path,
     this.parent,
+    this.dates = const [],
   });
 
   /// The table whose rows are read.
@@ -545,6 +546,10 @@ class ViewIR {
   /// For the part of a related row a relationship loads, the name of the
   /// model it is loaded into.
   final String? parent;
+
+  /// For the part of a related row a relationship loads, which of
+  /// [systemDates] the spec asks for. A row read itself has both.
+  final List<String> dates;
 
   /// Whether this is the part of a related row a relationship loads.
   bool get isProjection => path != null;
@@ -668,6 +673,7 @@ class ViewIR {
       ...switch ([
         for (final column in readColumns)
           if (column.kind != Kind.relation) '$prefix${column.key}',
+        for (final date in dates) '$prefix$date',
       ]) {
         [] => ['$prefix\$id'],
         final keys => keys,
@@ -705,7 +711,10 @@ class ViewIR {
 
   /// What makes two shapes the same: used to let queries share a model.
   String get signature => [
-    chosen?.join(',') ?? '*',
+    [
+      ...chosen ?? const {'*'},
+      ...dates,
+    ].join(','),
     for (final MapEntry(:key, :value) in loads.entries)
       '$key=${value.mode.name}(${value.view?.signature ?? ''})',
   ].join(';');
@@ -1357,9 +1366,26 @@ ViewIR _projection(
 }) {
   final at = 'Relationship `$path`';
   final related = relation.related!;
+  // `$id` comes with any selection. Listed alone, it says that nothing else
+  // is wanted.
   final columns = [
-    for (final key in load.columns) _loadedColumn(relation, key, at),
+    for (final key in load.columns)
+      if (!_systemKeys.contains(key.value)) _loadedColumn(relation, key, at),
   ];
+  final dates = [
+    for (final date in systemDates)
+      if (load.columns.any((key) => key.value == date)) date,
+  ];
+  for (final date in dates) {
+    final name = date.substring(1);
+    final taken = columns.where((column) => column.name == name).firstOrNull;
+    if (taken == null) continue;
+    throw GenerationException(
+      '$at: `${taken.key}` and `$date` would both be the field `$name` of the '
+      'model. Keep one of them.',
+      span: load.columns.firstWhere((key) => key.value == date).span,
+    );
+  }
   for (final key in load.relations.keys) {
     final child = related.relations.where((r) => r.key == key).firstOrNull;
     if (child == null) {
@@ -1378,6 +1404,7 @@ ViewIR _projection(
     name: name,
     path: path,
     parent: parent,
+    dates: dates,
     chosen: {
       for (final column in columns) column.key,
       ...load.relations.keys,
@@ -1397,6 +1424,12 @@ ViewIR _projection(
   );
 }
 
+/// The dates the server keeps for every row, which a relationship loads when
+/// the spec lists them among the columns.
+const systemDates = [r'$createdAt', r'$updatedAt'];
+
+const Set<String> _systemKeys = {r'$id', ...systemDates};
+
 ColumnIR _loadedColumn(ColumnIR relation, SpecText key, String at) {
   final column = relation.related!.columns
       .where((column) => column.key == key.value)
@@ -1405,10 +1438,10 @@ ColumnIR _loadedColumn(ColumnIR relation, SpecText key, String at) {
     throw GenerationException(
       '$at: table `${relation.related!.id}` has no column `$key`.',
       span: key.span,
-      hint: didYouMean(
-        key.value,
-        relation.related!.columns.map((column) => column.key),
-      ),
+      hint: didYouMean(key.value, [
+        for (final column in relation.related!.columns) column.key,
+        ..._systemKeys,
+      ]),
     );
   }
   if (column.kind == Kind.relation) {

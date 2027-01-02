@@ -29,6 +29,7 @@ class PostCardUserDocument
   /// Creates a [PostCardUserDocument].
   const PostCardUserDocument({
     required this.id,
+    required this.createdAt,
     required this.name,
     required this.gender,
     this.bio = const Option.none(),
@@ -45,6 +46,10 @@ class PostCardUserDocument
   /// The id of the related row.
   @MappableField(key: r'$id')
   final AuthorId id;
+
+  /// When the related row was created.
+  @MappableField(key: r'$createdAt')
+  final DateTime createdAt;
 
   /// `name` — varchar(255), required.
   final String name;
