@@ -107,6 +107,15 @@ class ReportsRoutesImpl extends ReportsRoutes {
   FutureOr<List<String>> getTags(RouteRequest request) =>
       ['daily', 'weekly', 'monthly'].take(env.reportsMaxLines).toList();
 
+  /// The tags as they are kept: each once. An empty list is a request to
+  /// remove them all; a body without the list does not get here.
+  @override
+  FutureOr<ReportTags> setReportTags(
+    RouteRequest request, {
+    required String reportId,
+    required ReportTags input,
+  }) => ReportTags(tags: input.tags.toSet().toList());
+
   @override
   Future<void> countView(
     RouteRequest request, {

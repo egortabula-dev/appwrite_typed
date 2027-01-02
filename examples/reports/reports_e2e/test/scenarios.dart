@@ -170,6 +170,31 @@ void reportsScenarios(
     expect(tags, ['daily', 'weekly', 'monthly']);
   });
 
+  test('setReportTags sends an empty list as one, which the function tells '
+      'from no list', () async {
+    // Act
+    final kept = success(
+      await reports()
+          .setReportTags(
+            reportId: 'r1',
+            input: const ReportTags(tags: ['daily', 'daily', 'sales']),
+          )
+          .run(),
+    );
+    final cleared = success(
+      await reports()
+          .setReportTags(
+            reportId: 'r1',
+            input: const ReportTags(tags: []),
+          )
+          .run(),
+    );
+
+    // Assert
+    expect(kept.tags, ['daily', 'sales']);
+    expect(cleared.tags, isEmpty);
+  });
+
   test('countView starts the function, which writes the view to its table, '
       'and getViews counts it', () async {
     // Arrange: a report of its own, so the count starts at nothing.

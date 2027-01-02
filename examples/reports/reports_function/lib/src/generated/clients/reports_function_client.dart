@@ -159,6 +159,30 @@ class ReportsFunctionClient {
         ),
       );
 
+  /// Calls `PUT /reports/$reportId/tags` of the function `reports` and waits
+  /// for its answer.
+  TaskEither<SetReportTagsException, ReportTags> setReportTags({
+    required String reportId,
+    required ReportTags input,
+  }) => _executions
+      .call(
+        method: ExecutionMethod.pUT,
+        path: '/reports/${Uri.encodeComponent(reportId)}/tags',
+        body: Some(jsonEncode(input.toMap())),
+      )
+      .mapLeft(SetReportTagsException.fromFailure)
+      .chainEither(SetReportTagsException.fromResponse)
+      .timedOut(_timeout, SetReportTagsTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'ReportsFunctionClient',
+          method: 'setReportTags',
+          targetKind: CallTargetKind.function,
+          target: 'reports',
+        ),
+      );
+
   /// Starts `POST /views` of the function `reports` and returns at once, with
   /// the id of the execution.
   ///

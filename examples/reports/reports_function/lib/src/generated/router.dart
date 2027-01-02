@@ -77,6 +77,15 @@ FunctionRouter buildReportsRouter(ReportsRoutes routes) {
       final output = await routes.getTags(request);
       return RouteResponse.json(output);
     })
+    ..put('/reports/:reportId/tags', (request) async {
+      final input = _read(() => ReportTags.fromMap(request.jsonMap));
+      final output = await routes.setReportTags(
+        request,
+        input: input,
+        reportId: request.param('reportId'),
+      );
+      return RouteResponse.json(output.toMap());
+    })
     ..post('/views', (request) async {
       final input = _read(() => ViewEvent.fromMap(request.jsonMap));
       await routes.countView(request, input: input);

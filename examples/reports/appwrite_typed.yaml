@@ -25,6 +25,8 @@ structs:
   ReportLine:
     title: string!
     amount: {type: double, default: 0}
+  ReportTags:                    # без ключа tags роутер отвечает 400
+    tags: {list: string, required: true}
   Quota:
     limit: int!
     used: int!
@@ -96,6 +98,11 @@ functions:
         method: GET
         path: /tags
         output: {list: string}
+      setReportTags:             # [] снимает все теги, {} — отказ 400
+        method: PUT
+        path: /reports/$reportId/tags
+        input: ReportTags
+        output: ReportTags
       countView:                 # запустить и не ждать ответа
         path: /views
         input: ViewEvent

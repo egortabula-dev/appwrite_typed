@@ -93,8 +93,8 @@ class StructFieldSpec {
     if (isMarked && settings != null) {
       named.fail(
         isList
-            ? '$at: a list takes no `!`: a key that is not there reads as an '
-                  'empty list.'
+            ? '$at: a list takes no `!`. The key is marked by '
+                  '`required: true` next to `list`.'
             : '$at: `!` goes with a type written alone. In a mapping the key '
                   'is marked by `required: true`.',
       );
@@ -130,10 +130,10 @@ class StructFieldSpec {
       SpecScalar(:final value?) => value,
       _ => defaultNode.fail('$at: the default must be a single value.'),
     };
-    if (isList && (isRequired || defaultNode != null)) {
+    if (isList && defaultNode != null) {
       node.fail(
-        '$at: a list takes neither `required` nor `default`: a key that is '
-        'not there reads as an empty list.',
+        '$at: a list takes no `default`: a key that is not there reads as an '
+        'empty list, or does not read with `required: true`.',
       );
     }
     if (isRequired && defaultNode != null) {

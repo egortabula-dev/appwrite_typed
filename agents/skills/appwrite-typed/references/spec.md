@@ -680,10 +680,18 @@ Struct fields:
 | `string!`, `Struct!` (= `required: true`) | `T` | the object does not decode |
 | `{type: enum, values: [...]}` | `EnumValue<<Struct><Field>>` | as above per `required`/`default` |
 | `{list: string}`, `{list: Struct}` | `List<T>` | empty list |
+| `{list: ..., required: true}` | `List<T>` | the object does not decode |
 | `Struct` | `Option<Struct>` | `None` |
 
 - `!` only where every stored object has the key, or whole rows stop
-  decoding. A list needs no `!`.
+  decoding.
+- A list takes `required: true`, not `!`. Use it in a route input to tell "no
+  list sent" (400 from the router, also for `null`) from an empty list, which
+  still passes: refuse it in the route if it is not allowed. In a `json`
+  column leave it out, unless every stored object has the key.
+- `required` holds wherever the struct is used. If a column and a route input
+  share a struct and only the route needs the list, give the input its own
+  struct.
 - The spec key is the JSON key; the Dart field is its lowerCamelCase. A key
   that cannot be a field (a Dart keyword, starts with a digit, `copyWith`,
   `toMap`) needs `name:`; without it the spec is rejected.

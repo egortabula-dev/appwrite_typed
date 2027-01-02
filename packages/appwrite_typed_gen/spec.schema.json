@@ -256,7 +256,7 @@
                 },
                 "list": {
                   "type": "string",
-                  "description": "The key holds a list of this: a plain type or the name of a struct. A key that is not there reads as an empty list."
+                  "description": "The key holds a list of this: a plain type or the name of a struct. A key that is not there reads as an empty list, unless the field is `required`."
                 },
                 "values": {
                   "type": "array",
@@ -280,7 +280,7 @@
                 },
                 "required": {
                   "type": "boolean",
-                  "description": "An object without the key does not decode: the row is reported as malformed. `string!` is short for `{type: string, required: true}`."
+                  "description": "An object without the key does not decode: the row is reported as malformed. `string!` is short for `{type: string, required: true}`; a list is marked as `{list: string, required: true}`. An empty list is still a list."
                 },
                 "name": {
                   "type": "string",

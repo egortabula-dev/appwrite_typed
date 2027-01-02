@@ -809,10 +809,10 @@ String emitStruct(StructIR struct, String package) {
     for (final name in enums) _model(package, snake(name)),
   }..remove(_model(package, struct.file));
   String field(StructFieldIR field) {
-    final what = field.spec.isList
-        ? 'A key that is not there reads as an empty list.'
-        : field.spec.isRequired
+    final what = field.spec.isRequired
         ? 'An object without it does not decode.'
+        : field.spec.isList
+        ? 'A key that is not there reads as an empty list.'
         : field.spec.defaultValue != null
         ? 'Reads as its default when the key is not there.'
         : '`None` when the key is not there.';
