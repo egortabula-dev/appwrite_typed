@@ -22,6 +22,7 @@ tables:
     # Статус и услуги заказа у приложения уже есть: пакет orders_domain не
     # знает про Appwrite. Модели, записи и фильтры берут его enum, а значение,
     # для которого в нём нет константы, по-прежнему читается как UnknownValue.
+    # На OrderStatus стоит @MappableEnum, на OrderService нет: годятся оба.
     enums:
       status:
         type: OrderStatus

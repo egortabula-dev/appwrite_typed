@@ -20,3 +20,13 @@ abstract final class OrderServiceValues {
     OrderService.insurance => 'insurance',
   };
 }
+
+/// What the models of this package call when [OrderService] has
+/// `@MappableEnum`.
+///
+/// It does nothing: the models read and write [OrderService] through
+/// [OrderServiceValues], and the mapper of the application stays its own.
+abstract final class OrderServiceMapper {
+  /// Does nothing.
+  static void ensureInitialized() {}
+}

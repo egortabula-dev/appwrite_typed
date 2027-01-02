@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:orders_client/orders_client.dart';
+import 'package:orders_domain/orders_domain.dart';
 
 class _MockTablesDB extends Mock implements TablesDB {}
 
@@ -622,6 +623,33 @@ void main() {
           Query.notContains('services', 'gift-wrap'),
         ]),
       );
+    });
+  });
+
+  // OrderStatus has `@MappableEnum`, and OrderService has not.
+  group('an enum with a mapper of the application', () {
+    setUp(OrderStatusMapper.ensureInitialized);
+
+    test('is read and written with the values of the server', () {
+      final order = OrderDocument.fromMap(_orderMap(status: 'shipped'));
+
+      expect(order.status, const KnownValue(OrderStatus.shipped));
+      expect(order.toMap()['status'], 'shipped');
+      expect(
+        OrderDocument.fromMap(_orderMap(status: 'sent')).status,
+        const UnknownValue<OrderStatus>('sent'),
+      );
+      expect(
+        const OrderUpdatePayload(
+          status: Option.of(OrderStatus.shipped),
+        ).toMap(),
+        {'status': 'shipped'},
+      );
+    });
+
+    test('keeps the values of the application outside the client', () {
+      expect(OrderStatus.shipped.toValue(), 'sent');
+      expect(OrderStatusMapper.fromValue('sent'), OrderStatus.shipped);
     });
   });
 

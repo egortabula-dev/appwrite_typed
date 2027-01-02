@@ -77,7 +77,30 @@ void main() {
       );
       expect(
         files['lib/src/models/models.dart'],
-        contains("export 'order_status_values.dart';"),
+        contains("export 'order_status_values.dart' hide OrderStatusMapper;"),
+      );
+    });
+
+    // With `@MappableEnum` on the enum, the builder writes this call into the
+    // `.mapper.dart` of every model that has it. `examples/orders` builds both
+    // an enum with the annotation and one without.
+    test('has the mapper the builder may call, and keeps it inside', () {
+      expect(
+        model('order_status_values'),
+        contains(
+          'abstractfinalclassOrderStatusMapper{'
+          '///Doesnothing.staticvoidensureInitialized(){}}',
+        ),
+      );
+      for (final name in ['order_document', 'order_create_payload']) {
+        expect(
+          files['lib/src/models/$name.dart'],
+          contains('/src/models/order_status_values.dart'),
+        );
+      }
+      expect(
+        files['lib/src/models/last_order.dart'],
+        contains('/src/models/order_status_values.dart'),
       );
     });
 

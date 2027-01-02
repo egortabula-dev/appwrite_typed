@@ -594,6 +594,13 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
     };
     dart.addAll(files);
   }
+  // The application may see its own mapper of the enum beside this package.
+  final hidden = {
+    for (final table in tables)
+      for (final column in table.enums)
+        if (column.ownEnum case final own?)
+          '${column.enumFile}.dart': own.mapper,
+  };
   for (final folder in ['models', 'exceptions']) {
     final files =
         dart.keys
@@ -603,7 +610,12 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
           ..sort();
     if (files.isEmpty) continue;
     dart['lib/src/$folder/$folder.dart'] = files
-        .map((file) => "export '$file';")
+        .map(
+          (file) => switch (hidden[file]) {
+            final mapper? => "export '$file' hide $mapper;",
+            null => "export '$file';",
+          },
+        )
         .join('\n');
   }
   dart['lib/$package.dart'] = [

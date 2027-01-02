@@ -21,3 +21,12 @@ abstract final class OrderStatusValues {
     OrderStatus.cancelled => 'cancelled',
   };
 }
+
+/// What the models of this package call when [OrderStatus] has `@MappableEnum`.
+///
+/// It does nothing: the models read and write [OrderStatus] through
+/// [OrderStatusValues], and the mapper of the application stays its own.
+abstract final class OrderStatusMapper {
+  /// Does nothing.
+  static void ensureInitialized() {}
+}
