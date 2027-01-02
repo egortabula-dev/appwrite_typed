@@ -159,7 +159,8 @@ What a run owns and does:
   name fails with the list of the spec's packages.
 - **Every generated `.dart` file starts with `// dart format off`**, as the
   `*.mapper.dart` files do: `dart format --set-exit-if-changed` of the app,
-  on another Dart version, leaves them alone.
+  on another Dart version, leaves them alone. A file with a line the
+  formatter cannot break also ignores `lines_longer_than_80_chars`.
 - **Of a function package** the generator owns only `lib/main.dart`, the
   package's export file and `lib/src/generated/`; `lib/routes.dart` and
   `test/` are yours. See [functions.md](functions.md).

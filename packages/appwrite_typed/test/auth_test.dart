@@ -854,6 +854,23 @@ void main() {
       );
     });
 
+    test('a link is made from its id and secret, when a site read it', () {
+      // Act
+      const recovery = RecoveryCallback(userId: 'u1', secret: 's3cret');
+      const verification = EmailVerificationCallback(
+        userId: 'u1',
+        secret: 's3cret',
+      );
+
+      // Assert
+      for (final callback in <AuthCallback>[recovery, verification]) {
+        expect(callback.userId, 'u1');
+        expect(callback.secret, 's3cret');
+        expect(callback.expiresAt, const Option<DateTime>.none());
+        expect('$callback', isNot(contains('s3cret')));
+      }
+    });
+
     test('does not show the secret', () {
       // Act
       final callback = AuthCallback.parse(

@@ -314,7 +314,7 @@ String _changesTo(ViewIR view) {
   final holdsIds = columns.any((column) => column.kind == Kind.relation);
   return '''
 
-  ${docComment('What an update has to write to turn this row into [$edited]: the columns whose values differ. The others are left as they are, so a change somebody else made to them stays.\n\n'
+  ${docComment('What an update has to write to turn this row into [$edited]: the columns whose values differ. The others are left as they are, so what others changed in them stays.\n\n'
   'The payload is empty when nothing differs: see [$payload.isEmpty].'
   '${holdsIds ? ' Related rows are compared by their ids, not by what is in them.' : ''}', indent: 2)}
   $payload changesTo(${view.name} $edited) => $payload(

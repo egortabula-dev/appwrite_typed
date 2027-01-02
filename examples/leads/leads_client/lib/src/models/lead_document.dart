@@ -75,8 +75,8 @@ class LeadDocument with LeadDocumentMappable implements ReportsUnknownValues {
   final Duration callLength;
 
   /// What an update has to write to turn this row into [edited]: the columns
-  /// whose values differ. The others are left as they are, so a change somebody
-  /// else made to them stays.
+  /// whose values differ. The others are left as they are, so what others
+  /// changed in them stays.
   ///
   /// The payload is empty when nothing differs: see
   /// [LeadUpdatePayload.isEmpty].
