@@ -257,14 +257,15 @@ class _Edits extends RecursiveAstVisitor<void> {
           _observerField,
           if (_usesTimeout) _timeoutField,
           if (hasTransfers)
-            _usesTimeout
-                ? _transferTimeoutField
-                : _transferTimeoutField.replaceFirst(
-                    'The same for the calls that send or fetch the content '
-                        'of a file.',
-                    'How long a call that sends or fetches the content of a '
-                        'file waits.',
-                  ),
+            if (_usesTimeout)
+              _transferTimeoutField
+            else
+              _transferTimeoutField.replaceFirst(
+                'The same for the calls that send or fetch the content '
+                    'of a file.',
+                'How long a call that sends or fetches the content of a '
+                    'file waits.',
+              ),
           if (_hasReads) _retryField,
         ].join(),
       ));
