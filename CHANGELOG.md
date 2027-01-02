@@ -1,5 +1,25 @@
 # Changelog
 
+## [3.5.0](https://github.com/egortabula-dev/appwrite_typed/compare/v3.4.0...v3.5.0) (2027-01-02)
+
+
+### Features
+
+* an interrupted file upload goes on with the same id ([261ffd3](https://github.com/egortabula-dev/appwrite_typed/commit/261ffd3fb11ad04e49eaf55044f07ffdd17cd2dd))
+* filter files by folder and name the folders of a bucket in the spec ([8d41a61](https://github.com/egortabula-dev/appwrite_typed/commit/8d41a619c1ec5f0a81fea76bf52b4fc65a7797cb))
+* **gen:** check says what a schema change breaks ([45f1c0e](https://github.com/egortabula-dev/appwrite_typed/commit/45f1c0e901bb2bc0ea5c4277163a802d026ffddf))
+* **gen:** check the values of a write before it is sent ([f9d7aad](https://github.com/egortabula-dev/appwrite_typed/commit/f9d7aad21eedcb81f759111b3ff54ff60513c8d0))
+* **gen:** find the SDK calls of an application with awgen audit ([eb1deac](https://github.com/egortabula-dev/appwrite_typed/commit/eb1deac00220f0c9c065798d1c57c91e12e8f44a))
+* **gen:** take the schema from the config file of the Appwrite CLI ([b6148cf](https://github.com/egortabula-dev/appwrite_typed/commit/b6148cfe6aa93b3677b08a3419874ac23055f1cb))
+* **gen:** take the spec as JSON next to YAML ([188cfd6](https://github.com/egortabula-dev/appwrite_typed/commit/188cfd6de0efac27c7a920b13ee7bef5848d37b6))
+* **gen:** write a README into every generated package ([5c62e70](https://github.com/egortabula-dev/appwrite_typed/commit/5c62e70edd7c5b6a214e7a99bb345a20071c0bba))
+* lists that follow a table by themselves, `live` and `liveQueries` ([e0d4ef0](https://github.com/egortabula-dev/appwrite_typed/commit/e0d4ef0f359abd627380a8d25cc13519c04ba250))
+
+
+### Bug Fixes
+
+* an interrupted upload goes on in a browser too ([d89e8e2](https://github.com/egortabula-dev/appwrite_typed/commit/d89e8e2897ac80a341c08aa54c15e0d507c8571c))
+
 ## [3.4.0](https://github.com/egortabula-dev/appwrite_typed/compare/v3.3.0...v3.4.0) (2027-01-02)
 
 
