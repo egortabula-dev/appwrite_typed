@@ -23,6 +23,7 @@ of the adoption skill; this file does not repeat it.
 - [doctor](#doctor)
 - [init](#init)
 - [pull and sync](#pull-and-sync)
+  - [From the file of the Appwrite CLI](#from-the-file-of-the-appwrite-cli)
 - [check](#check)
 - [apply and the schema in the spec](#apply-and-the-schema-in-the-spec)
 - [Settings of the project](#settings-of-the-project)
@@ -328,6 +329,7 @@ names, across all packages, and writes the snapshot. `sync` is `pull` then
 |---|---|---|---|
 | `--data` | yes | yes | check every required column for empty values, one query per column (needs `rows.read`); default checks only columns that became required since the last snapshot |
 | `--build`/`--no-build`, `--rebuild`, `--strict` | no | yes | as for `generate` |
+| `--from-config <path>` | yes | yes | read the file of the Appwrite CLI instead of the server, see [below](#from-the-file-of-the-appwrite-cli); no key |
 | `--schema` | yes | no | take what the server has into the `schema` of the spec, see [apply](#apply-and-the-schema-in-the-spec) |
 | `--add <id>`, `--yes` | with `--schema` | no | also add this table or bucket of the server (repeatable); do not ask |
 
@@ -345,6 +347,27 @@ names, across all packages, and writes the snapshot. `sync` is `pull` then
 - Never write or edit the snapshot by hand; commit it (no data, no secrets).
 - With `environments`, the source is `pullFrom`; there is no `--env`.
 
+### From the file of the Appwrite CLI
+
+A project whose schema is kept with the Appwrite CLI (`appwrite pull tables`,
+`appwrite push tables`) has it in `appwrite.config.json`, or `appwrite.json`
+of an older CLI. `pull`, `sync` and `check` take
+`--from-config appwrite.config.json` and then need neither the server nor a
+key.
+
+- It reads `tables`, `buckets` and the files `includes` names. The database is
+  the one of the spec, `APPWRITE_DATABASE` or `pullFrom`; else the only one in
+  the file.
+- Not in the file: descriptions of columns, `transformations` of a bucket,
+  vector collections (those of the snapshot stay). `collections` of the old
+  Databases API are not read.
+- It cannot tell the Appwrite version, rows without a value in a required
+  column, or that the file is behind the server. `check --from-config` also
+  skips `schema`, `settings` and functions, and prints what it skipped.
+- It does not go with `--schema`, `--settings`, `--data` or `--env`.
+- Use it when the user keeps the schema with that CLI. Otherwise the server,
+  or the `schema` of the spec, is the source.
+
 ## check
 
 Pulls the schema in memory and compares it with the snapshot. Writes
@@ -357,6 +380,7 @@ environment).
 | `--env <name>`, `-e` | with `environments`: only this one, or `all` (the default) |
 | `--breaking` | exit 1 only for differences marked `!` |
 | `--data` | as for `pull` |
+| `--from-config <path>` | compare the snapshot with the [file of the Appwrite CLI](#from-the-file-of-the-appwrite-cli), not with the server |
 
 ```text
 Environment `dev`: the server schema matches the snapshot
@@ -669,6 +693,9 @@ awgen check --spec appwrite_typed.yaml              # key from the secret store;
   (one variable per environment with `environments`). Exit 1 is schema
   drift, 2 a broken job. Where environments differ harmlessly all the time,
   use `check --breaking`.
+- A project that keeps its schema with the Appwrite CLI can run
+  `awgen check --from-config appwrite.config.json` without a key; it does not
+  see that the server moved on.
 - Jobs that build the app must resolve the generated packages' `git:`
   dependencies; a machine-local `path:` breaks them.
 

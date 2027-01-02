@@ -4,6 +4,7 @@
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:appwrite_typed_gen/src/config_source.dart';
 import 'package:appwrite_typed_gen/src/delivery.dart';
 import 'package:appwrite_typed_gen/src/deploy.dart';
 import 'package:appwrite_typed_gen/src/deploy/functions.dart';
@@ -230,6 +231,27 @@ abstract class _SpecCommand extends Command<int> {
         'column.',
   );
 
+  void addConfigOption() => argParser.addOption(
+    'from-config',
+    valueHelp: 'path',
+    help:
+        'Read the schema from this file of the Appwrite CLI, such as '
+        'appwrite.config.json, and not from the server. Needs no key.',
+  );
+
+  /// The file of the Appwrite CLI that `--from-config` names, or null
+  /// without it. [without] are the options that are for a server.
+  String? configPath({List<String> without = const []}) {
+    final path = argResults!.option('from-config');
+    if (path == null) return null;
+    for (final option in without) {
+      if (argResults!.wasParsed(option)) {
+        usageException('`--$option` needs the server: not with --from-config.');
+      }
+    }
+    return path;
+  }
+
   void addBuildFlag() => argParser
     ..addFlag(
       'build',
@@ -349,7 +371,60 @@ abstract class _SpecCommand extends Command<int> {
     );
   }
 
-  Future<void> pullSnapshot() async {
+  /// What the file of the Appwrite CLI at [path] has of what [spec] names,
+  /// with its warnings printed.
+  Future<({ConfigSchemaSource source, PullResult pulled})> fromConfig(
+    ProjectSpec spec,
+    String path,
+  ) async {
+    final source = ConfigSchemaSource.read(
+      path,
+      database: pullEnvironmentOf(spec, io.environment).database,
+    );
+    final pulled = await pull(spec, source, dataCheck: DataCheck.none);
+    for (final warning in pulled.warnings) {
+      io.err.writeln('Warning: $path: $warning');
+    }
+    return (source: source, pulled: pulled);
+  }
+
+  /// [pulled], read from a file of the Appwrite CLI, with the vector
+  /// collections of [previous] that [spec] names: the file never has any, so
+  /// it does not say that they are gone.
+  PullResult _withVectorsOf(
+    Snapshot? previous,
+    ProjectSpec spec,
+    PullResult pulled,
+  ) {
+    final named = {
+      for (final (:database, :id) in spec.vectorCollections) '$database/$id',
+    };
+    final kept = [
+      for (final collection
+          in previous?.vectors ?? const <VectorCollectionSchema>[])
+        if (named.contains(collection.path)) collection,
+    ];
+    final paths = {for (final collection in kept) collection.path};
+    return (
+      snapshot: Snapshot(
+        appwrite: pulled.snapshot.appwrite,
+        tables: pulled.snapshot.tables,
+        buckets: pulled.snapshot.buckets,
+        vectors: kept,
+      ),
+      warnings: pulled.warnings,
+      missingTables: pulled.missingTables,
+      missingBuckets: pulled.missingBuckets,
+      missingVectors: [
+        for (final path in pulled.missingVectors)
+          if (!paths.contains(path)) path,
+      ],
+    );
+  }
+
+  /// Writes the snapshot of the server, or of the file of the Appwrite CLI
+  /// at [config].
+  Future<void> pullSnapshot({String? config}) async {
     final spec = readProjectSpec(specPath);
     if (!hasSchema(spec)) {
       io.out.writeln(
@@ -362,7 +437,21 @@ abstract class _SpecCommand extends Command<int> {
     final environment = pullEnvironmentOf(spec, io.environment);
     final file = snapshotFile(spec);
     final previous = snapshotOf(spec);
-    final pulled = await fromServer(spec, environment, previous: previous);
+    final PullResult pulled;
+    final String holder;
+    String? why;
+    if (config == null) {
+      pulled = await fromServer(spec, environment, previous: previous);
+      holder = '${environment.label}the server';
+    } else {
+      final read = await fromConfig(spec, config);
+      pulled = _withVectorsOf(previous, spec, read.pulled);
+      holder = config;
+      why = read.source.whyMissing(
+        tables: pulled.missingTables,
+        vectors: pulled.missingVectors,
+      );
+    }
     final absent = [
       for (final id in pulled.missingTables) 'the table `$id`',
       for (final id in pulled.missingBuckets) 'the bucket `$id`',
@@ -380,15 +469,16 @@ abstract class _SpecCommand extends Command<int> {
       final isDeclared = gone.every(notAppliedYet(spec, null).contains);
       final it = gone.length == 1 ? 'it' : 'them';
       throw GenerationException(
-        '${environment.label}the server does not have ${gone.join(', ')}, '
+        '$holder does not have ${gone.join(', ')}, '
         'which the spec names. Nothing was written.'
+        '${why == null ? '' : ' $why'}'
         '${isDeclared ? ' The `schema` of the spec has $it: `awgen apply` '
                   'makes $it.' : ''}',
       );
     }
     if (absent.isNotEmpty) {
       io.err.writeln(
-        'Warning: ${environment.label}the server does not have '
+        'Warning: $holder does not have '
         '${absent.join(', ')} yet. The snapshot is without '
         '${absent.length == 1 ? 'it' : 'them'}, and `awgen generate` takes '
         '${absent.length == 1 ? 'it' : 'them'} from the `schema`. '
@@ -399,14 +489,23 @@ abstract class _SpecCommand extends Command<int> {
     final changed = !file.existsSync() || file.readAsStringSync() != content;
     file.writeAsStringSync(content);
     final origin = switch (environment.name) {
+      _ when config != null => ' from $config',
       final name? => ' from the environment `$name`',
       null => '',
     };
     io.out.writeln(
       changed
           ? 'Updated ${file.path}$origin'
-          : 'The snapshot is up to date$origin',
+          : config == null
+          ? 'The snapshot is up to date$origin'
+          : 'The snapshot is up to date with $config',
     );
+    if (config != null) {
+      io.out.writeln(
+        'Not checked, for that takes the server: which Appwrite it runs, and '
+        'whether every row has a value in the required columns.',
+      );
+    }
     writeEditorSchema(spec);
   }
 
@@ -1192,6 +1291,7 @@ abstract class _SchemaCommand extends _SpecCommand {
 final class _Pull extends _SchemaCommand {
   _Pull(super.io) {
     addDataFlag();
+    addConfigOption();
     argParser
       ..addFlag(
         'schema',
@@ -1243,7 +1343,14 @@ final class _Pull extends _SchemaCommand {
   @override
   Future<int> run() async {
     final options = argResults!;
+    final config = configPath(
+      without: const ['data', 'schema', 'add', 'yes', 'settings'],
+    );
     final spec = readSpec();
+    if (config != null) {
+      await pullSnapshot(config: config);
+      return 0;
+    }
     if (options.flag('settings')) {
       if (options.flag('schema')) {
         usageException('`--settings` and `--schema` go one at a time.');
@@ -1590,6 +1697,7 @@ final class _Pull extends _SchemaCommand {
 final class _Check extends _SpecCommand {
   _Check(super.io) {
     addDataFlag();
+    addConfigOption();
     addEnvOption(
       help:
           'The environment of the spec to compare with the snapshot, or '
@@ -1637,7 +1745,9 @@ final class _Check extends _SpecCommand {
 
   @override
   Future<int> run() async {
+    final config = configPath(without: const ['data', 'env']);
     final spec = readSpec();
+    if (config != null) return _config(spec, config);
     final declared = spec.schema;
     final checked = checkedEnvironmentsOf(
       spec,
@@ -1853,6 +1963,98 @@ final class _Check extends _SpecCommand {
     return (argResults!.flag('breaking') ? breaks : differs) ? exitDiffers : 0;
   }
 
+  /// Compares the snapshot of [spec] with the file of the Appwrite CLI at
+  /// [path].
+  Future<int> _config(ProjectSpec spec, String path) async {
+    if (!hasSchema(spec)) {
+      io.out.writeln(
+        'Nothing to compare with $path: the spec has no tables and no '
+        'buckets.',
+      );
+      return 0;
+    }
+    final own = snapshotOf(spec);
+    if (needsSnapshot(spec, own)) {
+      throw GenerationException(
+        'No schema snapshot at ${snapshotFile(spec).path}.',
+      );
+    }
+    final snapshot = own ?? Snapshot(appwrite: spec.appwrite, tables: const []);
+    final (:source, :pulled) = await fromConfig(spec, path);
+    final why = source.whyMissing(
+      tables: pulled.missingTables,
+      vectors: const [],
+    );
+    final vectors = pulled.missingVectors;
+    final hasFunction =
+        functionProvidersOf(spec).isNotEmpty ||
+        spec.functionPackages.any((function) => function.deploy != null);
+    // The file never has a vector collection, so that says nothing.
+    final found = (
+      snapshot: Snapshot(
+        appwrite: pulled.snapshot.appwrite,
+        tables: pulled.snapshot.tables,
+        buckets: pulled.snapshot.buckets,
+        vectors: snapshot.vectors,
+      ),
+      warnings: pulled.warnings,
+      missingTables: pulled.missingTables,
+      missingBuckets: pulled.missingBuckets,
+      missingVectors: const <String>[],
+    );
+    final changes = [
+      ...diffSnapshots(
+        comparableWith(found.snapshot, snapshot),
+        found,
+        generated: withPending(spec, snapshot),
+      ),
+      ...diffPending(spec, snapshot, found.snapshot),
+    ];
+    final outside = await outsideOf(spec, source);
+    for (final (what, ids) in [
+      ('tables', outside.tables),
+      ('buckets', outside.buckets),
+    ]) {
+      if (ids.isEmpty) continue;
+      io.out.writeln(
+        'Also in $path, and not in the spec: $what ${ids.join(', ')}',
+      );
+    }
+    if (changes.isEmpty) io.out.writeln('The snapshot matches $path');
+    io.out.writeln(
+      'Not checked, for that takes the server: ${[
+        'which Appwrite it runs',
+        'whether every row has a value in the required columns',
+        if (vectors.isNotEmpty) 'the vector collections ${vectors.join(', ')}',
+        if (spec.schema != null) 'the `schema` of the spec',
+        if (spec.settings != null) 'its `settings`',
+        if (hasFunction) 'the functions',
+      ].join(', ')}.',
+    );
+    if (changes.isEmpty) return 0;
+    final breaks = changes.any((change) => change.breaksClient);
+    io.err
+      ..writeln('$path differs from the snapshot:')
+      ..writeAll([
+        for (final change in changes)
+          '  ${change.breaksClient ? '!' : ' '} '
+              '${change.description.replaceAll('on the server', 'in the file')}'
+              '\n',
+      ]);
+    if (breaks) {
+      io.err.writeln(
+        '`!` marks what a client generated from the snapshot may not survive '
+        'once the server is what the file says.',
+      );
+    }
+    io.err.writeln(
+      why ??
+          'Run `awgen sync --from-config $path` to regenerate the packages, '
+              'or `appwrite pull tables` when it is the file that is behind.',
+    );
+    return !argResults!.flag('breaking') || breaks ? exitDiffers : 0;
+  }
+
   /// What `apply` would change on the server of [environment].
   Future<List<SchemaStep>> _againstSchema(
     ProjectSpec spec,
@@ -2032,6 +2234,7 @@ final class _Generate extends _SpecCommand {
 final class _Sync extends _SchemaCommand {
   _Sync(super.io) {
     addDataFlag();
+    addConfigOption();
     addBuildFlag();
     addStrictFlag();
   }
@@ -2044,6 +2247,10 @@ final class _Sync extends _SchemaCommand {
 
   @override
   Future<int> run() async {
+    if (configPath(without: const ['data']) case final config?) {
+      await pullSnapshot(config: config);
+      return generatePackages();
+    }
     final differs = await settleSchema(readSpec());
     await pullSnapshot();
     final code = await generatePackages(tellsSchema: false);

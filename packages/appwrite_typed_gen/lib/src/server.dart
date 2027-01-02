@@ -537,6 +537,9 @@ class HttpSchemaSource implements SchemaSource {
 
 /// Which required columns to look for missing values in.
 enum DataCheck {
+  /// None: there are no rows to look at.
+  none,
+
   /// Columns that became required since the previous snapshot. Without a
   /// previous snapshot nothing is checked.
   changed,
@@ -622,7 +625,7 @@ Future<PullResult> pull(
         column.key: column,
     };
     for (final column in columns) {
-      if (!column.isRequired) continue;
+      if (!column.isRequired || dataCheck == DataCheck.none) continue;
       final becameRequired =
           previous != null && !(known[column.key]?.isRequired ?? false);
       if (dataCheck == DataCheck.changed && !becameRequired) continue;
