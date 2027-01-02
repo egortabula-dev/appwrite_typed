@@ -16,6 +16,7 @@ class OrderCreatePayloadMapper extends ClassMapperBase<OrderCreatePayload> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = OrderCreatePayloadMapper._());
       MapperContainer.globals.useAll([OptionMapper(), EnumValueMapper()]);
+      OrderStatusMapper.ensureInitialized();
     }
     return _instance!;
   }

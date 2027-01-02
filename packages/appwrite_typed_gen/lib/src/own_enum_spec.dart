@@ -79,4 +79,7 @@ class OwnEnumSpec {
 
   /// The class with the values of the constants on the server.
   String get holder => '${type}Values';
+
+  /// The class `dart_mappable` names as the mapper of the enum.
+  String get mapper => '${type}Mapper';
 }

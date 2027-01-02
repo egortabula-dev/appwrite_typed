@@ -3,7 +3,12 @@
 /// would generate.
 library;
 
+import 'package:dart_mappable/dart_mappable.dart';
+
+part 'orders_domain.mapper.dart';
+
 /// Where an order is on its way.
+@MappableEnum()
 enum OrderStatus {
   /// The customer is still choosing.
   draft,
@@ -11,7 +16,9 @@ enum OrderStatus {
   /// The customer has sent it.
   placed,
 
-  /// It is on its way to the customer.
+  /// It is on its way to the customer. The application keeps it as `sent` in
+  /// its own files, whatever the value on the server is.
+  @MappableValue('sent')
   shipped,
 
   /// It will not be delivered.

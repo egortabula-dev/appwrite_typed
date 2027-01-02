@@ -123,8 +123,15 @@ String emitEnum(ColumnIR column) => emitServerEnum(
 /// package gives on, and what its constants are on the server. The `switch`
 /// has every constant, so an enum that lacks one or has one more does not
 /// compile.
+///
+/// It also declares the mapper `dart_mappable` would write for the enum. When
+/// the application has `@MappableEnum` on it, the builder makes every model
+/// with the enum call `OrderStatusMapper.ensureInitialized()`, and awgen cannot
+/// know whether the application has that class, nor whether the library
+/// `import` names gives it on. The one here does nothing, because the hook of
+/// the field reads and writes the value; the barrel hides it.
 String emitOwnEnum(ColumnIR column) {
-  final OwnEnumSpec(:type, :holder, :import) = column.ownEnum!;
+  final OwnEnumSpec(:type, :holder, :mapper, :import) = column.ownEnum!;
   return '''
 import '$import' show $type;
 
@@ -136,6 +143,12 @@ abstract final class $holder {
   static String valueOf($type value) => switch (value) {
     ${column.constants.entries.map((entry) => '$type.${entry.value} => ${literal(entry.key)},').join('\n')}
   };
+}
+
+${docComment('What the models of this package call when [$type] has `@MappableEnum`.\n\nIt does nothing: the models read and write [$type] through [$holder], and the mapper of the application stays its own.')}
+abstract final class $mapper {
+  /// Does nothing.
+  static void ensureInitialized() {}
 }
 ''';
 }

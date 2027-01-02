@@ -762,6 +762,8 @@ tables:
   `switch` is the check: after `generate` the package does not compile when
   the enum and the column have parted. Fix the enum, the column or
   `constants`, never the generated file.
+- The enum may have `@MappableEnum` or not. Its own mapper and
+  `@MappableValue` are not used: server values come from `OrderStatusValues`.
 - The package of the enum must be in `dependencies` of the generated
   `pubspec.yaml` (the first one gets `any`: replace it with `path:`, or keep
   it in a pub workspace). For a server or function package it needs Dart

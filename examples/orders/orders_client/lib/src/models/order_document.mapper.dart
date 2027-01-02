@@ -16,6 +16,7 @@ class OrderDocumentMapper extends ClassMapperBase<OrderDocument> {
     if (_instance == null) {
       MapperContainer.globals.use(_instance = OrderDocumentMapper._());
       MapperContainer.globals.useAll([OptionMapper(), EnumValueMapper()]);
+      OrderStatusMapper.ensureInitialized();
       CustomerDocumentMapper.ensureInitialized();
     }
     return _instance!;
