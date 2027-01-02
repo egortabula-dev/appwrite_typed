@@ -1,3 +1,8 @@
+// One test starts the generator anew twice, and compiling it takes long on a
+// busy machine.
+@Timeout(Duration(minutes: 3))
+library;
+
 // The spec as JSON: found, read and generated from as the one in YAML.
 
 import 'dart:convert';
