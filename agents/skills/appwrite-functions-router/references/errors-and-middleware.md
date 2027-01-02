@@ -357,6 +357,27 @@ router
       }));
 ```
 
+A hook may also replace the answer, those of the router itself included (400
+`bad_request`, 404, 405, 500). This is how a function keeps its own error
+format without parsing the body by hand (`input: raw`):
+
+```dart
+router.beforeSend(
+  (req, response) => switch (response.body) {
+    {'type': 'bad_request', 'message': final String message} =>
+      RouteResponse.json(
+        {'code': 'invalid_input', 'details': message},
+        status: response.status,
+        headers: response.headers,
+      ),
+    _ => response,
+  },
+);
+```
+
+With a client generated from a spec, describe the new shape there too: 400 in
+`errors` of the route with that struct as `body`.
+
 - A hook is a `ResponseHook`: `FutureOr<RouteResponse> Function(RouteRequest
   req, RouteResponse response)`. Hooks run in the order added.
 - A hook that throws turns the answer into a 500 that no hook sees, and is

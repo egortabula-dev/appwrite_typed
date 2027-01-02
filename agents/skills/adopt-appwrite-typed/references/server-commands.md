@@ -118,7 +118,11 @@ pullFrom: dev
 `pull` and `sync` then read the `pullFrom` environment and take no `--env`;
 `check` compares the snapshot with every environment, or with one given by
 `--env <name>`; `indexes` and `deploy` need `--env <name>`. Which environment goes into
-`pullFrom` is the user's decision: ask. The key of an environment is read
+`pullFrom` is the user's decision: ask, and recommend the test server. With
+production there, a new table cannot be generated until production has it (the
+whole path, test server first: «Новая таблица: сначала тестовый сервер, потом
+рабочий» of the README). The app and its functions in two repositories still
+share one spec: README, «Приложение и функции в разных репозиториях». The key of an environment is read
 from `APPWRITE_API_KEY_<NAME>` (`APPWRITE_API_KEY_PROD`) and from nowhere
 else: `APPWRITE_API_KEY` is not used for a spec with `environments`. You never
 ask for the production key to be put anywhere but the user's own shell or the

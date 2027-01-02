@@ -927,6 +927,45 @@ final orders = OrdersClient(tablesDB: TablesDB(client), databaseId: server.datab
   package of a function has no such file and takes the database from its
   variables.
 
+### A new table: the test server first, then production
+
+`pullFrom` must name the **test** environment. Never the production one: the
+snapshot follows `pullFrom`, so `generate` would not know the table until
+production has it.
+
+```bash
+# the table is in `schema` and under `tables` of the package
+awgen apply --dry-run --env dev
+awgen apply --env dev          # updates the snapshot too: dev is `pullFrom`
+awgen generate
+# write and test the app against dev
+awgen check --env prod         # what production still lacks
+awgen apply --dry-run --env prod
+awgen apply --env prod         # before the app is released; the user's go-ahead
+awgen check
+```
+
+Without `schema`: create the table in the console of dev, `awgen sync`, later
+repeat it in the console of prod until `check --env prod` is clean. In the
+release CI: `awgen check --env prod --breaking`.
+
+### App and functions in two repositories
+
+Still one spec: two specs of one server drift apart. Keep the spec, the
+snapshot and the schema in the repository the server is changed from (usually
+the one of the functions: a function's `package` is generated next to its
+code). Generate **all** packages there and commit them. The other repository
+depends on the client package, with no spec, generator or key of its own:
+
+```yaml
+dependencies:
+  orders_client:
+    git: {url: https://github.com/acme/backend.git, path: packages/orders_client, ref: 4f1c2ab}
+```
+
+`ref` is a commit or a tag, not a branch. While both sides change, use an
+uncommitted `pubspec_overrides.yaml` with `path:`.
+
 ## The server in the spec: `schema`
 
 Optional. Tables, columns, indexes, permissions, buckets and vector collections the server has to

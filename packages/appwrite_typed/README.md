@@ -502,6 +502,40 @@ tables:
 сможет показать список баз и спросит id, без `buckets.read` в спеке не будет
 бакетов.
 
+### Что приносит в приложение SDK `appwrite` 29
+
+Сгенерированный пакет зависит от `appwrite: 29.0.0`, а тот с этой версии сам
+доставляет пуши и поэтому тянет `flutter_background_service` и
+`flutter_local_notifications ^22.3.1`, даже если приложению пуши Appwrite не
+нужны. Убрать их нельзя: это зависимости SDK, а не наши. Что с этим делать:
+
+- **Android.** Сборке нужны `minSdk` 24 и desugaring, иначе она падает. Так
+  требует README самого SDK:
+
+  ```kotlin
+  // android/app/build.gradle.kts
+  android {
+      defaultConfig { minSdk = 24 }
+      compileOptions { isCoreLibraryDesugaringEnabled = true }
+  }
+  dependencies {
+      coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+  }
+  ```
+
+- **Своя `flutter_local_notifications` в приложении** должна подходить под
+  `^22.3.1`, иначе `pub get` не сойдётся. Поднимите её, а не закрепляйте старую
+  через `dependency_overrides`: SDK собран под новую.
+- **Работать сами они не начинают.** Доставку, в том числе фоновую,
+  включает только подписка: `PushClient` или `Push.subscribe`. Не вызываете `PushClient` и `Push` —
+  настраивать нечего, спрашивать разрешение на уведомления не нужно.
+- **Лишние разрешения в манифесте** (`POST_NOTIFICATIONS`,
+  `FOREGROUND_SERVICE`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `VIBRATE`)
+  приходят из манифестов плагинов. Если магазин о них спрашивает, а другим
+  плагинам они не нужны, их снимают обычным для Android способом:
+  `<uses-permission android:name="android.permission.FOREGROUND_SERVICE"
+  tools:node="remove" />`. Мы сборку с таким манифестом не проверяли.
+
 ## Формат спеки
 
 В спеке только то, чего нет в схеме сервера. Модели, типы, enum'ы и пять
@@ -789,6 +823,15 @@ payload для колонки с оператором не отправляет�
 `upsertOrder` принимает тот же payload, что и создание: все обязательные
 колонки нужны и для существующей строки. Необязательная колонка, которой в
 payload нет, у существующей строки сохраняет прежнее значение.
+
+**Повтор создания.** Ответ на `createOrder` потерялся, и запись повторяют с
+тем же id — придёт `CreateOrderAlreadyExists`, если первая попытка дошла.
+`upsertOrder` на повторе запишет те же данные и вернёт строку. Оговорка: он
+перезапишет любую строку с таким id, которую вызвавший вправе менять, а с
+ключом сервера это любая строка, в том числе чужая. Поэтому `upsert` годится,
+когда id придуман для этой записи и случаен. Если id приходит от пользователя
+или строится из данных, берите `create`, а на `AlreadyExists` читайте строку и
+сверяйте владельца. То же одной операцией даёт `orCreate` по `$id`.
 
 Строку `upsert` ищет только по id, а найденную перезаписывает. Если нужно
 «верни чат пользователя, а если его нет, создай», это
@@ -2121,7 +2164,9 @@ Appwrite на 18.11.2026. Какой тип ошибки сервера во ч�
 
 Сервер не уточняет: неверный пароль и неизвестная почта дают одно и то же
 `InvalidCredentials`; занятая почта и занятый id — одно и то же
-`AlreadyExists`.
+`AlreadyExists`. Когда id случайный (так по умолчанию, без `userId`),
+`SignUpAlreadyExists` значит, что занята почта: её и можно назвать
+пользователю.
 
 **Фото пользователя.** Есть у клиента всегда, в спеке ничего включать не
 нужно. Сервер выбирает картинку сам, по порядку: фото из аккаунта
@@ -3291,6 +3336,29 @@ class ReportsRoutesImpl extends ReportsRoutes {
   Если в `errors` маршрута объявлен 400, 405 или 500, клиент прочитает такой
   ответ роутера как этот отказ, а при отказе с `body` — как `…Malformed`.
   Отличайте их по `type` в теле или не объявляйте эти статусы.
+- **Свой вид ответа на неверное тело.** `router.beforeSend` видит и ответы
+  самого роутера и может заменить тело, поэтому ради своего формата ошибки
+  `input: raw` с ручным разбором не нужен:
+
+  ```dart
+  @override
+  void configure(FunctionRouter router) {
+    router.beforeSend(
+      (request, response) => switch (response.body) {
+        {'type': 'bad_request', 'message': final String message} =>
+          RouteResponse.json(
+            {'code': 'invalid_input', 'details': message},
+            status: response.status,
+            headers: response.headers,
+          ),
+        _ => response,
+      },
+    );
+  }
+  ```
+
+  Так же меняются 404, 405 и 500. Клиенту, сгенерированному из спеки, новый
+  вид нужно описать: 400 в `errors` маршрута, структура под `body`.
 - **Переменные** — поля `ReportsEnv`, доступного как `env` и
   `envOf(request)`. `string!` — обязательная, `string` — `String?`, с
   `default` — значение, если не задана. Пустая строка считается «не
@@ -3511,6 +3579,42 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
   наблюдателя или выключить лог — через `forExecution`:
   `ReportsRoutesImpl(clients: (request) => ReportsClients.forExecution(request,
   observer: Some(myObserver)))` или `logCalls: false`.
+- **Ожидаемую ошибку можно не писать в ошибки выполнения.** Наблюдатель
+  получает саму ошибку, а не строку о ней, поэтому искать `NotFound` в тексте
+  лога не нужно:
+
+  ```dart
+  final class FunctionObserver extends ClientObserver {
+    FunctionObserver(AppwriteContext context)
+      : _lines = LineObserver(context.log, writeFailure: context.error),
+        _expected = LineObserver(context.log);
+
+    final LineObserver _lines;
+    final LineObserver _expected; // неудачу пишет в обычный лог
+
+    @override
+    void onSuccess(ClientCall call, Duration took) =>
+        _lines.onSuccess(call, took);
+
+    @override
+    void onFailure(ClientCall call, Object failure, Duration took) {
+      // Удалять уже удалённое — не сбой.
+      final isExpected =
+          failure is NotFoundFailure && call.method.startsWith('delete');
+      (isExpected ? _expected : _lines).onFailure(call, failure, took);
+    }
+  }
+
+  ReportsRoutesImpl(
+    clients: (request) => ReportsClients.forExecution(
+      request,
+      observer: Some(FunctionObserver(request.context)),
+    ),
+  );
+  ```
+
+  Остальные события (`onRetry`, `onPartial`, `onUnknownValue`) при
+  необходимости передают в `_lines` так же.
 - **База** — из переменной `APPWRITE_TYPED_DATABASE_ID` окружения
   выполнения, а без неё —
   `database` спеки, константа `reportsDatabaseId`. Так одна сборка работает
@@ -4993,7 +5097,9 @@ final transactions = TransactionsClient(
 
 Лимит операций на транзакцию задаёт тариф Appwrite: на Free и на тестовом
 сервере — 100, на Pro — 1000. Клиент запись на части не делит: тогда она
-перестала бы быть «всё или ничего».
+перестала бы быть «всё или ничего». Поделить её самому — значит принять, что
+первая часть может остаться без второй; тогда части должны быть безопасны для
+повтора.
 
 Массовых операций (`bulkCreate` и других) в `commit` нет. Сервер не принимает
 их для таблиц со связями.
@@ -5139,6 +5245,37 @@ packages:
 `users_client` — разные типы. Сводит их репозиторий, как и остальные модели
 клиентского слоя.
 
+#### Приложение и функции в разных репозиториях
+
+Спека всё равно одна. Две спеки на один сервер расходятся: колонку добавили в
+одну, функцию описали в другой, а `check` каждой видит только свою половину.
+
+- **Спека, снимок и схема лежат в одном репозитории** — там, где меняют сервер
+  и откуда запускают `apply` и `deploy`. Обычно это репозиторий функций: пакет
+  функции (`functions.<id>.package`) генерируется рядом с её кодом.
+- **Все пакеты генерируются там же и хранятся в git**, клиентские тоже.
+- **Второй репозиторий берёт готовый пакет зависимостью**, генератор и ключ
+  ему не нужны:
+
+  ```yaml
+  # pubspec.yaml приложения
+  dependencies:
+    orders_client:
+      git:
+        url: https://github.com/acme/backend.git
+        path: packages/orders_client
+        ref: 4f1c2ab            # коммит или тег, а не ветка
+  ```
+
+- **`ref` закрепляет версию.** Новую колонку приложение получает, когда
+  поднимет `ref`, а не когда её добавили на сервер. Порядок выкатки тот же, что
+  всегда: сначала сервер, потом приложение.
+- **Пока меняются обе стороны**, в приложении кладут `pubspec_overrides.yaml` с
+  `path:` на соседний каталог и не коммитят его.
+- Если ни один репозиторий не главный, спеку с пакетами выносят в третий, и
+  оба берут пакеты оттуда.
+- Если первый репозиторий закрытый, CI второго нужен доступ к нему на чтение.
+
 ### Несколько серверов: окружения
 
 Клиент генерируется по схеме одного сервера, а работает на всех: его собирают
@@ -5276,6 +5413,41 @@ Environment `prod`: the server schema differs from the snapshot:
 тестовый сервер один. На нём подтверждено, что `pull` и `check` спеки с одним
 сервером работают как раньше и что сервер называет отсутствующую таблицу
 `table_not_found`, а бакет — `storage_bucket_not_found`.
+
+#### Новая таблица: сначала тестовый сервер, потом рабочий
+
+Таблица или бакет проходят этот путь целиком, не трогая рабочий сервер до
+выпуска. Условие одно: `pullFrom` называет **тестовое** окружение.
+
+```yaml
+environments:
+  dev:  {endpoint: https://dev.example.com/v1, project: shop-dev, database: main}
+  prod: {endpoint: https://example.com/v1,     project: shop,     database: main}
+pullFrom: dev
+schema: schema.yaml
+```
+
+```bash
+# 1. Таблица описана в schema.yaml и под `tables` пакета.
+awgen apply --dry-run --env dev   # что изменится
+awgen apply --env dev             # тестовый сервер; снимок обновляется сам
+awgen generate                    # клиент уже знает таблицу
+# 2. Код приложения, проверка на dev.
+awgen check --env prod            # чего рабочему серверу ещё не хватает
+# 3. Перед выпуском приложения.
+awgen apply --dry-run --env prod
+awgen apply --env prod
+awgen check                       # оба сервера совпадают со снимком
+```
+
+- **Не ставьте в `pullFrom` рабочий сервер.** Снимок обновляется только с него,
+  и `generate` не увидит таблицу, пока она не окажется в рабочем проекте:
+  пришлось бы менять его раньше, чем код проверен.
+- Без `schema` шаги те же, только таблицу создают в консоли dev, а снимок
+  забирает `awgen sync`. Потом то же повторяют в консоли рабочего проекта, и
+  `check --env prod` скажет, что забыто.
+- В CI выпуска ставят `awgen check --env prod --breaking`: приложение не уйдёт
+  раньше сервера.
 
 ### Схема сервера в спеке: `schema` и `awgen apply`
 
