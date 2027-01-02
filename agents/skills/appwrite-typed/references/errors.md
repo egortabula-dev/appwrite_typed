@@ -448,7 +448,7 @@ given one), and `name` (`'PostsClient.getPost'`). `toString()` gives
 `transaction`, `team`, `avatars`, `locale`, `presence`, `users`, `vectors`,
 `embeddings`.
 
-Ready-made `LineObserver(write, {writeFailure})` turns events into lines:
+Ready-made `LineObserver(write, {writeFailure, isExpected})` turns events into lines:
 
 ```dart
 PostsClient(..., observer: Some(LineObserver(logger.d, writeFailure: logger.e)));
@@ -457,6 +457,10 @@ PostsClient(..., observer: Some(LineObserver(logger.d, writeFailure: logger.e)))
 // ↻ PostsClient.getPosts(table posts) try 2: GetPostsServerError(statusCode: 503)
 // ? PostsClient.getPosts(table posts) unknown value: posts.type = audio
 ```
+
+`isExpected: (call, failure) => failure is NotFoundFailure` sends the lines of
+the failures it returns `true` for (calls and streams) to `write` instead of
+`writeFailure`. If it throws, the failure counts as unexpected.
 
 In a function package the generated `…Clients` already log every call with
 `LineObserver(context.log, writeFailure: context.error)`; pass your own with

@@ -441,6 +441,108 @@ void main() {
     ]);
   });
 
+  group('LineObserver with isExpected', () {
+    Future<void> failWith(Option<ClientObserver> observer, String failure) =>
+        TaskEither<String, int>.left(failure).observed(observer, _call).run();
+
+    test('writes the line of an expected failure to write, of any other to '
+        'writeFailure', () async {
+      // Arrange
+      final lines = <String>[];
+      final failures = <String>[];
+      final asked = <String>[];
+      final observer = Some(
+        LineObserver(
+          lines.add,
+          writeFailure: failures.add,
+          isExpected: (call, failure) {
+            asked.add('${call.name} $failure');
+            return failure == 'gone';
+          },
+        ),
+      );
+
+      // Act
+      await TaskEither<String, int>.right(1).observed(observer, _call).run();
+      await failWith(observer, 'gone');
+      await failWith(observer, 'no');
+
+      // Assert
+      expect(lines.where((line) => line.startsWith('✗')), [
+        matches(r'^✗ PostsClient\.getPost\(table posts, p1\) \d+ ms: gone$'),
+      ]);
+      expect(failures, [
+        matches(r'^✗ PostsClient\.getPost\(table posts, p1\) \d+ ms: no$'),
+      ]);
+      expect(asked, ['PostsClient.getPost gone', 'PostsClient.getPost no']);
+    });
+
+    test('tells the failures of a stream apart too', () async {
+      // Arrange
+      final lines = <String>[];
+      final failures = <String>[];
+
+      // Act
+      await Stream<Either<String, int>>.fromIterable(const [
+            Left('offline'),
+            Left('lost'),
+          ])
+          .observed(
+            Some(
+              LineObserver(
+                lines.add,
+                writeFailure: failures.add,
+                isExpected: (_, failure) => failure == 'offline',
+              ),
+            ),
+            _call,
+          )
+          .drain<void>();
+
+      // Assert
+      expect(
+        lines,
+        contains('✗ PostsClient.getPost(table posts, p1) event: offline'),
+      );
+      expect(failures, ['✗ PostsClient.getPost(table posts, p1) event: lost']);
+    });
+
+    test('takes a failure it throws on for an unexpected one', () async {
+      // Arrange
+      final failures = <String>[];
+
+      // Act
+      await failWith(
+        Some(
+          LineObserver(
+            (_) {},
+            writeFailure: failures.add,
+            isExpected: (_, _) => throw StateError('predicate'),
+          ),
+        ),
+        'no',
+      );
+
+      // Assert
+      expect(failures, [endsWith(': no')]);
+    });
+
+    test('writes every line to write without writeFailure', () async {
+      // Arrange
+      final lines = <String>[];
+      final observer = Some(
+        LineObserver(lines.add, isExpected: (_, failure) => failure == 'gone'),
+      );
+
+      // Act
+      await failWith(observer, 'gone');
+      await failWith(observer, 'no');
+
+      // Assert
+      expect(lines.where((line) => line.startsWith('✗')), hasLength(2));
+    });
+  });
+
   test('LineObserver writes the rows of a page that were not decoded and '
       'the failures of a stream', () async {
     // Arrange

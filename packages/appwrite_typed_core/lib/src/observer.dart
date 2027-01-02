@@ -186,11 +186,21 @@ abstract class ClientObserver {
 /// things out.
 ///
 /// The lines of failures go to [writeFailure] when it is given: the error
-/// log of a function, say, where the rest goes to its log.
+/// log of a function, say, where the rest goes to its log. A failure that
+/// [isExpected] says is no trouble stays with the rest:
+///
+/// ```dart
+/// LineObserver(
+///   context.log,
+///   writeFailure: context.error,
+///   isExpected: (call, failure) => failure is NotFoundFailure,
+/// )
+/// ```
 final class LineObserver extends ClientObserver {
   /// Creates a [LineObserver] that gives its lines to [write], and those of
-  /// failures to [writeFailure] when it is given.
-  const LineObserver(this.write, {this.writeFailure});
+  /// failures to [writeFailure] when it is given, unless [isExpected] says
+  /// the failure is an expected one.
+  const LineObserver(this.write, {this.writeFailure, this.isExpected});
 
   /// Takes one line per event.
   final void Function(String line) write;
@@ -198,7 +208,25 @@ final class LineObserver extends ClientObserver {
   /// Takes the line of a call or a stream that failed, instead of [write].
   final void Function(String line)? writeFailure;
 
-  void _fail(String line) => (writeFailure ?? write)(line);
+  /// Whether the failure of a call or a stream is a normal outcome, such as
+  /// deleting what is already gone: its line, the same one, goes to [write].
+  /// Without it no failure is expected, and neither is one it throws on.
+  ///
+  /// It is given the failure [onFailure] and [onStreamFailure] are, and is
+  /// not asked without [writeFailure]: every line goes to [write] then.
+  final bool Function(ClientCall call, Object failure)? isExpected;
+
+  void _fail(ClientCall call, Object failure, String line) {
+    final writeFailure = this.writeFailure;
+    if (writeFailure == null || _isExpected(call, failure)) return write(line);
+    writeFailure(line);
+  }
+
+  /// The line of a failure is not lost because [isExpected] threw.
+  bool _isExpected(ClientCall call, Object failure) => Either.tryCatch(
+    () => isExpected?.call(call, failure) ?? false,
+    (_, _) => unit,
+  ).getOrElse((_) => false);
 
   @override
   void onCall(ClientCall call) => write('→ $call');
@@ -209,7 +237,7 @@ final class LineObserver extends ClientObserver {
 
   @override
   void onFailure(ClientCall call, Object failure, Duration took) =>
-      _fail('✗ $call ${took.inMilliseconds} ms: $failure');
+      _fail(call, failure, '✗ $call ${took.inMilliseconds} ms: $failure');
 
   @override
   void onRetry(ClientCall call, int attempt, Object failure) =>
@@ -230,7 +258,7 @@ final class LineObserver extends ClientObserver {
 
   @override
   void onStreamFailure(ClientCall call, Object failure) =>
-      _fail('✗ $call event: $failure');
+      _fail(call, failure, '✗ $call event: $failure');
 
   @override
   void onClose(ClientCall call, Duration lasted) =>

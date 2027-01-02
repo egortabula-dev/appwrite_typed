@@ -3579,42 +3579,28 @@ Future<ViewCount> getViews(RouteRequest request, {required String reportId}) asy
   наблюдателя или выключить лог — через `forExecution`:
   `ReportsRoutesImpl(clients: (request) => ReportsClients.forExecution(request,
   observer: Some(myObserver)))` или `logCalls: false`.
-- **Ожидаемую ошибку можно не писать в ошибки выполнения.** Наблюдатель
-  получает саму ошибку, а не строку о ней, поэтому искать `NotFound` в тексте
-  лога не нужно:
+- **Ожидаемую ошибку можно не писать в ошибки выполнения.** Признак
+  `isExpected` у `LineObserver` получает вызов и саму ошибку, а не строку о
+  ней, поэтому искать `NotFound` в тексте лога не нужно. Если он вернул `true`,
+  строка идёт в обычный лог, остальные неудачи — в ошибки:
 
   ```dart
-  final class FunctionObserver extends ClientObserver {
-    FunctionObserver(AppwriteContext context)
-      : _lines = LineObserver(context.log, writeFailure: context.error),
-        _expected = LineObserver(context.log);
-
-    final LineObserver _lines;
-    final LineObserver _expected; // неудачу пишет в обычный лог
-
-    @override
-    void onSuccess(ClientCall call, Duration took) =>
-        _lines.onSuccess(call, took);
-
-    @override
-    void onFailure(ClientCall call, Object failure, Duration took) {
-      // Удалять уже удалённое — не сбой.
-      final isExpected =
-          failure is NotFoundFailure && call.method.startsWith('delete');
-      (isExpected ? _expected : _lines).onFailure(call, failure, took);
-    }
-  }
-
   ReportsRoutesImpl(
     clients: (request) => ReportsClients.forExecution(
       request,
-      observer: Some(FunctionObserver(request.context)),
+      observer: Some(
+        LineObserver(
+          request.context.log,
+          writeFailure: request.context.error,
+          // Удалять уже удалённое — не сбой.
+          isExpected: (call, failure) =>
+              failure is NotFoundFailure && call.method.startsWith('delete'),
+        ),
+      ),
     ),
   );
   ```
 
-  Остальные события (`onRetry`, `onPartial`, `onUnknownValue`) при
-  необходимости передают в `_lines` так же.
 - **База** — из переменной `APPWRITE_TYPED_DATABASE_ID` окружения
   выполнения, а без неё —
   `database` спеки, константа `reportsDatabaseId`. Так одна сборка работает
@@ -7327,6 +7313,22 @@ PostsClient(..., observer: Some(LineObserver(logger.d)));
 Строки неудачных вызовов и ошибок потоков можно отправить отдельно:
 `LineObserver(logger.d, writeFailure: logger.e)`. Без `writeFailure` всё
 идёт в одну функцию.
+
+Неудача бывает и обычным исходом: строки, которую удаляют, уже нет. Для
+таких есть признак `isExpected`: когда он вернул `true`, та же строка идёт
+туда же, куда и удачные вызовы, а не в `writeFailure`.
+
+```dart
+LineObserver(
+  logger.d,
+  writeFailure: logger.e,
+  isExpected: (call, failure) => failure is NotFoundFailure,
+)
+```
+
+Признак спрашивают о неудачах вызовов и об ошибках потоков. Строки `onRetry`
+и `onPartial` и без него идут в первую функцию. Если признак сам бросил
+исключение, неудача считается неожиданной.
 
 Проверено на сервере 2.8.0, тест `observer_live_test.dart`: успешный вызов,
 вызов с отказом (в наблюдателя приходит `GetPostNotFound` и id строки),
