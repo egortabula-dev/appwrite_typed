@@ -6,7 +6,7 @@ import 'package:test/test.dart';
 
 /// The classifier of every operation that sends a request.
 const _families =
-    <String, Exception Function(Object error, StackTrace stackTrace)>{
+    <String, ClientFailure Function(Object error, StackTrace stackTrace)>{
       'GetAuthUser': GetAuthUserException.fromError,
       'SignUp': SignUpException.fromError,
       'SignIn': SignInException.fromError,
@@ -87,6 +87,23 @@ const _shared = {
   'NotSignedIn': 'NotSignedInFailure',
   'Blocked': 'BlockedFailure',
   'Unexpected': 'UnexpectedFailure',
+  'NotFound': 'NotFoundFailure',
+  'AlreadyExists': 'AlreadyExistsFailure',
+};
+
+/// The kind every variant of an interface has.
+const _kinds = {
+  'NoConnectionFailure': 'noConnection',
+  'TimedOutFailure': 'timedOut',
+  'RateLimitedFailure': 'rateLimited',
+  'ServerErrorFailure': 'serverError',
+  'ForbiddenFailure': 'forbidden',
+  'NotSignedInFailure': 'notSignedIn',
+  'BlockedFailure': 'blocked',
+  'MalformedFailure': 'malformed',
+  'UnexpectedFailure': 'unexpected',
+  'NotFoundFailure': 'notFound',
+  'AlreadyExistsFailure': 'alreadyExists',
 };
 
 final _declaration = RegExp(
@@ -168,6 +185,16 @@ void main() {
           ),
         );
         expect('$down', '${family}ServerError(statusCode: 503)');
+        expect(offline.kind, FailureKind.noConnection);
+        expect(limited.kind, FailureKind.rateLimited);
+        expect(down.kind, FailureKind.serverError);
+        expect(unknown.kind, FailureKind.unexpected);
+        // `GetDevice` is the failure of opening a device too.
+        final reads =
+            family != 'GetDevice' &&
+            RegExp('^(Get|List|Read|ReceivePush)').hasMatch(family);
+        expect(offline.mayHaveBeenApplied, !reads);
+        expect(limited.mayHaveBeenApplied, isFalse);
         expect(madeBySdk, isA<UnexpectedFailure>());
         expect(
           unknown,
@@ -226,18 +253,74 @@ void main() {
       expect(_variants(), hasLength(all.length));
     });
 
-    test('of an operation alone implements none of them', () {
-      expect(
-        const UploadFileAlreadyExists(),
-        isNot(
-          anyOf(
-            isA<ForbiddenFailure>(),
-            isA<UnexpectedFailure>(),
-            isA<ServerErrorFailure>(),
-          ),
-        ),
-      );
+    test('has the kind of its interface, and a kind with no data has its '
+        'interface', () {
+      // Arrange
+      final kinds = {
+        for (final file in _sources())
+          for (final match in RegExp(
+            r'(\w+)\(\) =>\s+FailureKind\.(\w+),',
+          ).allMatches(file.readAsStringSync()))
+            match[1]!: match[2]!,
+      };
+
+      // Assert
+      for (final variant in _variants()) {
+        if (variant.name == 'WatchReadFailed') continue;
+        final kind = kinds[variant.name];
+        expect(kind, isNotNull, reason: variant.name);
+        if (variant.interface case final interface?) {
+          expect(kind, _kinds[interface], reason: variant.name);
+        }
+        if (kind == 'notFound' || kind == 'alreadyExists') {
+          expect(_kinds[variant.interface], kind, reason: variant.name);
+        }
+      }
     });
+
+    test('belongs to a family that is a ClientFailure', () {
+      for (final file in _sources()) {
+        expect(
+          RegExp(
+            r'^sealed class (\w+Exception) implements Exception',
+            multiLine: true,
+          ).allMatches(file.readAsStringSync()).map((match) => match[1]),
+          isEmpty,
+          reason: file.path,
+        );
+      }
+    });
+  });
+
+  group('a write may have been applied', () {
+    test('when a sign-in waits for the second factor: the session is '
+        'there', () {
+      expect(const SignInMfaRequired({}).mayHaveBeenApplied, isTrue);
+      expect(const SignInMfaRequired({}).kind, FailureKind.mfaRequired);
+      expect(const SignInInvalidCredentials().mayHaveBeenApplied, isFalse);
+    });
+
+    test('when a transaction could not be settled, not when it was '
+        'refused', () {
+      expect(
+        const TransactionUnconfirmed(TransactionId('t')).mayHaveBeenApplied,
+        isTrue,
+      );
+      // What is read for `idempotentBy` after a commit fails so too.
+      expect(const TransactionNoConnection().mayHaveBeenApplied, isTrue);
+      expect(const TransactionConflict().mayHaveBeenApplied, isFalse);
+    });
+  });
+
+  test('a stream that could not read has the kind of the read', () {
+    expect(
+      const WatchReadFailed(GetAuthUserBlocked()).kind,
+      FailureKind.blocked,
+    );
+    expect(
+      const WatchReadFailed(FormatException()).kind,
+      FailureKind.unexpected,
+    );
   });
 
   group('isNoSuchRow', () {

@@ -46,7 +46,7 @@ GetUserPhotoException getUserPhotoExceptionOf(
 const int maximumPhotoBytes = 5 * 1024 * 1024;
 
 /// The ways putting a photo on the signed-in account can fail.
-sealed class UpdatePhotoException implements Exception {
+sealed class UpdatePhotoException implements ClientFailure {
   const UpdatePhotoException();
 
   /// Classifies an error thrown by the SDK call.
@@ -71,6 +71,23 @@ sealed class UpdatePhotoException implements Exception {
           UpdatePhotoServerError(code),
         _ => UpdatePhotoUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdatePhotoNoConnection() => FailureKind.noConnection,
+    UpdatePhotoTimedOut() => FailureKind.timedOut,
+    UpdatePhotoTooLarge() => FailureKind.rejected,
+    UpdatePhotoUnsupportedType() => FailureKind.rejected,
+    UpdatePhotoNotSignedIn() => FailureKind.notSignedIn,
+    UpdatePhotoBlocked() => FailureKind.blocked,
+    UpdatePhotoRateLimited() => FailureKind.rateLimited,
+    UpdatePhotoRejected() => FailureKind.rejected,
+    UpdatePhotoServerError() => FailureKind.serverError,
+    UpdatePhotoUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -191,7 +208,7 @@ final class UpdatePhotoUnexpected extends UpdatePhotoException
 }
 
 /// The ways removing the photo of the signed-in account can fail.
-sealed class DeletePhotoException implements Exception {
+sealed class DeletePhotoException implements ClientFailure {
   const DeletePhotoException();
 
   /// Classifies an error thrown by the SDK call.
@@ -208,6 +225,21 @@ sealed class DeletePhotoException implements Exception {
           DeletePhotoServerError(code),
         _ => DeletePhotoUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeletePhotoNoConnection() => FailureKind.noConnection,
+    DeletePhotoTimedOut() => FailureKind.timedOut,
+    DeletePhotoNotSignedIn() => FailureKind.notSignedIn,
+    DeletePhotoBlocked() => FailureKind.blocked,
+    DeletePhotoRateLimited() => FailureKind.rateLimited,
+    DeletePhotoRejected() => FailureKind.rejected,
+    DeletePhotoServerError() => FailureKind.serverError,
+    DeletePhotoUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken

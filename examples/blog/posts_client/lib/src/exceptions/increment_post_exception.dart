@@ -13,7 +13,7 @@ part 'increment_post_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class IncrementPostException
     with IncrementPostExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const IncrementPostException();
 
   /// Classifies an error thrown by the SDK call.
@@ -37,6 +37,23 @@ sealed class IncrementPostException
     ),
     _ => IncrementPostUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    IncrementPostNoConnection() => FailureKind.noConnection,
+    IncrementPostTimedOut() => FailureKind.timedOut,
+    IncrementPostNotFound() => FailureKind.notFound,
+    IncrementPostLimitReached() => FailureKind.conflict,
+    IncrementPostForbidden() => FailureKind.forbidden,
+    IncrementPostRejected() => FailureKind.rejected,
+    IncrementPostMalformedRow() => FailureKind.malformed,
+    IncrementPostRateLimited() => FailureKind.rateLimited,
+    IncrementPostServerError() => FailureKind.serverError,
+    IncrementPostUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -66,7 +83,8 @@ class IncrementPostTimedOut extends IncrementPostException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class IncrementPostNotFound extends IncrementPostException
-    with IncrementPostNotFoundMappable {
+    with IncrementPostNotFoundMappable
+    implements NotFoundFailure {
   /// Creates an [IncrementPostNotFound].
   const IncrementPostNotFound();
 }

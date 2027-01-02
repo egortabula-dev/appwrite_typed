@@ -13,7 +13,7 @@ part 'upsert_products_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpsertProductsException
     with UpsertProductsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpsertProductsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -37,6 +37,23 @@ sealed class UpsertProductsException
       UpsertProductsServerError(code),
     _ => UpsertProductsUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpsertProductsNoConnection() => FailureKind.noConnection,
+    UpsertProductsTimedOut() => FailureKind.timedOut,
+    UpsertProductsTooManyRows() => FailureKind.rejected,
+    UpsertProductsUniqueViolation() => FailureKind.alreadyExists,
+    UpsertProductsAlreadyExists() => FailureKind.alreadyExists,
+    UpsertProductsForbidden() => FailureKind.forbidden,
+    UpsertProductsRejected() => FailureKind.rejected,
+    UpsertProductsRateLimited() => FailureKind.rateLimited,
+    UpsertProductsServerError() => FailureKind.serverError,
+    UpsertProductsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -80,7 +97,8 @@ class UpsertProductsTooManyRows extends UpsertProductsException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertProductsUniqueViolation extends UpsertProductsException
-    with UpsertProductsUniqueViolationMappable {
+    with UpsertProductsUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpsertProductsUniqueViolation].
   const UpsertProductsUniqueViolation();
 }
@@ -88,7 +106,8 @@ class UpsertProductsUniqueViolation extends UpsertProductsException
 /// Two rows of the call have the same id.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertProductsAlreadyExists extends UpsertProductsException
-    with UpsertProductsAlreadyExistsMappable {
+    with UpsertProductsAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpsertProductsAlreadyExists].
   const UpsertProductsAlreadyExists();
 }

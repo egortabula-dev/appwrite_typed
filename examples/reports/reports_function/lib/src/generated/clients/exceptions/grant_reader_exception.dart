@@ -7,7 +7,7 @@ import 'package:fpdart/fpdart.dart';
 
 /// The ways `grantReader`, `PUT /readers/$userId` of the function `reports`,
 /// can fail.
-sealed class GrantReaderException implements Exception {
+sealed class GrantReaderException implements ClientFailure {
   const GrantReaderException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -44,10 +44,29 @@ sealed class GrantReaderException implements Exception {
       GrantReaderUnknownStatus(statusCode, response.body),
     ),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GrantReaderUnknownUser() => FailureKind.notFound,
+    GrantReaderNoConnection() => FailureKind.noConnection,
+    GrantReaderTimedOut() => FailureKind.timedOut,
+    GrantReaderUnavailable() => FailureKind.unavailable,
+    GrantReaderForbidden() => FailureKind.forbidden,
+    GrantReaderRateLimited() => FailureKind.rateLimited,
+    GrantReaderRejected() => FailureKind.rejected,
+    GrantReaderServerError() => FailureKind.serverError,
+    GrantReaderDidNotFinish() => FailureKind.serverError,
+    GrantReaderUnknownStatus() => FailureKind.malformed,
+    GrantReaderUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The function refused with the status 404.
-final class GrantReaderUnknownUser extends GrantReaderException {
+final class GrantReaderUnknownUser extends GrantReaderException
+    implements NotFoundFailure {
   /// Creates a [GrantReaderUnknownUser].
   const GrantReaderUnknownUser();
 

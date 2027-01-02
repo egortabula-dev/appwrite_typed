@@ -13,7 +13,7 @@ part 'create_user_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class CreateUserException
     with CreateUserExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const CreateUserException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,23 @@ sealed class CreateUserException
           CreateUserServerError(code),
         _ => CreateUserUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateUserNoConnection() => FailureKind.noConnection,
+    CreateUserTimedOut() => FailureKind.timedOut,
+    CreateUserUniqueViolation() => FailureKind.alreadyExists,
+    CreateUserAlreadyExists() => FailureKind.alreadyExists,
+    CreateUserForbidden() => FailureKind.forbidden,
+    CreateUserRejected() => FailureKind.rejected,
+    CreateUserMalformedRow() => FailureKind.malformed,
+    CreateUserRateLimited() => FailureKind.rateLimited,
+    CreateUserServerError() => FailureKind.serverError,
+    CreateUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -62,7 +79,8 @@ class CreateUserTimedOut extends CreateUserException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateUserUniqueViolation extends CreateUserException
-    with CreateUserUniqueViolationMappable {
+    with CreateUserUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateUserUniqueViolation].
   const CreateUserUniqueViolation();
 }
@@ -70,7 +88,8 @@ class CreateUserUniqueViolation extends CreateUserException
 /// A row with the requested id already exists.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateUserAlreadyExists extends CreateUserException
-    with CreateUserAlreadyExistsMappable {
+    with CreateUserAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateUserAlreadyExists].
   const CreateUserAlreadyExists();
 }

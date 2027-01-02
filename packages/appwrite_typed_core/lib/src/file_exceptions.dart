@@ -6,8 +6,26 @@ import 'package:fpdart/fpdart.dart';
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class UploadFileException implements Exception {
+sealed class UploadFileException implements ClientFailure {
   const UploadFileException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UploadFileNoConnection() => FailureKind.noConnection,
+    UploadFileTimedOut() => FailureKind.timedOut,
+    UploadFileAlreadyExists() => FailureKind.alreadyExists,
+    UploadFileTooLarge() => FailureKind.rejected,
+    UploadFileExtensionNotAllowed() => FailureKind.rejected,
+    UploadFileMalformedFile() => FailureKind.malformed,
+    UploadFileForbidden() => FailureKind.forbidden,
+    UploadFileRateLimited() => FailureKind.rateLimited,
+    UploadFileRejected() => FailureKind.rejected,
+    UploadFileServerError() => FailureKind.serverError,
+    UploadFileUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -35,7 +53,8 @@ final class UploadFileTimedOut extends UploadFileException
 }
 
 /// A file with this id already exists in the bucket.
-final class UploadFileAlreadyExists extends UploadFileException {
+final class UploadFileAlreadyExists extends UploadFileException
+    implements AlreadyExistsFailure {
   /// Creates an [UploadFileAlreadyExists].
   const UploadFileAlreadyExists();
 
@@ -151,8 +170,23 @@ final class UploadFileUnexpected extends UploadFileException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetFileException implements Exception {
+sealed class GetFileException implements ClientFailure {
   const GetFileException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetFileNoConnection() => FailureKind.noConnection,
+    GetFileTimedOut() => FailureKind.timedOut,
+    GetFileNotFound() => FailureKind.notFound,
+    GetFileMalformedFile() => FailureKind.malformed,
+    GetFileForbidden() => FailureKind.forbidden,
+    GetFileRateLimited() => FailureKind.rateLimited,
+    GetFileServerError() => FailureKind.serverError,
+    GetFileUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -181,7 +215,8 @@ final class GetFileTimedOut extends GetFileException
 
 /// There is no such file, or the current user is not allowed to see it: the
 /// server answers the same in both cases.
-final class GetFileNotFound extends GetFileException {
+final class GetFileNotFound extends GetFileException
+    implements NotFoundFailure {
   /// Creates a [GetFileNotFound].
   const GetFileNotFound();
 
@@ -259,8 +294,22 @@ final class GetFileUnexpected extends GetFileException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetFilesException implements Exception {
+sealed class GetFilesException implements ClientFailure {
   const GetFilesException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetFilesNoConnection() => FailureKind.noConnection,
+    GetFilesTimedOut() => FailureKind.timedOut,
+    GetFilesForbidden() => FailureKind.forbidden,
+    GetFilesRateLimited() => FailureKind.rateLimited,
+    GetFilesRejected() => FailureKind.rejected,
+    GetFilesServerError() => FailureKind.serverError,
+    GetFilesUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -355,8 +404,25 @@ final class GetFilesUnexpected extends GetFilesException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class UpdateFileException implements Exception {
+sealed class UpdateFileException implements ClientFailure {
   const UpdateFileException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateFileNoConnection() => FailureKind.noConnection,
+    UpdateFileTimedOut() => FailureKind.timedOut,
+    UpdateFileNotFound() => FailureKind.notFound,
+    UpdateFileNothingToUpdate() => FailureKind.rejected,
+    UpdateFileMalformedFile() => FailureKind.malformed,
+    UpdateFileForbidden() => FailureKind.forbidden,
+    UpdateFileRateLimited() => FailureKind.rateLimited,
+    UpdateFileRejected() => FailureKind.rejected,
+    UpdateFileServerError() => FailureKind.serverError,
+    UpdateFileUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -385,7 +451,8 @@ final class UpdateFileTimedOut extends UpdateFileException
 
 /// There is no such file, or the current user is not allowed to see it: the
 /// server answers the same in both cases.
-final class UpdateFileNotFound extends UpdateFileException {
+final class UpdateFileNotFound extends UpdateFileException
+    implements NotFoundFailure {
   /// Creates an [UpdateFileNotFound].
   const UpdateFileNotFound();
 
@@ -485,8 +552,22 @@ final class UpdateFileUnexpected extends UpdateFileException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class DeleteFileException implements Exception {
+sealed class DeleteFileException implements ClientFailure {
   const DeleteFileException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteFileNoConnection() => FailureKind.noConnection,
+    DeleteFileTimedOut() => FailureKind.timedOut,
+    DeleteFileNotFound() => FailureKind.notFound,
+    DeleteFileForbidden() => FailureKind.forbidden,
+    DeleteFileRateLimited() => FailureKind.rateLimited,
+    DeleteFileServerError() => FailureKind.serverError,
+    DeleteFileUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -515,7 +596,8 @@ final class DeleteFileTimedOut extends DeleteFileException
 
 /// There is no such file, or the current user is not allowed to see it: the
 /// server answers the same in both cases.
-final class DeleteFileNotFound extends DeleteFileException {
+final class DeleteFileNotFound extends DeleteFileException
+    implements NotFoundFailure {
   /// Creates a [DeleteFileNotFound].
   const DeleteFileNotFound();
 
@@ -577,8 +659,23 @@ final class DeleteFileUnexpected extends DeleteFileException
 
 /// The ways reading the content of a file can fail: downloading it, viewing
 /// it or rendering its preview.
-sealed class ReadFileException implements Exception {
+sealed class ReadFileException implements ClientFailure {
   const ReadFileException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ReadFileNoConnection() => FailureKind.noConnection,
+    ReadFileTimedOut() => FailureKind.timedOut,
+    ReadFileNotFound() => FailureKind.notFound,
+    ReadFileForbidden() => FailureKind.forbidden,
+    ReadFileRateLimited() => FailureKind.rateLimited,
+    ReadFileRejected() => FailureKind.rejected,
+    ReadFileServerError() => FailureKind.serverError,
+    ReadFileUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -607,7 +704,8 @@ final class ReadFileTimedOut extends ReadFileException
 
 /// There is no such file, or the current user is not allowed to see it: the
 /// server answers the same in both cases.
-final class ReadFileNotFound extends ReadFileException {
+final class ReadFileNotFound extends ReadFileException
+    implements NotFoundFailure {
   /// Creates a [ReadFileNotFound].
   const ReadFileNotFound();
 

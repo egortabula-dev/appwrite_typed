@@ -12,7 +12,7 @@ part 'delete_store_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class DeleteStoreException
     with DeleteStoreExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const DeleteStoreException();
 
   /// Classifies an error thrown by the SDK call.
@@ -30,6 +30,21 @@ sealed class DeleteStoreException
           DeleteStoreServerError(code),
         _ => DeleteStoreUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteStoreNoConnection() => FailureKind.noConnection,
+    DeleteStoreTimedOut() => FailureKind.timedOut,
+    DeleteStoreNotFound() => FailureKind.notFound,
+    DeleteStoreRestricted() => FailureKind.conflict,
+    DeleteStoreForbidden() => FailureKind.forbidden,
+    DeleteStoreRateLimited() => FailureKind.rateLimited,
+    DeleteStoreServerError() => FailureKind.serverError,
+    DeleteStoreUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -59,7 +74,8 @@ class DeleteStoreTimedOut extends DeleteStoreException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteStoreNotFound extends DeleteStoreException
-    with DeleteStoreNotFoundMappable {
+    with DeleteStoreNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [DeleteStoreNotFound].
   const DeleteStoreNotFound();
 }

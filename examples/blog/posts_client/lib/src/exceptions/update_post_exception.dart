@@ -13,7 +13,7 @@ part 'update_post_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpdatePostException
     with UpdatePostExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpdatePostException();
 
   /// Classifies an error thrown by the SDK call.
@@ -39,6 +39,26 @@ sealed class UpdatePostException
           UpdatePostServerError(code),
         _ => UpdatePostUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdatePostNoConnection() => FailureKind.noConnection,
+    UpdatePostTimedOut() => FailureKind.timedOut,
+    UpdatePostNothingToUpdate() => FailureKind.rejected,
+    UpdatePostInvalidOperator() => FailureKind.rejected,
+    UpdatePostNotFound() => FailureKind.notFound,
+    UpdatePostUniqueViolation() => FailureKind.alreadyExists,
+    UpdatePostConflict() => FailureKind.conflict,
+    UpdatePostForbidden() => FailureKind.forbidden,
+    UpdatePostRejected() => FailureKind.rejected,
+    UpdatePostMalformedRow() => FailureKind.malformed,
+    UpdatePostRateLimited() => FailureKind.rateLimited,
+    UpdatePostServerError() => FailureKind.serverError,
+    UpdatePostUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -89,7 +109,8 @@ class UpdatePostInvalidOperator extends UpdatePostException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdatePostNotFound extends UpdatePostException
-    with UpdatePostNotFoundMappable {
+    with UpdatePostNotFoundMappable
+    implements NotFoundFailure {
   /// Creates an [UpdatePostNotFound].
   const UpdatePostNotFound();
 }
@@ -97,7 +118,8 @@ class UpdatePostNotFound extends UpdatePostException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdatePostUniqueViolation extends UpdatePostException
-    with UpdatePostUniqueViolationMappable {
+    with UpdatePostUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpdatePostUniqueViolation].
   const UpdatePostUniqueViolation();
 }

@@ -12,7 +12,7 @@ part 'get_author_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetAuthorException
     with GetAuthorExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetAuthorException();
 
   /// Classifies an error thrown by the SDK call.
@@ -27,6 +27,21 @@ sealed class GetAuthorException
         ),
         _ => GetAuthorUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetAuthorNoConnection() => FailureKind.noConnection,
+    GetAuthorTimedOut() => FailureKind.timedOut,
+    GetAuthorNotFound() => FailureKind.notFound,
+    GetAuthorForbidden() => FailureKind.forbidden,
+    GetAuthorMalformedRow() => FailureKind.malformed,
+    GetAuthorRateLimited() => FailureKind.rateLimited,
+    GetAuthorServerError() => FailureKind.serverError,
+    GetAuthorUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -56,7 +71,8 @@ class GetAuthorTimedOut extends GetAuthorException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetAuthorNotFound extends GetAuthorException
-    with GetAuthorNotFoundMappable {
+    with GetAuthorNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetAuthorNotFound].
   const GetAuthorNotFound();
 }

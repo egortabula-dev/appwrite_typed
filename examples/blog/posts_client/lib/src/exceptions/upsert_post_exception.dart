@@ -13,7 +13,7 @@ part 'upsert_post_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpsertPostException
     with UpsertPostExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpsertPostException();
 
   /// Classifies an error thrown by the SDK call.
@@ -34,6 +34,23 @@ sealed class UpsertPostException
           UpsertPostServerError(code),
         _ => UpsertPostUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpsertPostNoConnection() => FailureKind.noConnection,
+    UpsertPostTimedOut() => FailureKind.timedOut,
+    UpsertPostInvalidOperator() => FailureKind.rejected,
+    UpsertPostUniqueViolation() => FailureKind.alreadyExists,
+    UpsertPostForbidden() => FailureKind.forbidden,
+    UpsertPostRejected() => FailureKind.rejected,
+    UpsertPostMalformedRow() => FailureKind.malformed,
+    UpsertPostRateLimited() => FailureKind.rateLimited,
+    UpsertPostServerError() => FailureKind.serverError,
+    UpsertPostUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -73,7 +90,8 @@ class UpsertPostInvalidOperator extends UpsertPostException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpsertPostUniqueViolation extends UpsertPostException
-    with UpsertPostUniqueViolationMappable {
+    with UpsertPostUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpsertPostUniqueViolation].
   const UpsertPostUniqueViolation();
 }

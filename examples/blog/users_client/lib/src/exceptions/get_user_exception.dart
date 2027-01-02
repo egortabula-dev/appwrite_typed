@@ -12,7 +12,7 @@ part 'get_user_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetUserException
     with GetUserExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetUserException();
 
   /// Classifies an error thrown by the SDK call.
@@ -27,6 +27,21 @@ sealed class GetUserException
         ),
         _ => GetUserUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetUserNoConnection() => FailureKind.noConnection,
+    GetUserTimedOut() => FailureKind.timedOut,
+    GetUserNotFound() => FailureKind.notFound,
+    GetUserForbidden() => FailureKind.forbidden,
+    GetUserMalformedRow() => FailureKind.malformed,
+    GetUserRateLimited() => FailureKind.rateLimited,
+    GetUserServerError() => FailureKind.serverError,
+    GetUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -55,7 +70,9 @@ class GetUserTimedOut extends GetUserException
 /// can have, too long or with a character an id may not hold, is not found
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetUserNotFound extends GetUserException with GetUserNotFoundMappable {
+class GetUserNotFound extends GetUserException
+    with GetUserNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetUserNotFound].
   const GetUserNotFound();
 }

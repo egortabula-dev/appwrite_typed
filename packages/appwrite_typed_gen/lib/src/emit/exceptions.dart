@@ -1,3 +1,4 @@
+import 'package:appwrite_typed_gen/src/emit/failure_kinds.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 
@@ -22,8 +23,10 @@ class _Variant {
   final _Payload payload;
 
   /// The interface of the core that the variant implements, when it means
-  /// the same in every operation.
+  /// the same in every operation and carries something.
   final String? shared;
+
+  String get kind => kindOfVariant[name]!;
 }
 
 String _type(String name) =>
@@ -214,6 +217,12 @@ enum Operation {
   String get key => switch (this) {
     getPermissions || setPermissions => 'permissions',
     _ => name,
+  };
+
+  /// Whether the operation changes rows.
+  bool get writes => switch (this) {
+    get || list || aggregate || getPermissions => false,
+    _ => true,
   };
 
   /// `GetOrder`, `GetOrders`, `CreateOrder` and so on.
@@ -645,7 +654,8 @@ String emitException(Operation operation, TableIR table) {
             '/// How many rows one request takes.\n'
             'final int limit;',
     };
-    final shared = v.shared == null ? '' : ' implements ${v.shared}';
+    final interface = v.shared ?? interfaceOfKind(v.kind);
+    final shared = interface == null ? '' : ' implements $interface';
     return '''
 ${docComment(v.doc)}
 @MappableClass(generateMethods: GenerateMethods.stringify)
@@ -663,7 +673,7 @@ part '${operation.file(table)}.mapper.dart';
 
 ${docComment(intro)}
 @MappableClass(generateMethods: GenerateMethods.stringify)
-sealed class $sealed with ${sealed}Mappable implements Exception {
+sealed class $sealed with ${sealed}Mappable implements ClientFailure {
   const $sealed();
 
   /// Classifies an error thrown by the SDK call.
@@ -672,6 +682,8 @@ sealed class $sealed with ${sealed}Mappable implements Exception {
         ${variants.where((v) => v.match != null).map((v) => '${v.match} => ${construct(v)},').join('\n')}
         _ => ${prefix}Unexpected(error, stackTrace),
       };
+
+${failureMembers({for (final v in variants) '$prefix${v.name}': v.kind}, writes: operation.writes)}
 }
 
 ${variants.map(declare).join('\n')}

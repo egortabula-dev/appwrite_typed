@@ -130,8 +130,22 @@ abstract final class TransactionFields {
 }
 
 /// The ways reading a page of transactions can fail.
-sealed class ListTransactionsException implements Exception {
+sealed class ListTransactionsException implements ClientFailure {
   const ListTransactionsException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListTransactionsNoConnection() => FailureKind.noConnection,
+    ListTransactionsTimedOut() => FailureKind.timedOut,
+    ListTransactionsRejected() => FailureKind.rejected,
+    ListTransactionsForbidden() => FailureKind.forbidden,
+    ListTransactionsRateLimited() => FailureKind.rateLimited,
+    ListTransactionsServerError() => FailureKind.serverError,
+    ListTransactionsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -221,8 +235,22 @@ final class ListTransactionsUnexpected extends ListTransactionsException
 }
 
 /// The ways deleting a transaction can fail.
-sealed class DeleteTransactionException implements Exception {
+sealed class DeleteTransactionException implements ClientFailure {
   const DeleteTransactionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteTransactionNoConnection() => FailureKind.noConnection,
+    DeleteTransactionTimedOut() => FailureKind.timedOut,
+    DeleteTransactionNotFound() => FailureKind.notFound,
+    DeleteTransactionForbidden() => FailureKind.forbidden,
+    DeleteTransactionRateLimited() => FailureKind.rateLimited,
+    DeleteTransactionServerError() => FailureKind.serverError,
+    DeleteTransactionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -250,7 +278,8 @@ final class DeleteTransactionTimedOut extends DeleteTransactionException
 
 /// The transaction is not there, or it is not the user's: a user
 /// sees only the transactions they opened.
-final class DeleteTransactionNotFound extends DeleteTransactionException {
+final class DeleteTransactionNotFound extends DeleteTransactionException
+    implements NotFoundFailure {
   /// Creates a [DeleteTransactionNotFound].
   const DeleteTransactionNotFound();
 

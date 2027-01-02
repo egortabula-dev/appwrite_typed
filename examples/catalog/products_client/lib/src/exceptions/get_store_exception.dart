@@ -12,7 +12,7 @@ part 'get_store_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetStoreException
     with GetStoreExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetStoreException();
 
   /// Classifies an error thrown by the SDK call.
@@ -27,6 +27,21 @@ sealed class GetStoreException
         ),
         _ => GetStoreUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetStoreNoConnection() => FailureKind.noConnection,
+    GetStoreTimedOut() => FailureKind.timedOut,
+    GetStoreNotFound() => FailureKind.notFound,
+    GetStoreForbidden() => FailureKind.forbidden,
+    GetStoreMalformedRow() => FailureKind.malformed,
+    GetStoreRateLimited() => FailureKind.rateLimited,
+    GetStoreServerError() => FailureKind.serverError,
+    GetStoreUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -55,7 +70,9 @@ class GetStoreTimedOut extends GetStoreException
 /// can have, too long or with a character an id may not hold, is not found
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetStoreNotFound extends GetStoreException with GetStoreNotFoundMappable {
+class GetStoreNotFound extends GetStoreException
+    with GetStoreNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetStoreNotFound].
   const GetStoreNotFound();
 }

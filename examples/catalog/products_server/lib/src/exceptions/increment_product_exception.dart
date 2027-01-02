@@ -13,7 +13,7 @@ part 'increment_product_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class IncrementProductException
     with IncrementProductExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const IncrementProductException();
 
   /// Classifies an error thrown by the SDK call.
@@ -36,6 +36,23 @@ sealed class IncrementProductException
       IncrementProductServerError(code),
     _ => IncrementProductUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    IncrementProductNoConnection() => FailureKind.noConnection,
+    IncrementProductTimedOut() => FailureKind.timedOut,
+    IncrementProductNotFound() => FailureKind.notFound,
+    IncrementProductLimitReached() => FailureKind.conflict,
+    IncrementProductForbidden() => FailureKind.forbidden,
+    IncrementProductRejected() => FailureKind.rejected,
+    IncrementProductMalformedRow() => FailureKind.malformed,
+    IncrementProductRateLimited() => FailureKind.rateLimited,
+    IncrementProductServerError() => FailureKind.serverError,
+    IncrementProductUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -65,7 +82,8 @@ class IncrementProductTimedOut extends IncrementProductException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class IncrementProductNotFound extends IncrementProductException
-    with IncrementProductNotFoundMappable {
+    with IncrementProductNotFoundMappable
+    implements NotFoundFailure {
   /// Creates an [IncrementProductNotFound].
   const IncrementProductNotFound();
 }

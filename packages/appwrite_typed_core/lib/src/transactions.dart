@@ -9,8 +9,34 @@ extension type const TransactionId(String value) implements Object {}
 
 /// The ways opening or committing a transaction can fail.
 /// The SDK packages classify the errors of their SDK into these.
-sealed class TransactionException implements Exception {
+sealed class TransactionException implements ClientFailure {
   const TransactionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    TransactionNoConnection() => FailureKind.noConnection,
+    TransactionTimedOut() => FailureKind.timedOut,
+    TransactionConflict() => FailureKind.conflict,
+    TransactionExpired() => FailureKind.conflict,
+    TransactionLimitExceeded() => FailureKind.rejected,
+    TransactionForbidden() => FailureKind.forbidden,
+    TransactionRateLimited() => FailureKind.rateLimited,
+    TransactionRejected() => FailureKind.rejected,
+    TransactionServerError() => FailureKind.serverError,
+    TransactionUnconfirmed() => FailureKind.noConnection,
+    TransactionUnexpected() => FailureKind.unexpected,
+  };
+
+  // A commit whose answer was lost is settled by asking the server. What
+  // stays unknown is the transaction it could not settle, and the row of
+  // `idempotentBy` it could not read.
+  @override
+  bool get mayHaveBeenApplied => switch (this) {
+    TransactionUnconfirmed() ||
+    TransactionNoConnection() ||
+    TransactionTimedOut() => true,
+    _ => false,
+  };
 }
 
 /// The server could not be reached: no network, a refused or broken

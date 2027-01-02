@@ -9,7 +9,7 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 /// by that text, as Appwrite 2.8 and the SDK 29 write it. A text that
 /// changes turns a refusal into [ReceivePushUnexpected], never into another
 /// variant.
-sealed class ReceivePushException implements Exception {
+sealed class ReceivePushException implements ClientFailure {
   const ReceivePushException();
 
   /// Classifies an error of the SDK's `Push`.
@@ -44,6 +44,21 @@ sealed class ReceivePushException implements Exception {
       _ => null,
     };
   }
+
+  @override
+  FailureKind get kind => switch (this) {
+    ReceivePushNoConnection() => FailureKind.noConnection,
+    ReceivePushTimedOut() => FailureKind.timedOut,
+    ReceivePushNotSignedIn() => FailureKind.notSignedIn,
+    ReceivePushTopicRefused() => FailureKind.forbidden,
+    ReceivePushRateLimited() => FailureKind.rateLimited,
+    ReceivePushClosed() => FailureKind.cancelled,
+    ReceivePushServerError() => FailureKind.serverError,
+    ReceivePushUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The broker could not be reached: no network, a wrong address given to

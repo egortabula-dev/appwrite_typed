@@ -13,7 +13,7 @@ part 'create_product_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class CreateProductException
     with CreateProductExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const CreateProductException();
 
   /// Classifies an error thrown by the SDK call.
@@ -38,6 +38,23 @@ sealed class CreateProductException
     ),
     _ => CreateProductUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateProductNoConnection() => FailureKind.noConnection,
+    CreateProductTimedOut() => FailureKind.timedOut,
+    CreateProductUniqueViolation() => FailureKind.alreadyExists,
+    CreateProductAlreadyExists() => FailureKind.alreadyExists,
+    CreateProductForbidden() => FailureKind.forbidden,
+    CreateProductRejected() => FailureKind.rejected,
+    CreateProductMalformedRow() => FailureKind.malformed,
+    CreateProductRateLimited() => FailureKind.rateLimited,
+    CreateProductServerError() => FailureKind.serverError,
+    CreateProductUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -65,7 +82,8 @@ class CreateProductTimedOut extends CreateProductException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateProductUniqueViolation extends CreateProductException
-    with CreateProductUniqueViolationMappable {
+    with CreateProductUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateProductUniqueViolation].
   const CreateProductUniqueViolation();
 }
@@ -73,7 +91,8 @@ class CreateProductUniqueViolation extends CreateProductException
 /// A row with the requested id already exists.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateProductAlreadyExists extends CreateProductException
-    with CreateProductAlreadyExistsMappable {
+    with CreateProductAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateProductAlreadyExists].
   const CreateProductAlreadyExists();
 }

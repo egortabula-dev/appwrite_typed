@@ -99,8 +99,23 @@ Uri userPhotoUri({
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetUserPhotoException implements Exception {
+sealed class GetUserPhotoException implements ClientFailure {
   const GetUserPhotoException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetUserPhotoNoConnection() => FailureKind.noConnection,
+    GetUserPhotoTimedOut() => FailureKind.timedOut,
+    GetUserPhotoForbidden() => FailureKind.forbidden,
+    GetUserPhotoNotFound() => FailureKind.notFound,
+    GetUserPhotoRateLimited() => FailureKind.rateLimited,
+    GetUserPhotoRejected() => FailureKind.rejected,
+    GetUserPhotoServerError() => FailureKind.serverError,
+    GetUserPhotoUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -139,7 +154,8 @@ final class GetUserPhotoForbidden extends GetUserPhotoException
 }
 
 /// There is no user with this id.
-final class GetUserPhotoNotFound extends GetUserPhotoException {
+final class GetUserPhotoNotFound extends GetUserPhotoException
+    implements NotFoundFailure {
   /// Creates a [GetUserPhotoNotFound].
   const GetUserPhotoNotFound();
 

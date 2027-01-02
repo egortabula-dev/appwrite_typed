@@ -7874,6 +7874,11 @@ Appwrite `2.7.x`). С переходом на 2.8 от этого отказал
 выдаёт, собирается с ядром той же или более новой версии того же мажора.
 После обновления генератора перегенерируйте пакеты командой `generate`.
 
+Ошибки — часть API. Новый вариант в семействе, новое значение `FailureKind` и
+новый член `ClientFailure` останавливают сборку исчерпывающих `switch`, поэтому
+они ломающие и выходят с новым мажором. Поправить неверный `kind` у варианта —
+исправление.
+
 С какой версией сервера работает пакет, номер не говорит: это видно в таблице
 ниже и в описании пакета. Совместимость держат точная версия SDK и проверка
 версии сервера в `awgen`.
@@ -8124,19 +8129,79 @@ Self-hosted может отставать от Appwrite Cloud. Смотреть 
 ### Общее у ошибок разных операций
 
 У каждой операции своё запечатанное семейство ошибок, поэтому
-`GetPostForbidden` и `CreatePostForbidden` — разные классы. Варианты, которые
-во всех операциях означают одно и то же, реализуют общий интерфейс ядра, и
-код, которому не важно, какая операция упала, пишется один раз:
+`GetPostForbidden` и `CreatePostForbidden` — разные классы. Но каждая ошибка
+любого клиента — это `ClientFailure`, и у неё есть `kind`: значение закрытого
+enum `FailureKind`. Код, которому не важно, какая операция упала, пишется один
+раз, исчерпывающим `switch` без ветки по умолчанию:
 
 ```dart
-// Показать ли «Попробуйте ещё раз». Сами повторы чтения делает клиент,
-// см. «Повторы чтения».
-bool isPassing(Object failure) => switch (failure) {
-  NoConnectionFailure() || RateLimitedFailure() => true,
-  ServerErrorFailure() => true,
-  _ => false,
+String messageOf(ClientFailure failure) => switch (failure.kind) {
+  FailureKind.noConnection => 'Нет связи',
+  FailureKind.timedOut || FailureKind.serverError => 'Сервер не отвечает',
+  FailureKind.rateLimited => 'Слишком часто, подождите',
+  FailureKind.unavailable => 'Сейчас это недоступно',
+  FailureKind.notSignedIn || FailureKind.mfaRequired => 'Войдите в аккаунт',
+  FailureKind.blocked => 'Аккаунт заблокирован',
+  FailureKind.forbidden => 'Нет прав',
+  FailureKind.notFound => 'Не найдено',
+  FailureKind.alreadyExists => 'Уже есть',
+  FailureKind.conflict => 'Данные успели измениться',
+  FailureKind.rejected => 'Проверьте введённое',
+  FailureKind.cancelled => 'Отменено',
+  FailureKind.malformed || FailureKind.unexpected => 'Что-то пошло не так',
 };
+```
 
+| `kind` | Что случилось | Примеры вариантов |
+|---|---|---|
+| `noConnection` | до сервера не достучались | `…NoConnection` |
+| `timedOut` | ответ не пришёл вовремя | `…TimedOut` |
+| `rateLimited` | слишком много запросов | `…RateLimited` |
+| `serverError` | сбой сервера или функции | `…ServerError`, `…DidNotFinish` |
+| `unavailable` | часть сервера выключена или не настроена | `…MailUnavailable`, `…MethodDisabled`, `…Unavailable` функции |
+| `notSignedIn` | никто не вошёл | `…NotSignedIn` |
+| `mfaRequired` | нужен второй фактор | `…MfaRequired` |
+| `blocked` | аккаунт заблокирован | `…Blocked` |
+| `forbidden` | нет прав | `…Forbidden` |
+| `notFound` | того, что названо в вызове, нет или не видно | `…NotFound`, `…CursorNotFound` |
+| `alreadyExists` | id или уникальное значение занято | `…AlreadyExists`, `…UniqueViolation` |
+| `conflict` | запрос верный, но мешает состояние | `…Conflict`, `…LimitReached`, `…Restricted`, `…LastOwner` |
+| `rejected` | отказ из-за содержимого запроса | `…Rejected`, `…NothingToUpdate`, `…InvalidCredentials`, `…TooLarge` |
+| `cancelled` | отменил пользователь или приложение | `SignInCancelled` |
+| `malformed` | ответ пришёл, но не разобрался | `…MalformedRow`, `…UnknownStatus` функции |
+| `unexpected` | всё остальное | `…Unexpected` |
+
+**Запись могла пройти: `mayHaveBeenApplied`.** `false` — того, о чём просил
+вызов, точно не сделано: это чтение, отказ до отправки или отказ сервера.
+`true` — неизвестно: ответ потерялся, сервер сбился на полпути или ответ не
+разобрался. Повторять такую запись можно, только если повтор безопасен, иначе
+сначала прочитайте, что на сервере.
+
+```dart
+if (failure.mayHaveBeenApplied) {
+  await reload(); // на сервере могло измениться
+} else {
+  keepForm(); // точно не записано
+}
+```
+
+- **Вход со вторым фактором — `true`:** сессия уже создана.
+- **Операция, поставленная в транзакцию, сама ничего не применяет.** Решает
+  ошибка `commit` или `run`.
+- **`deleteRowsWhere` — всегда `true`:** строки могут удаляться по одной.
+- **Функция.** Клиент не знает, меняет ли маршрут данные, и считает каждый
+  записью. Отказ 4xx из спеки значит «не сделано», поэтому функция должна
+  отказывать до того, как что-то изменит.
+
+**Отказ функции получает `kind` по статусу из спеки:** 401 `notSignedIn`, 403
+`forbidden`, 404 и 410 `notFound`, 408 и 504 `timedOut`, 409, 412 и 423
+`conflict`, 429 `rateLimited`, 501 и 503 `unavailable`, остальные 5xx
+`serverError`, всё прочее `rejected`.
+
+Варианты, которые во всех операциях означают одно и то же, реализуют ещё и
+интерфейс ядра. Он нужен, когда важны данные ошибки:
+
+```dart
 void report(Object failure) {
   switch (failure) {
     case UnexpectedFailure(:final error, :final stackTrace):
@@ -8156,6 +8221,8 @@ void report(Object failure) {
 | `ForbiddenFailure` | `…Forbidden` | — |
 | `NotSignedInFailure` | `…NotSignedIn` | — |
 | `BlockedFailure` | `…Blocked` | — |
+| `NotFoundFailure` | все с `kind` `notFound` | — |
+| `AlreadyExistsFailure` | все с `kind` `alreadyExists` | — |
 | `MalformedFailure` | `…MalformedRow`, `…MalformedUser`, `…MalformedFile`, `…MalformedSession`, `…MalformedIdentity`, `…Malformed` | `failure` — что не разобралось |
 | `UnexpectedFailure` | `…Unexpected` | `error`, `stackTrace` |
 
@@ -8167,9 +8234,9 @@ void report(Object failure) {
   `WatchMalformed` — `MalformedFailure`, `WatchUnexpected` —
   `UnexpectedFailure`. `WatchRejected`, `WatchUnknownEvent` и
   `WatchReadFailed` — только свои.
-- **Вариант одной операции не реализует ничего.** `CreatePostAlreadyExists`,
-  `SignInInvalidCredentials`, `NotFound`, `Rejected` остаются только в своём
-  семействе: что с ними делать, знает лишь тот, кто вызвал операцию.
+- **Вариант одной операции интерфейса не реализует.** У
+  `SignInInvalidCredentials` или `…Rejected` есть только `kind`: что с ними
+  делать, знает лишь тот, кто вызвал операцию.
 - **Исключение — `CreateJwtMalformed`.** У токена нет идентификатора, поэтому
   он несёт саму ошибку разбора и `MalformedFailure` не реализует.
 - **`ForbiddenFailure` у таблиц и файлов — это 401 и 403 вместе.** Завершённая
@@ -8177,8 +8244,10 @@ void report(Object failure) {
   отвечает гостю и вошедшему без прав одинаково, `user_unauthorized`. О конце
   сессии говорят операции аккаунта, см. «Сессию завершили не здесь».
 - **Интерфейсы открыты.** Они не запечатаны, потому что семейства таблиц
-  генерируются в других пакетах. Исчерпывающий `switch` по-прежнему пишется
-  по семейству операции; по интерфейсам — только общий разбор с веткой `_`.
+  генерируются в других пакетах. Исчерпывающий `switch` пишется по семейству
+  операции или по `kind`; по интерфейсам — только с веткой `_`.
+- **Пакет, сгенерированный до 3.3,** собирается с новым ядром, но его ошибки
+  станут `ClientFailure` только после `generate`.
 - **Репозиторию они не замена.** Перевод ошибки клиента в ошибку домена —
   по-прежнему исчерпывающий `switch` по семейству, без ветки по умолчанию.
 
@@ -8242,7 +8311,7 @@ result.match(
 - **Это не «у пользователя нет интернета».** Клиент не отличает отсутствие
   сети от лежащего сервера или молчащего DNS: известно только, что ответа
   нет. Любой ответ сервера с кодом — уже не этот вариант.
-- **Дошёл ли запрос, неизвестно.** При записи это значит, что строка могла
+- **Дошёл ли запрос, неизвестно** (`mayHaveBeenApplied`). При записи это значит, что строка могла
   создаться; повторять вслепую можно только то, что безопасно повторить.
 - **Наблюдатель получает его как обычный отказ,** так что отсутствие сети
   легко не отправлять в отчёты о сбоях.

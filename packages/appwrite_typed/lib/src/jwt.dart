@@ -4,7 +4,7 @@ import 'package:appwrite_typed/src/connection.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 
 /// The ways creating a JWT can fail.
-sealed class CreateJwtException implements Exception {
+sealed class CreateJwtException implements ClientFailure {
   const CreateJwtException();
 
   /// Classifies an error thrown by the SDK call.
@@ -21,6 +21,23 @@ sealed class CreateJwtException implements Exception {
         ),
         _ => CreateJwtUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateJwtNoConnection() => FailureKind.noConnection,
+    CreateJwtTimedOut() => FailureKind.timedOut,
+    CreateJwtBlocked() => FailureKind.blocked,
+    CreateJwtInvalidLifetime() => FailureKind.rejected,
+    CreateJwtMalformed() => FailureKind.malformed,
+    CreateJwtMfaRequired() => FailureKind.mfaRequired,
+    CreateJwtNotSignedIn() => FailureKind.notSignedIn,
+    CreateJwtRateLimited() => FailureKind.rateLimited,
+    CreateJwtServerError() => FailureKind.serverError,
+    CreateJwtUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken

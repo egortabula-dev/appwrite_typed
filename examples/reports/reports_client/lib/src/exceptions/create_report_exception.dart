@@ -8,7 +8,7 @@ import 'package:reports_client/src/models/models.dart';
 
 /// The ways `createReport`, `POST /reports` of the function `reports`,
 /// can fail.
-sealed class CreateReportException implements Exception {
+sealed class CreateReportException implements ClientFailure {
   const CreateReportException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -59,6 +59,27 @@ sealed class CreateReportException implements Exception {
       Report.fromMap(json! as Map<String, dynamic>);
   static Quota _quotaExceeded(Object? json) =>
       Quota.fromMap(json! as Map<String, dynamic>);
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateReportQuotaExceeded() => FailureKind.rateLimited,
+    CreateReportInvalidPeriod() => FailureKind.rejected,
+    CreateReportBusy() => FailureKind.unavailable,
+    CreateReportNoConnection() => FailureKind.noConnection,
+    CreateReportTimedOut() => FailureKind.timedOut,
+    CreateReportUnavailable() => FailureKind.unavailable,
+    CreateReportForbidden() => FailureKind.forbidden,
+    CreateReportRateLimited() => FailureKind.rateLimited,
+    CreateReportRejected() => FailureKind.rejected,
+    CreateReportServerError() => FailureKind.serverError,
+    CreateReportDidNotFinish() => FailureKind.serverError,
+    CreateReportUnknownStatus() => FailureKind.malformed,
+    CreateReportMalformed() => FailureKind.malformed,
+    CreateReportUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The function refused with the status 429.

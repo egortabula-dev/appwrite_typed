@@ -16,7 +16,7 @@ part 'get_stores_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetStoresException
     with GetStoresExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetStoresException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,21 @@ sealed class GetStoresException
         ),
         _ => GetStoresUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetStoresNoConnection() => FailureKind.noConnection,
+    GetStoresTimedOut() => FailureKind.timedOut,
+    GetStoresForbidden() => FailureKind.forbidden,
+    GetStoresCursorNotFound() => FailureKind.notFound,
+    GetStoresRejected() => FailureKind.rejected,
+    GetStoresRateLimited() => FailureKind.rateLimited,
+    GetStoresServerError() => FailureKind.serverError,
+    GetStoresUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -71,7 +86,8 @@ class GetStoresForbidden extends GetStoresException
 /// The row the cursor points at no longer exists: restart the paging.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetStoresCursorNotFound extends GetStoresException
-    with GetStoresCursorNotFoundMappable {
+    with GetStoresCursorNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetStoresCursorNotFound].
   const GetStoresCursorNotFound();
 }

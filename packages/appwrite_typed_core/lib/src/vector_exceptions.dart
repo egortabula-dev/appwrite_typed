@@ -6,8 +6,23 @@ import 'package:fpdart/fpdart.dart';
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetVectorException implements Exception {
+sealed class GetVectorException implements ClientFailure {
   const GetVectorException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetVectorNoConnection() => FailureKind.noConnection,
+    GetVectorTimedOut() => FailureKind.timedOut,
+    GetVectorNotFound() => FailureKind.notFound,
+    GetVectorForbidden() => FailureKind.forbidden,
+    GetVectorRateLimited() => FailureKind.rateLimited,
+    GetVectorServerError() => FailureKind.serverError,
+    GetVectorMalformed() => FailureKind.malformed,
+    GetVectorUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -35,7 +50,8 @@ final class GetVectorTimedOut extends GetVectorException
 }
 
 /// There is no document with this id in the collection.
-final class GetVectorNotFound extends GetVectorException {
+final class GetVectorNotFound extends GetVectorException
+    implements NotFoundFailure {
   /// Creates a [GetVectorNotFound].
   const GetVectorNotFound();
 
@@ -114,8 +130,23 @@ final class GetVectorUnexpected extends GetVectorException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class ListVectorsException implements Exception {
+sealed class ListVectorsException implements ClientFailure {
   const ListVectorsException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListVectorsNoConnection() => FailureKind.noConnection,
+    ListVectorsTimedOut() => FailureKind.timedOut,
+    ListVectorsInvalidEmbedding() => FailureKind.rejected,
+    ListVectorsForbidden() => FailureKind.forbidden,
+    ListVectorsRateLimited() => FailureKind.rateLimited,
+    ListVectorsRejected() => FailureKind.rejected,
+    ListVectorsServerError() => FailureKind.serverError,
+    ListVectorsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -225,8 +256,27 @@ final class ListVectorsUnexpected extends ListVectorsException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class WriteVectorException implements Exception {
+sealed class WriteVectorException implements ClientFailure {
   const WriteVectorException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    WriteVectorNoConnection() => FailureKind.noConnection,
+    WriteVectorTimedOut() => FailureKind.timedOut,
+    WriteVectorNotFound() => FailureKind.notFound,
+    WriteVectorAlreadyExists() => FailureKind.alreadyExists,
+    WriteVectorInvalidEmbedding() => FailureKind.rejected,
+    WriteVectorTooMany() => FailureKind.rejected,
+    WriteVectorForbidden() => FailureKind.forbidden,
+    WriteVectorRateLimited() => FailureKind.rateLimited,
+    WriteVectorRejected() => FailureKind.rejected,
+    WriteVectorServerError() => FailureKind.serverError,
+    WriteVectorMalformed() => FailureKind.malformed,
+    WriteVectorUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -255,7 +305,8 @@ final class WriteVectorTimedOut extends WriteVectorException
 
 /// There is no document with this id in the collection: an update needs
 /// one.
-final class WriteVectorNotFound extends WriteVectorException {
+final class WriteVectorNotFound extends WriteVectorException
+    implements NotFoundFailure {
   /// Creates a [WriteVectorNotFound].
   const WriteVectorNotFound();
 
@@ -265,7 +316,8 @@ final class WriteVectorNotFound extends WriteVectorException {
 
 /// A document with this id already exists in the collection: a creation
 /// needs a new id.
-final class WriteVectorAlreadyExists extends WriteVectorException {
+final class WriteVectorAlreadyExists extends WriteVectorException
+    implements AlreadyExistsFailure {
   /// Creates a [WriteVectorAlreadyExists].
   const WriteVectorAlreadyExists();
 
@@ -388,8 +440,23 @@ final class WriteVectorUnexpected extends WriteVectorException
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class DeleteVectorException implements Exception {
+sealed class DeleteVectorException implements ClientFailure {
   const DeleteVectorException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteVectorNoConnection() => FailureKind.noConnection,
+    DeleteVectorTimedOut() => FailureKind.timedOut,
+    DeleteVectorNotFound() => FailureKind.notFound,
+    DeleteVectorForbidden() => FailureKind.forbidden,
+    DeleteVectorRateLimited() => FailureKind.rateLimited,
+    DeleteVectorRejected() => FailureKind.rejected,
+    DeleteVectorServerError() => FailureKind.serverError,
+    DeleteVectorUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -417,7 +484,8 @@ final class DeleteVectorTimedOut extends DeleteVectorException
 }
 
 /// There is no document with this id in the collection.
-final class DeleteVectorNotFound extends DeleteVectorException {
+final class DeleteVectorNotFound extends DeleteVectorException
+    implements NotFoundFailure {
   /// Creates a [DeleteVectorNotFound].
   const DeleteVectorNotFound();
 

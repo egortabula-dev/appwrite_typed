@@ -12,7 +12,7 @@ part 'get_post_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetPostException
     with GetPostExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetPostException();
 
   /// Classifies an error thrown by the SDK call.
@@ -27,6 +27,21 @@ sealed class GetPostException
         ),
         _ => GetPostUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetPostNoConnection() => FailureKind.noConnection,
+    GetPostTimedOut() => FailureKind.timedOut,
+    GetPostNotFound() => FailureKind.notFound,
+    GetPostForbidden() => FailureKind.forbidden,
+    GetPostMalformedRow() => FailureKind.malformed,
+    GetPostRateLimited() => FailureKind.rateLimited,
+    GetPostServerError() => FailureKind.serverError,
+    GetPostUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -55,7 +70,9 @@ class GetPostTimedOut extends GetPostException
 /// can have, too long or with a character an id may not hold, is not found
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetPostNotFound extends GetPostException with GetPostNotFoundMappable {
+class GetPostNotFound extends GetPostException
+    with GetPostNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetPostNotFound].
   const GetPostNotFound();
 }

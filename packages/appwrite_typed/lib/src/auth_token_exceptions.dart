@@ -5,7 +5,7 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways asking for a code or a link that verifies the email can fail.
-sealed class RequestEmailVerificationException implements Exception {
+sealed class RequestEmailVerificationException implements ClientFailure {
   const RequestEmailVerificationException();
 
   /// Classifies an error thrown by the SDK call.
@@ -31,6 +31,23 @@ sealed class RequestEmailVerificationException implements Exception {
       RequestEmailVerificationServerError(code),
     _ => RequestEmailVerificationUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    RequestEmailVerificationNoConnection() => FailureKind.noConnection,
+    RequestEmailVerificationTimedOut() => FailureKind.timedOut,
+    RequestEmailVerificationBlocked() => FailureKind.blocked,
+    RequestEmailVerificationMailUnavailable() => FailureKind.unavailable,
+    RequestEmailVerificationAlreadyVerified() => FailureKind.conflict,
+    RequestEmailVerificationNotSignedIn() => FailureKind.notSignedIn,
+    RequestEmailVerificationRateLimited() => FailureKind.rateLimited,
+    RequestEmailVerificationRejected() => FailureKind.rejected,
+    RequestEmailVerificationServerError() => FailureKind.serverError,
+    RequestEmailVerificationUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -162,7 +179,7 @@ final class RequestEmailVerificationUnexpected
 }
 
 /// The ways verifying the email with a code or a link can fail.
-sealed class ConfirmEmailVerificationException implements Exception {
+sealed class ConfirmEmailVerificationException implements ClientFailure {
   const ConfirmEmailVerificationException();
 
   /// Classifies an error thrown by the SDK call.
@@ -183,6 +200,20 @@ sealed class ConfirmEmailVerificationException implements Exception {
       ConfirmEmailVerificationServerError(code),
     _ => ConfirmEmailVerificationUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    ConfirmEmailVerificationNoConnection() => FailureKind.noConnection,
+    ConfirmEmailVerificationTimedOut() => FailureKind.timedOut,
+    ConfirmEmailVerificationInvalidToken() => FailureKind.rejected,
+    ConfirmEmailVerificationRateLimited() => FailureKind.rateLimited,
+    ConfirmEmailVerificationRejected() => FailureKind.rejected,
+    ConfirmEmailVerificationServerError() => FailureKind.serverError,
+    ConfirmEmailVerificationUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -285,7 +316,7 @@ final class ConfirmEmailVerificationUnexpected
 ///
 /// An email nobody registered is not one of them: the server answers the same
 /// as for a registered one, so as not to reveal which emails have accounts.
-sealed class RequestRecoveryException implements Exception {
+sealed class RequestRecoveryException implements ClientFailure {
   const RequestRecoveryException();
 
   /// Classifies an error thrown by the SDK call.
@@ -304,6 +335,20 @@ sealed class RequestRecoveryException implements Exception {
       RequestRecoveryServerError(code),
     _ => RequestRecoveryUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    RequestRecoveryNoConnection() => FailureKind.noConnection,
+    RequestRecoveryTimedOut() => FailureKind.timedOut,
+    RequestRecoveryMailUnavailable() => FailureKind.unavailable,
+    RequestRecoveryRateLimited() => FailureKind.rateLimited,
+    RequestRecoveryRejected() => FailureKind.rejected,
+    RequestRecoveryServerError() => FailureKind.serverError,
+    RequestRecoveryUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -395,7 +440,7 @@ final class RequestRecoveryUnexpected extends RequestRecoveryException
 }
 
 /// The ways setting a new password with a code or a link can fail.
-sealed class ConfirmRecoveryException implements Exception {
+sealed class ConfirmRecoveryException implements ClientFailure {
   const ConfirmRecoveryException();
 
   /// Classifies an error thrown by the SDK call.
@@ -420,6 +465,22 @@ sealed class ConfirmRecoveryException implements Exception {
       ConfirmRecoveryServerError(code),
     _ => ConfirmRecoveryUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    ConfirmRecoveryNoConnection() => FailureKind.noConnection,
+    ConfirmRecoveryTimedOut() => FailureKind.timedOut,
+    ConfirmRecoveryWeakPassword() => FailureKind.rejected,
+    ConfirmRecoveryInvalidToken() => FailureKind.rejected,
+    ConfirmRecoveryInvalidPassword() => FailureKind.rejected,
+    ConfirmRecoveryRateLimited() => FailureKind.rateLimited,
+    ConfirmRecoveryRejected() => FailureKind.rejected,
+    ConfirmRecoveryServerError() => FailureKind.serverError,
+    ConfirmRecoveryUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -534,7 +595,7 @@ final class ConfirmRecoveryUnexpected extends ConfirmRecoveryException
 }
 
 /// The ways asking for a code or a link that signs in can fail.
-sealed class RequestSignInException implements Exception {
+sealed class RequestSignInException implements ClientFailure {
   const RequestSignInException();
 
   /// Classifies an error thrown by the SDK call.
@@ -560,6 +621,23 @@ sealed class RequestSignInException implements Exception {
     ),
     _ => RequestSignInUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    RequestSignInNoConnection() => FailureKind.noConnection,
+    RequestSignInTimedOut() => FailureKind.timedOut,
+    RequestSignInSmsUnavailable() => FailureKind.unavailable,
+    RequestSignInMailUnavailable() => FailureKind.unavailable,
+    RequestSignInMethodDisabled() => FailureKind.unavailable,
+    RequestSignInUserLimitReached() => FailureKind.unavailable,
+    RequestSignInRateLimited() => FailureKind.rateLimited,
+    RequestSignInRejected() => FailureKind.rejected,
+    RequestSignInServerError() => FailureKind.serverError,
+    RequestSignInUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -680,7 +758,7 @@ final class RequestSignInUnexpected extends RequestSignInException
 }
 
 /// The ways asking for a code that verifies the phone can fail.
-sealed class RequestPhoneVerificationException implements Exception {
+sealed class RequestPhoneVerificationException implements ClientFailure {
   const RequestPhoneVerificationException();
 
   /// Classifies an error thrown by the SDK call.
@@ -708,6 +786,24 @@ sealed class RequestPhoneVerificationException implements Exception {
       RequestPhoneVerificationServerError(code),
     _ => RequestPhoneVerificationUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    RequestPhoneVerificationNoConnection() => FailureKind.noConnection,
+    RequestPhoneVerificationTimedOut() => FailureKind.timedOut,
+    RequestPhoneVerificationBlocked() => FailureKind.blocked,
+    RequestPhoneVerificationSmsUnavailable() => FailureKind.unavailable,
+    RequestPhoneVerificationAlreadyVerified() => FailureKind.conflict,
+    RequestPhoneVerificationNoPhone() => FailureKind.conflict,
+    RequestPhoneVerificationNotSignedIn() => FailureKind.notSignedIn,
+    RequestPhoneVerificationRateLimited() => FailureKind.rateLimited,
+    RequestPhoneVerificationRejected() => FailureKind.rejected,
+    RequestPhoneVerificationServerError() => FailureKind.serverError,
+    RequestPhoneVerificationUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -848,7 +944,7 @@ final class RequestPhoneVerificationUnexpected
 }
 
 /// The ways verifying the phone with a code can fail.
-sealed class ConfirmPhoneVerificationException implements Exception {
+sealed class ConfirmPhoneVerificationException implements ClientFailure {
   const ConfirmPhoneVerificationException();
 
   /// Classifies an error thrown by the SDK call.
@@ -869,6 +965,20 @@ sealed class ConfirmPhoneVerificationException implements Exception {
       ConfirmPhoneVerificationServerError(code),
     _ => ConfirmPhoneVerificationUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    ConfirmPhoneVerificationNoConnection() => FailureKind.noConnection,
+    ConfirmPhoneVerificationTimedOut() => FailureKind.timedOut,
+    ConfirmPhoneVerificationInvalidToken() => FailureKind.rejected,
+    ConfirmPhoneVerificationRateLimited() => FailureKind.rateLimited,
+    ConfirmPhoneVerificationRejected() => FailureKind.rejected,
+    ConfirmPhoneVerificationServerError() => FailureKind.serverError,
+    ConfirmPhoneVerificationUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken

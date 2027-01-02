@@ -13,7 +13,7 @@ part 'update_user_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpdateUserException
     with UpdateUserExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpdateUserException();
 
   /// Classifies an error thrown by the SDK call.
@@ -39,6 +39,25 @@ sealed class UpdateUserException
           UpdateUserServerError(code),
         _ => UpdateUserUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateUserNoConnection() => FailureKind.noConnection,
+    UpdateUserTimedOut() => FailureKind.timedOut,
+    UpdateUserNothingToUpdate() => FailureKind.rejected,
+    UpdateUserNotFound() => FailureKind.notFound,
+    UpdateUserUniqueViolation() => FailureKind.alreadyExists,
+    UpdateUserConflict() => FailureKind.conflict,
+    UpdateUserForbidden() => FailureKind.forbidden,
+    UpdateUserRejected() => FailureKind.rejected,
+    UpdateUserMalformedRow() => FailureKind.malformed,
+    UpdateUserRateLimited() => FailureKind.rateLimited,
+    UpdateUserServerError() => FailureKind.serverError,
+    UpdateUserUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -76,7 +95,8 @@ class UpdateUserNothingToUpdate extends UpdateUserException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateUserNotFound extends UpdateUserException
-    with UpdateUserNotFoundMappable {
+    with UpdateUserNotFoundMappable
+    implements NotFoundFailure {
   /// Creates an [UpdateUserNotFound].
   const UpdateUserNotFound();
 }
@@ -84,7 +104,8 @@ class UpdateUserNotFound extends UpdateUserException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateUserUniqueViolation extends UpdateUserException
-    with UpdateUserUniqueViolationMappable {
+    with UpdateUserUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpdateUserUniqueViolation].
   const UpdateUserUniqueViolation();
 }

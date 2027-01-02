@@ -13,7 +13,7 @@ part 'update_products_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpdateProductsException
     with UpdateProductsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpdateProductsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -40,6 +40,24 @@ sealed class UpdateProductsException
       UpdateProductsServerError(code),
     _ => UpdateProductsUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateProductsNoConnection() => FailureKind.noConnection,
+    UpdateProductsTimedOut() => FailureKind.timedOut,
+    UpdateProductsNothingToUpdate() => FailureKind.rejected,
+    UpdateProductsInvalidOperator() => FailureKind.rejected,
+    UpdateProductsUniqueViolation() => FailureKind.alreadyExists,
+    UpdateProductsConflict() => FailureKind.conflict,
+    UpdateProductsForbidden() => FailureKind.forbidden,
+    UpdateProductsRejected() => FailureKind.rejected,
+    UpdateProductsRateLimited() => FailureKind.rateLimited,
+    UpdateProductsServerError() => FailureKind.serverError,
+    UpdateProductsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -88,7 +106,8 @@ class UpdateProductsInvalidOperator extends UpdateProductsException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateProductsUniqueViolation extends UpdateProductsException
-    with UpdateProductsUniqueViolationMappable {
+    with UpdateProductsUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpdateProductsUniqueViolation].
   const UpdateProductsUniqueViolation();
 }

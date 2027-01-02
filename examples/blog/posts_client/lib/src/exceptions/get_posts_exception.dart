@@ -16,7 +16,7 @@ part 'get_posts_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetPostsException
     with GetPostsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetPostsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,21 @@ sealed class GetPostsException
         ),
         _ => GetPostsUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetPostsNoConnection() => FailureKind.noConnection,
+    GetPostsTimedOut() => FailureKind.timedOut,
+    GetPostsForbidden() => FailureKind.forbidden,
+    GetPostsCursorNotFound() => FailureKind.notFound,
+    GetPostsRejected() => FailureKind.rejected,
+    GetPostsRateLimited() => FailureKind.rateLimited,
+    GetPostsServerError() => FailureKind.serverError,
+    GetPostsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -71,7 +86,8 @@ class GetPostsForbidden extends GetPostsException
 /// The row the cursor points at no longer exists: restart the paging.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetPostsCursorNotFound extends GetPostsException
-    with GetPostsCursorNotFoundMappable {
+    with GetPostsCursorNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetPostsCursorNotFound].
   const GetPostsCursorNotFound();
 }

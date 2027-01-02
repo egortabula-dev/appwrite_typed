@@ -13,7 +13,7 @@ part 'update_product_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class UpdateProductException
     with UpdateProductExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const UpdateProductException();
 
   /// Classifies an error thrown by the SDK call.
@@ -42,6 +42,26 @@ sealed class UpdateProductException
     ),
     _ => UpdateProductUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateProductNoConnection() => FailureKind.noConnection,
+    UpdateProductTimedOut() => FailureKind.timedOut,
+    UpdateProductNothingToUpdate() => FailureKind.rejected,
+    UpdateProductInvalidOperator() => FailureKind.rejected,
+    UpdateProductNotFound() => FailureKind.notFound,
+    UpdateProductUniqueViolation() => FailureKind.alreadyExists,
+    UpdateProductConflict() => FailureKind.conflict,
+    UpdateProductForbidden() => FailureKind.forbidden,
+    UpdateProductRejected() => FailureKind.rejected,
+    UpdateProductMalformedRow() => FailureKind.malformed,
+    UpdateProductRateLimited() => FailureKind.rateLimited,
+    UpdateProductServerError() => FailureKind.serverError,
+    UpdateProductUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -92,7 +112,8 @@ class UpdateProductInvalidOperator extends UpdateProductException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateProductNotFound extends UpdateProductException
-    with UpdateProductNotFoundMappable {
+    with UpdateProductNotFoundMappable
+    implements NotFoundFailure {
   /// Creates an [UpdateProductNotFound].
   const UpdateProductNotFound();
 }
@@ -100,7 +121,8 @@ class UpdateProductNotFound extends UpdateProductException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class UpdateProductUniqueViolation extends UpdateProductException
-    with UpdateProductUniqueViolationMappable {
+    with UpdateProductUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates an [UpdateProductUniqueViolation].
   const UpdateProductUniqueViolation();
 }

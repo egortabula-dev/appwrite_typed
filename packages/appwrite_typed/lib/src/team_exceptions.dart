@@ -4,7 +4,7 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways creating a team can fail.
-sealed class CreateTeamException implements Exception {
+sealed class CreateTeamException implements ClientFailure {
   const CreateTeamException();
 
   /// Classifies an error thrown by the SDK call.
@@ -28,6 +28,25 @@ sealed class CreateTeamException implements Exception {
     ),
     _ => CreateTeamUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateTeamNoConnection() => FailureKind.noConnection,
+    CreateTeamTimedOut() => FailureKind.timedOut,
+    CreateTeamAlreadyExists() => FailureKind.alreadyExists,
+    CreateTeamBlocked() => FailureKind.blocked,
+    CreateTeamInvalidName() => FailureKind.rejected,
+    CreateTeamMalformed() => FailureKind.malformed,
+    CreateTeamMfaRequired() => FailureKind.mfaRequired,
+    CreateTeamNotSignedIn() => FailureKind.notSignedIn,
+    CreateTeamRateLimited() => FailureKind.rateLimited,
+    CreateTeamRejected() => FailureKind.rejected,
+    CreateTeamServerError() => FailureKind.serverError,
+    CreateTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -55,7 +74,8 @@ final class CreateTeamTimedOut extends CreateTeamException
 }
 
 /// A team with this id exists already.
-final class CreateTeamAlreadyExists extends CreateTeamException {
+final class CreateTeamAlreadyExists extends CreateTeamException
+    implements AlreadyExistsFailure {
   /// Creates a [CreateTeamAlreadyExists].
   const CreateTeamAlreadyExists();
 
@@ -171,7 +191,7 @@ final class CreateTeamUnexpected extends CreateTeamException
 }
 
 /// The ways listing the teams of the signed-in account can fail.
-sealed class GetTeamsException implements Exception {
+sealed class GetTeamsException implements ClientFailure {
   const GetTeamsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -193,6 +213,22 @@ sealed class GetTeamsException implements Exception {
     ),
     _ => GetTeamsUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetTeamsNoConnection() => FailureKind.noConnection,
+    GetTeamsTimedOut() => FailureKind.timedOut,
+    GetTeamsBlocked() => FailureKind.blocked,
+    GetTeamsMfaRequired() => FailureKind.mfaRequired,
+    GetTeamsNotSignedIn() => FailureKind.notSignedIn,
+    GetTeamsRateLimited() => FailureKind.rateLimited,
+    GetTeamsRejected() => FailureKind.rejected,
+    GetTeamsServerError() => FailureKind.serverError,
+    GetTeamsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -305,7 +341,7 @@ final class GetTeamsUnexpected extends GetTeamsException
 }
 
 /// The ways reading a team, or its preferences, can fail.
-sealed class GetTeamException implements Exception {
+sealed class GetTeamException implements ClientFailure {
   const GetTeamException();
 
   /// Classifies an error thrown by the SDK call.
@@ -324,6 +360,23 @@ sealed class GetTeamException implements Exception {
     AppwriteException(serverErrorCode: final code?) => GetTeamServerError(code),
     _ => GetTeamUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetTeamNoConnection() => FailureKind.noConnection,
+    GetTeamTimedOut() => FailureKind.timedOut,
+    GetTeamBlocked() => FailureKind.blocked,
+    GetTeamMalformed() => FailureKind.malformed,
+    GetTeamMfaRequired() => FailureKind.mfaRequired,
+    GetTeamNotFound() => FailureKind.notFound,
+    GetTeamNotSignedIn() => FailureKind.notSignedIn,
+    GetTeamRateLimited() => FailureKind.rateLimited,
+    GetTeamServerError() => FailureKind.serverError,
+    GetTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -385,7 +438,8 @@ final class GetTeamMfaRequired extends GetTeamException {
 
 /// There is no such team, or the account is not a member of it. An
 /// invitation that is not accepted yet does not make one a member.
-final class GetTeamNotFound extends GetTeamException {
+final class GetTeamNotFound extends GetTeamException
+    implements NotFoundFailure {
   /// Creates a [GetTeamNotFound].
   const GetTeamNotFound();
 
@@ -446,7 +500,7 @@ final class GetTeamUnexpected extends GetTeamException
 }
 
 /// The ways renaming a team, or changing its preferences, can fail.
-sealed class UpdateTeamException implements Exception {
+sealed class UpdateTeamException implements ClientFailure {
   const UpdateTeamException();
 
   /// Classifies an error thrown by the SDK call.
@@ -472,6 +526,26 @@ sealed class UpdateTeamException implements Exception {
     ),
     _ => UpdateTeamUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateTeamNoConnection() => FailureKind.noConnection,
+    UpdateTeamTimedOut() => FailureKind.timedOut,
+    UpdateTeamBlocked() => FailureKind.blocked,
+    UpdateTeamForbidden() => FailureKind.forbidden,
+    UpdateTeamInvalidName() => FailureKind.rejected,
+    UpdateTeamMalformed() => FailureKind.malformed,
+    UpdateTeamMfaRequired() => FailureKind.mfaRequired,
+    UpdateTeamNotFound() => FailureKind.notFound,
+    UpdateTeamNotSignedIn() => FailureKind.notSignedIn,
+    UpdateTeamRateLimited() => FailureKind.rateLimited,
+    UpdateTeamRejected() => FailureKind.rejected,
+    UpdateTeamServerError() => FailureKind.serverError,
+    UpdateTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -552,7 +626,8 @@ final class UpdateTeamMfaRequired extends UpdateTeamException {
 }
 
 /// There is no such team, or the account is not a member of it.
-final class UpdateTeamNotFound extends UpdateTeamException {
+final class UpdateTeamNotFound extends UpdateTeamException
+    implements NotFoundFailure {
   /// Creates a [UpdateTeamNotFound].
   const UpdateTeamNotFound();
 
@@ -625,7 +700,7 @@ final class UpdateTeamUnexpected extends UpdateTeamException
 }
 
 /// The ways deleting a team can fail.
-sealed class DeleteTeamException implements Exception {
+sealed class DeleteTeamException implements ClientFailure {
   const DeleteTeamException();
 
   /// Classifies an error thrown by the SDK call.
@@ -648,6 +723,23 @@ sealed class DeleteTeamException implements Exception {
     ),
     _ => DeleteTeamUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteTeamNoConnection() => FailureKind.noConnection,
+    DeleteTeamTimedOut() => FailureKind.timedOut,
+    DeleteTeamBlocked() => FailureKind.blocked,
+    DeleteTeamForbidden() => FailureKind.forbidden,
+    DeleteTeamMfaRequired() => FailureKind.mfaRequired,
+    DeleteTeamNotFound() => FailureKind.notFound,
+    DeleteTeamNotSignedIn() => FailureKind.notSignedIn,
+    DeleteTeamRateLimited() => FailureKind.rateLimited,
+    DeleteTeamServerError() => FailureKind.serverError,
+    DeleteTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -705,7 +797,8 @@ final class DeleteTeamMfaRequired extends DeleteTeamException {
 }
 
 /// There is no such team, or the account is not a member of it.
-final class DeleteTeamNotFound extends DeleteTeamException {
+final class DeleteTeamNotFound extends DeleteTeamException
+    implements NotFoundFailure {
   /// Creates a [DeleteTeamNotFound].
   const DeleteTeamNotFound();
 
@@ -766,7 +859,7 @@ final class DeleteTeamUnexpected extends DeleteTeamException
 }
 
 /// The ways reading the members of a team can fail.
-sealed class GetTeamMembersException implements Exception {
+sealed class GetTeamMembersException implements ClientFailure {
   const GetTeamMembersException();
 
   /// Classifies an error thrown by the SDK call.
@@ -793,6 +886,25 @@ sealed class GetTeamMembersException implements Exception {
       GetTeamMembersServerError(code),
     _ => GetTeamMembersUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetTeamMembersNoConnection() => FailureKind.noConnection,
+    GetTeamMembersTimedOut() => FailureKind.timedOut,
+    GetTeamMembersBlocked() => FailureKind.blocked,
+    GetTeamMembersMalformed() => FailureKind.malformed,
+    GetTeamMembersMemberNotFound() => FailureKind.notFound,
+    GetTeamMembersMfaRequired() => FailureKind.mfaRequired,
+    GetTeamMembersNotSignedIn() => FailureKind.notSignedIn,
+    GetTeamMembersRateLimited() => FailureKind.rateLimited,
+    GetTeamMembersRejected() => FailureKind.rejected,
+    GetTeamMembersServerError() => FailureKind.serverError,
+    GetTeamMembersTeamNotFound() => FailureKind.notFound,
+    GetTeamMembersUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -844,7 +956,8 @@ final class GetTeamMembersMalformed extends GetTeamMembersException
 }
 
 /// The team has no such membership.
-final class GetTeamMembersMemberNotFound extends GetTeamMembersException {
+final class GetTeamMembersMemberNotFound extends GetTeamMembersException
+    implements NotFoundFailure {
   /// Creates a [GetTeamMembersMemberNotFound].
   const GetTeamMembersMemberNotFound();
 
@@ -910,7 +1023,8 @@ final class GetTeamMembersServerError extends GetTeamMembersException
 }
 
 /// There is no such team, or the account is not a member of it.
-final class GetTeamMembersTeamNotFound extends GetTeamMembersException {
+final class GetTeamMembersTeamNotFound extends GetTeamMembersException
+    implements NotFoundFailure {
   /// Creates a [GetTeamMembersTeamNotFound].
   const GetTeamMembersTeamNotFound();
 
@@ -937,7 +1051,7 @@ final class GetTeamMembersUnexpected extends GetTeamMembersException
 }
 
 /// The ways inviting somebody to a team can fail.
-sealed class InviteToTeamException implements Exception {
+sealed class InviteToTeamException implements ClientFailure {
   const InviteToTeamException();
 
   /// Classifies an error thrown by the SDK call.
@@ -978,6 +1092,32 @@ sealed class InviteToTeamException implements Exception {
     ),
     _ => InviteToTeamUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    InviteToTeamNoConnection() => FailureKind.noConnection,
+    InviteToTeamTimedOut() => FailureKind.timedOut,
+    InviteToTeamAlreadyMember() => FailureKind.alreadyExists,
+    InviteToTeamBlocked() => FailureKind.blocked,
+    InviteToTeamEmailUnavailable() => FailureKind.unavailable,
+    InviteToTeamForbidden() => FailureKind.forbidden,
+    InviteToTeamMalformed() => FailureKind.malformed,
+    InviteToTeamMfaRequired() => FailureKind.mfaRequired,
+    InviteToTeamNoRoles() => FailureKind.rejected,
+    InviteToTeamNotSignedIn() => FailureKind.notSignedIn,
+    InviteToTeamRateLimited() => FailureKind.rateLimited,
+    InviteToTeamRejected() => FailureKind.rejected,
+    InviteToTeamServerError() => FailureKind.serverError,
+    InviteToTeamSmsUnavailable() => FailureKind.unavailable,
+    InviteToTeamTeamNotFound() => FailureKind.notFound,
+    InviteToTeamUrlNotAllowed() => FailureKind.rejected,
+    InviteToTeamUserLimitReached() => FailureKind.unavailable,
+    InviteToTeamUserNotFound() => FailureKind.notFound,
+    InviteToTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1006,7 +1146,8 @@ final class InviteToTeamTimedOut extends InviteToTeamException
 
 /// The account is a member of the team already, the one inviting
 /// included.
-final class InviteToTeamAlreadyMember extends InviteToTeamException {
+final class InviteToTeamAlreadyMember extends InviteToTeamException
+    implements AlreadyExistsFailure {
   /// Creates a [InviteToTeamAlreadyMember].
   const InviteToTeamAlreadyMember();
 
@@ -1133,7 +1274,8 @@ final class InviteToTeamSmsUnavailable extends InviteToTeamException {
 }
 
 /// There is no such team, or the account is not a member of it.
-final class InviteToTeamTeamNotFound extends InviteToTeamException {
+final class InviteToTeamTeamNotFound extends InviteToTeamException
+    implements NotFoundFailure {
   /// Creates a [InviteToTeamTeamNotFound].
   const InviteToTeamTeamNotFound();
 
@@ -1162,7 +1304,8 @@ final class InviteToTeamUserLimitReached extends InviteToTeamException {
 }
 
 /// There is no account with this id.
-final class InviteToTeamUserNotFound extends InviteToTeamException {
+final class InviteToTeamUserNotFound extends InviteToTeamException
+    implements NotFoundFailure {
   /// Creates a [InviteToTeamUserNotFound].
   const InviteToTeamUserNotFound();
 
@@ -1189,7 +1332,7 @@ final class InviteToTeamUnexpected extends InviteToTeamException
 }
 
 /// The ways changing the roles of a member can fail.
-sealed class UpdateTeamMemberRolesException implements Exception {
+sealed class UpdateTeamMemberRolesException implements ClientFailure {
   const UpdateTeamMemberRolesException();
 
   /// Classifies an error thrown by the SDK call.
@@ -1222,6 +1365,28 @@ sealed class UpdateTeamMemberRolesException implements Exception {
       UpdateTeamMemberRolesServerError(code),
     _ => UpdateTeamMemberRolesUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateTeamMemberRolesNoConnection() => FailureKind.noConnection,
+    UpdateTeamMemberRolesTimedOut() => FailureKind.timedOut,
+    UpdateTeamMemberRolesBlocked() => FailureKind.blocked,
+    UpdateTeamMemberRolesForbidden() => FailureKind.forbidden,
+    UpdateTeamMemberRolesLastOwner() => FailureKind.conflict,
+    UpdateTeamMemberRolesMalformed() => FailureKind.malformed,
+    UpdateTeamMemberRolesMemberNotFound() => FailureKind.notFound,
+    UpdateTeamMemberRolesMfaRequired() => FailureKind.mfaRequired,
+    UpdateTeamMemberRolesNoRoles() => FailureKind.rejected,
+    UpdateTeamMemberRolesNotSignedIn() => FailureKind.notSignedIn,
+    UpdateTeamMemberRolesRateLimited() => FailureKind.rateLimited,
+    UpdateTeamMemberRolesRejected() => FailureKind.rejected,
+    UpdateTeamMemberRolesServerError() => FailureKind.serverError,
+    UpdateTeamMemberRolesTeamNotFound() => FailureKind.notFound,
+    UpdateTeamMemberRolesUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1299,7 +1464,8 @@ final class UpdateTeamMemberRolesMalformed
 
 /// The team has no such membership.
 final class UpdateTeamMemberRolesMemberNotFound
-    extends UpdateTeamMemberRolesException {
+    extends UpdateTeamMemberRolesException
+    implements NotFoundFailure {
   /// Creates a [UpdateTeamMemberRolesMemberNotFound].
   const UpdateTeamMemberRolesMemberNotFound();
 
@@ -1382,7 +1548,8 @@ final class UpdateTeamMemberRolesServerError
 
 /// There is no such team, or the account is not a member of it.
 final class UpdateTeamMemberRolesTeamNotFound
-    extends UpdateTeamMemberRolesException {
+    extends UpdateTeamMemberRolesException
+    implements NotFoundFailure {
   /// Creates a [UpdateTeamMemberRolesTeamNotFound].
   const UpdateTeamMemberRolesTeamNotFound();
 
@@ -1411,7 +1578,7 @@ final class UpdateTeamMemberRolesUnexpected
 
 /// The ways removing a member from a team, or cancelling an invitation,
 /// can fail.
-sealed class RemoveTeamMemberException implements Exception {
+sealed class RemoveTeamMemberException implements ClientFailure {
   const RemoveTeamMemberException();
 
   /// Classifies an error thrown by the SDK call.
@@ -1439,6 +1606,25 @@ sealed class RemoveTeamMemberException implements Exception {
       RemoveTeamMemberServerError(code),
     _ => RemoveTeamMemberUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    RemoveTeamMemberNoConnection() => FailureKind.noConnection,
+    RemoveTeamMemberTimedOut() => FailureKind.timedOut,
+    RemoveTeamMemberBlocked() => FailureKind.blocked,
+    RemoveTeamMemberForbidden() => FailureKind.forbidden,
+    RemoveTeamMemberLastOwner() => FailureKind.conflict,
+    RemoveTeamMemberMemberNotFound() => FailureKind.notFound,
+    RemoveTeamMemberMfaRequired() => FailureKind.mfaRequired,
+    RemoveTeamMemberNotSignedIn() => FailureKind.notSignedIn,
+    RemoveTeamMemberRateLimited() => FailureKind.rateLimited,
+    RemoveTeamMemberServerError() => FailureKind.serverError,
+    RemoveTeamMemberTeamNotFound() => FailureKind.notFound,
+    RemoveTeamMemberUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1497,7 +1683,8 @@ final class RemoveTeamMemberLastOwner extends RemoveTeamMemberException {
 }
 
 /// The team has no such membership.
-final class RemoveTeamMemberMemberNotFound extends RemoveTeamMemberException {
+final class RemoveTeamMemberMemberNotFound extends RemoveTeamMemberException
+    implements NotFoundFailure {
   /// Creates a [RemoveTeamMemberMemberNotFound].
   const RemoveTeamMemberMemberNotFound();
 
@@ -1550,7 +1737,8 @@ final class RemoveTeamMemberServerError extends RemoveTeamMemberException
 }
 
 /// There is no such team, or the account is not a member of it.
-final class RemoveTeamMemberTeamNotFound extends RemoveTeamMemberException {
+final class RemoveTeamMemberTeamNotFound extends RemoveTeamMemberException
+    implements NotFoundFailure {
   /// Creates a [RemoveTeamMemberTeamNotFound].
   const RemoveTeamMemberTeamNotFound();
 
@@ -1577,7 +1765,7 @@ final class RemoveTeamMemberUnexpected extends RemoveTeamMemberException
 }
 
 /// The ways leaving a team can fail.
-sealed class LeaveTeamException implements Exception {
+sealed class LeaveTeamException implements ClientFailure {
   const LeaveTeamException();
 
   /// Classifies an error thrown by the SDK call.
@@ -1602,6 +1790,23 @@ sealed class LeaveTeamException implements Exception {
     ),
     _ => LeaveTeamUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    LeaveTeamNoConnection() => FailureKind.noConnection,
+    LeaveTeamTimedOut() => FailureKind.timedOut,
+    LeaveTeamBlocked() => FailureKind.blocked,
+    LeaveTeamLastOwner() => FailureKind.conflict,
+    LeaveTeamMfaRequired() => FailureKind.mfaRequired,
+    LeaveTeamNotMember() => FailureKind.notFound,
+    LeaveTeamNotSignedIn() => FailureKind.notSignedIn,
+    LeaveTeamRateLimited() => FailureKind.rateLimited,
+    LeaveTeamServerError() => FailureKind.serverError,
+    LeaveTeamUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1660,7 +1865,8 @@ final class LeaveTeamMfaRequired extends LeaveTeamException {
 }
 
 /// The account is not a member of the team, or there is no such team.
-final class LeaveTeamNotMember extends LeaveTeamException {
+final class LeaveTeamNotMember extends LeaveTeamException
+    implements NotFoundFailure {
   /// Creates a [LeaveTeamNotMember].
   const LeaveTeamNotMember();
 
@@ -1721,7 +1927,7 @@ final class LeaveTeamUnexpected extends LeaveTeamException
 }
 
 /// The ways listing the teams of the account can fail.
-sealed class GetMembershipsException implements Exception {
+sealed class GetMembershipsException implements ClientFailure {
   const GetMembershipsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -1742,6 +1948,22 @@ sealed class GetMembershipsException implements Exception {
       GetMembershipsServerError(code),
     _ => GetMembershipsUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetMembershipsNoConnection() => FailureKind.noConnection,
+    GetMembershipsTimedOut() => FailureKind.timedOut,
+    GetMembershipsBlocked() => FailureKind.blocked,
+    GetMembershipsMfaRequired() => FailureKind.mfaRequired,
+    GetMembershipsNotSignedIn() => FailureKind.notSignedIn,
+    GetMembershipsRateLimited() => FailureKind.rateLimited,
+    GetMembershipsRejected() => FailureKind.rejected,
+    GetMembershipsServerError() => FailureKind.serverError,
+    GetMembershipsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -1854,7 +2076,7 @@ final class GetMembershipsUnexpected extends GetMembershipsException
 }
 
 /// The ways accepting an invitation to a team can fail.
-sealed class AcceptTeamInvitationException implements Exception {
+sealed class AcceptTeamInvitationException implements ClientFailure {
   const AcceptTeamInvitationException();
 
   /// Classifies an error thrown by the SDK call.
@@ -1884,6 +2106,31 @@ sealed class AcceptTeamInvitationException implements Exception {
     AppwriteException(serverErrorCode: final code?) =>
       AcceptTeamInvitationServerError(code),
     _ => AcceptTeamInvitationUnexpected(error, stackTrace),
+  };
+
+  @override
+  FailureKind get kind => switch (this) {
+    AcceptTeamInvitationNoConnection() => FailureKind.noConnection,
+    AcceptTeamInvitationTimedOut() => FailureKind.timedOut,
+    AcceptTeamInvitationAlreadyAccepted() => FailureKind.conflict,
+    AcceptTeamInvitationBlocked() => FailureKind.blocked,
+    AcceptTeamInvitationInvalidSecret() => FailureKind.rejected,
+    AcceptTeamInvitationMalformedUser() => FailureKind.malformed,
+    AcceptTeamInvitationMfaRequired() => FailureKind.mfaRequired,
+    AcceptTeamInvitationNotFound() => FailureKind.notFound,
+    AcceptTeamInvitationNotSignedIn() => FailureKind.notSignedIn,
+    AcceptTeamInvitationOtherAccount() => FailureKind.conflict,
+    AcceptTeamInvitationRateLimited() => FailureKind.rateLimited,
+    AcceptTeamInvitationServerError() => FailureKind.serverError,
+    AcceptTeamInvitationUnexpected() => FailureKind.unexpected,
+  };
+
+  // These answer the read of the account, which follows the write.
+  @override
+  bool get mayHaveBeenApplied => switch (this) {
+    AcceptTeamInvitationMfaRequired() ||
+    AcceptTeamInvitationNotSignedIn() => true,
+    _ => kind.canFollowAppliedWrite,
   };
 }
 
@@ -1974,7 +2221,8 @@ final class AcceptTeamInvitationMfaRequired
 
 /// The invitation is not there any more: it was cancelled, or the team
 /// was deleted.
-final class AcceptTeamInvitationNotFound extends AcceptTeamInvitationException {
+final class AcceptTeamInvitationNotFound extends AcceptTeamInvitationException
+    implements NotFoundFailure {
   /// Creates a [AcceptTeamInvitationNotFound].
   const AcceptTeamInvitationNotFound();
 

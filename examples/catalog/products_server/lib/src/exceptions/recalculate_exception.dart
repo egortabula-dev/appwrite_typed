@@ -7,7 +7,7 @@ import 'package:fpdart/fpdart.dart';
 
 /// The ways `recalculate`, `POST /recalculate` of the function `pricing`,
 /// can fail.
-sealed class RecalculateException implements Exception {
+sealed class RecalculateException implements ClientFailure {
   const RecalculateException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -26,6 +26,21 @@ sealed class RecalculateException implements Exception {
         ExecutionUnexpected(:final error, :final stackTrace) =>
           RecalculateUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    RecalculateNoConnection() => FailureKind.noConnection,
+    RecalculateTimedOut() => FailureKind.timedOut,
+    RecalculateUnavailable() => FailureKind.unavailable,
+    RecalculateForbidden() => FailureKind.forbidden,
+    RecalculateRateLimited() => FailureKind.rateLimited,
+    RecalculateRejected() => FailureKind.rejected,
+    RecalculateServerError() => FailureKind.serverError,
+    RecalculateUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,

@@ -7,7 +7,7 @@ import 'package:fpdart/fpdart.dart';
 
 /// The ways `deleteReport`, `DELETE /reports/$reportId` of the function `reports`,
 /// can fail.
-sealed class DeleteReportException implements Exception {
+sealed class DeleteReportException implements ClientFailure {
   const DeleteReportException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -44,10 +44,29 @@ sealed class DeleteReportException implements Exception {
       DeleteReportUnknownStatus(statusCode, response.body),
     ),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteReportNotFound() => FailureKind.notFound,
+    DeleteReportNoConnection() => FailureKind.noConnection,
+    DeleteReportTimedOut() => FailureKind.timedOut,
+    DeleteReportUnavailable() => FailureKind.unavailable,
+    DeleteReportForbidden() => FailureKind.forbidden,
+    DeleteReportRateLimited() => FailureKind.rateLimited,
+    DeleteReportRejected() => FailureKind.rejected,
+    DeleteReportServerError() => FailureKind.serverError,
+    DeleteReportDidNotFinish() => FailureKind.serverError,
+    DeleteReportUnknownStatus() => FailureKind.malformed,
+    DeleteReportUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The function refused with the status 404.
-final class DeleteReportNotFound extends DeleteReportException {
+final class DeleteReportNotFound extends DeleteReportException
+    implements NotFoundFailure {
   /// Creates a [DeleteReportNotFound].
   const DeleteReportNotFound();
 

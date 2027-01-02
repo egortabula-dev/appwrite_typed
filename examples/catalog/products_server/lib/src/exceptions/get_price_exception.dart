@@ -8,7 +8,7 @@ import 'package:products_server/src/models/models.dart';
 
 /// The ways `getPrice`, `GET /prices/$sku` of the function `pricing`,
 /// can fail.
-sealed class GetPriceException implements Exception {
+sealed class GetPriceException implements ClientFailure {
   const GetPriceException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -49,10 +49,30 @@ sealed class GetPriceException implements Exception {
 
   static Price _output(Object? json) =>
       Price.fromMap(json! as Map<String, dynamic>);
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetPriceNotFound() => FailureKind.notFound,
+    GetPriceNoConnection() => FailureKind.noConnection,
+    GetPriceTimedOut() => FailureKind.timedOut,
+    GetPriceUnavailable() => FailureKind.unavailable,
+    GetPriceForbidden() => FailureKind.forbidden,
+    GetPriceRateLimited() => FailureKind.rateLimited,
+    GetPriceRejected() => FailureKind.rejected,
+    GetPriceServerError() => FailureKind.serverError,
+    GetPriceDidNotFinish() => FailureKind.serverError,
+    GetPriceUnknownStatus() => FailureKind.malformed,
+    GetPriceMalformed() => FailureKind.malformed,
+    GetPriceUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The function refused with the status 404.
-final class GetPriceNotFound extends GetPriceException {
+final class GetPriceNotFound extends GetPriceException
+    implements NotFoundFailure {
   /// Creates a [GetPriceNotFound].
   const GetPriceNotFound();
 

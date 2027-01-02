@@ -16,7 +16,7 @@ part 'get_leads_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetLeadsException
     with GetLeadsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetLeadsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,21 @@ sealed class GetLeadsException
         ),
         _ => GetLeadsUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetLeadsNoConnection() => FailureKind.noConnection,
+    GetLeadsTimedOut() => FailureKind.timedOut,
+    GetLeadsForbidden() => FailureKind.forbidden,
+    GetLeadsCursorNotFound() => FailureKind.notFound,
+    GetLeadsRejected() => FailureKind.rejected,
+    GetLeadsRateLimited() => FailureKind.rateLimited,
+    GetLeadsServerError() => FailureKind.serverError,
+    GetLeadsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -71,7 +86,8 @@ class GetLeadsForbidden extends GetLeadsException
 /// The row the cursor points at no longer exists: restart the paging.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetLeadsCursorNotFound extends GetLeadsException
-    with GetLeadsCursorNotFoundMappable {
+    with GetLeadsCursorNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetLeadsCursorNotFound].
   const GetLeadsCursorNotFound();
 }

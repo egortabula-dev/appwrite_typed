@@ -9,8 +9,23 @@ const maximumAvatarSize = 2000;
 ///
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into these.
-sealed class GetAvatarException implements Exception {
+sealed class GetAvatarException implements ClientFailure {
   const GetAvatarException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetAvatarNoConnection() => FailureKind.noConnection,
+    GetAvatarTimedOut() => FailureKind.timedOut,
+    GetAvatarForbidden() => FailureKind.forbidden,
+    GetAvatarNotFound() => FailureKind.notFound,
+    GetAvatarRateLimited() => FailureKind.rateLimited,
+    GetAvatarRejected() => FailureKind.rejected,
+    GetAvatarServerError() => FailureKind.serverError,
+    GetAvatarUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -46,7 +61,8 @@ final class GetAvatarForbidden extends GetAvatarException
 }
 
 /// The site has no such image, or no icon.
-final class GetAvatarNotFound extends GetAvatarException {
+final class GetAvatarNotFound extends GetAvatarException
+    implements NotFoundFailure {
   /// Creates a [GetAvatarNotFound].
   const GetAvatarNotFound();
 

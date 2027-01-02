@@ -12,7 +12,7 @@ part 'get_product_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetProductException
     with GetProductExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetProductException();
 
   /// Classifies an error thrown by the SDK call.
@@ -26,6 +26,21 @@ sealed class GetProductException
           GetProductServerError(code),
         _ => GetProductUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetProductNoConnection() => FailureKind.noConnection,
+    GetProductTimedOut() => FailureKind.timedOut,
+    GetProductNotFound() => FailureKind.notFound,
+    GetProductForbidden() => FailureKind.forbidden,
+    GetProductMalformedRow() => FailureKind.malformed,
+    GetProductRateLimited() => FailureKind.rateLimited,
+    GetProductServerError() => FailureKind.serverError,
+    GetProductUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -55,7 +70,8 @@ class GetProductTimedOut extends GetProductException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetProductNotFound extends GetProductException
-    with GetProductNotFoundMappable {
+    with GetProductNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetProductNotFound].
   const GetProductNotFound();
 }

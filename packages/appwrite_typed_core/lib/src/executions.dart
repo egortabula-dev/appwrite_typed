@@ -107,8 +107,23 @@ final class FunctionResponse {
 /// A generated client turns it into the failure of its own operation.
 /// `appwrite_typed` and `appwrite_typed_server` classify the errors of their
 /// SDK into it, and into the failures of reading executions.
-sealed class ExecutionFailure {
+sealed class ExecutionFailure implements ClientFailure {
   const ExecutionFailure();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ExecutionNoConnection() => FailureKind.noConnection,
+    ExecutionTimedOut() => FailureKind.timedOut,
+    ExecutionUnavailable() => FailureKind.unavailable,
+    ExecutionForbidden() => FailureKind.forbidden,
+    ExecutionRateLimited() => FailureKind.rateLimited,
+    ExecutionRejected() => FailureKind.rejected,
+    ExecutionServerError() => FailureKind.serverError,
+    ExecutionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached.
@@ -176,8 +191,22 @@ final class ExecutionUnexpected extends ExecutionFailure {
 }
 
 /// The ways reading an execution can fail.
-sealed class GetExecutionException implements Exception {
+sealed class GetExecutionException implements ClientFailure {
   const GetExecutionException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetExecutionNoConnection() => FailureKind.noConnection,
+    GetExecutionTimedOut() => FailureKind.timedOut,
+    GetExecutionNotFound() => FailureKind.notFound,
+    GetExecutionForbidden() => FailureKind.forbidden,
+    GetExecutionRateLimited() => FailureKind.rateLimited,
+    GetExecutionServerError() => FailureKind.serverError,
+    GetExecutionUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -203,7 +232,8 @@ final class GetExecutionTimedOut extends GetExecutionException
 
 /// The server has no such execution of the function, or does not show it
 /// to the user: an execution is seen by the one who made it.
-final class GetExecutionNotFound extends GetExecutionException {
+final class GetExecutionNotFound extends GetExecutionException
+    implements NotFoundFailure {
   /// Creates a [GetExecutionNotFound].
   const GetExecutionNotFound();
 
@@ -264,8 +294,22 @@ final class GetExecutionUnexpected extends GetExecutionException
 }
 
 /// The ways reading a page of the executions of a function can fail.
-sealed class GetExecutionsException implements Exception {
+sealed class GetExecutionsException implements ClientFailure {
   const GetExecutionsException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetExecutionsNoConnection() => FailureKind.noConnection,
+    GetExecutionsTimedOut() => FailureKind.timedOut,
+    GetExecutionsForbidden() => FailureKind.forbidden,
+    GetExecutionsRateLimited() => FailureKind.rateLimited,
+    GetExecutionsRejected() => FailureKind.rejected,
+    GetExecutionsServerError() => FailureKind.serverError,
+    GetExecutionsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken

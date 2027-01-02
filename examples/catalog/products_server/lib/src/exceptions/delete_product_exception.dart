@@ -12,7 +12,7 @@ part 'delete_product_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class DeleteProductException
     with DeleteProductExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const DeleteProductException();
 
   /// Classifies an error thrown by the SDK call.
@@ -33,6 +33,21 @@ sealed class DeleteProductException
     ),
     _ => DeleteProductUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteProductNoConnection() => FailureKind.noConnection,
+    DeleteProductTimedOut() => FailureKind.timedOut,
+    DeleteProductNotFound() => FailureKind.notFound,
+    DeleteProductRestricted() => FailureKind.conflict,
+    DeleteProductForbidden() => FailureKind.forbidden,
+    DeleteProductRateLimited() => FailureKind.rateLimited,
+    DeleteProductServerError() => FailureKind.serverError,
+    DeleteProductUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -62,7 +77,8 @@ class DeleteProductTimedOut extends DeleteProductException
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class DeleteProductNotFound extends DeleteProductException
-    with DeleteProductNotFoundMappable {
+    with DeleteProductNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [DeleteProductNotFound].
   const DeleteProductNotFound();
 }

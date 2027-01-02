@@ -12,7 +12,7 @@ part 'get_lead_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetLeadException
     with GetLeadExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetLeadException();
 
   /// Classifies an error thrown by the SDK call.
@@ -27,6 +27,21 @@ sealed class GetLeadException
         ),
         _ => GetLeadUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetLeadNoConnection() => FailureKind.noConnection,
+    GetLeadTimedOut() => FailureKind.timedOut,
+    GetLeadNotFound() => FailureKind.notFound,
+    GetLeadForbidden() => FailureKind.forbidden,
+    GetLeadMalformedRow() => FailureKind.malformed,
+    GetLeadRateLimited() => FailureKind.rateLimited,
+    GetLeadServerError() => FailureKind.serverError,
+    GetLeadUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -55,7 +70,9 @@ class GetLeadTimedOut extends GetLeadException
 /// can have, too long or with a character an id may not hold, is not found
 /// either.
 @MappableClass(generateMethods: GenerateMethods.stringify)
-class GetLeadNotFound extends GetLeadException with GetLeadNotFoundMappable {
+class GetLeadNotFound extends GetLeadException
+    with GetLeadNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetLeadNotFound].
   const GetLeadNotFound();
 }

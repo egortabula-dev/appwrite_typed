@@ -13,7 +13,7 @@ part 'aggregate_posts_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class AggregatePostsException
     with AggregatePostsExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const AggregatePostsException();
 
   /// Classifies an error thrown by the SDK call.
@@ -31,6 +31,21 @@ sealed class AggregatePostsException
       AggregatePostsServerError(code),
     _ => AggregatePostsUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    AggregatePostsNoConnection() => FailureKind.noConnection,
+    AggregatePostsTimedOut() => FailureKind.timedOut,
+    AggregatePostsForbidden() => FailureKind.forbidden,
+    AggregatePostsRejected() => FailureKind.rejected,
+    AggregatePostsMalformedRow() => FailureKind.malformed,
+    AggregatePostsRateLimited() => FailureKind.rateLimited,
+    AggregatePostsServerError() => FailureKind.serverError,
+    AggregatePostsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,

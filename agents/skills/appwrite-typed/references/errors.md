@@ -32,11 +32,12 @@ Every method of a generated client returns `TaskEither<XException, T>` (or a
 `Stream` of `Either` for watches and `getAll…`). Nothing throws: SDK errors
 are classified by the static `XException.fromError` into a sealed family that
 belongs to that one operation. `GetPostForbidden` and `CreatePostForbidden`
-are unrelated classes. Variants that mean the same thing in every operation
-also implement an open interface from `appwrite_typed_core`
-(`NoConnectionFailure`, `UnexpectedFailure`, ...), so code that does not care
-which operation failed (logging, crash reports, "try again" banners) is
-written once.
+are unrelated classes. Every one of them is a `ClientFailure` with a `kind`
+(the closed enum `FailureKind`) and `mayHaveBeenApplied`, so code that does
+not care which operation failed (messages, "try again" banners) is written
+once as an exhaustive switch. Variants that mean the same thing in every
+operation also implement an open interface from `appwrite_typed_core`
+(`NoConnectionFailure`, `UnexpectedFailure`, ...) that carries their data.
 
 ## Read a failure family
 
@@ -48,12 +49,14 @@ e.g. `packages/appwrite_typed/lib/src/auth_exceptions.dart`.
 
 ```dart
 // Generated: examples/blog/posts_client/lib/src/exceptions/get_post_exception.dart
-sealed class GetPostException with GetPostExceptionMappable implements Exception {
+sealed class GetPostException with GetPostExceptionMappable implements ClientFailure {
   static GetPostException fromError(Object error, StackTrace stackTrace) => ...;
+  FailureKind get kind => ...;
+  bool get mayHaveBeenApplied => false; // a read
 }
 class GetPostNoConnection extends GetPostException implements NoConnectionFailure {}
 class GetPostTimedOut     extends GetPostException implements TimedOutFailure {}
-class GetPostNotFound     extends GetPostException {}
+class GetPostNotFound     extends GetPostException implements NotFoundFailure {}
 class GetPostForbidden    extends GetPostException implements ForbiddenFailure {}
 class GetPostMalformedRow extends GetPostException implements MalformedFailure {
   final MappingFailure failure;
@@ -104,6 +107,29 @@ Account operations have their own families in `appwrite_typed`
 All in `appwrite_typed_core` (`failures.dart`), re-exported by
 `appwrite_typed`, `appwrite_typed_server` and every generated package.
 
+`ClientFailure` is what every failure of every client is:
+
+- `FailureKind get kind`, a closed enum: `noConnection`, `timedOut`,
+  `rateLimited`, `serverError`, `unavailable` (a part of the server is off or
+  not set up), `notSignedIn`, `mfaRequired`, `blocked`, `forbidden`,
+  `notFound`, `alreadyExists` (an id or a unique value is taken), `conflict`
+  (sound request, wrong state: a newer row, a bound reached, the last owner),
+  `rejected` (the content of the request), `cancelled`, `malformed`,
+  `unexpected`. A new value comes only with a major version, so switch over
+  it without `_`.
+- `bool get mayHaveBeenApplied`: false when what the call asks for was
+  certainly not done (a read, a refusal), true when nothing says so. True
+  also for a sign-in that waits for the second factor (the session is there)
+  and for every failure of `deleteRowsWhere`. For an operation staged in a
+  transaction the failure of `commit` or `run` decides.
+- A refusal of a function takes its kind from the status in the spec: 401,
+  403, 404/410 `notFound`, 409/412/423 `conflict`, 408/504 `timedOut`, 429,
+  501/503 `unavailable`, other 5xx `serverError`, the rest `rejected`. A
+  declared 4xx counts as "not done", so a function must refuse before it
+  changes anything.
+
+The interfaces carry the data of a variant:
+
 | Interface | Implemented by | Carries | Meaning |
 |---|---|---|---|
 | `NoConnectionFailure` | `…NoConnection`, `WatchNoConnection` | — | No answer at all: no network, DNS failure, refused or broken connection. Does not say whether the request arrived |
@@ -113,17 +139,21 @@ All in `appwrite_typed_core` (`failures.dart`), re-exported by
 | `ForbiddenFailure` | `…Forbidden` | — | Not allowed. For tables and files this is 401 and 403 together |
 | `NotSignedInFailure` | `…NotSignedIn` (account, teams, presence, messaging, ...) | — | No session, or it ended or was revoked |
 | `BlockedFailure` | `…Blocked` | — | The user's account is blocked |
+| `NotFoundFailure` | every variant of kind `notFound` | — | Missing, or not visible to the caller |
+| `AlreadyExistsFailure` | every variant of kind `alreadyExists` | — | An id or a unique value is taken |
 | `MalformedFailure` | `…MalformedRow`, `…MalformedUser`, `…MalformedFile`, `…MalformedSession`, `…MalformedIdentity`, `…Malformed`, `WatchMalformed` | `MappingFailure failure` | The answer arrived but did not decode: server data and this build's model disagree |
 | `UnexpectedFailure` | `…Unexpected`, `WatchUnexpected` | `Object error`, `StackTrace stackTrace` | The catch-all. This is what a crash reporter wants |
 
 Rules that follow from the design:
 
-- **Operation-specific variants implement nothing.** `CreatePostAlreadyExists`,
-  `SignInInvalidCredentials`, `GetPostNotFound`, `…Rejected` stay in their
-  family, because only the caller knows what they mean.
+- **Operation-specific variants implement no interface.**
+  `SignInInvalidCredentials` and `…Rejected` have a `kind` and nothing more,
+  because only the caller knows what they mean.
 - **The interfaces are open, not sealed** (families are generated in other
   packages), so a `switch` over an interface needs a `_` branch. Exhaustive
-  switches are written over the operation's family.
+  switches are written over the operation's family or over `kind`.
+- **A package generated before 3.3** builds on the new core, but its failures
+  become `ClientFailure` only after `generate`.
 - **`CreateJwtMalformed` is an exception to the table above:** a JWT has no id,
   so it carries `error` and `stackTrace` and does not implement
   `MalformedFailure`.
@@ -200,8 +230,9 @@ Pitfalls:
 
 ```dart
 /// Whether to show "Try again".
-bool isPassing(Object failure) => switch (failure) {
-  NoConnectionFailure() || RateLimitedFailure() || ServerErrorFailure() => true,
+bool isPassing(ClientFailure failure) => switch (failure.kind) {
+  FailureKind.noConnection || FailureKind.timedOut => true,
+  FailureKind.rateLimited || FailureKind.serverError => true,
   _ => false,
 };
 
@@ -224,8 +255,8 @@ or 504.
 A lost answer does not mean the request was lost. After `…NoConnection` on a
 write the request may or may not have arrived; after `…TimedOut` it most
 likely arrived; after `…ServerError` it is unknown whether anything was
-applied. The client never repeats writes for you; only the app knows when a
-repeat is harmless.
+applied. `failure.mayHaveBeenApplied` says this for any failure. The client
+never repeats writes for you; only the app knows when a repeat is harmless.
 
 | Operation | Safe to repeat after `NoConnection` / `TimedOut` / `ServerError`? |
 |---|---|

@@ -16,7 +16,7 @@ part 'get_users_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class GetUsersException
     with GetUsersExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const GetUsersException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,21 @@ sealed class GetUsersException
         ),
         _ => GetUsersUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetUsersNoConnection() => FailureKind.noConnection,
+    GetUsersTimedOut() => FailureKind.timedOut,
+    GetUsersForbidden() => FailureKind.forbidden,
+    GetUsersCursorNotFound() => FailureKind.notFound,
+    GetUsersRejected() => FailureKind.rejected,
+    GetUsersRateLimited() => FailureKind.rateLimited,
+    GetUsersServerError() => FailureKind.serverError,
+    GetUsersUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -71,7 +86,8 @@ class GetUsersForbidden extends GetUsersException
 /// The row the cursor points at no longer exists: restart the paging.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class GetUsersCursorNotFound extends GetUsersException
-    with GetUsersCursorNotFoundMappable {
+    with GetUsersCursorNotFoundMappable
+    implements NotFoundFailure {
   /// Creates a [GetUsersCursorNotFound].
   const GetUsersCursorNotFound();
 }

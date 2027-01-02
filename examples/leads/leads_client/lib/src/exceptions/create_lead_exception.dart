@@ -13,7 +13,7 @@ part 'create_lead_exception.mapper.dart';
 @MappableClass(generateMethods: GenerateMethods.stringify)
 sealed class CreateLeadException
     with CreateLeadExceptionMappable
-    implements Exception {
+    implements ClientFailure {
   const CreateLeadException();
 
   /// Classifies an error thrown by the SDK call.
@@ -35,6 +35,23 @@ sealed class CreateLeadException
           CreateLeadServerError(code),
         _ => CreateLeadUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CreateLeadNoConnection() => FailureKind.noConnection,
+    CreateLeadTimedOut() => FailureKind.timedOut,
+    CreateLeadUniqueViolation() => FailureKind.alreadyExists,
+    CreateLeadAlreadyExists() => FailureKind.alreadyExists,
+    CreateLeadForbidden() => FailureKind.forbidden,
+    CreateLeadRejected() => FailureKind.rejected,
+    CreateLeadMalformedRow() => FailureKind.malformed,
+    CreateLeadRateLimited() => FailureKind.rateLimited,
+    CreateLeadServerError() => FailureKind.serverError,
+    CreateLeadUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
@@ -62,7 +79,8 @@ class CreateLeadTimedOut extends CreateLeadException
 /// A value repeats one that a unique index requires to be unique.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateLeadUniqueViolation extends CreateLeadException
-    with CreateLeadUniqueViolationMappable {
+    with CreateLeadUniqueViolationMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateLeadUniqueViolation].
   const CreateLeadUniqueViolation();
 }
@@ -70,7 +88,8 @@ class CreateLeadUniqueViolation extends CreateLeadException
 /// A row with the requested id already exists.
 @MappableClass(generateMethods: GenerateMethods.stringify)
 class CreateLeadAlreadyExists extends CreateLeadException
-    with CreateLeadAlreadyExistsMappable {
+    with CreateLeadAlreadyExistsMappable
+    implements AlreadyExistsFailure {
   /// Creates a [CreateLeadAlreadyExists].
   const CreateLeadAlreadyExists();
 }

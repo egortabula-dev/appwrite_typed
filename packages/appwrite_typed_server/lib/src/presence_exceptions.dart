@@ -4,8 +4,23 @@ import 'package:dart_appwrite/dart_appwrite.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways reading a presence can fail.
-sealed class GetProjectPresenceException implements Exception {
+sealed class GetProjectPresenceException implements ClientFailure {
   const GetProjectPresenceException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetProjectPresenceNoConnection() => FailureKind.noConnection,
+    GetProjectPresenceTimedOut() => FailureKind.timedOut,
+    GetProjectPresenceNotFound() => FailureKind.notFound,
+    GetProjectPresenceMalformed() => FailureKind.malformed,
+    GetProjectPresenceForbidden() => FailureKind.forbidden,
+    GetProjectPresenceRateLimited() => FailureKind.rateLimited,
+    GetProjectPresenceServerError() => FailureKind.serverError,
+    GetProjectPresenceUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -32,7 +47,8 @@ final class GetProjectPresenceTimedOut extends GetProjectPresenceException
 }
 
 /// The presence is not there, or it has expired.
-final class GetProjectPresenceNotFound extends GetProjectPresenceException {
+final class GetProjectPresenceNotFound extends GetProjectPresenceException
+    implements NotFoundFailure {
   /// Creates a [GetProjectPresenceNotFound].
   const GetProjectPresenceNotFound();
 
@@ -118,8 +134,23 @@ GetProjectPresenceException getProjectPresenceExceptionOf(
 };
 
 /// The ways reading a page of presences can fail.
-sealed class ListProjectPresencesException implements Exception {
+sealed class ListProjectPresencesException implements ClientFailure {
   const ListProjectPresencesException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    ListProjectPresencesNoConnection() => FailureKind.noConnection,
+    ListProjectPresencesTimedOut() => FailureKind.timedOut,
+    ListProjectPresencesRejected() => FailureKind.rejected,
+    ListProjectPresencesMalformed() => FailureKind.malformed,
+    ListProjectPresencesForbidden() => FailureKind.forbidden,
+    ListProjectPresencesRateLimited() => FailureKind.rateLimited,
+    ListProjectPresencesServerError() => FailureKind.serverError,
+    ListProjectPresencesUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => false;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -242,8 +273,24 @@ ListProjectPresencesException listProjectPresencesExceptionOf(
 };
 
 /// The ways writing the presence of a user can fail.
-sealed class SetProjectPresenceException implements Exception {
+sealed class SetProjectPresenceException implements ClientFailure {
   const SetProjectPresenceException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    SetProjectPresenceNoConnection() => FailureKind.noConnection,
+    SetProjectPresenceTimedOut() => FailureKind.timedOut,
+    SetProjectPresenceNotFound() => FailureKind.notFound,
+    SetProjectPresenceRejected() => FailureKind.rejected,
+    SetProjectPresenceMalformed() => FailureKind.malformed,
+    SetProjectPresenceForbidden() => FailureKind.forbidden,
+    SetProjectPresenceRateLimited() => FailureKind.rateLimited,
+    SetProjectPresenceServerError() => FailureKind.serverError,
+    SetProjectPresenceUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -270,7 +317,8 @@ final class SetProjectPresenceTimedOut extends SetProjectPresenceException
 }
 
 /// The user is not there.
-final class SetProjectPresenceNotFound extends SetProjectPresenceException {
+final class SetProjectPresenceNotFound extends SetProjectPresenceException
+    implements NotFoundFailure {
   /// Creates a [SetProjectPresenceNotFound].
   const SetProjectPresenceNotFound();
 
@@ -372,8 +420,24 @@ SetProjectPresenceException setProjectPresenceExceptionOf(
 };
 
 /// The ways changing a presence can fail.
-sealed class UpdateProjectPresenceException implements Exception {
+sealed class UpdateProjectPresenceException implements ClientFailure {
   const UpdateProjectPresenceException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    UpdateProjectPresenceNoConnection() => FailureKind.noConnection,
+    UpdateProjectPresenceTimedOut() => FailureKind.timedOut,
+    UpdateProjectPresenceNotFound() => FailureKind.notFound,
+    UpdateProjectPresenceRejected() => FailureKind.rejected,
+    UpdateProjectPresenceMalformed() => FailureKind.malformed,
+    UpdateProjectPresenceForbidden() => FailureKind.forbidden,
+    UpdateProjectPresenceRateLimited() => FailureKind.rateLimited,
+    UpdateProjectPresenceServerError() => FailureKind.serverError,
+    UpdateProjectPresenceUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -401,8 +465,8 @@ final class UpdateProjectPresenceTimedOut extends UpdateProjectPresenceException
 }
 
 /// The presence or its user is not there, or the presence has expired.
-final class UpdateProjectPresenceNotFound
-    extends UpdateProjectPresenceException {
+final class UpdateProjectPresenceNotFound extends UpdateProjectPresenceException
+    implements NotFoundFailure {
   /// Creates an [UpdateProjectPresenceNotFound].
   const UpdateProjectPresenceNotFound();
 
@@ -512,8 +576,22 @@ UpdateProjectPresenceException updateProjectPresenceExceptionOf(
 };
 
 /// The ways removing a presence can fail.
-sealed class DeleteProjectPresenceException implements Exception {
+sealed class DeleteProjectPresenceException implements ClientFailure {
   const DeleteProjectPresenceException();
+
+  @override
+  FailureKind get kind => switch (this) {
+    DeleteProjectPresenceNoConnection() => FailureKind.noConnection,
+    DeleteProjectPresenceTimedOut() => FailureKind.timedOut,
+    DeleteProjectPresenceNotFound() => FailureKind.notFound,
+    DeleteProjectPresenceForbidden() => FailureKind.forbidden,
+    DeleteProjectPresenceRateLimited() => FailureKind.rateLimited,
+    DeleteProjectPresenceServerError() => FailureKind.serverError,
+    DeleteProjectPresenceUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -541,8 +619,8 @@ final class DeleteProjectPresenceTimedOut extends DeleteProjectPresenceException
 }
 
 /// The presence is not there, or it has expired.
-final class DeleteProjectPresenceNotFound
-    extends DeleteProjectPresenceException {
+final class DeleteProjectPresenceNotFound extends DeleteProjectPresenceException
+    implements NotFoundFailure {
   /// Creates a [DeleteProjectPresenceNotFound].
   const DeleteProjectPresenceNotFound();
 

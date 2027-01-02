@@ -7,7 +7,7 @@ import 'package:fpdart/fpdart.dart';
 
 /// The ways `countView`, `POST /views` of the function `reports`,
 /// can fail.
-sealed class CountViewException implements Exception {
+sealed class CountViewException implements ClientFailure {
   const CountViewException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -26,6 +26,21 @@ sealed class CountViewException implements Exception {
         ExecutionUnexpected(:final error, :final stackTrace) =>
           CountViewUnexpected(error, stackTrace),
       };
+
+  @override
+  FailureKind get kind => switch (this) {
+    CountViewNoConnection() => FailureKind.noConnection,
+    CountViewTimedOut() => FailureKind.timedOut,
+    CountViewUnavailable() => FailureKind.unavailable,
+    CountViewForbidden() => FailureKind.forbidden,
+    CountViewRateLimited() => FailureKind.rateLimited,
+    CountViewRejected() => FailureKind.rejected,
+    CountViewServerError() => FailureKind.serverError,
+    CountViewUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,

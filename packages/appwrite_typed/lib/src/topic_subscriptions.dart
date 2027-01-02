@@ -4,7 +4,7 @@ import 'package:appwrite_typed_core/appwrite_typed_core.dart';
 import 'package:fpdart/fpdart.dart';
 
 /// The ways subscribing a target to a topic can fail.
-sealed class SubscribeToTopicException implements Exception {
+sealed class SubscribeToTopicException implements ClientFailure {
   const SubscribeToTopicException();
 
   /// Classifies an error thrown by the SDK call.
@@ -30,6 +30,24 @@ sealed class SubscribeToTopicException implements Exception {
       SubscribeToTopicServerError(code),
     _ => SubscribeToTopicUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    SubscribeToTopicNoConnection() => FailureKind.noConnection,
+    SubscribeToTopicTimedOut() => FailureKind.timedOut,
+    SubscribeToTopicAlreadySubscribed() => FailureKind.alreadyExists,
+    SubscribeToTopicTopicNotFound() => FailureKind.notFound,
+    SubscribeToTopicTargetNotFound() => FailureKind.notFound,
+    SubscribeToTopicNotSignedIn() => FailureKind.notSignedIn,
+    SubscribeToTopicForbidden() => FailureKind.forbidden,
+    SubscribeToTopicRateLimited() => FailureKind.rateLimited,
+    SubscribeToTopicRejected() => FailureKind.rejected,
+    SubscribeToTopicServerError() => FailureKind.serverError,
+    SubscribeToTopicUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -63,8 +81,8 @@ final class SubscribeToTopicTimedOut extends SubscribeToTopicException
 /// A subscriber made some other way, in the console or by a server, has an
 /// id of its own: [TopicSubscriptions.unsubscribe] does not find it, and it
 /// is removed by that id, with [TopicSubscriptions.removeSubscriber].
-final class SubscribeToTopicAlreadySubscribed
-    extends SubscribeToTopicException {
+final class SubscribeToTopicAlreadySubscribed extends SubscribeToTopicException
+    implements AlreadyExistsFailure {
   /// Creates a [SubscribeToTopicAlreadySubscribed].
   const SubscribeToTopicAlreadySubscribed();
 
@@ -74,7 +92,8 @@ final class SubscribeToTopicAlreadySubscribed
 
 /// The server has no such topic: the spec names a topic that was removed or
 /// never created.
-final class SubscribeToTopicTopicNotFound extends SubscribeToTopicException {
+final class SubscribeToTopicTopicNotFound extends SubscribeToTopicException
+    implements NotFoundFailure {
   /// Creates a [SubscribeToTopicTopicNotFound].
   const SubscribeToTopicTopicNotFound();
 
@@ -84,7 +103,8 @@ final class SubscribeToTopicTopicNotFound extends SubscribeToTopicException {
 
 /// The account has no such target: it was removed, or it belongs to another
 /// account.
-final class SubscribeToTopicTargetNotFound extends SubscribeToTopicException {
+final class SubscribeToTopicTargetNotFound extends SubscribeToTopicException
+    implements NotFoundFailure {
   /// Creates a [SubscribeToTopicTargetNotFound].
   const SubscribeToTopicTargetNotFound();
 
@@ -168,7 +188,7 @@ final class SubscribeToTopicUnexpected extends SubscribeToTopicException
 }
 
 /// The ways removing a subscription can fail.
-sealed class UnsubscribeFromTopicException implements Exception {
+sealed class UnsubscribeFromTopicException implements ClientFailure {
   const UnsubscribeFromTopicException();
 
   /// Classifies an error thrown by the SDK call.
@@ -190,6 +210,22 @@ sealed class UnsubscribeFromTopicException implements Exception {
       UnsubscribeFromTopicServerError(code),
     _ => UnsubscribeFromTopicUnexpected(error, stackTrace),
   };
+
+  @override
+  FailureKind get kind => switch (this) {
+    UnsubscribeFromTopicNoConnection() => FailureKind.noConnection,
+    UnsubscribeFromTopicTimedOut() => FailureKind.timedOut,
+    UnsubscribeFromTopicNotSubscribed() => FailureKind.notFound,
+    UnsubscribeFromTopicTopicNotFound() => FailureKind.notFound,
+    UnsubscribeFromTopicNotSignedIn() => FailureKind.notSignedIn,
+    UnsubscribeFromTopicForbidden() => FailureKind.forbidden,
+    UnsubscribeFromTopicRateLimited() => FailureKind.rateLimited,
+    UnsubscribeFromTopicServerError() => FailureKind.serverError,
+    UnsubscribeFromTopicUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken
@@ -222,7 +258,8 @@ final class UnsubscribeFromTopicTimedOut extends UnsubscribeFromTopicException
 /// apart. A caller that only wants the subscription gone can take this for
 /// a success.
 final class UnsubscribeFromTopicNotSubscribed
-    extends UnsubscribeFromTopicException {
+    extends UnsubscribeFromTopicException
+    implements NotFoundFailure {
   /// Creates an [UnsubscribeFromTopicNotSubscribed].
   const UnsubscribeFromTopicNotSubscribed();
 
@@ -232,7 +269,8 @@ final class UnsubscribeFromTopicNotSubscribed
 
 /// The server has no such topic, and so no subscription to it either.
 final class UnsubscribeFromTopicTopicNotFound
-    extends UnsubscribeFromTopicException {
+    extends UnsubscribeFromTopicException
+    implements NotFoundFailure {
   /// Creates an [UnsubscribeFromTopicTopicNotFound].
   const UnsubscribeFromTopicTopicNotFound();
 

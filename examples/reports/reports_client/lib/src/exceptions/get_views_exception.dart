@@ -8,7 +8,7 @@ import 'package:reports_client/src/models/models.dart';
 
 /// The ways `getViews`, `GET /reports/$reportId/views` of the function `reports`,
 /// can fail.
-sealed class GetViewsException implements Exception {
+sealed class GetViewsException implements ClientFailure {
   const GetViewsException();
 
   /// What [failure], which kept the function from being asked, is for this
@@ -46,6 +46,24 @@ sealed class GetViewsException implements Exception {
 
   static ViewCount _output(Object? json) =>
       ViewCount.fromMap(json! as Map<String, dynamic>);
+
+  @override
+  FailureKind get kind => switch (this) {
+    GetViewsNoConnection() => FailureKind.noConnection,
+    GetViewsTimedOut() => FailureKind.timedOut,
+    GetViewsUnavailable() => FailureKind.unavailable,
+    GetViewsForbidden() => FailureKind.forbidden,
+    GetViewsRateLimited() => FailureKind.rateLimited,
+    GetViewsRejected() => FailureKind.rejected,
+    GetViewsServerError() => FailureKind.serverError,
+    GetViewsDidNotFinish() => FailureKind.serverError,
+    GetViewsUnknownStatus() => FailureKind.malformed,
+    GetViewsMalformed() => FailureKind.malformed,
+    GetViewsUnexpected() => FailureKind.unexpected,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
 }
 
 /// The server could not be reached: no network, a refused or broken connection,
