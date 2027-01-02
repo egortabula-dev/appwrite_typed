@@ -182,8 +182,9 @@ Rules the generator enforces (it stops with a message otherwise):
   `NoConnection`, `TimedOut`, `Unavailable`, `Forbidden`, `RateLimited`,
   `Rejected`, `ServerError`, `DidNotFinish`, `UnknownStatus`, `Malformed`,
   `Unexpected`.
-- An `async` route has no `output`, no `status` and no `errors`: the server
-  keeps no answer for it.
+- An `async` route has no `output` and no `status`: the server keeps no
+  answer for it, only its status. So its `errors` are names without `body`,
+  not 500, and are read by `get<Route>Outcome` after the run.
 - `status: [200, 201]` (two or more, with `output` only, not redirect or
   `async`): the route method returns `WithStatus<T>`, e.g.
   `WithStatus(201, lead)`. A status not in the list is a handler error (500).
@@ -335,6 +336,26 @@ The server records an execution up to a second after the fact: right after
 a call `getExecution` may give `GetExecutionNotFound`, and right after the
 event of its end still `waiting`; read again a moment later.
 Then read its state with `getExecution` or follow it with `watchExecution`.
+
+With `errors` on the route (`422: NoReport`, names only), the client tells how
+the run has ended, by the status the server keeps:
+
+```dart
+final outcome = await reports.getCountViewOutcome(executionId: id).run();
+// Either<GetExecutionException, CountViewOutcome>; CountViewOutcome is
+// AsyncOutcome<CountViewOutcomeException>:
+//   AsyncPending(state) | AsyncSucceeded() | AsyncFailed(failure)
+// failure: CountViewOutcomeNoReport, ...Busy, ...DidNotFinish(executionId)
+//   (threw, out of time, or 500), ...UnknownStatus(statusCode)
+
+// The same from an event of watchExecution or an execution of a list;
+// None when it ran another route:
+CountViewOutcomeException.outcomeOf(execution);
+```
+
+These refusals are a family of their own, apart from `CountViewException` of
+the start. The router's 404 for a route it does not have looks like a 404 of
+the spec here: deploy the function before the app.
 
 ## Read and watch executions
 
@@ -1249,7 +1270,8 @@ redeploy "up to date", `--dry-run`, a changed variable rebuilding the code. The
   the call shows it (`...Unavailable`, `...Forbidden`).
 - Synchronous calls are capped at 30 seconds by the server: use `async` and
   `getExecution` / `watchExecution` for long work.
-- The response body of an `async` execution is never available.
+- The response body of an `async` execution is never available; its status is
+  (`get<Route>Outcome`).
 - Execution logs are not available to the Flutter client; read them in the
   console (`...DidNotFinish` carries the execution id).
 - `ExecutionFields` has no `trigger` or `deploymentId`, although the server can

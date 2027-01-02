@@ -112,6 +112,14 @@ class ReportsRoutesImpl extends ReportsRoutes {
     RouteRequest request, {
     required ViewEvent input,
   }) async {
+    switch (input.reportId) {
+      case '':
+        throw const CountViewError.noReport();
+      case 'busy':
+        throw const CountViewError.busy();
+      case 'broken':
+        throw StateError('A view that fails.');
+    }
     request.log('Viewed ${input.reportId}');
     (await clients(request).reportViews
             .createReportView(

@@ -141,3 +141,101 @@ final class CountViewUnexpected extends CountViewException
   @override
   String toString() => 'CountViewUnexpected(error: $error)';
 }
+
+/// How a run of `countView`, `POST /views` of the function
+/// `reports`, has ended.
+typedef CountViewOutcome = AsyncOutcome<CountViewOutcomeException>;
+
+/// The ways a run of `countView` can fail after it has started.
+sealed class CountViewOutcomeException implements ClientFailure {
+  const CountViewOutcomeException();
+
+  /// How [execution] has ended, or `None` when it is a run of another route:
+  /// for an execution of a list, or of an event of `watchExecution`.
+  static Option<CountViewOutcome> outcomeOf(FunctionExecution execution) {
+    final isOfRoute =
+        isPathOfRoute(execution.path, '/views') &&
+        execution.method.match(() => true, (method) => method.value == 'POST');
+    if (!isOfRoute) return const Option.none();
+    return Option.of(switch (execution) {
+      FunctionExecution(
+        state: final state &&
+            (ExecutionState.waiting ||
+                ExecutionState.processing ||
+                ExecutionState.scheduled),
+      ) =>
+        AsyncPending(state),
+      FunctionExecution(statusCode: Some(value: >= 200 && < 300)) =>
+        const AsyncSucceeded(),
+      FunctionExecution(statusCode: Some(value: 422)) => const AsyncFailed(
+        CountViewOutcomeNoReport(),
+      ),
+      FunctionExecution(statusCode: Some(value: 503)) => const AsyncFailed(
+        CountViewOutcomeBusy(),
+      ),
+      FunctionExecution(statusCode: Some(value: final status))
+          when status != 500 =>
+        AsyncFailed(CountViewOutcomeUnknownStatus(status)),
+      FunctionExecution(:final id) => AsyncFailed(
+        CountViewOutcomeDidNotFinish(id),
+      ),
+    });
+  }
+
+  @override
+  FailureKind get kind => switch (this) {
+    CountViewOutcomeNoReport() => FailureKind.rejected,
+    CountViewOutcomeBusy() => FailureKind.unavailable,
+    CountViewOutcomeDidNotFinish() => FailureKind.serverError,
+    CountViewOutcomeUnknownStatus() => FailureKind.malformed,
+  };
+
+  @override
+  bool get mayHaveBeenApplied => kind.canFollowAppliedWrite;
+}
+
+/// The function refused with the status 422.
+final class CountViewOutcomeNoReport extends CountViewOutcomeException {
+  /// Creates a [CountViewOutcomeNoReport].
+  const CountViewOutcomeNoReport();
+
+  @override
+  String toString() => 'CountViewOutcomeNoReport()';
+}
+
+/// The function refused with the status 503.
+final class CountViewOutcomeBusy extends CountViewOutcomeException {
+  /// Creates a [CountViewOutcomeBusy].
+  const CountViewOutcomeBusy();
+
+  @override
+  String toString() => 'CountViewOutcomeBusy()';
+}
+
+/// The function threw, ran out of its time, or answered 500, which the server
+/// keeps alike. What went wrong is in the logs of the execution, which only the
+/// console and a server key see.
+final class CountViewOutcomeDidNotFinish extends CountViewOutcomeException {
+  /// Creates a [CountViewOutcomeDidNotFinish].
+  const CountViewOutcomeDidNotFinish(this.executionId);
+
+  /// The execution, to find in the console.
+  final ExecutionId executionId;
+
+  @override
+  String toString() =>
+      'CountViewOutcomeDidNotFinish(executionId: ${executionId.value})';
+}
+
+/// The function answered with a status the spec does not name: neither a
+/// success nor one of the refusals of the route.
+final class CountViewOutcomeUnknownStatus extends CountViewOutcomeException {
+  /// Creates a [CountViewOutcomeUnknownStatus].
+  const CountViewOutcomeUnknownStatus(this.statusCode);
+
+  /// The status of the answer.
+  final int statusCode;
+
+  @override
+  String toString() => 'CountViewOutcomeUnknownStatus(statusCode: $statusCode)';
+}

@@ -118,6 +118,18 @@ class FunctionSpec {
         calls[key] = route;
       }
     }
+    for (final route in routes) {
+      final outcome = route.outcomeMethod;
+      if (route.hasOutcome && routes.any((other) => other.name == outcome)) {
+        problems.add(
+          Problem(
+            '$at: the client reads how `${route.name}` has ended by '
+            '`$outcome`, which is a route too. Name one of them otherwise.',
+            span: route.span,
+          ),
+        );
+      }
+    }
     final packageNode = yaml['package'];
     final package = packageNode == null
         ? null
@@ -870,10 +882,10 @@ class RouteSpec {
         'has no `output` and no `status`.',
       );
     }
-    if (isAsync && (output != null || errorsNode != null)) {
-      (yaml['output'] ?? errorsNode)!.fail(
+    if (isAsync && output != null) {
+      yaml['output']!.fail(
         '$at: an `async` route returns before the function answers, so it '
-        'has no `output` and no `errors`.',
+        'has no `output`.',
       );
     }
     final errors = [
@@ -884,6 +896,23 @@ class RouteSpec {
     ];
     final names = <String>{};
     for (final error in errors) {
+      if (isAsync && error.body != null) {
+        throw GenerationException(
+          '$at, `errors`, `${error.status}`: the server keeps the status of '
+          'the answer of an `async` route and not its body, so the refusal '
+          'has no `body`. Write only its name: `${error.status}: '
+          '${error.name}`.',
+          span: error.span,
+        );
+      }
+      if (isAsync && error.status == 500) {
+        throw GenerationException(
+          '$at, `errors`, `500`: an `async` run that ends with 500 cannot be '
+          'told from one that threw. Answer with another status, such as '
+          '503.',
+          span: error.span,
+        );
+      }
       if (!names.add(error.name)) {
         throw GenerationException(
           '$at: two statuses are named `${error.name}`. One status, one '
@@ -1079,6 +1108,14 @@ class RouteSpec {
 
   /// Whether the route only starts the function and returns at once.
   final bool isAsync;
+
+  /// Whether the client tells how a run of the route has ended: it is
+  /// [isAsync] and names its refusals.
+  bool get hasOutcome => isAsync && errors.isNotEmpty;
+
+  /// The method of the client that reads how a run has ended, when
+  /// [hasOutcome].
+  String get outcomeMethod => 'get${pascal(name)}Outcome';
 
   /// Whether the route takes its body as it comes (`input: raw`): the
   /// client sends a string with its `content-type`, the function reads

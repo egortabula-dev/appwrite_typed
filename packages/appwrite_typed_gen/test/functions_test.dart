@@ -210,6 +210,39 @@ void main() {
       expect(family, isNot(contains('CountViewDidNotFinish')));
     });
 
+    test('an async route with errors tells how a run has ended', () {
+      final files = _generate(r'''
+  reports:
+    routes:
+      countView:
+        method: PUT
+        path: /views/$id
+        async: true
+        errors: {404: NoReport}
+''');
+
+      final client = _squashed(files['lib/src/reports_function_client.dart']!);
+      expect(
+        client,
+        contains(
+          'TaskEither<GetExecutionException,CountViewOutcome>'
+          'getCountViewOutcome({requiredExecutionIdexecutionId,})',
+        ),
+      );
+      final family = files['lib/src/exceptions/count_view_exception.dart']!;
+      // The refusals of a run are not those of its start.
+      expect(family, isNot(contains('class CountViewNoReport')));
+      expect(family, contains('final class CountViewOutcomeNoReport'));
+      expect(family, contains('implements NotFoundFailure'));
+      expect(family, contains('final class CountViewOutcomeDidNotFinish'));
+      expect(family, contains('final class CountViewOutcomeUnknownStatus'));
+      expect(
+        family,
+        contains(r"isPathOfRoute(execution.path, r'/views/$id')"),
+      );
+      expect(family, contains("method.value == 'PUT'"));
+    });
+
     test('every client reads the executions of its function', () {
       final client = _squashed(
         _generate('''
@@ -687,7 +720,34 @@ packages:
       );
     });
 
-    test('when an async route has output or errors', () {
+    for (final (what, routes, message) in [
+      (
+        'a refusal of an async route has a body',
+        'countView: {async: true, '
+            'errors: {404: {name: No, body: {list: int}}}}',
+        'the refusal has no `body`',
+      ),
+      (
+        'an async route names 500',
+        'countView: {async: true, errors: {500: Broken}}',
+        'cannot be told from one that threw',
+      ),
+      (
+        'a route takes the name of the outcome of another',
+        'countView: {async: true, errors: {404: No}}\n'
+            '      getCountViewOutcome: {path: /outcome}',
+        'which is a route too',
+      ),
+    ]) {
+      test('when $what', () {
+        expect(
+          () => _generate('  reports:\n    routes:\n      $routes\n'),
+          _fails(message),
+        );
+      });
+    }
+
+    test('when an async route has output', () {
       expect(
         () => _generate('''
   reports:

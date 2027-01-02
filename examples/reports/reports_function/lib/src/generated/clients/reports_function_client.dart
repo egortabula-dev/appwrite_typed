@@ -187,6 +187,34 @@ class ReportsFunctionClient {
         ),
       );
 
+  /// Reads how the run [executionId] of [countView] has ended: whether it goes
+  /// on, has succeeded, or was refused. An execution of another route is
+  /// [GetExecutionNotFound].
+  ///
+  /// For an execution read already, of a list or of an event, use
+  /// [CountViewOutcomeException.outcomeOf].
+  TaskEither<GetExecutionException, CountViewOutcome> getCountViewOutcome({
+    required ExecutionId executionId,
+  }) => _executions
+      .get(executionId)
+      .flatMap(
+        (execution) => TaskEither.fromOption(
+          CountViewOutcomeException.outcomeOf(execution),
+          GetExecutionNotFound.new,
+        ),
+      )
+      .timedOut(_timeout, GetExecutionTimedOut.new)
+      .observed(
+        _observer,
+        ClientCall(
+          client: 'ReportsFunctionClient',
+          method: 'getCountViewOutcome',
+          targetKind: CallTargetKind.function,
+          target: 'reports',
+          itemId: Some(executionId.value),
+        ),
+      );
+
   /// Calls `GET /reports/$reportId/views` of the function `reports` and waits
   /// for its answer.
   TaskEither<GetViewsException, ViewCount> getViews({
