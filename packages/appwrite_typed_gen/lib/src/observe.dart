@@ -148,6 +148,15 @@ class _Edits extends RecursiveAstVisitor<void> {
   /// Whether the client being visited reads anything.
   var _hasReads = false;
 
+  /// Whether a call of the client being visited takes the time limit of the
+  /// client. Files that are only sent take a limit of their own, and streams
+  /// take none.
+  var _usesTimeout = false;
+
+  /// The constructors of the client being visited. They are written after
+  /// its methods, because what these use decides on the fields.
+  final _constructors = <ConstructorDeclaration>[];
+
   /// The Dart of the `ClientCall` of the method being visited.
   String? _call;
 
@@ -170,14 +179,23 @@ class _Edits extends RecursiveAstVisitor<void> {
     _hasReads = _clients[name]!.reads.any(
       (family) => RegExp('Either<\\s*${family}Exception\\b').hasMatch(code),
     );
+    _usesTimeout = RegExp(r'\b_timeout\b').hasMatch(code);
+    _constructors.clear();
     super.visitClassDeclaration(node);
+    if (!_wired.contains(name)) {
+      for (final constructor in _constructors) {
+        _writeConstructor(constructor, name);
+      }
+    }
     _client = null;
   }
 
   @override
   void visitConstructorDeclaration(ConstructorDeclaration node) {
-    final client = _client;
-    if (client == null || _wired.contains(client)) return;
+    if (_client != null) _constructors.add(node);
+  }
+
+  void _writeConstructor(ConstructorDeclaration node, String client) {
     final close = node.parameters.rightDelimiter;
     if (close == null) {
       throw GenerationException(
@@ -202,7 +220,13 @@ class _Edits extends RecursiveAstVisitor<void> {
       text: [
         if (close.previous!.lexeme != ',') ',',
         for (final (type, name, value) in parameters)
-          if (_publicNamed)
+          // The parameter stays when no call takes the limit: the client is
+          // built like any other, and an operation added later uses it.
+          if (name == 'timeout' && !_usesTimeout)
+            '\n// No call of this client takes it.\n'
+                '// ignore: avoid_unused_constructor_parameters\n'
+                'Option<$type> $name = $value,\n'
+          else if (_publicNamed)
             ' Option<$type> $name = $value,'
           else
             ' this._$name = $value,',
@@ -217,7 +241,10 @@ class _Edits extends RecursiveAstVisitor<void> {
         length: 0,
         text: [
           if (initializers.isEmpty) ' : ' else ', ',
-          [for (final (_, name, _) in parameters) '_$name = $name'].join(', '),
+          [
+            for (final (_, name, _) in parameters)
+              if (name != 'timeout' || _usesTimeout) '_$name = $name',
+          ].join(', '),
         ].join(),
       ));
     }
@@ -228,8 +255,16 @@ class _Edits extends RecursiveAstVisitor<void> {
         length: 0,
         text: [
           _observerField,
-          _timeoutField,
-          if (hasTransfers) _transferTimeoutField,
+          if (_usesTimeout) _timeoutField,
+          if (hasTransfers)
+            _usesTimeout
+                ? _transferTimeoutField
+                : _transferTimeoutField.replaceFirst(
+                    'The same for the calls that send or fetch the content '
+                        'of a file.',
+                    'How long a call that sends or fetches the content of a '
+                        'file waits.',
+                  ),
           if (_hasReads) _retryField,
         ].join(),
       ));
@@ -329,6 +364,7 @@ class _Edits extends RecursiveAstVisitor<void> {
     final limit = target.transfers.contains(method)
         ? '_transferTimeout'
         : '_timeout';
+    if (limit == '_timeout') _usesTimeout = true;
     return [
       if (target.reads.contains(family)) _repeat(limit, call),
       '.timedOut($limit, ${family}TimedOut.new,)',
