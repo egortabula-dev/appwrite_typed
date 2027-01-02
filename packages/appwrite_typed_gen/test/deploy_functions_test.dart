@@ -32,6 +32,9 @@ class _FakeServer implements FunctionServer {
   final calls = <String>[];
   List<String> statuses = ['building', 'ready'];
   String? entrypoint;
+  String? runtimeOfBuild;
+  bool refusesActivation = false;
+  Set<String>? shared = {};
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -87,8 +90,11 @@ class _FakeServer implements FunctionServer {
     Uint8List code, {
     required String entrypoint,
     String? commands,
+    bool activate = true,
   }) async {
     calls.add('upload');
+    expect(activate, isFalse);
+    runtimeOfBuild = existing!['runtime'] as String;
     this.entrypoint = entrypoint;
     this.commands = commands;
     _polls = 0;
@@ -102,9 +108,21 @@ class _FakeServer implements FunctionServer {
   ) async {
     final status = statuses[_polls.clamp(0, statuses.length - 1)];
     _polls++;
-    if (status == 'ready') existing!['deploymentId'] = deploymentId;
     return {'status': status, 'buildLogs': 'error: lib/main.dart:1'};
   }
+
+  @override
+  Future<void> activateDeployment(
+    String functionId,
+    String deploymentId,
+  ) async {
+    calls.add('activate');
+    if (refusesActivation) throw const GenerationException('no');
+    existing!['deploymentId'] = deploymentId;
+  }
+
+  @override
+  Future<Set<String>?> projectVariables() async => shared;
 }
 
 void main() {
@@ -310,6 +328,7 @@ functions:
         'change $versionVariable',
         'change REPORTS_REGION',
         'upload',
+        'activate',
         'change $versionVariable',
       ]);
     });
@@ -377,8 +396,8 @@ functions:
       ]);
     });
 
-    test('refuses a run without a required value before it asks the '
-        'server', () async {
+    test('refuses a run when neither it nor the server has a required '
+        'value', () async {
       await expectLater(
         plan(_function(), values: const {}),
         throwsA(
@@ -390,6 +409,50 @@ functions:
         ),
       );
       expect(server.calls, isEmpty);
+    });
+
+    for (final (what, hold) in [
+      (
+        'the function',
+        (_FakeServer server) => server.stored['REPORTS_REGION'] = (
+          id: 'v',
+          value: 'eu',
+          secret: false,
+        ),
+      ),
+      (
+        'the project',
+        (_FakeServer server) => server.shared = {'REPORTS_REGION'},
+      ),
+    ]) {
+      test('leaves a required variable as it is when $what has it', () async {
+        // Arrange
+        await deploy(_function());
+        server.stored.remove('REPORTS_REGION');
+        hold(server);
+        server.calls.clear();
+
+        // Act
+        final plan_ = await plan(_function(), values: const {});
+
+        // Assert
+        expect(plan_.lines, isEmpty);
+        expect(plan_.variables, isEmpty);
+      });
+    }
+
+    test('says that it could not read the variables of the project', () async {
+      server.shared = null;
+      await expectLater(
+        plan(_function(), values: const {}),
+        throwsA(
+          isA<GenerationException>().having(
+            (error) => error.message,
+            'message',
+            allOf(contains('needs REPORTS_REGION'), contains('project.read')),
+          ),
+        ),
+      );
     });
 
     test('tells, when values are not required, which one is not set', () async {
@@ -440,6 +503,95 @@ functions:
       expect(server.stored[versionVariable]?.value, pendingVersion);
       server.statuses = ['ready'];
       expect((await plan(_function())).redeploys, isTrue);
+    });
+
+    group('that runs already', () {
+      final changed = _function('''
+    deploy: {runtime: dart-3.8, scopes: [users.read], timeout: 30}
+''');
+      const values = {'REPORTS_REGION': 'us'};
+
+      setUp(() async {
+        await deploy(_function());
+        server.calls.clear();
+      });
+
+      test('gets its settings after the build, right before the new code '
+          'runs', () async {
+        // Act
+        await deploy(changed, values: values);
+
+        // Assert
+        expect(server.runtimeOfBuild, 'dart-3.8');
+        expect(
+          [for (final call in server.calls) call.split(' ').first],
+          [
+            'change',
+            'update',
+            'change',
+            'upload',
+            'update',
+            'activate',
+            'change',
+          ],
+        );
+        expect(server.existing!['scopes'], ['users.read']);
+        expect(server.existing!['deploymentId'], 'd2');
+      });
+
+      test('keeps its settings and plain variables when the build '
+          'fails', () async {
+        // Arrange
+        final before = {...server.existing!};
+        server.statuses = ['failed'];
+
+        // Act
+        await expectLater(
+          deploy(changed, values: values),
+          throwsA(isA<GenerationException>()),
+        );
+
+        // Assert
+        expect(server.existing, before);
+        expect(server.stored['REPORTS_REGION']?.value, 'eu');
+        server.statuses = ['ready'];
+        expect((await plan(changed, values: values)).lines, hasLength(5));
+      });
+
+      test('gets its settings back when the new code cannot be made '
+          'active', () async {
+        // Arrange
+        final before = {...server.existing!};
+        server.refusesActivation = true;
+
+        // Act
+        await expectLater(
+          deploy(changed),
+          throwsA(isA<GenerationException>()),
+        );
+
+        // Assert
+        expect(server.existing, before);
+      });
+
+      test('says which secret keeps its new value when the build '
+          'fails', () async {
+        // Arrange
+        await deploy(_function(), values: {...values, 'REPORTS_PASSWORD': 'a'});
+        server.statuses = ['failed'];
+
+        // Act & Assert
+        await expectLater(
+          deploy(_function(), values: {...values, 'REPORTS_PASSWORD': 'b'}),
+          throwsA(
+            isA<GenerationException>().having(
+              (error) => error.message,
+              'message',
+              contains('The secret variable REPORTS_PASSWORD keeps'),
+            ),
+          ),
+        );
+      });
     });
 
     test('gives the database of the environment to a function with '

@@ -167,8 +167,9 @@ Map<String, dynamic> functionSettings(
 /// against [server]: what would change, and nothing is written.
 ///
 /// [values] are the values of the variables of `env` the run has. A
-/// variable without one stays as it is on the server; with
-/// [requireValues], a required one is an error instead. [database] is the
+/// variable without one stays as it is on the server. A required one that
+/// neither the function nor the project has there is an error with
+/// [requireValues], and a line of the plan without it. [database] is the
 /// id of the database of the environment, which a function with `uses`
 /// reads its tables from. [force] uploads the code even when it did not
 /// change.
@@ -217,14 +218,6 @@ Future<FunctionPlan> planFunction(
     }
     wanted.add((key: databaseVariable, value: database, secret: false));
   }
-  if (requireValues && missing.isNotEmpty) {
-    throw GenerationException(
-      '$at needs ${missing.join(', ')}, and the run has no value for '
-      '${missing.length == 1 ? 'it' : 'them'}. Give '
-      '${missing.length == 1 ? 'it' : 'them'} in the environment of the '
-      'process or in a file of `--env-file`.',
-    );
-  }
   final files = bundleFunction(directory, function: id);
   final version = bundleVersion(files, [
     deploy.runtime,
@@ -236,6 +229,25 @@ Future<FunctionPlan> planFunction(
   final stored = existing == null
       ? const <String, FunctionVariable>{}
       : await server.variables(id);
+  missing.removeWhere(stored.containsKey);
+  // Asked only when it matters: the key may not be allowed to read them.
+  final shared = missing.isEmpty
+      ? const <String>{}
+      : await server.projectVariables();
+  if (shared != null) missing.removeWhere(shared.contains);
+  final unread = shared == null
+      ? ' (the variables of the project may have '
+            '${missing.length == 1 ? 'it' : 'them'}: the API key needs the '
+            'project.read scope to tell)'
+      : '';
+  if (requireValues && missing.isNotEmpty) {
+    final it = missing.length == 1 ? 'it' : 'them';
+    throw GenerationException(
+      '$at needs ${missing.join(', ')}, and neither the run nor the server '
+      'has a value for $it$unread. Give $it in the environment of the '
+      'process or in a file of `--env-file`.',
+    );
+  }
   final lines = <String>[];
   var changesSettings = false;
   if (existing == null) {
@@ -254,10 +266,8 @@ Future<FunctionPlan> planFunction(
       lines.add('function $id: $key ${_shown(have)} → ${_shown(want)}');
     }
   }
-  for (final variable in function.env) {
-    if (!variable.isRequired || stored.containsKey(variable.key)) continue;
-    if (wanted.any((it) => it.key == variable.key)) continue;
-    lines.add('function $id: variable ${variable.key} is not set');
+  for (final key in missing) {
+    lines.add('function $id: variable $key is not set$unread');
   }
   final (:salt, :prints) = _readSecrets(stored[secretsVariable]?.value);
   final newPrints = {...prints};
@@ -322,6 +332,13 @@ Future<FunctionPlan> planFunction(
 /// Makes [plan] so on [server]: creates or updates the function, sets its
 /// variables, and uploads the code and waits until it is built and active.
 ///
+/// A function that already runs keeps its settings until the new code is
+/// built: they are changed right before that code is made active, so the old
+/// code never runs for long with the scopes and events of the new one. What
+/// the build itself needs is set before it: the variables, the runtime and
+/// the specification of the build. When the deployment fails, the settings
+/// and the variables whose former value is known are put back.
+///
 /// Returns what was done, one line per step. Fails with the log of the
 /// build when the server could not build the code.
 Future<List<String>> applyFunctionPlan(
@@ -334,12 +351,16 @@ Future<List<String>> applyFunctionPlan(
   if (plan.isUpToDate) return ['function $id: up to date'];
   final done = <String>[];
   final existing = plan.existing;
+  final runs = '${existing?['deploymentId'] ?? ''}'.isNotEmpty;
+  // The settings wait for the build only where there is code they would
+  // change under.
+  final waits = plan.changesSettings && plan.redeploys && runs;
   if (existing == null) {
     await server.createFunction({'functionId': id, ...plan.settings});
     done.add('Created the function $id');
-  } else if (plan.changesSettings) {
+  } else if (plan.changesSettings && !waits) {
     await server.updateFunction(id, {
-      for (final key in _keptSettings) key: ?existing[key],
+      ..._kept(existing, _keptSettings),
       ...plan.settings,
     });
     done.add('Updated the settings of the function $id');
@@ -362,30 +383,92 @@ Future<List<String>> applyFunctionPlan(
   // A build that fails leaves the version so, and the next run deploys
   // again.
   await set(versionVariable, pendingVersion);
-  for (final variable in plan.variables) {
-    await set(variable.key, variable.value, secret: variable.secret);
-    done.add('Set the variable ${variable.key}');
-  }
-  if (plan.secrets case final secrets?) await set(secretsVariable, secrets);
-  final deploymentId = await server.createDeployment(
-    id,
-    tarGz(plan.files),
-    entrypoint: FunctionDeploySpec.entrypoint,
-    commands: plan.function.deploy!.commands,
-  );
-  final deadline = DateTime.now().add(timeout);
-  void checkTime(String what) {
-    if (DateTime.now().isAfter(deadline)) {
-      throw GenerationException(
-        'Function `$id`: $what after ${timeout.inMinutes} minutes.',
-      );
+  final former = {
+    if (existing != null)
+      ..._kept(existing, [..._keptSettings, ...plan.settings.keys]),
+  };
+  var settingsChanged = false;
+  final variablesChanged = <WantedVariable>[];
+  String? deploymentId;
+  try {
+    final forBuild = {
+      for (final key in _buildSettings)
+        if (plan.settings[key] case final want? when want != former[key])
+          key: want,
+    };
+    if (waits && forBuild.isNotEmpty) {
+      settingsChanged = true;
+      await server.updateFunction(id, {...former, ...forBuild});
     }
+    for (final variable in plan.variables) {
+      variablesChanged.add(variable);
+      await set(variable.key, variable.value, secret: variable.secret);
+      done.add('Set the variable ${variable.key}');
+    }
+    if (plan.secrets case final secrets?) await set(secretsVariable, secrets);
+    final deadline = DateTime.now().add(timeout);
+    deploymentId = await server.createDeployment(
+      id,
+      tarGz(plan.files),
+      entrypoint: FunctionDeploySpec.entrypoint,
+      commands: plan.function.deploy!.commands,
+      activate: false,
+    );
+    await _untilBuilt(id, deploymentId, server, poll, deadline);
+    if (waits) {
+      settingsChanged = true;
+      await server.updateFunction(id, {
+        ..._kept(existing!, _keptSettings),
+        ...plan.settings,
+      });
+      done.add('Updated the settings of the function $id');
+    }
+    await server.activateDeployment(id, deploymentId);
+  } on Object catch (error, stackTrace) {
+    final left = await _putBack(
+      id,
+      server,
+      settings: runs && settingsChanged ? former : null,
+      variables: [
+        if (runs)
+          for (final variable in variablesChanged)
+            if (plan.storedVariables[variable.key] case final was?)
+              (key: variable.key, was: was, secret: variable.secret),
+      ],
+      deploymentId: deploymentId,
+    );
+    if (error is! GenerationException || left.isEmpty) rethrow;
+    Error.throwWithStackTrace(
+      GenerationException('${error.message}\n${left.join('\n')}'),
+      stackTrace,
+    );
   }
+  await set(versionVariable, '${plan.version}:$deploymentId');
+  return done..add('Deployed the code ${plan.version} of $id');
+}
 
+/// The settings a build is made with, which the server reads from the
+/// function and not from the deployment.
+const _buildSettings = ['runtime', 'buildSpecification'];
+
+/// The [keys] of [function] that have a value, as an update sends them.
+Map<String, dynamic> _kept(
+  Map<String, dynamic> function,
+  Iterable<String> keys,
+) => {for (final key in keys) key: ?function[key]};
+
+/// Waits until the deployment [deploymentId] of [id] is built.
+Future<void> _untilBuilt(
+  String id,
+  String deploymentId,
+  FunctionServer server,
+  Duration poll,
+  DateTime deadline,
+) async {
   while (true) {
     final deployment = await server.deployment(id, deploymentId);
     final status = '${deployment['status']}';
-    if (status == 'ready') break;
+    if (status == 'ready') return;
     if (status == 'failed' || status == 'canceled') {
       throw GenerationException(
         'Function `$id`: the server could not build the code '
@@ -393,15 +476,52 @@ Future<List<String>> applyFunctionPlan(
         '${deployment['buildLogs'] ?? deployment['logs'] ?? ''}',
       );
     }
-    checkTime('the code is still being built: its status is $status');
+    if (DateTime.now().isAfter(deadline)) {
+      throw GenerationException(
+        'Function `$id`: the code is still being built, its status is '
+        '$status. The deployment $deploymentId is not made active.',
+      );
+    }
     await Future<void>.delayed(poll);
   }
-  while ('${(await server.function(id))?['deploymentId']}' != deploymentId) {
-    checkTime('the deployment $deploymentId is built and still not active');
-    await Future<void>.delayed(poll);
+}
+
+/// Gives the function [id] back the [settings] and the [variables] it had
+/// before a deployment that failed, and returns what stays changed.
+Future<List<String>> _putBack(
+  String id,
+  FunctionServer server, {
+  required Map<String, dynamic>? settings,
+  required List<({String key, FunctionVariable was, bool secret})> variables,
+  required String? deploymentId,
+}) async {
+  if (settings == null && variables.isEmpty) return const [];
+  final left = <String>[];
+  try {
+    // An activation whose answer was lost: the new code runs already, and
+    // the former settings are not its own.
+    if (deploymentId != null &&
+        (await server.function(id))?['deploymentId'] == deploymentId) {
+      return const [];
+    }
+    if (settings != null) await server.updateFunction(id, settings);
+  } on GenerationException catch (error) {
+    final what = 'The former settings of the function `$id`';
+    return ['$what could not be put back: ${error.message}'];
   }
-  await set(versionVariable, '${plan.version}:$deploymentId');
-  return done..add('Deployed the code ${plan.version} of $id');
+  for (final (:key, :was, :secret) in variables) {
+    // The server gives back no value of a secret.
+    if (was.secret || secret) {
+      left.add('The secret variable $key keeps its new value.');
+      continue;
+    }
+    try {
+      await server.setVariable(id, key, was.value, variableId: was.id);
+    } on GenerationException catch (error) {
+      left.add('The variable $key keeps its new value: ${error.message}');
+    }
+  }
+  return left;
 }
 
 /// [value] as a line of the plan shows it.

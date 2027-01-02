@@ -80,6 +80,7 @@ class _FakeServer implements FunctionServer {
     Uint8List code, {
     required String entrypoint,
     String? commands,
+    bool activate = true,
   }) async {
     calls.add('upload');
     uploaded = code;
