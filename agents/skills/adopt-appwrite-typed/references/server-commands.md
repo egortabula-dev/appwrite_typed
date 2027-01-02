@@ -284,7 +284,8 @@ Rules:
 - Run `pull` again whenever a table or bucket is added to the spec: a table
   missing from the snapshot stops `generate`
   (``Table `productz` is in the spec but not in the schema snapshot. Pull the schema again.``
-  *(seen, with a misspelt table id)*).
+  *(seen, with a misspelt table id)*). Only what the `schema` of the spec
+  describes is generated without it, with a warning.
 
 ## check
 

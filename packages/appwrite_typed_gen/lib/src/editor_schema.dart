@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:appwrite_typed_gen/src/column_shape.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/pending.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -64,9 +65,12 @@ String baseSpecSchema() {
 /// it, and the server not yet. Neither is a struct or an environment, which
 /// were perhaps written a moment ago. A column a known table does not have
 /// is one, as it is for `generate`.
+///
+/// What the packages name and only the `schema` has is known as the schema
+/// describes it: that is what they are generated from.
 String editorSchemaOf(ProjectSpec spec, Snapshot? snapshot) {
   final schema = jsonDecode(baseSpecSchema()) as _Json;
-  _Hints(schema, spec, snapshot).add();
+  _Hints(schema, spec, withPending(spec, snapshot)).add();
   return '${jsonEncode({
     r'$schema': schema.remove(r'$schema'),
     r'$comment': 'Written by awgen for the editor. Do not edit.',
@@ -75,17 +79,15 @@ String editorSchemaOf(ProjectSpec spec, Snapshot? snapshot) {
 }
 
 final class _Hints {
-  _Hints(this.root, this.spec, Snapshot? snapshot)
+  _Hints(this.root, this.spec, Snapshot snapshot)
     : defs = root[r'$defs']! as _Json,
       tables = {
-        for (final table in snapshot?.tables ?? const <TableSchema>[])
-          table.id: table,
+        for (final table in snapshot.tables) table.id: table,
       },
       buckets = [
-        for (final bucket in snapshot?.buckets ?? const <BucketSchema>[])
-          bucket.id,
+        for (final bucket in snapshot.buckets) bucket.id,
       ],
-      vectors = snapshot?.vectors ?? const [];
+      vectors = snapshot.vectors;
 
   final _Json root;
   final _Json defs;
@@ -103,7 +105,8 @@ final class _Hints {
       struct.name,
   ];
 
-  /// The tables and buckets the schema has and the snapshot does not.
+  /// The tables and buckets the schema has and neither the snapshot nor a
+  /// package does.
   late final List<String> comingTables = [
     for (final table in spec.schema?.tables ?? const <DeclaredTable>[])
       if (!tables.containsKey(table.id)) table.id,

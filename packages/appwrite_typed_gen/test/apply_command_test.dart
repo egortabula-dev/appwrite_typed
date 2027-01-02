@@ -41,6 +41,9 @@ final class _Server {
   /// The columns some row has no value in.
   Set<String> emptyIn = {};
 
+  /// The first parts of the paths the key may not ask for.
+  Set<String> forbidden = {};
+
   /// What was asked to be written: the method, the end of the path and the
   /// body.
   final writes = <String>[];
@@ -181,6 +184,24 @@ final class _Server {
   (int, Object?) _reply(String method, List<String> path, _Json body) {
     const noTable = (404, {'message': 'no', 'type': 'table_not_found'});
     switch ((method, path)) {
+      case (_, [final first, ...]) when forbidden.contains(first):
+        return (
+          401,
+          {'message': 'no scope', 'type': 'general_unauthorized_scope'},
+        );
+      case ('GET', ['functions', 'runtimes']):
+        return (
+          200,
+          {
+            'runtimes': [
+              {r'$id': 'dart-3.11'},
+            ],
+          },
+        );
+      case ('GET', ['functions', _]):
+        return (404, {'message': 'no', 'type': 'function_not_found'});
+      case ('GET', ['functions']):
+        return (200, {'functions': <Object>[]});
       case (_, ['vectorsdb', ...final rest]):
         return _vectors(method, rest, body);
       case (_, ['health', 'version']):
@@ -254,6 +275,19 @@ final class _Server {
       ):
         final column = _column(route, body);
         columnsOf(id).add(column);
+        if (body case {
+          'twoWay': true,
+          'twoWayKey': final String other,
+          'relatedTableId': final String related,
+        }) {
+          columnsOf(related).add({
+            ...column,
+            'key': other,
+            'relatedTable': id,
+            'twoWayKey': body['key'],
+            'side': 'child',
+          });
+        }
         return (202, column);
       case (
         'PATCH',
@@ -667,33 +701,6 @@ Take it into the schema? [y/N]
         expect('$err', contains('has `extra` already'));
       });
 
-      test(
-        'generate and pull name apply for a table not applied yet',
-        () async {
-          writeSpec('''
-$package
-tables: {notes: {}, reactions: {}}
-schema:
-$schema    reactions:
-      columns: {kind: varchar(20)}
-''');
-          expect(await awgen(['generate', '--no-build']), 2);
-          expect(
-            '$err',
-            allOf(
-              contains(
-                'the table `reactions` is in the `schema` of the spec and not '
-                'in the schema snapshot',
-              ),
-              contains('Run `awgen apply`, then `awgen generate`.'),
-              isNot(contains('Pull the schema again')),
-            ),
-          );
-          expect(await awgen(['pull']), 2);
-          expect('$err', contains('`awgen apply` makes it.'));
-        },
-      );
-
       test('what a table not applied yet has is never taken away', () async {
         const reactions = '''
     reactions:
@@ -729,6 +736,232 @@ $schema    reactions:
           );
         }
       });
+    });
+  });
+
+  group('what only the schema has', () {
+    const old = '''
+  tables:
+    notes:
+      columns:
+        title: varchar(64)
+''';
+    const added = '''
+    reactions:
+      columns:
+        kind: {type: enum, values: [like, heart]}
+        code: varchar(20)
+        weight: {type: integer?, min: 0, max: 5, default: 1}
+        note: {relation: notes, kind: manyToOne, twoWay: reactions}
+  buckets:
+    stickers: {maximumFileSize: 2MB, allowedFileExtensions: [png]}
+  vectors:
+    search:
+      collections:
+        hints: {dimension: 3}
+''';
+    const packages = '''
+structs: {Hint: {text: string}}
+packages:
+  notes_client:
+    directory: notes_client
+    tables: {notes: {}}
+  notes_server:
+    directory: notes_server
+    target: server
+    tables:
+      notes: {}
+      reactions:
+        queries:
+          byCode: {by: code}
+          light: {where: [weight < 3], orderBy: [weight]}
+    buckets: {stickers: {operations: [upload]}}
+    vectors: {hints: {database: search, metadata: Hint}}
+    functions:
+      react:
+        package: {directory: react_function}
+        deploy: false
+        uses:
+          tables: {reactions: [get], notes: [get]}
+          buckets: {stickers: {operations: [upload]}}
+        routes:
+          react: {method: POST, path: /}
+''';
+
+    setUp(() async {
+      writeSpec('''
+$package
+tables: {notes: {}}
+schema:
+$old''');
+      expect(await awgen(['apply', '--yes']), 0, reason: '$err');
+      server.writes.clear();
+      writeSpec(
+        '${packages.replaceFirst('''
+    tables: {notes: {}}
+''', '''
+    tables: {notes: {}, reactions: {client: false}}
+''')}schema:\n$old$added',
+      );
+    });
+
+    Map<String, String> generated() => {
+      for (final item in directory.listSync(recursive: true))
+        if (item is File && p.extension(item.path) == '.dart')
+          p.relative(item.path, from: directory.path): item.readAsStringSync(),
+    };
+
+    test('is generated from it, and the same code once it is made', () async {
+      expect(await awgen(['generate', '--no-build']), 0, reason: '$err');
+      expect(
+        '$err',
+        startsWith(
+          'Warning: not in the schema snapshot, so taken from the `schema` of '
+          'the spec: the table `reactions`, the bucket `stickers`, the vector '
+          'collection `search/hints`. ',
+        ),
+      );
+      // The indexes its queries need are made with it.
+      expect('$err', isNot(contains('index')));
+      final before = generated();
+      expect(before.keys, contains(startsWith('react_function')));
+      expect(
+        before.values,
+        contains(contains('maximumFileSize = 2000000')),
+      );
+      expect(await awgen(['generate', '--check']), 0, reason: '$err$out');
+
+      expect(
+        await awgen(['apply', '--yes', '--allow-breaking']),
+        0,
+        reason: '$err',
+      );
+      expect(
+        file('schema.snapshot.json').readAsStringSync(),
+        allOf(contains('reactions'), contains('stickers'), contains('hints')),
+      );
+      expect(await awgen(['generate', '--check']), 0, reason: '$err$out');
+      expect('$err', isEmpty);
+      expect(generated(), before);
+    });
+
+    test('needs no snapshot when nothing else is named', () async {
+      file('schema.snapshot.json').deleteSync();
+      expect(await awgen(['generate', '--no-build']), 0, reason: '$err');
+      expect('$err', contains('the table `notes`, the table `reactions`'));
+      expect(await awgen(['check', '--breaking']), 1);
+      expect('$err', contains('  ! reactions: the table is not on the server'));
+      expect('$err', isNot(contains('! notes:')));
+    });
+
+    test('pull goes on without it, and not without what it had', () async {
+      expect(await awgen(['pull']), 1);
+      expect(
+        '$err',
+        contains(
+          'Warning: the server does not have the table `reactions`, the '
+          'bucket `stickers`, the vector collection `search/hints` yet.',
+        ),
+      );
+      expect('$out', contains('The snapshot is up to date'));
+
+      server.tables!.remove('notes');
+      final snapshot = file('schema.snapshot.json').readAsStringSync();
+      expect(await awgen(['pull']), 2);
+      expect(
+        '$err',
+        contains(
+          'the server does not have the table `notes`, which the spec names. '
+          'Nothing was written. The `schema` of the spec has it: `awgen '
+          'apply` makes it.',
+        ),
+      );
+      expect(file('schema.snapshot.json').readAsStringSync(), snapshot);
+    });
+
+    test('check says the code does not work with a server without it, or '
+        'with another one', () async {
+      expect(await awgen(['check', '--breaking']), 1);
+      expect(
+        '$err',
+        allOf(
+          contains('  ! reactions: the table is not on the server\n'),
+          contains('  ! bucket stickers: not on the server\n'),
+          contains('  ! vectors search/hints: not on the server\n'),
+        ),
+      );
+
+      // Made on the server, and the snapshot is not pulled yet.
+      final snapshot = file('schema.snapshot.json').readAsStringSync();
+      expect(await awgen(['apply', '--yes', '--allow-breaking']), 0);
+      file('schema.snapshot.json').writeAsStringSync(snapshot);
+      expect(await awgen(['check', '--breaking']), 0, reason: '$err');
+
+      server
+              .columnsOf('reactions')
+              .firstWhere(
+                (column) => column['key'] == 'code',
+              )['type'] =
+          'integer';
+      server.buckets['stickers']!['maximumFileSize'] = 1000;
+      expect(await awgen(['check', '--breaking']), 1);
+      expect(
+        '$err',
+        allOf(
+          contains('  ! reactions.code: type "varchar" → "integer"\n'),
+          contains('  ! bucket stickers: maximumFileSize 2000000 → 1000\n'),
+          isNot(contains('! reactions.kind')),
+        ),
+      );
+    });
+
+    test('deploy stops until the server has it', () async {
+      final spec = file('appwrite_typed.yaml');
+      spec.writeAsStringSync(
+        spec.readAsStringSync().replaceFirst('deploy: false', 'deploy: {}'),
+      );
+      expect(await awgen(['deploy']), 2);
+      expect(
+        '$err',
+        'The server does not have:\n'
+            '  the table `reactions`, used by `react`\n'
+            '  the bucket `stickers`, used by `react`\n'
+            'Run `awgen apply` first. Nothing was deployed.\n',
+      );
+      expect(server.writes, isEmpty);
+
+      // A key that may not look.
+      server.forbidden = {'storage', 'tablesdb'};
+      expect(await awgen(['deploy']), 2);
+      expect(
+        '$err',
+        contains(
+          'the key in APPWRITE_API_KEY has no tables.read and no '
+          'buckets.read scope. Nothing was deployed.',
+        ),
+      );
+      server.forbidden = {};
+
+      expect(await awgen(['apply', '--yes', '--allow-breaking']), 0);
+      // Goes on to the code, which is not generated here.
+      expect(await awgen(['deploy']), 2);
+      expect('$err', isNot(contains('does not have')));
+      server.forbidden = {'storage', 'tablesdb'};
+      expect(await awgen(['deploy']), 2);
+      expect(
+        '$err',
+        startsWith('Warning: not checked whether the server has what the'),
+      );
+    });
+
+    test('a query it cannot answer is still a mistake', () async {
+      final spec = file('appwrite_typed.yaml');
+      spec.writeAsStringSync(
+        spec.readAsStringSync().replaceFirst('by: code', 'by: cod'),
+      );
+      expect(await awgen(['generate', '--no-build']), 2);
+      expect('$err', contains('`cod`'));
+      expect('$err', isNot(contains('unique index')));
     });
   });
 

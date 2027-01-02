@@ -11,6 +11,7 @@ export 'src/generator.dart';
 export 'src/indexes.dart'
     show IndexNeed, MissingIndex, indexNeedsOf, missingIndexes;
 export 'src/key_scope.dart';
+export 'src/pending.dart' show notAppliedYet;
 export 'src/schema.dart';
 export 'src/server.dart';
 export 'src/spec.dart';

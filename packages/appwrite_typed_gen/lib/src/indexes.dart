@@ -114,26 +114,31 @@ final class MissingIndex {
 /// What the named queries and the aggregates of [spec] need of the indexes of
 /// [snapshot], whether it has them or not.
 ///
-/// Fails when a query does not fit the schema.
-List<IndexNeed> indexNeedsOf(Spec spec, Snapshot snapshot) {
-  final problems = Problems();
+/// Fails when a query does not fit the schema. With [problems] such a query
+/// is told to it instead, and the needs of the others are returned.
+List<IndexNeed> indexNeedsOf(
+  Spec spec,
+  Snapshot snapshot, {
+  Problems? problems,
+}) {
+  final found = problems ?? Problems();
   final needs = <IndexNeed>[];
   for (final table in resolve(spec, snapshot)) {
     if (!table.spec.hasClient) continue;
     for (final query in table.spec.queries) {
-      problems.guard(() {
+      found.guard(() {
         QueryIR(query, table);
         needs.addAll(needsOfQuery(query, table));
       });
     }
     for (final aggregate in table.spec.aggregates) {
-      problems.guard(() {
+      found.guard(() {
         AggregateIR(aggregate, table);
         needs.addAll(needsOfAggregate(aggregate, table));
       });
     }
   }
-  problems.throwIfAny();
+  if (problems == null) found.throwIfAny();
   return needs;
 }
 
