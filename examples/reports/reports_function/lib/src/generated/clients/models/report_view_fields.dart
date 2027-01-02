@@ -3,6 +3,7 @@
 // dart format off
 
 import 'package:appwrite_typed_server/appwrite_typed_server.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:reports_function/src/generated/clients/models/report_view_document.dart';
 import 'package:reports_function/src/generated/clients/models/report_view_id.dart';
 
@@ -21,4 +22,22 @@ abstract final class ReportViewFields {
 
   /// `report_id`
   static const reportId = StringColumn<ReportViewDocument>('report_id');
+
+  /// The column with the [key] the server knows it by, when it is a [C], such
+  /// as `StringColumn<ReportViewDocument>`. `None` when the table has no such
+  /// column, or it is of another kind.
+  ///
+  /// For a filter whose column comes from data. Name the column itself wherever
+  /// it is known.
+  static Option<C> byKey<C extends Object>(String key) => switch (_byKey[key]) {
+    final C column => Option.of(column),
+    _ => const Option.none(),
+  };
+
+  static const _byKey = <String, Object>{
+    r'$id': id,
+    r'$createdAt': createdAt,
+    r'$updatedAt': updatedAt,
+    'report_id': reportId,
+  };
 }

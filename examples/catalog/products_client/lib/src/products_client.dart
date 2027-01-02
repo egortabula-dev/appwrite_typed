@@ -204,6 +204,59 @@ class ProductsClient {
         ),
       );
 
+  /// Reads the products that have any of [values], however many there are:
+  /// a list longer than one filter takes is sent in parts.
+  ///
+  /// [filter] makes the filter of a part, such as `ProductFields.id.isIn`. It
+  /// must match a row with any of the values it is given: with `isNotIn` the
+  /// parts together would give every row. The filters in [where] hold for
+  /// each part.
+  ///
+  /// The requests go one after another, [pageSize] rows at a time, and the
+  /// time limit of the client is that of each. A row is in the answer once.
+  /// Rows that fail to decode are in [PartialList.failures]. The first
+  /// failure ends the reading. With no values nothing is sent.
+  TaskEither<GetProductsException, PartialList<ProductDocument>>
+  getProductsByValues<V>(
+    Iterable<V> values, {
+    required Filter<ProductDocument> Function(List<V> values) filter,
+    List<Filter<ProductDocument>> where = const [],
+    int pageSize = defaultPageSize,
+  }) =>
+      rowsByValues(
+        values,
+        filter: filter,
+        fetch: (part) =>
+            (cursor) =>
+                _getProducts(
+                      where: [part, ...where],
+                      limit: pageSize,
+                      cursorAfter: cursor.map(ProductId.new),
+                      countTotal: false,
+                    )
+                    .retried(
+                      _retry,
+                      _observer,
+                      const ClientCall(
+                        client: 'ProductsClient',
+                        method: 'getProductsByValues',
+                        targetKind: CallTargetKind.table,
+                        target: 'products',
+                      ),
+                      within: _timeout,
+                    )
+                    .timedOut(_timeout, GetProductsTimedOut.new),
+        idOf: (row) => row.id,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'ProductsClient',
+          method: 'getProductsByValues',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+        ),
+      );
+
   /// Reads a page of products: the request the list method and the named
   /// queries share.
   TaskEither<GetProductsException, PartialList<ProductDocument>> _getProducts({

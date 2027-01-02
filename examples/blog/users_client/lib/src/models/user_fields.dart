@@ -3,6 +3,7 @@
 // dart format off
 
 import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:users_client/src/models/user_document.dart';
 import 'package:users_client/src/models/user_gender.dart';
 import 'package:users_client/src/models/user_id.dart';
@@ -55,6 +56,34 @@ abstract final class UserFields {
 
   /// `inn_number`
   static const innNumber = NumColumn<UserDocument, int>('inn_number');
+
+  /// The column with the [key] the server knows it by, when it is a [C], such
+  /// as `StringColumn<UserDocument>`. `None` when the table has no such column,
+  /// or it is of another kind.
+  ///
+  /// For a filter whose column comes from data. Name the column itself wherever
+  /// it is known.
+  static Option<C> byKey<C extends Object>(String key) => switch (_byKey[key]) {
+    final C column => Option.of(column),
+    _ => const Option.none(),
+  };
+
+  static const _byKey = <String, Object>{
+    r'$id': id,
+    r'$createdAt': createdAt,
+    r'$updatedAt': updatedAt,
+    'gender': gender,
+    'name': name,
+    'email': email,
+    'phone_number': phoneNumber,
+    'bio': bio,
+    'age': age,
+    'social': social,
+    'job': job,
+    'has_kids': hasKids,
+    'height': height,
+    'inn_number': innNumber,
+  };
 
   static String _genderToValue(UserGender value) => value.value;
 }

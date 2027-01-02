@@ -3,6 +3,7 @@
 // dart format off
 
 import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:orders_client/src/models/customer_document.dart';
 import 'package:orders_client/src/models/order_document.dart';
 import 'package:orders_client/src/models/order_id.dart';
@@ -56,6 +57,33 @@ abstract final class OrderFields {
   static const customer = RelationColumn<OrderDocument, CustomerDocument>(
     'customer',
   );
+
+  /// The column with the [key] the server knows it by, when it is a [C], such
+  /// as `StringColumn<OrderDocument>`. `None` when the table has no such
+  /// column, or it is of another kind.
+  ///
+  /// For a filter whose column comes from data. Name the column itself wherever
+  /// it is known.
+  static Option<C> byKey<C extends Object>(String key) => switch (_byKey[key]) {
+    final C column => Option.of(column),
+    _ => const Option.none(),
+  };
+
+  static const _byKey = <String, Object>{
+    r'$id': id,
+    r'$createdAt': createdAt,
+    r'$updatedAt': updatedAt,
+    'number': number,
+    'total': total,
+    'itemsCount': itemsCount,
+    'status': status,
+    'isPaid': isPaid,
+    'services': services,
+    'tags': tags,
+    'comment': comment,
+    'deliverAt': deliverAt,
+    'customer': customer,
+  };
 
   static String _statusToValue(OrderStatus value) => value.value;
 }

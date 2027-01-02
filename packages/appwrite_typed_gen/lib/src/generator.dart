@@ -294,6 +294,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
           untimed: {
             for (final query in table.spec.queries)
               if (query.isAll) query.name,
+            table.byValuesMethod,
           },
           reads: {
             for (final operation in const [

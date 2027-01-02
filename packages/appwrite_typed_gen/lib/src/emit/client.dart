@@ -641,6 +641,38 @@ $listDoc
     maxPages: maxPages,
   );
 ''',
+    if (offersList && t.hasByValues)
+      '''
+  /// Reads the ${t.nouns} that have any of [values], however many there are:
+  /// a list longer than one filter takes is sent in parts.
+  ///
+  /// [filter] makes the filter of a part, such as `${t.fields}.id.isIn`. It
+  /// must match a row with any of the values it is given: with `isNotIn` the
+  /// parts together would give every row. The filters in [where] hold for
+  /// each part.
+  ///
+  /// The requests go one after another, [pageSize] rows at a time, and the
+  /// time limit of the client is that of each. A row is in the answer once.
+  /// Rows that fail to decode are in [PartialList.failures]. The first
+  /// failure ends the reading. With no values nothing is sent.
+  TaskEither<${list}Exception, PartialList<${t.document}>>
+  ${t.byValuesMethod}<V>(
+    Iterable<V> values, {
+    required Filter<${t.document}> Function(List<V> values) filter,
+    List<Filter<${t.document}>> where = const [],
+    int pageSize = defaultPageSize,
+  }) => rowsByValues(
+    values,
+    filter: filter,
+    fetch: (part) => (cursor) => $listMethod(
+      where: [part, ...where],
+      limit: pageSize,
+      cursorAfter: cursor.map(${t.idType}.new),
+      countTotal: false,
+    ).timedOut(_timeout, ${list}TimedOut.new),
+    idOf: (row) => row.id,
+  );
+''',
     if (hasList)
       '''
   /// Reads a page of ${t.nouns}: the request the list method and the named

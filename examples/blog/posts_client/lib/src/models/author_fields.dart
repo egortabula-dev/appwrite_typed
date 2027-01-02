@@ -3,6 +3,7 @@
 // dart format off
 
 import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/author_document.dart';
 import 'package:posts_client/src/models/author_gender.dart';
 import 'package:posts_client/src/models/author_id.dart';
@@ -55,6 +56,34 @@ abstract final class AuthorFields {
 
   /// `inn_number`
   static const innNumber = NumColumn<AuthorDocument, int>('inn_number');
+
+  /// The column with the [key] the server knows it by, when it is a [C], such
+  /// as `StringColumn<AuthorDocument>`. `None` when the table has no such
+  /// column, or it is of another kind.
+  ///
+  /// For a filter whose column comes from data. Name the column itself wherever
+  /// it is known.
+  static Option<C> byKey<C extends Object>(String key) => switch (_byKey[key]) {
+    final C column => Option.of(column),
+    _ => const Option.none(),
+  };
+
+  static const _byKey = <String, Object>{
+    r'$id': id,
+    r'$createdAt': createdAt,
+    r'$updatedAt': updatedAt,
+    'gender': gender,
+    'name': name,
+    'email': email,
+    'phone_number': phoneNumber,
+    'bio': bio,
+    'age': age,
+    'social': social,
+    'job': job,
+    'has_kids': hasKids,
+    'height': height,
+    'inn_number': innNumber,
+  };
 
   static String _genderToValue(AuthorGender value) => value.value;
 }

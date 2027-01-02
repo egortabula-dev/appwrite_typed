@@ -505,6 +505,11 @@ String emitFields(TableIR table, String package) {
       if (column.bucket case final bucket?) _model(package, bucket.idFile),
   }..remove(self);
   final row = table.rowType;
+  // A column named so keeps its name.
+  final hasByKey = table.columns.every(
+    (column) => column.name != 'byKey' && column.name != '_byKey',
+  );
+  if (hasByKey) uris.add(_fpdart);
   return '''
 ${imports(uris)}
 
@@ -523,9 +528,34 @@ abstract final class ${table.fields} {
 
   ${table.columns.map((c) => '/// `${c.key}`\nstatic const ${c.name} = ${_columnRef(c)};').join('\n\n')}
 
+  ${hasByKey ? _byKey(table) : ''}
+
   ${table.enums.where((c) => !c.isArray).map((c) => 'static String _${c.name}ToValue(${c.enumName} value) => value.value;').join('\n\n')}
 }
 ''';
+}
+
+/// The lookup of a column of [table] by its key.
+String _byKey(TableIR table) {
+  final text = table.columns
+      .where((column) => _columnRef(column).startsWith('StringColumn<'))
+      .firstOrNull;
+  final example = text == null
+      ? '`DateTimeColumn<${table.rowType}>`'
+      : '`StringColumn<${table.rowType}>`';
+  return '''
+  ${docComment('The column with the [key] the server knows it by, when it is a [C], such as $example. `None` when the table has no such column, or it is of another kind.\n\nFor a filter whose column comes from data. Name the column itself wherever it is known.', indent: 2)}
+  static Option<C> byKey<C extends Object>(String key) => switch (_byKey[key]) {
+    final C column => Option.of(column),
+    _ => const Option.none(),
+  };
+
+  static const _byKey = <String, Object>{
+    r'\$id': id,
+    r'\$createdAt': createdAt,
+    r'\$updatedAt': updatedAt,
+    ${table.columns.map((column) => '${literal(column.key)}: ${column.name},').join('\n')}
+  };''';
 }
 
 /// `order_operators.dart`: the operators of the columns that take them,

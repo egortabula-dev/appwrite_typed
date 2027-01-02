@@ -179,6 +179,59 @@ class CommentsClient {
         ),
       );
 
+  /// Reads the comments that have any of [values], however many there are:
+  /// a list longer than one filter takes is sent in parts.
+  ///
+  /// [filter] makes the filter of a part, such as `CommentFields.id.isIn`. It
+  /// must match a row with any of the values it is given: with `isNotIn` the
+  /// parts together would give every row. The filters in [where] hold for
+  /// each part.
+  ///
+  /// The requests go one after another, [pageSize] rows at a time, and the
+  /// time limit of the client is that of each. A row is in the answer once.
+  /// Rows that fail to decode are in [PartialList.failures]. The first
+  /// failure ends the reading. With no values nothing is sent.
+  TaskEither<GetCommentsException, PartialList<CommentDocument>>
+  getCommentsByValues<V>(
+    Iterable<V> values, {
+    required Filter<CommentDocument> Function(List<V> values) filter,
+    List<Filter<CommentDocument>> where = const [],
+    int pageSize = defaultPageSize,
+  }) =>
+      rowsByValues(
+        values,
+        filter: filter,
+        fetch: (part) =>
+            (cursor) =>
+                _getComments(
+                      where: [part, ...where],
+                      limit: pageSize,
+                      cursorAfter: cursor.map(CommentId.new),
+                      countTotal: false,
+                    )
+                    .retried(
+                      _retry,
+                      _observer,
+                      const ClientCall(
+                        client: 'CommentsClient',
+                        method: 'getCommentsByValues',
+                        targetKind: CallTargetKind.table,
+                        target: 'comments',
+                      ),
+                      within: _timeout,
+                    )
+                    .timedOut(_timeout, GetCommentsTimedOut.new),
+        idOf: (row) => row.id,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'CommentsClient',
+          method: 'getCommentsByValues',
+          targetKind: CallTargetKind.table,
+          target: 'comments',
+        ),
+      );
+
   /// Reads a page of comments: the request the list method and the named
   /// queries share.
   TaskEither<GetCommentsException, PartialList<CommentDocument>> _getComments({

@@ -177,6 +177,59 @@ class OrdersClient {
         ),
       );
 
+  /// Reads the orders that have any of [values], however many there are:
+  /// a list longer than one filter takes is sent in parts.
+  ///
+  /// [filter] makes the filter of a part, such as `OrderFields.id.isIn`. It
+  /// must match a row with any of the values it is given: with `isNotIn` the
+  /// parts together would give every row. The filters in [where] hold for
+  /// each part.
+  ///
+  /// The requests go one after another, [pageSize] rows at a time, and the
+  /// time limit of the client is that of each. A row is in the answer once.
+  /// Rows that fail to decode are in [PartialList.failures]. The first
+  /// failure ends the reading. With no values nothing is sent.
+  TaskEither<GetOrdersException, PartialList<OrderDocument>>
+  getOrdersByValues<V>(
+    Iterable<V> values, {
+    required Filter<OrderDocument> Function(List<V> values) filter,
+    List<Filter<OrderDocument>> where = const [],
+    int pageSize = defaultPageSize,
+  }) =>
+      rowsByValues(
+        values,
+        filter: filter,
+        fetch: (part) =>
+            (cursor) =>
+                _getOrders(
+                      where: [part, ...where],
+                      limit: pageSize,
+                      cursorAfter: cursor.map(OrderId.new),
+                      countTotal: false,
+                    )
+                    .retried(
+                      _retry,
+                      _observer,
+                      const ClientCall(
+                        client: 'OrdersClient',
+                        method: 'getOrdersByValues',
+                        targetKind: CallTargetKind.table,
+                        target: 'orders',
+                      ),
+                      within: _timeout,
+                    )
+                    .timedOut(_timeout, GetOrdersTimedOut.new),
+        idOf: (row) => row.id,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'OrdersClient',
+          method: 'getOrdersByValues',
+          targetKind: CallTargetKind.table,
+          target: 'orders',
+        ),
+      );
+
   /// Reads a page of orders: the request the list method and the named
   /// queries share.
   TaskEither<GetOrdersException, PartialList<OrderDocument>> _getOrders({

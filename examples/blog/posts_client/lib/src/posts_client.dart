@@ -203,6 +203,58 @@ class PostsClient {
         ),
       );
 
+  /// Reads the posts that have any of [values], however many there are:
+  /// a list longer than one filter takes is sent in parts.
+  ///
+  /// [filter] makes the filter of a part, such as `PostFields.id.isIn`. It
+  /// must match a row with any of the values it is given: with `isNotIn` the
+  /// parts together would give every row. The filters in [where] hold for
+  /// each part.
+  ///
+  /// The requests go one after another, [pageSize] rows at a time, and the
+  /// time limit of the client is that of each. A row is in the answer once.
+  /// Rows that fail to decode are in [PartialList.failures]. The first
+  /// failure ends the reading. With no values nothing is sent.
+  TaskEither<GetPostsException, PartialList<PostDocument>> getPostsByValues<V>(
+    Iterable<V> values, {
+    required Filter<PostDocument> Function(List<V> values) filter,
+    List<Filter<PostDocument>> where = const [],
+    int pageSize = defaultPageSize,
+  }) =>
+      rowsByValues(
+        values,
+        filter: filter,
+        fetch: (part) =>
+            (cursor) =>
+                _getPosts(
+                      where: [part, ...where],
+                      limit: pageSize,
+                      cursorAfter: cursor.map(PostId.new),
+                      countTotal: false,
+                    )
+                    .retried(
+                      _retry,
+                      _observer,
+                      const ClientCall(
+                        client: 'PostsClient',
+                        method: 'getPostsByValues',
+                        targetKind: CallTargetKind.table,
+                        target: 'posts',
+                      ),
+                      within: _timeout,
+                    )
+                    .timedOut(_timeout, GetPostsTimedOut.new),
+        idOf: (row) => row.id,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'PostsClient',
+          method: 'getPostsByValues',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+        ),
+      );
+
   /// Reads a page of posts: the request the list method and the named
   /// queries share.
   TaskEither<GetPostsException, PartialList<PostDocument>> _getPosts({

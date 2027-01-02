@@ -3,6 +3,7 @@
 // dart format off
 
 import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/src/models/author_document.dart';
 import 'package:posts_client/src/models/comment_document.dart';
 import 'package:posts_client/src/models/post_document.dart';
@@ -69,6 +70,38 @@ abstract final class PostFields {
   static const comments = RelationColumn<PostDocument, CommentDocument>(
     'comments',
   );
+
+  /// The column with the [key] the server knows it by, when it is a [C], such
+  /// as `StringColumn<PostDocument>`. `None` when the table has no such column,
+  /// or it is of another kind.
+  ///
+  /// For a filter whose column comes from data. Name the column itself wherever
+  /// it is known.
+  static Option<C> byKey<C extends Object>(String key) => switch (_byKey[key]) {
+    final C column => Option.of(column),
+    _ => const Option.none(),
+  };
+
+  static const _byKey = <String, Object>{
+    r'$id': id,
+    r'$createdAt': createdAt,
+    r'$updatedAt': updatedAt,
+    'title': title,
+    'body': body,
+    'views': views,
+    'likes': likes,
+    'type': type,
+    'videoId': videoId,
+    'imageId': imageId,
+    'user': user,
+    'tags': tags,
+    'scores': scores,
+    'isPinned': isPinned,
+    'publishedAt': publishedAt,
+    'rating': rating,
+    'subtitle': subtitle,
+    'comments': comments,
+  };
 
   static String _typeToValue(PostType value) => value.value;
 }

@@ -178,6 +178,59 @@ class StoresClient {
         ),
       );
 
+  /// Reads the stores that have any of [values], however many there are:
+  /// a list longer than one filter takes is sent in parts.
+  ///
+  /// [filter] makes the filter of a part, such as `StoreFields.id.isIn`. It
+  /// must match a row with any of the values it is given: with `isNotIn` the
+  /// parts together would give every row. The filters in [where] hold for
+  /// each part.
+  ///
+  /// The requests go one after another, [pageSize] rows at a time, and the
+  /// time limit of the client is that of each. A row is in the answer once.
+  /// Rows that fail to decode are in [PartialList.failures]. The first
+  /// failure ends the reading. With no values nothing is sent.
+  TaskEither<GetStoresException, PartialList<StoreDocument>>
+  getStoresByValues<V>(
+    Iterable<V> values, {
+    required Filter<StoreDocument> Function(List<V> values) filter,
+    List<Filter<StoreDocument>> where = const [],
+    int pageSize = defaultPageSize,
+  }) =>
+      rowsByValues(
+        values,
+        filter: filter,
+        fetch: (part) =>
+            (cursor) =>
+                _getStores(
+                      where: [part, ...where],
+                      limit: pageSize,
+                      cursorAfter: cursor.map(StoreId.new),
+                      countTotal: false,
+                    )
+                    .retried(
+                      _retry,
+                      _observer,
+                      const ClientCall(
+                        client: 'StoresClient',
+                        method: 'getStoresByValues',
+                        targetKind: CallTargetKind.table,
+                        target: 'stores',
+                      ),
+                      within: _timeout,
+                    )
+                    .timedOut(_timeout, GetStoresTimedOut.new),
+        idOf: (row) => row.id,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'StoresClient',
+          method: 'getStoresByValues',
+          targetKind: CallTargetKind.table,
+          target: 'stores',
+        ),
+      );
+
   /// Reads a page of stores: the request the list method and the named
   /// queries share.
   TaskEither<GetStoresException, PartialList<StoreDocument>> _getStores({
