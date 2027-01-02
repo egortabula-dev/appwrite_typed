@@ -273,6 +273,48 @@ class PostsClient {
     );
   });
 
+  group('a client whose calls all send files', () {
+    const source = '''
+class ImagesClient {
+  const ImagesClient({required this._storage});
+
+  final Storage _storage;
+
+  TaskEither<UploadFileException, File> uploadImage(String path) =>
+      _upload(path);
+}
+''';
+    String write({bool publicNamed = false}) => observe(
+      source,
+      publicNamed: publicNamed,
+      clients: const {
+        'ImagesClient': ObservedTarget(
+          kind: 'bucket',
+          id: 'images',
+          transfers: {'uploadImage'},
+        ),
+      },
+    );
+
+    test('keeps no field for the limit no call takes', () {
+      for (final isPublic in [false, true]) {
+        final client = write(publicNamed: isPublic);
+
+        expect(client, isNot(contains(RegExp(r'\b_timeout\b'))));
+        expect(client, contains('Option<Duration> _transferTimeout;'));
+      }
+    });
+
+    test('still takes the parameter, as every client does', () {
+      for (final isPublic in [false, true]) {
+        expect(
+          write(publicNamed: isPublic),
+          contains('Option<Duration> timeout = const Some(defaultCallTimeout)'),
+        );
+      }
+    });
+  });
+
   group('with public named parameters, as Dart 3.8 needs', () {
     String observed(String constructor) => _squashed(
       observe(
@@ -281,13 +323,14 @@ class PostsClient {
   $constructor
 
   TaskEither<GetPostException, Post> getPost() => TaskEither.right(Post());
+  TaskEither<E, File> sendPost() => TaskEither.right(File());
 }
 ''',
         clients: const {
           'PostsClient': ObservedTarget(
             kind: 'table',
             id: 'posts',
-            transfers: {'getPost'},
+            transfers: {'sendPost'},
             reads: {'GetPost'},
           ),
         },
