@@ -1658,7 +1658,7 @@
                 },
                 "async": {
                   "type": "boolean",
-                  "description": "Start the function and return at once, with the id of the execution; the method takes `at` to run it once later. No `output` and no `errors`: nothing the function answers comes back."
+                  "description": "Start the function and return at once, with the id of the execution; the method takes `at` to run it once later. No `output`: only the status of the answer is kept. With `errors`, which then have no `body`, the client tells how a run has ended."
                 },
                 "errors": {
                   "type": "object",

@@ -204,6 +204,41 @@ void reportsScenarios(
     expect(views.count, 1);
   });
 
+  for (final (reportId, expected) in [
+    ('', isA<CountViewOutcomeNoReport>()),
+    ('busy', isA<CountViewOutcomeBusy>()),
+    ('broken', isA<CountViewOutcomeDidNotFinish>()),
+  ]) {
+    test('getCountViewOutcome tells why the view `$reportId` was not '
+        'counted', () async {
+      // Arrange
+      final client = reports();
+      final id = success(
+        await client.countView(input: ViewEvent(reportId: reportId)).run(),
+      );
+
+      // Act: the server writes the end of a run down a little later.
+      final deadline = DateTime.now().add(const Duration(seconds: 60));
+      var outcome = await client.getCountViewOutcome(executionId: id).run();
+      while (outcome is! Right<GetExecutionException, CountViewOutcome> ||
+          outcome.value is AsyncPending<CountViewOutcomeException>) {
+        if (DateTime.now().isAfter(deadline)) break;
+        await Future<void>.delayed(const Duration(seconds: 1));
+        outcome = await client.getCountViewOutcome(executionId: id).run();
+      }
+
+      // Assert
+      expect(
+        success(outcome),
+        isA<AsyncFailed<CountViewOutcomeException>>().having(
+          (outcome) => outcome.failure,
+          'failure',
+          expected,
+        ),
+      );
+    });
+  }
+
   group('followLines', () {
     test('gives the lines one by one, and ends', () async {
       // Act

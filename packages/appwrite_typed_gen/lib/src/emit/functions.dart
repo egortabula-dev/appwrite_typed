@@ -56,6 +56,12 @@ List<String> familyNames(RouteSpec route) {
   return [
     '${family}Exception',
     for (final variant in _Variant.of(route)) '$family${variant.name}',
+    if (route.hasOutcome) ...[
+      '${family}Outcome',
+      '${family}OutcomeException',
+      for (final variant in _Variant.ofOutcome(route))
+        '${family}Outcome${variant.name}',
+    ],
   ];
 }
 
@@ -132,23 +138,8 @@ final class _Variant {
     final brokeOff = route.streamed ? ', or its answer broke off' : '';
     final lost = route.streamed ? ', or the connection was lost' : '';
     return [
-      for (final error in route.errors)
-        _Variant(
-          error.name,
-          doc: error.doc.isNotEmpty
-              ? error.doc
-              : 'The function refused with the status ${error.status}.',
-          status: error.status,
-          body: error.body,
-          fields: [
-            if (error.body case final body?)
-              (
-                type: dartType(body),
-                name: 'body',
-                doc: 'What the function answered with.',
-              ),
-          ],
-        ),
+      // The refusals of a run nobody waits for are told by its outcome.
+      if (!route.isAsync) ..._refusals(route),
       const _Variant(
         'NoConnection',
         doc:
@@ -269,6 +260,56 @@ final class _Variant {
       ),
     ];
   }
+
+  /// The refusals the spec names.
+  static List<_Variant> _refusals(RouteSpec route) => [
+    for (final error in route.errors)
+      _Variant(
+        error.name,
+        doc: error.doc.isNotEmpty
+            ? error.doc
+            : 'The function refused with the status ${error.status}.',
+        status: error.status,
+        body: error.body,
+        fields: [
+          if (error.body case final body?)
+            (
+              type: dartType(body),
+              name: 'body',
+              doc: 'What the function answered with.',
+            ),
+        ],
+      ),
+  ];
+
+  /// The variants of how a run of [route], which the caller did not wait
+  /// for, has failed.
+  static List<_Variant> ofOutcome(RouteSpec route) => [
+    ..._refusals(route),
+    const _Variant(
+      'DidNotFinish',
+      doc:
+          'The function threw, ran out of its time, or answered 500, which '
+          'the server keeps alike. What went wrong is in the logs of the '
+          'execution, which only the console and a server key see.',
+      fields: [
+        (
+          type: 'ExecutionId',
+          name: 'executionId',
+          doc: 'The execution, to find in the console.',
+        ),
+      ],
+    ),
+    const _Variant(
+      'UnknownStatus',
+      doc:
+          'The function answered with a status the spec does not name: '
+          'neither a success nor one of the refusals of the route.',
+      fields: [
+        (type: 'int', name: 'statusCode', doc: 'The status of the answer.'),
+      ],
+    ),
+  ];
 
   final String name;
   final String doc;
@@ -455,6 +496,53 @@ sealed class ${family}Exception implements ClientFailure {
 ${failureMembers({for (final variant in variants) '$family${variant.name}': variant.kind}, writes: true)}
 }
 
+${[for (final variant in variants) variant.emit(family)].join('\n')}${route.hasOutcome ? _emitOutcome(function, route) : ''}''';
+}
+
+/// The family of how a run of [route], started without waiting, has ended.
+String _emitOutcome(FunctionSpec function, RouteSpec route) {
+  final family = '${pascal(route.name)}Outcome';
+  final variants = _Variant.ofOutcome(route);
+  return '''
+
+/// How a run of `${route.name}`, ${_call(route)} of the function
+/// `${function.id}`, has ended.
+typedef $family = AsyncOutcome<${family}Exception>;
+
+/// The ways a run of `${route.name}` can fail after it has started.
+sealed class ${family}Exception implements ClientFailure {
+  const ${family}Exception();
+
+  /// How [execution] has ended, or `None` when it is a run of another route:
+  /// for an execution of a list, or of an event of `watchExecution`.
+  static Option<$family> outcomeOf(FunctionExecution execution) {
+    final isOfRoute =
+        isPathOfRoute(execution.path, ${literal(route.path)}) &&
+        execution.method.match(
+          () => true,
+          (method) => method.value == ${literal(route.method)},
+        );
+    if (!isOfRoute) return const Option.none();
+    return Option.of(switch (execution) {
+      FunctionExecution(
+        state: final state &&
+            (ExecutionState.waiting ||
+                ExecutionState.processing ||
+                ExecutionState.scheduled),
+      ) =>
+        AsyncPending(state),
+      FunctionExecution(statusCode: Some(value: >= 200 && < 300)) =>
+        const AsyncSucceeded(),
+      ${[for (final error in route.errors) 'FunctionExecution(statusCode: Some(value: ${error.status})) => const AsyncFailed($family${error.name}()),'].join('\n      ')}
+      FunctionExecution(statusCode: Some(value: final status)) when status != 500 =>
+        AsyncFailed(${family}UnknownStatus(status)),
+      FunctionExecution(:final id) => AsyncFailed(${family}DidNotFinish(id)),
+    });
+  }
+
+${failureMembers({for (final variant in variants) '$family${variant.name}': variant.kind}, writes: true)}
+}
+
 ${[for (final variant in variants) variant.emit(family)].join('\n')}''';
 }
 
@@ -492,7 +580,10 @@ String _emitClient(
   /// matching every filter in [where]: `ExecutionFields` names what they
   /// can be filtered and sorted by.''';
   final methods = [
-    for (final route in routes) _emitMethod(function, route),
+    for (final route in routes) ...[
+      _emitMethod(function, route),
+      if (route.hasOutcome) _emitOutcomeMethod(route),
+    ],
     '''
   /// Reads the execution [executionId] of the function: whether it has run
   /// and the status the function answered with. The answer itself is not
@@ -729,6 +820,27 @@ String _emitMethod(FunctionSpec function, RouteSpec route) {
   return '''
 ${docComment([doc, ...notes].join('\n\n'), indent: 2).split('\n').map((line) => '  $line').join('\n')}
   $result;''';
+}
+
+/// The method that reads how a run of [route], an `async` one, has ended.
+String _emitOutcomeMethod(RouteSpec route) {
+  final family = '${pascal(route.name)}Outcome';
+  final doc =
+      'Reads how the run [executionId] of [${route.name}] has ended: whether '
+      'it goes on, has succeeded, or was refused. An execution of another '
+      'route is [GetExecutionNotFound].\n\n'
+      'For an execution read already, of a list or of an event, use '
+      '[${family}Exception.outcomeOf].';
+  return '''
+${docComment(doc, indent: 2).split('\n').map((line) => '  $line').join('\n')}
+  TaskEither<GetExecutionException, $family> ${route.outcomeMethod}({
+    required ExecutionId executionId,
+  }) => _executions.get(executionId).flatMap(
+    (execution) => TaskEither.fromOption(
+      ${family}Exception.outcomeOf(execution),
+      GetExecutionNotFound.new,
+    ),
+  );''';
 }
 
 /// The name of the value of `ExecutionMethod` of the SDK for [method]:

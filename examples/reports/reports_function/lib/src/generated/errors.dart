@@ -40,6 +40,17 @@ final class FollowLinesError extends RouteError {
     : super(404, type: 'not_found', message: message);
 }
 
+/// What `countView` refuses with: throw one of these from its method.
+final class CountViewError extends RouteError {
+  /// 422.
+  const CountViewError.noReport([String? message])
+    : super(422, type: 'no_report', message: message);
+
+  /// 503.
+  const CountViewError.busy([String? message])
+    : super(503, type: 'busy', message: message);
+}
+
 /// What `grantReader` refuses with: throw one of these from its method.
 final class GrantReaderError extends RouteError {
   /// 404.

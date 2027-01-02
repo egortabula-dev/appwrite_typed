@@ -100,6 +100,9 @@ functions:
         path: /views
         input: ViewEvent
         async: true
+        errors:                  # чем кончился запуск: getCountViewOutcome
+          422: NoReport
+          503: Busy
       getViews:                  # сколько раз отчёт открывали: из таблицы
         method: GET
         path: /reports/$reportId/views

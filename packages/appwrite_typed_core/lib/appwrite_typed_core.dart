@@ -10,6 +10,7 @@ library;
 export 'src/account.dart';
 export 'src/account_links.dart';
 export 'src/appwrite_target.dart';
+export 'src/async_outcome.dart';
 export 'src/avatars.dart';
 export 'src/call_retry.dart';
 export 'src/call_timeout.dart';

@@ -58,6 +58,10 @@ const Set<String> clientRuntimeNames = {
   'AlreadyExistsFailure',
   'ArrayCondition',
   'ArrayOperators',
+  'AsyncFailed',
+  'AsyncOutcome',
+  'AsyncPending',
+  'AsyncSucceeded',
   'AuthAccount',
   'AuthCallback',
   'AuthDevice',
@@ -1280,6 +1284,10 @@ const Set<String> clientRuntimeNames = {
 /// list equal to their sources.
 const Set<String> serverRuntimeNames = {
   'AlreadyExistsFailure',
+  'AsyncFailed',
+  'AsyncOutcome',
+  'AsyncPending',
+  'AsyncSucceeded',
   'ClientFailure',
   'FailureKind',
   'Join',

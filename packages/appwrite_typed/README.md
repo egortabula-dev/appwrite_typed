@@ -2790,7 +2790,7 @@ final started = await reports
 | `input` | что маршрут принимает: структура или `{list: ...}`; уходит телом в JSON. Параметр метода `input`. Или `raw`, см. ниже | нет входа |
 | `output` | что несёт ответ 2xx: структура или `{list: ...}`; `redirect` или `{stream: ...}`, см. ниже | метод возвращает `Unit`, тело ответа не читается |
 | `status` | статус успеха: 200–299 (кроме 204) при структуре или списке; 301, 302, 303, 307, 308 при `output: redirect`; при `output` можно списком, `[200, 201]`, тогда статус выбирает обработчик | 200, у редиректа 302 |
-| `errors` | отказы функции по статусу ответа | — |
+| `errors` | отказы функции по статусу ответа; у `async` — только имена | — |
 | `query` | параметры строки запроса, каждый — параметр метода, см. ниже | без параметров |
 | `headers` | заголовки запроса, каждый — параметр метода | без своих заголовков |
 | `async` | запустить и вернуться сразу, см. ниже | `false` |
@@ -3019,8 +3019,8 @@ await for (final line in reports.followLines(reportId: id)) {
 **Запуск без ожидания: `async: true`.** Метод возвращает
 `TaskEither<…, ExecutionId>`, как только сервер поставил выполнение в
 очередь. Ответ функции не возвращается вовсе: сервер хранит только состояние
-выполнения и статус ответа. Поэтому у такого маршрута нет `output`,
-`status` и `errors`.
+выполнения и статус ответа. Поэтому у такого маршрута нет `output` и
+`status`, а отказы из `errors` различаются только по статусу, см. ниже.
 
 ```dart
 final id = await reports.countView(input: event).run();
@@ -3045,6 +3045,50 @@ await reports.getExecution(executionId: executionId).run();
 - **`getExecution`** читает одно выполнение. Выполнение видит тот, кто его
   запустил; чужое или несуществующее — `GetExecutionNotFound`.
 - **`at`** уходит на сервер в UTC.
+
+**Чем кончился запуск: `errors` у `async`.** Отказы пишутся так же, но только
+именем: тела ответа сервер не хранит.
+
+```yaml
+countView:
+  path: /views
+  input: ViewEvent
+  async: true
+  errors:
+    422: NoReport
+    503: Busy
+```
+
+У клиента появляется метод `getCountViewOutcome` и своё семейство ошибок,
+отдельное от ошибок самого запуска:
+
+```dart
+final outcome = await reports.getCountViewOutcome(executionId: id).run();
+// Either<GetExecutionException, CountViewOutcome>
+
+switch (outcome) {
+  case Right(value: AsyncPending()):                 // ещё идёт или ждёт времени
+  case Right(value: AsyncSucceeded()):               // ответ 2xx
+  case Right(value: AsyncFailed(:final failure)):
+    switch (failure) {
+      case CountViewOutcomeNoReport():
+      case CountViewOutcomeBusy():
+      case CountViewOutcomeDidNotFinish():           // бросила, не успела или 500
+      case CountViewOutcomeUnknownStatus():          // статус не из спеки
+    }
+  case Left():                                       // выполнение не прочиталось
+}
+```
+
+- **Из события или списка** то же даёт
+  `CountViewOutcomeException.outcomeOf(execution)`: `None`, если выполнение от
+  другого маршрута. Так исход узнают из `watchExecution`, не опрашивая сервер.
+- **`getCountViewOutcome` с чужим id** — `GetExecutionNotFound`, как и для
+  выполнения другого маршрута.
+- **500 объявить нельзя:** сервер пишет его и тогда, когда функция упала.
+  Отвечайте другим статусом.
+- **404 роутера не отличить** от своего 404: тела нет. Сначала выкатывается
+  функция, потом приложение.
 
 **Выполнения функции.** У каждого клиента функции есть `getExecution` и
 `getExecutions`, независимо от того, есть ли у функции `async`-маршруты: у

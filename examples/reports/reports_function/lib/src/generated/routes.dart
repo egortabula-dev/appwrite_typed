@@ -109,6 +109,8 @@ abstract class ReportsRoutes {
 
   /// `POST /views`. Started without waiting: the caller does not read the
   /// answer.
+  ///
+  /// Refuses by throwing [CountViewError].
   FutureOr<void> countView(RouteRequest request, {required ViewEvent input});
 
   /// `GET /reports/$reportId/views`.
