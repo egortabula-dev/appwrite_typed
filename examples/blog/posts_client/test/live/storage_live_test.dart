@@ -12,6 +12,7 @@ import 'dart:io';
 
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/enums.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
@@ -176,6 +177,64 @@ void main() {
       expect(_right(uploaded).size, size);
       expect(seen, hasLength(2));
       expect(seen.last, 100);
+    },
+    timeout: const Timeout(Duration(minutes: 3)),
+  );
+
+  test(
+    'an upload broken in the middle goes on with the same id, and the '
+    'chunk left out is sent too',
+    () async {
+      final id = PostImageId('st-$run-resumed');
+      const chunk = 5 * 1024 * 1024;
+      final content = Uint8List.fromList(
+        List.generate(2 * chunk + 1000, (i) => (i * 31 + i ~/ 977) & 255),
+      );
+      final storage = Storage(client().addHeader('X-Appwrite-Key', apiKey));
+      // What a broken upload leaves: the chunks go several at a time, and
+      // the second of three did not make it.
+      for (final start in [0, 2 * chunk]) {
+        final end = start == 0 ? chunk : content.length;
+        await storage.client.chunkedUpload(
+          path: '/storage/buckets/${PostImagesClient.bucketId}/files',
+          params: {
+            'fileId': id.value,
+            'file': InputFile.fromBytes(
+              bytes: content.sublist(start, end),
+              filename: 'resumed-$run.png',
+            ),
+          },
+          paramName: 'file',
+          idParamName: '',
+          headers: {
+            'X-Appwrite-Project': 'testproject',
+            'content-type': 'multipart/form-data',
+            'x-appwrite-id': id.value,
+            'content-range': 'bytes $start-${end - 1}/${content.length}',
+          },
+        );
+      }
+      final seen = <double>[];
+      Future<Either<UploadFileException, PostImageFile>> upload() => images
+          .uploadPostImage(
+            file: InputFile.fromBytes(
+              bytes: content,
+              filename: 'resumed-$run.png',
+            ),
+            postImageId: Option.of(id),
+            onProgress: Option.of((progress) => seen.add(progress.progress)),
+          )
+          .run();
+
+      final resumed = await upload();
+      final stored = await images.downloadPostImage(postImageId: id).run();
+      final again = await upload();
+      await images.deletePostImage(postImageId: id).run();
+
+      expect(_right(resumed).size, content.length);
+      expect(listEquals(_right(stored), content), isTrue);
+      expect(_right(again).id, id);
+      expect(seen, [100, 100]);
     },
     timeout: const Timeout(Duration(minutes: 3)),
   );

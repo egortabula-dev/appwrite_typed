@@ -348,6 +348,11 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
             // Sending and fetching the content of a file takes as long as
             // the file is large. The links (`viewUrl` and the like) request
             // nothing, so they take no limit.
+            // An upload puts the limit itself: on running out of time it says
+            // under which id it can go on.
+            untimed: {
+              if (bucket.has('upload')) 'upload${bucket.model}',
+            },
             transfers: {
               for (final method in bucket.methods)
                 if (RegExp(

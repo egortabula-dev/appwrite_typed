@@ -66,6 +66,11 @@ class PostImagesClient {
   /// and so is the size when the file is given as bytes. Pass [postImageId]
   /// to make a retry safe: a repeated call then fails with
   /// [UploadFileAlreadyExists] instead of uploading a duplicate.
+  ///
+  /// A file over 5 MB goes in chunks. When its upload was interrupted, the
+  /// same call with the same [postImageId] sends only what the server does
+  /// not have; if the file is already there whole, it is returned. An id
+  /// that was made up is in the failure: [UploadFileException.fileId].
   TaskEither<UploadFileException, PostImageFile> uploadPostImage({
     required InputFile file,
 
@@ -81,8 +86,8 @@ class PostImagesClient {
         permissions: permissions,
         folder: folder,
         onProgress: onProgress,
+        timeout: _transferTimeout,
       )
-      .timedOut(_transferTimeout, UploadFileTimedOut.new)
       .observed(
         _observer,
         const ClientCall(

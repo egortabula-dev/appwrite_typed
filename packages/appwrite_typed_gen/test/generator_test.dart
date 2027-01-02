@@ -1650,6 +1650,9 @@ $body
       ]) {
         expect(client, contains(method));
       }
+      // The core puts the limit: its failure says which upload can go on.
+      expect(client, contains('timeout: _transferTimeout,'));
+      expect(client, isNot(contains('UploadFileTimedOut')));
       expect(
         files['lib/blog_client.dart'],
         contains("export 'src/covers_client.dart';"),

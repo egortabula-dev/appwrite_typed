@@ -147,13 +147,29 @@ result.match(
   `fromPath` the server checks it and the answer is the same
   `UploadFileTooLarge`. Use the static `maximumFileSize` and
   `allowedExtensions` in the file picker.
-- **Progress** is reported only for files over 5 MB, which the SDK sends in
-  chunks (once per chunk). A smaller file goes in one request and
-  `onProgress` is never called.
+- **Progress**: a file over 5 MB goes in chunks and `onProgress` is called
+  after each. 100% comes once, when the server has the whole file, also for a
+  smaller file, which goes in one request.
 - **Folder**: `folder` puts the file in a virtual folder; it reads back as
   `PostImageFile.folder` with a trailing slash, empty for the root.
 - **Retry**: pass your own `postImageId`; a repeated upload then fails with
-  `UploadFileAlreadyExists` instead of storing a duplicate.
+  `UploadFileAlreadyExists` instead of storing a duplicate (a file over 5 MB
+  that is already whole is returned as a success, its content not compared).
+- **Resume after a broken connection**: repeat the call with the same file and
+  the same id; only the chunks the server lacks are sent, gaps in the middle
+  included (a few it has may go again). There is no separate method.
+  - The id is in `failure.fileId` (`Option<String>`) of `NoConnection`,
+    `TimedOut`, `RateLimited` and `ServerError`; `None` on the others. Wrap it:
+    `PostImageId(value)`.
+  - To resume after the app was closed, make the id yourself and store it with
+    the file path before uploading.
+  - Do not resume with the raw `Storage.createFile`: after a gap it returns an
+    incomplete file (`chunksUploaded < chunksTotal`) as a success.
+  - Permissions and folder stay those of the first attempt. Only the user who
+    started it, or one with the update permission, can go on; a guest without
+    it gets `Forbidden` at the second chunk of any file over 5 MB.
+  - An unfinished file shows up in `get` and `list` but reads as `NotFound`;
+    the server deletes it after 7 days without a new chunk.
 - With a spec `permissions` policy, `permissions` is not a parameter; the
   policy's values are (`ownerId: String`, `teamId: TeamId`, ...).
 
