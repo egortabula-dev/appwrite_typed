@@ -130,11 +130,9 @@ final class Doctor {
           'keeps everybody on this one',
         );
     }
-    if (!namesEditorSchema(file.readAsStringSync())) {
-      _note(
-        'no hints in the editor: put `${editorSchemaComment(specPath)}` on '
-        'the first line',
-      );
+    if (!namesEditorSchema(specPath, file.readAsStringSync())) {
+      final (:line, :place) = editorSchemaLine(specPath);
+      _note('no hints in the editor: put `$line` $place');
     }
     return spec;
   }

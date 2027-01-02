@@ -1,6 +1,9 @@
+import 'dart:convert';
+
 import 'package:appwrite_typed_gen/src/column_shape.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
 import 'package:appwrite_typed_gen/src/indexes.dart';
+import 'package:appwrite_typed_gen/src/json_format.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/schema_plan.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
@@ -396,7 +399,8 @@ bool canTake(SchemaStep step) => switch (step) {
 /// The text of the file with the schema, [source], after [steps] are taken
 /// into it: each is a difference [canTake] says so of.
 ///
-/// Only what differs is written anew, so the comments and the order stay.
+/// Only what differs is written anew, so the comments and the order stay. A
+/// file that [isJson] is laid out as awgen writes JSON, and keeps the order.
 /// [root] are the keys that lead to the schema in the file. [tables] and
 /// [buckets] are added to the schema whole, and so are [collections], the
 /// vector ones, each with the id of its database.
@@ -405,6 +409,7 @@ String takeIntoSchema(
   List<SchemaStep> steps,
   ServerState state, {
   required DeclaredSchema schema,
+  bool isJson = false,
   List<String> root = const [],
   Iterable<String> tables = const [],
   Iterable<String> buckets = const [],
@@ -412,7 +417,9 @@ String takeIntoSchema(
   List<IndexNeed> needs = const [],
   Map<(String, String), ColumnFact> facts = const {},
 }) {
-  final editor = YamlEditor(source);
+  final editor = YamlEditor(
+    isJson ? writeJson(jsonDecode(source)) : source,
+  );
   YamlNode? at(List<Object> path) {
     final node = editor.parseAt(
       path,
@@ -619,7 +626,7 @@ String takeIntoSchema(
       vectorCollectionValue(state.vectors[database]!.collections[id]!),
     );
   }
-  return text;
+  return isJson ? yamlToJson(text) : text;
 }
 
 /// [source] with the empty mapping at [path] replaced by [value], written as a
@@ -721,10 +728,24 @@ void _takeColumn(
 }
 
 /// [spec], the text of a spec file, with the file [path] named under [key]
-/// among its first lines.
-String nameSchemaFile(String spec, String path, {String key = 'schema'}) {
-  final root = loadYamlNode(spec) as YamlMap;
-  final lines = spec.split('\n');
+/// among its first lines. The rest of the text stays as it is.
+String nameSchemaFile(
+  String spec,
+  String path, {
+  String key = 'schema',
+  bool isJson = false,
+}) {
+  final root =
+      loadYamlNode(
+            // Only the places matter, and no escape may move them.
+            isJson
+                ? spec.replaceAllMapped(
+                    RegExp(r'\\(?:u[0-9a-fA-F]{4}|.)'),
+                    (match) => 'x' * match[0]!.length,
+                  )
+                : spec,
+          )
+          as YamlMap;
   final before = [
     for (final key in const [
       'appwrite',
@@ -735,11 +756,28 @@ String nameSchemaFile(String spec, String path, {String key = 'schema'}) {
       'snapshot',
       'schema',
     ])
-      if (root.nodes[key] case final node?) node.span.end.line,
+      if (root.nodes[key] case final node?) node.span.end,
   ]..sort();
   if (before.isEmpty) {
     throw const GenerationException('The spec needs a `appwrite` value.');
   }
-  lines.insert(before.last + 1, '$key: ${yamlScalar(path)}');
+  if (isJson) {
+    final first = root.nodes.keys.cast<YamlNode>().first.span.start;
+    final isOnOneLine = first.line == root.span.start.line;
+    return spec.replaceRange(
+      before.last.offset,
+      before.last.offset,
+      [
+        ',',
+        if (isOnOneLine)
+          ' '
+        else
+          '\n${spec.substring(first.offset - first.column, first.offset)}',
+        '${jsonEncode(key)}: ${jsonEncode(path)}',
+      ].join(),
+    );
+  }
+  final lines = spec.split('\n')
+    ..insert(before.last.line + 1, '$key: ${yamlScalar(path)}');
   return lines.join('\n');
 }

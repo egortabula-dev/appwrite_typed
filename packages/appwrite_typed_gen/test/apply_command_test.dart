@@ -9,6 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
+import 'package:appwrite_typed_gen/src/json_format.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
@@ -1028,6 +1029,7 @@ tables:
       file('appwrite_typed.yaml').readAsStringSync(),
       contains('database: main\nschema: schema.yaml\n\npackages:'),
     );
+
     expect(
       '$out',
       contains('''
@@ -1049,6 +1051,53 @@ They can be removed from the spec:
       contains('index on site (a)\n    in the schema, for no query'),
     );
     expect(server.writes, isEmpty);
+
+    // The same for a spec in JSON, and then a change of the server.
+    specPath = file('appwrite_typed.json').path;
+    file('appwrite_typed.json').writeAsStringSync(
+      yamlToJson(
+        file(
+          'appwrite_typed.yaml',
+        ).readAsStringSync().replaceFirst('schema: schema.yaml\n', ''),
+      ),
+    );
+    expect(await awgen(['pull', '--schema']), 0, reason: '$err');
+    const schema = r'''
+{
+  "$schema": "./appwrite_typed.schema.json#/$defs/schema",
+  "database": {
+    "name": "Main"
+  },
+  "tables": {
+    "notes": {
+      "name": "Notes",
+      "permissions": {
+        "read": ["any"]
+      },
+      "rowSecurity": true,
+      "columns": {
+        "site": {
+          "type": "varchar(99)",
+          "convert": "uri"
+        },
+        "photo": "varchar(99)?"
+      },
+      "indexes": ["site"]
+    }
+  }
+}
+''';
+    expect(file('schema.json').readAsStringSync(), schema);
+    expect(
+      file('appwrite_typed.json').readAsStringSync(),
+      contains('  "database": "main",\n  "schema": "schema.json",\n'),
+    );
+    server.columnsOf('notes').last['size'] = 20;
+    expect(await awgen(['pull', '--schema', '--yes']), 0, reason: '$err');
+    expect(
+      file('schema.json').readAsStringSync(),
+      schema.replaceFirst('(99)?', '(20)?'),
+    );
   });
 
   test('apply changes the environment it is told', () async {

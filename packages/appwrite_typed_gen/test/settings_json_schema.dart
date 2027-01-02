@@ -23,7 +23,15 @@ Map<String, Object?> settingsJsonSchema() {
     'additionalProperties': false,
     'description':
         'How the project is to be set up. What is not written is not touched.',
-    'properties': root,
+    'properties': {
+      r'$schema': {
+        'type': 'string',
+        'description':
+            'The JSON schema an editor checks this file with, when it is a '
+            'file of its own. awgen does not read it.',
+      },
+      ...root,
+    },
   };
 }
 

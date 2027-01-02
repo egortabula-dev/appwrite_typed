@@ -18,6 +18,7 @@ import 'package:appwrite_typed_gen/src/generator.dart';
 import 'package:appwrite_typed_gen/src/index_builder.dart';
 import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/init.dart';
+import 'package:appwrite_typed_gen/src/json_format.dart';
 import 'package:appwrite_typed_gen/src/package_builder.dart';
 import 'package:appwrite_typed_gen/src/package_writer.dart';
 import 'package:appwrite_typed_gen/src/pending.dart';
@@ -211,14 +212,31 @@ abstract class _SpecCommand extends Command<int> {
     argParser.addOption(
       'spec',
       abbr: 's',
-      defaultsTo: 'appwrite_typed.yaml',
-      help: 'The path of the YAML spec.',
+      help:
+          'The path of the spec, in YAML or JSON. '
+          '$_yamlSpec or $_jsonSpec when left out.',
     );
   }
 
   final _Io io;
 
-  String get specPath => argResults!.option('spec')!;
+  static const _yamlSpec = 'appwrite_typed.yaml';
+  static const _jsonSpec = 'appwrite_typed.json';
+
+  /// The path of the spec. Found once: a command may write the file.
+  late final String specPath = argResults!.option('spec') ?? _findSpec();
+
+  static String _findSpec() {
+    if (!File(_jsonSpec).existsSync()) return _yamlSpec;
+    if (!File(_yamlSpec).existsSync()) return _jsonSpec;
+    throw const GenerationException(
+      'Both $_yamlSpec and $_jsonSpec are here, and only one can be the '
+      'spec. Remove the other, or name the one to use with `--spec`.',
+    );
+  }
+
+  /// Whether the spec is JSON, and so are the files awgen writes for it.
+  bool get isJson => isJsonFile(specPath);
 
   @override
   void printUsage() => io.out.writeln(usage);
@@ -528,10 +546,10 @@ abstract class _SpecCommand extends Command<int> {
       io.out.writeln('${isNew ? 'Wrote' : 'Updated'} ${file.path}');
     }
     if ((isNew || tellsHow) &&
-        !namesEditorSchema(File(specPath).readAsStringSync())) {
+        !namesEditorSchema(specPath, File(specPath).readAsStringSync())) {
+      final (:line, :place) = editorSchemaLine(specPath);
       io.out.writeln(
-        'For hints in the editor put this on the first line of $specPath:\n'
-        '${editorSchemaComment(specPath)}',
+        'For hints in the editor put this $place of $specPath:\n$line',
       );
     }
     return changed;
@@ -860,7 +878,7 @@ final class _Init extends _SpecCommand {
       );
     }
 
-    final content = FirstSpec(
+    final yaml = FirstSpec(
       endpoint: endpoint,
       project: project,
       database: source.database,
@@ -881,6 +899,9 @@ final class _Init extends _SpecCommand {
       ),
       editorComment: editorSchemaComment(specPath),
     ).toYaml();
+    final content = isJson
+        ? yamlToJson(yaml, schema: editorSchemaAddress(specPath))
+        : yaml;
     final spec = ProjectSpec.fromYaml(content, sourceUrl: p.toUri(specPath));
     final pulled = await pull(spec, source);
     for (final warning in pulled.warnings) {
@@ -1191,6 +1212,7 @@ abstract class _SchemaCommand extends _SpecCommand {
           steps,
           state,
           schema: schema,
+          isJson: isJsonFile(file.path),
           root: [if (schema.path == null) 'schema'],
           tables: tables,
           buckets: buckets,
@@ -1299,7 +1321,7 @@ final class _Pull extends _SchemaCommand {
         help:
             'Write what the server has into the `schema` of the spec too. '
             'Without one, all tables, buckets and vector collections go to a '
-            'new schema.yaml.',
+            'new schema.yaml, or schema.json next to a spec in JSON.',
       )
       ..addMultiOption(
         'add',
@@ -1319,8 +1341,9 @@ final class _Pull extends _SchemaCommand {
         'settings',
         negatable: false,
         help:
-            'Write how the project is set up into a new settings.yaml, and '
-            'nothing else. Without secrets. For a spec without `settings`.',
+            'Write how the project is set up into a new settings.yaml, or '
+            'settings.json next to a spec in JSON, and nothing else. Without '
+            'secrets. For a spec without `settings`.',
       );
   }
 
@@ -1383,7 +1406,7 @@ final class _Pull extends _SchemaCommand {
 
   /// Writes the first settings of [spec].
   Future<void> _settings(ProjectSpec spec) async {
-    const path = 'settings.yaml';
+    final path = isJson ? 'settings.json' : 'settings.yaml';
     if (spec.settings != null) {
       throw const GenerationException(
         'The spec has `settings` already, and `pull --settings` does not '
@@ -1403,13 +1426,18 @@ final class _Pull extends _SchemaCommand {
     final (:yaml, :notes) = await importSettings(api);
     final before = File(specPath).readAsStringSync();
     file.writeAsStringSync(
-      '${editorSchemaComment(specPath, part: 'settings')}\n'
-      '# How the project is set up. `awgen apply` brings a change here to '
-      'the server.\n'
-      '$yaml',
+      isJson
+          ? yamlToJson(
+              yaml,
+              schema: editorSchemaAddress(specPath, part: 'settings'),
+            )
+          : '${editorSchemaComment(specPath, part: 'settings')}\n'
+                '# How the project is set up. `awgen apply` brings a change '
+                'here to the server.\n'
+                '$yaml',
     );
     File(specPath).writeAsStringSync(
-      nameSchemaFile(before, path, key: 'settings'),
+      nameSchemaFile(before, path, key: 'settings', isJson: isJson),
     );
     final Set<String> secrets;
     try {
@@ -1450,7 +1478,7 @@ final class _Pull extends _SchemaCommand {
 
   /// Writes the first schema of [spec].
   Future<void> _first(ProjectSpec spec) async {
-    const path = 'schema.yaml';
+    final path = isJson ? 'schema.json' : 'schema.yaml';
     final file = File(p.join(p.dirname(p.absolute(specPath)), path));
     if (file.existsSync()) {
       throw GenerationException(
@@ -1539,15 +1567,21 @@ final class _Pull extends _SchemaCommand {
     );
     _write(
       {
-        file:
-            '${editorSchemaComment(specPath, part: 'schema')}\n'
-            '# What the server has to have. `awgen apply` brings a change '
-            'here to the\n'
-            '# server, `awgen pull --schema` a change of the server here.\n'
-            '$content',
+        file: isJson
+            ? yamlToJson(
+                content,
+                schema: editorSchemaAddress(specPath, part: 'schema'),
+              )
+            : '${editorSchemaComment(specPath, part: 'schema')}\n'
+                  '# What the server has to have. `awgen apply` brings a '
+                  'change here to the\n'
+                  '# server, `awgen pull --schema` a change of the server '
+                  'here.\n'
+                  '$content',
         File(specPath): nameSchemaFile(
           File(specPath).readAsStringSync(),
           path,
+          isJson: isJson,
         ),
       },
       state,

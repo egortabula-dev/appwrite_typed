@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/json_format.dart';
 import 'package:source_span/source_span.dart';
 import 'package:yaml/yaml.dart';
 
@@ -21,7 +24,8 @@ final class SpecText {
 /// Reads the spec [source] into a tree that can only be read by saying what
 /// is expected at each place.
 ///
-/// [what] is how messages name the file.
+/// The source is JSON when [sourceUrl] says so, and YAML otherwise. [what] is
+/// how messages name the file.
 ///
 /// [problems] receives what is wrong but does not stop the reading, such as
 /// a key nothing reads.
@@ -31,12 +35,17 @@ SpecMap readSpec(
   Uri? sourceUrl,
   String what = 'The spec',
 }) {
+  final isJson = sourceUrl != null && isJsonFile(sourceUrl.path);
+  if (isJson) _expectJson(source, sourceUrl, what);
   final YamlNode root;
   try {
-    root = loadYamlNode(source, sourceUrl: sourceUrl);
+    root = loadYamlNode(
+      isJson ? jsonForYaml(source) : source,
+      sourceUrl: sourceUrl,
+    );
   } on YamlException catch (error) {
     throw GenerationException(
-      '$what is not valid YAML: ${error.message}',
+      '$what is not valid ${isJson ? 'JSON' : 'YAML'}: ${error.message}',
       span: switch (error.span) {
         final SourceSpan span => _onOneLine(span),
         null => null,
@@ -45,9 +54,28 @@ SpecMap readSpec(
   }
   final start = root.span.start.pointSpan();
   if (root is! YamlMap) {
-    throw GenerationException('$what must be a YAML mapping.', span: start);
+    throw GenerationException(
+      '$what must be a ${isJson ? 'JSON object' : 'YAML mapping'}.',
+      span: start,
+    );
   }
   return SpecMap._(root, what, '', start, problems, isItem: false);
+}
+
+/// Stops unless [source] is JSON. The YAML parser would take more, such as a
+/// comment, and other tools would then not read the file.
+void _expectJson(String source, Uri url, String what) {
+  try {
+    jsonDecode(source);
+  } on FormatException catch (error) {
+    throw GenerationException(
+      '$what is not valid JSON: ${error.message}.',
+      span: SourceFile.fromString(
+        source,
+        url: url,
+      ).location((error.offset ?? 0).clamp(0, source.length)).pointSpan(),
+    );
+  }
 }
 
 /// One node of the spec: a mapping, a list or a single value.

@@ -62,7 +62,7 @@ asks to move the project. awgen 3.0.0 does not know the key.
 
 | Option | Commands | Meaning |
 |---|---|---|
-| `--spec <path>`, `-s` | all | the spec; default `appwrite_typed.yaml` in the working directory |
+| `--spec <path>`, `-s` | all | the spec; default `appwrite_typed.yaml` or `appwrite_typed.json` in the working directory, an error when both are there |
 | `--help` | all | `awgen --help` lists commands and exit codes; `awgen <command> --help` its options |
 | `--version` | top level | prints generator version, Appwrite line and SDK version |
 
