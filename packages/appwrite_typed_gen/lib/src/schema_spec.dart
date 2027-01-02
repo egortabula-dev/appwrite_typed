@@ -8,7 +8,8 @@ import 'package:source_span/source_span.dart';
 /// The `schema` of the spec: what the server has to have.
 ///
 /// `awgen apply` makes a server so. The snapshot says what a server has, and
-/// stays what the packages are generated from.
+/// stays what the packages are generated from; only what it does not have at
+/// all is taken from here.
 final class DeclaredSchema {
   /// Creates a [DeclaredSchema].
   const DeclaredSchema({
@@ -109,6 +110,12 @@ final class DeclaredSchema {
   /// other sides of the relationships other tables describe.
   List<ColumnSchema> columnsOf(DeclaredTable table) => [
     for (final column in table.columns) column.shape.toSchema(column.key),
+    ...otherSidesIn(table.id),
+  ];
+
+  /// The columns the relationships of the tables make in the table
+  /// [tableId], which they point at, as the server would describe them.
+  List<ColumnSchema> otherSidesIn(String tableId) => [
     for (final other in tables)
       for (final column in other.columns)
         if (column.shape.relation
@@ -116,7 +123,7 @@ final class DeclaredSchema {
                   :final twoWay?,
                   table: final related,
                 ) &&
-                final relation when related == table.id)
+                final relation when related == tableId)
           ColumnShape(
             type: ColumnShape.relationship,
             relation: RelationShape(

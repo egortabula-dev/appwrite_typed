@@ -937,9 +937,12 @@ final orders = OrdersClient(tablesDB: TablesDB(client), databaseId: server.datab
 
 ### A new table: the test server first, then production
 
-`pullFrom` must name the **test** environment. Never the production one: the
-snapshot follows `pullFrom`, so `generate` would not know the table until
-production has it.
+`pullFrom` names the **test** environment when its tables are those of
+production but for the new one. When they differ, `pullFrom` stays on
+production and the new table is described in `schema`: `generate` takes it from
+there until production has it (see [the server in the
+spec](#the-server-in-the-spec-schema)). Without `schema` that does not
+work: `generate` would not know the table until production has it.
 
 ```bash
 # the table is in `schema` and under `tables` of the package
@@ -1033,12 +1036,15 @@ schema:
   complete, also when the key is left out. An index of the server that is not
   written and serves no query is shown as to delete (`--allow-delete`).
 - **A new table**: write it in `schema` and, if it gets a client, under
-  `tables` of the package, in one edit. Then `apply`, which puts it into the
-  snapshot, then `generate`. Until `apply` has run, `generate` stops with
-  `the table ... is in the `schema` of the spec and not in the schema
-  snapshot ... Run `awgen apply`, then `awgen generate`.` Do not comment the
-  client out meanwhile: `apply --dry-run` works with it. The same for a new vector
-  collection.
+  `tables` of the package (or `uses` of a function), in one edit, then
+  `generate`. What the snapshot does not have at all is generated from the
+  `schema`, with the warning `not in the schema snapshot, so taken from the
+  `schema` of the spec: ...`. The same for a new bucket and a new vector
+  collection. The code does not work with a server until `apply` has run
+  there; then `generate` again. Write `maximumFileSize` of a new bucket: the
+  server sets one of its own otherwise, and the client changes after `apply`.
+- A table the snapshot has is generated from the snapshot, whatever the schema
+  says: a new **column** reaches the client only after `apply`.
 - A table that a table of a package points at, or gets a `twoWay` key from,
   has to be under `tables` of that package too (`client: false` is enough),
   or `apply` stops with `Column ... points at table ..., which is not in the

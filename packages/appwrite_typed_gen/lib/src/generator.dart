@@ -22,6 +22,7 @@ import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
 import 'package:appwrite_typed_gen/src/observe.dart';
 import 'package:appwrite_typed_gen/src/package_writer.dart';
+import 'package:appwrite_typed_gen/src/pending.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/schema_plan.dart';
 import 'package:appwrite_typed_gen/src/spec.dart';
@@ -987,33 +988,6 @@ Map<String, WrittenPackage> generateToDisk(
   };
 }
 
-/// The tables, buckets and vector collections the packages of [project] name
-/// that its `schema` has and [snapshot] has not, as they are told: `the table
-/// `posts``. Those are made by `awgen apply`, and a pull cannot bring them.
-List<String> notAppliedYet(ProjectSpec project, Snapshot? snapshot) {
-  final schema = project.schema;
-  if (schema == null) return const [];
-  final tables = {...?snapshot?.tables.map((table) => table.id)};
-  final buckets = {...?snapshot?.buckets.map((bucket) => bucket.id)};
-  final vectors = {
-    ...?snapshot?.vectors.map((one) => '${one.database}/${one.id}'),
-  };
-  final declaredTables = {for (final table in schema.tables) table.id};
-  final declaredBuckets = {for (final bucket in schema.buckets) bucket.id};
-  return [
-    for (final id in project.tableIds)
-      if (!tables.contains(id) && declaredTables.contains(id))
-        'the table `$id`',
-    for (final id in project.bucketIds)
-      if (!buckets.contains(id) && declaredBuckets.contains(id))
-        'the bucket `$id`',
-    for (final (:database, :id) in project.vectorCollections)
-      if (!vectors.contains('$database/$id') &&
-          schema.vectorCollection(database, id) != null)
-        'the vector collection `$database/$id`',
-  ];
-}
-
 /// Generates every package the spec at [specPath] describes, and writes
 /// nothing.
 ///
@@ -1028,37 +1002,18 @@ Map<String, GeneratedPackage> generateProject(
   final project = readProjectSpec(specPath);
   final checkout = checkoutOfAwgen();
   final snapshotFile = File(p.join(root, project.snapshot));
-  // A spec with no tables and no buckets, such as one with `auth` alone,
-  // reads nothing from the schema, so it needs no snapshot.
-  final needsSnapshot =
-      project.tableIds.isNotEmpty ||
-      project.bucketIds.isNotEmpty ||
-      project.vectorCollections.isNotEmpty;
   final pulled = snapshotFile.existsSync()
       ? Snapshot.fromJson(snapshotFile.readAsStringSync())
       : null;
-  // What the `schema` of the spec has and the server has not yet: no pull
-  // can bring it, `awgen apply` makes it.
-  final pending = notAppliedYet(project, pulled);
-  if (pending.isNotEmpty) {
-    throw GenerationException(
-      '${pending.join(', ')} ${pending.length == 1 ? 'is' : 'are'} in the '
-      '`schema` of the spec and not in the schema snapshot: the server does '
-      'not have ${pending.length == 1 ? 'it' : 'them'} yet. Run `awgen '
-      'apply`, then `awgen generate`.',
-    );
-  }
-  if (needsSnapshot && pulled == null) {
+  // A spec with no tables and no buckets, such as one with `auth` alone,
+  // reads nothing from the schema, so it needs no snapshot. Neither does one
+  // whose own `schema` has everything it names.
+  if (needsSnapshot(project, pulled)) {
     throw GenerationException(
       'No schema snapshot at ${snapshotFile.path}. Pull the schema first.',
     );
   }
-  final snapshot =
-      pulled ??
-      Snapshot(
-        appwrite: project.appwrite,
-        tables: const [],
-      );
+  final snapshot = withPending(project, pulled);
   // The release line is one for the whole spec: it is checked once, not
   // again for every package.
   _checkLine(project.packages.first);

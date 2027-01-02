@@ -19,6 +19,7 @@ import 'package:appwrite_typed_gen/src/indexes.dart';
 import 'package:appwrite_typed_gen/src/init.dart';
 import 'package:appwrite_typed_gen/src/package_builder.dart';
 import 'package:appwrite_typed_gen/src/package_writer.dart';
+import 'package:appwrite_typed_gen/src/pending.dart';
 import 'package:appwrite_typed_gen/src/preview.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/schema_apply.dart';
@@ -360,29 +361,38 @@ abstract class _SpecCommand extends Command<int> {
     }
     final environment = pullEnvironmentOf(spec, io.environment);
     final file = snapshotFile(spec);
-    final pulled = await fromServer(
-      spec,
-      environment,
-      previous: file.existsSync()
-          ? Snapshot.fromJson(file.readAsStringSync())
-          : null,
-    );
-    // A snapshot without a table of the spec is one no package of that
-    // table can be generated from.
+    final previous = snapshotOf(spec);
+    final pulled = await fromServer(spec, environment, previous: previous);
     final absent = [
       for (final id in pulled.missingTables) 'the table `$id`',
       for (final id in pulled.missingBuckets) 'the bucket `$id`',
       for (final path in pulled.missingVectors) 'the vector collection `$path`',
     ];
-    if (absent.isNotEmpty) {
-      final pending = notAppliedYet(spec, null);
-      final isPending = absent.every(pending.contains);
+    // No package can be generated of what neither the snapshot nor the
+    // `schema` has. And what the last snapshot has is gone from the server:
+    // that is no news to pass over.
+    final pending = notAppliedYet(spec, previous);
+    final gone = [
+      for (final one in absent)
+        if (!pending.contains(one)) one,
+    ];
+    if (gone.isNotEmpty) {
+      final isDeclared = gone.every(notAppliedYet(spec, null).contains);
+      final it = gone.length == 1 ? 'it' : 'them';
       throw GenerationException(
-        '${environment.label}the server does not have ${absent.join(', ')}, '
+        '${environment.label}the server does not have ${gone.join(', ')}, '
         'which the spec names. Nothing was written.'
-        '${isPending ? ' The `schema` of the spec has '
-                  '${absent.length == 1 ? 'it' : 'them'}: `awgen apply` '
-                  'makes ${absent.length == 1 ? 'it' : 'them'}.' : ''}',
+        '${isDeclared ? ' The `schema` of the spec has $it: `awgen apply` '
+                  'makes $it.' : ''}',
+      );
+    }
+    if (absent.isNotEmpty) {
+      io.err.writeln(
+        'Warning: ${environment.label}the server does not have '
+        '${absent.join(', ')} yet. The snapshot is without '
+        '${absent.length == 1 ? 'it' : 'them'}, and `awgen generate` takes '
+        '${absent.length == 1 ? 'it' : 'them'} from the `schema`. '
+        '`awgen apply` makes ${absent.length == 1 ? 'it' : 'them'}.',
       );
     }
     final content = pulled.snapshot.toJson();
@@ -449,10 +459,21 @@ abstract class _SpecCommand extends Command<int> {
   }
 
   /// Warns when the snapshot is not what the schema of [spec] says: the
-  /// packages are generated from the snapshot.
+  /// packages are generated from the snapshot, and from the schema what the
+  /// snapshot does not have.
   void tellAheadOfSnapshot(ProjectSpec spec) {
     final schema = spec.schema;
     final snapshot = snapshotOf(spec);
+    final pending = notAppliedYet(spec, snapshot);
+    if (pending.isNotEmpty && !needsSnapshot(spec, snapshot)) {
+      final it = pending.length == 1 ? 'it' : 'them';
+      io.err.writeln(
+        'Warning: not in the schema snapshot, so taken from the `schema` of '
+        'the spec: ${pending.join(', ')}. The code does not work with a '
+        'server that does not have $it: `awgen apply` makes $it, `awgen '
+        'check` tells which server lacks $it.',
+      );
+    }
     if (schema == null || snapshot == null) return;
     final lines = [
       for (final step in planSchema(
@@ -1648,12 +1669,14 @@ final class _Check extends _SpecCommand {
     final root = p.dirname(p.absolute(specPath));
     // What is wrong with the files is wrong once, not once for every
     // server.
-    final file = snapshotFile(spec);
-    if (hasSchema(spec) && !file.existsSync()) {
-      throw GenerationException('No schema snapshot at ${file.path}.');
+    final pulled = snapshotOf(spec);
+    if (needsSnapshot(spec, pulled)) {
+      throw GenerationException(
+        'No schema snapshot at ${snapshotFile(spec).path}.',
+      );
     }
     final snapshot = hasSchema(spec)
-        ? Snapshot.fromJson(file.readAsStringSync())
+        ? pulled ?? Snapshot(appwrite: spec.appwrite, tables: const [])
         : null;
     var differs = false;
     var differsFromSnapshot = false;
@@ -1665,12 +1688,23 @@ final class _Check extends _SpecCommand {
       final List<SchemaStep> ahead;
       final SettingsPlan? project;
       try {
-        schema = snapshot == null
-            ? const []
-            : diffSnapshots(
-                snapshot,
-                await fromServer(spec, environment, previous: snapshot),
-              );
+        if (snapshot == null) {
+          schema = const [];
+        } else {
+          final found = await fromServer(
+            spec,
+            environment,
+            previous: snapshot,
+          );
+          schema = [
+            ...diffSnapshots(
+              snapshot,
+              found,
+              generated: withPending(spec, snapshot),
+            ),
+            ...diffPending(spec, snapshot, found.snapshot),
+          ];
+        }
         ahead = declared == null
             ? const []
             : await _againstSchema(spec, declared, environment, snapshot);
@@ -2121,6 +2155,10 @@ final class _Deploy extends _SpecCommand {
       'signs in through it. Writes to the server. Needs the functions.read\n'
       'and functions.write scopes; --dry-run needs functions.read alone.\n'
       '\n'
+      'With a `schema` in the spec it stops when the server lacks a table or\n'
+      'a bucket of it that a function uses: `awgen apply` goes first. To look\n'
+      'it needs tables.read and buckets.read.\n'
+      '\n'
       'A function that is gone from the spec stays on the server and is named\n'
       'after the run. --delete deletes it with its deployments, variables and\n'
       'executions. `awgen rollback` goes back to an earlier deployment.';
@@ -2192,6 +2230,7 @@ final class _Deploy extends _SpecCommand {
     final root = p.dirname(p.absolute(specPath));
     // Everything that can fail before the server is written to fails first.
     await checkServerRuns(functions, server, withAuth: withAuth);
+    await _checkServerHas(functions, spec, environment);
     final plans = [
       for (final function in functions)
         await planFunction(
@@ -2237,6 +2276,101 @@ final class _Deploy extends _SpecCommand {
     }
     if (asked.isEmpty) await _tellUndeclared(spec, server);
     return 0;
+  }
+
+  /// Fails when the server of [environment] does not have a table or a
+  /// bucket one of [functions] uses and the `schema` of [spec] describes:
+  /// the code may well be generated before they are made.
+  ///
+  /// A key that may not look stops only the run of what the snapshot does
+  /// not have either.
+  Future<void> _checkServerHas(
+    List<FunctionSpec> functions,
+    ProjectSpec spec,
+    ServerEnvironment environment,
+  ) async {
+    final schema = spec.schema;
+    if (schema == null) return;
+    final access = environment.access(
+      purpose: 'look for the tables and the buckets of the functions',
+      scopes: 'tables.read and buckets.read',
+    );
+    final source = HttpSchemaSource(
+      endpoint: access.endpoint,
+      project: access.project,
+      database: environment.database ?? '',
+      apiKey: access.apiKey,
+    );
+    final pending = notAppliedYet(spec, snapshotOf(spec));
+    final uses = <String, ({Set<String> functions, bool isTable, String id})>{};
+    for (final function in functions) {
+      for (final (id, isTable) in [
+        // Without a database the plan of the function says so.
+        if (environment.database != null)
+          for (final table in function.uses)
+            if (schema.table(table.id) != null) (table.id, true),
+        for (final bucket in function.usedBuckets)
+          if (schema.bucket(bucket.id) != null) (bucket.id, false),
+      ]) {
+        uses
+            .putIfAbsent(
+              'the ${isTable ? 'table' : 'bucket'} `$id`',
+              () => (functions: {}, isTable: isTable, id: id),
+            )
+            .functions
+            .add(function.id);
+      }
+    }
+    final absent = <String>[];
+    final unknown = <String>[];
+    final scopes = <String>{};
+    for (final MapEntry(key: what, value: use) in uses.entries) {
+      final line =
+          '$what, used by '
+          '${use.functions.map((id) => '`$id`').join(', ')}';
+      try {
+        final found = use.isTable
+            ? await source.table(use.id)
+            : await source.bucket(use.id);
+        if (found == null) absent.add(line);
+      } on ServerRefusal catch (refusal) {
+        if (refusal.type == 'database_not_found') {
+          absent.add(line);
+        } else if (!refusal.isMissingScope) {
+          rethrow;
+        } else {
+          scopes.add(use.isTable ? 'tables.read' : 'buckets.read');
+          if (pending.contains(what)) unknown.add(line);
+        }
+      }
+    }
+    final env = switch (environment.name) {
+      final name? => ' --env $name',
+      null => '',
+    };
+    if (absent.isNotEmpty) {
+      throw GenerationException(
+        '${_sentence(environment, 'the server does not have:')}\n'
+        '${absent.map((line) => '  $line\n').join()}'
+        'Run `awgen apply$env` first. Nothing was deployed.',
+      );
+    }
+    final key =
+        'the key in ${environment.keyVariable} has no '
+        '${scopes.join(' and no ')} scope';
+    if (unknown.isNotEmpty) {
+      throw GenerationException(
+        '${_sentence(environment, 'the schema snapshot does not have:')}\n'
+        '${unknown.map((line) => '  $line\n').join()}'
+        'Whether the server does cannot be told: $key. Nothing was deployed.',
+      );
+    }
+    if (scopes.isNotEmpty) {
+      io.err.writeln(
+        'Warning: ${environment.label}not checked whether the server has what '
+        'the functions use: $key.',
+      );
+    }
   }
 
   Future<void> _tellUndeclared(ProjectSpec spec, FunctionServer server) async {

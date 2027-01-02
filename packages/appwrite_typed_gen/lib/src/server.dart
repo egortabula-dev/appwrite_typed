@@ -888,8 +888,15 @@ final class SchemaChange {
 /// Describes how the schema of a server, [pulled] from it, differs from the
 /// [local] snapshot.
 ///
-/// Empty when they are the same.
-List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
+/// Empty when they are the same. [generated] is what the packages are
+/// generated from, when that is more than [local]: what only it has and the
+/// server has not is missed by a client all the same.
+List<SchemaChange> diffSnapshots(
+  Snapshot local,
+  PullResult pulled, {
+  Snapshot? generated,
+}) {
+  final withClient = generated ?? local;
   final server = pulled.snapshot;
   final changes = <SchemaChange>[];
   void add(String description, {required bool breaksClient}) =>
@@ -903,10 +910,11 @@ List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
   }
   final localTables = {for (final table in local.tables) table.id: table};
   for (final id in pulled.missingTables) {
-    // A table the snapshot does not have either has no client yet.
+    localTables.remove(id);
+    // A table nothing says anything of has no client yet.
     add(
       '$id: the table is not on the server',
-      breaksClient: localTables.remove(id) != null,
+      breaksClient: withClient.tables.any((table) => table.id == id),
     );
   }
   for (final table in server.tables) {
@@ -987,9 +995,10 @@ List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
   }
   final localBuckets = {for (final bucket in local.buckets) bucket.id: bucket};
   for (final id in pulled.missingBuckets) {
+    localBuckets.remove(id);
     add(
       'bucket $id: not on the server',
-      breaksClient: localBuckets.remove(id) != null,
+      breaksClient: withClient.buckets.any((bucket) => bucket.id == id),
     );
   }
   for (final bucket in server.buckets) {
@@ -1020,9 +1029,10 @@ List<SchemaChange> diffSnapshots(Snapshot local, PullResult pulled) {
     for (final collection in local.vectors) collection.path: collection,
   };
   for (final path in pulled.missingVectors) {
+    localVectors.remove(path);
     add(
       'vectors $path: not on the server',
-      breaksClient: localVectors.remove(path) != null,
+      breaksClient: withClient.vectors.any((one) => one.path == path),
     );
   }
   for (final collection in server.vectors) {

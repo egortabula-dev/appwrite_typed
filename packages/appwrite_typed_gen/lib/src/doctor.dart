@@ -9,6 +9,7 @@ import 'package:appwrite_typed_gen/src/ir.dart' show checkLineOfSnapshot;
 import 'package:appwrite_typed_gen/src/key_rights.dart';
 import 'package:appwrite_typed_gen/src/package_builder.dart';
 import 'package:appwrite_typed_gen/src/package_writer.dart';
+import 'package:appwrite_typed_gen/src/pending.dart';
 import 'package:appwrite_typed_gen/src/preview.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/server.dart';
@@ -221,9 +222,23 @@ final class Doctor {
         spec.bucketIds.isNotEmpty ||
         spec.vectorCollections.isNotEmpty;
     final file = File(p.join(_root, spec.snapshot));
+    void tellPending(Snapshot? snapshot) {
+      final pending = notAppliedYet(spec, snapshot);
+      if (pending.isEmpty) return;
+      _note(
+        'generated from the `schema`, not in the snapshot: '
+        '${pending.join(', ')}. `awgen apply` makes what the server lacks',
+      );
+    }
+
     if (!file.existsSync()) {
-      if (needed) {
+      if (needsSnapshot(spec, null)) {
         _bad('no ${spec.snapshot}: run `awgen pull`');
+      } else if (needed) {
+        _skip('no ${spec.snapshot} yet');
+        tellPending(null);
+        _editorSchema(spec, null);
+        return true;
       } else {
         _skip('none, and the spec needs none');
         _editorSchema(spec, null);
@@ -242,6 +257,7 @@ final class Doctor {
       '${spec.snapshot}, Appwrite ${snapshot.appwrite}, last changed '
       '${await _age(file)}',
     );
+    tellPending(snapshot);
     _editorSchema(spec, snapshot);
     return true;
   }

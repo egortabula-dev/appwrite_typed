@@ -224,6 +224,31 @@ $more''');
     expect(out, isNot(contains('Packages')));
   });
 
+  test('what is generated from the schema is told, and is not wrong', () async {
+    final specFile = file('appwrite_typed.yaml');
+    file('schema.snapshot.json').deleteSync();
+    specFile.writeAsStringSync(
+      '${specFile.readAsStringSync()}\n'
+      'schema: schema.yaml\n',
+    );
+    File(
+      '../../examples/blog/schema.yaml',
+    ).copySync(file('schema.yaml').path);
+    final out = (await awgen('doctor', arguments: ['--offline'])).out;
+    expect(out, contains('- no schema.snapshot.json yet'));
+    expect(
+      out,
+      contains(
+        '! generated from the `schema`, not in the snapshot: the table '
+        '`users`, the table `comments`, the table `posts`. `awgen apply` '
+        'makes what the server lacks',
+      ),
+    );
+    // The same code as from the snapshot of the server the schema is of.
+    expect(out, contains('✓ posts_client: as the spec says'));
+    expect(out, isNot(contains('run `awgen pull`')));
+  });
+
   test('no snapshot and no package are told', () async {
     file('schema.snapshot.json').deleteSync();
     var out = (await awgen('doctor', arguments: ['--offline'])).out;

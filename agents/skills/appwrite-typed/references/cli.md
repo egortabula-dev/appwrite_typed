@@ -98,7 +98,7 @@ project and what will change.
 | the spec now names a table, bucket or vector collection not in the snapshot | `sync` (or `pull` then `generate`) |
 | a column, table, index or enum on the server | `sync` |
 | `schema` of the spec | `apply --dry-run`, show it, `apply` (asks), then `generate` |
-| a new table or vector collection, with `schema` in the spec | write it in `schema` and in the package at once, then as the row above. Before `apply`, `generate` stops: the table is not in the snapshot yet |
+| a new table or vector collection, with `schema` in the spec | write it in `schema` and in the package at once, `generate` (takes it from `schema` and warns), write the code; `apply` as in the row above before the code runs against a server, then `generate` |
 | the server, in the console, and the spec has a `schema` | `pull --schema` (asks), then `generate` |
 | `settings` of the spec | `generate --dry-run` checks what you wrote; `apply --only settings --dry-run`, show it, `apply` (asks) |
 | a secret of `settings` (rotated) | set the variable, `apply --only settings --send-secrets` (asks) |
@@ -335,7 +335,8 @@ names, across all packages, and writes the snapshot. `sync` is `pull` then
   release line.
 - Prints `Updated <path>` or `The snapshot is up to date`.
 - A table, bucket or collection of the spec missing on the server: nothing is
-  written, and the message names them.
+  written, and the message names them. One that the `schema` describes and the
+  snapshot never had is only warned about: the snapshot is written without it.
 - Columns and indexes the server is still building (status not `available`)
   are left out with a warning; pull again later.
 - Warnings (never fatal): empty required columns (see
@@ -625,7 +626,7 @@ Scopes:
 | `apply` | `databases`, `tables`, `columns`, `indexes`, and `buckets` when the schema has them, each `.read` and `.write`; `rows.read`. With vector collections also `vectorsdb`, `vectorsdb.collections`, `vectorsdb.indexes`. With `settings`: [the scopes of its sections](#settings-of-the-project) |
 | `indexes` | `tables.read`, `columns.read`, and `indexes.write` or `tables.write` |
 | `rollback`, `deploy --delete` | `functions.read`, `functions.write` |
-| `deploy` | `functions.read`, `functions.write`, and the scopes the functions get (`--dry-run`: `functions.read`); `project.read` only when a required variable is set for the whole project |
+| `deploy` | `functions.read`, `functions.write`, and the scopes the functions get (`--dry-run`: `functions.read`); with `schema` and `uses` also `tables.read`, `buckets.read`, to see that the server has what the function uses; `project.read` only when a required variable is set for the whole project |
 | `doctor` | none of its own; with `keys.read` it can also tell the scopes to write |
 
 Handling it:
@@ -682,7 +683,9 @@ details in
 | `Cannot open file: appwrite_typed.yaml` | no spec in the working directory | `cd` to it or pass `--spec` |
 | `appwrite_typed.yaml:L:C: ...` with a caret and `Did you mean ...` | spec error | fix all listed; a second pass may list more; [spec.md](spec.md#what-the-generator-rejects) |
 | `Table ... is in the spec but not in the schema snapshot. Pull the schema again.` | spec names a table not pulled | `sync` |
-| `the table ... is in the `schema` of the spec and not in the schema snapshot` | a new table, bucket or vector collection of `schema` is not on the server yet | `apply` (asks), then `generate` |
+| `Warning: not in the schema snapshot, so taken from the `schema` of the spec: ...` | a new table, bucket or vector collection is generated before it is made | nothing until the code has to run; then `apply` (asks), then `generate` |
+| `The server does not have: the table ..., used by ...` from `deploy` | the function uses what `schema` describes and this server lacks | `apply` there first (asks) |
+| `Whether the server does cannot be told: the key in ... has no ... scope` from `deploy` | the same could not be looked up | the user adds `tables.read` / `buckets.read` to the key |
 | `... is read from `NAME`, which is not set.` | `apply` needs a value of `settings` written as `{env: NAME}` | the user sets `NAME` (or `NAME_<ENV>`); never ask for the value |
 | `... is not on the server, and to make it ... are needed` | an entry of `settings` without a needed field, or with one written for another environment alone beside a plain value | give the field, for this environment too |
 | `No schema snapshot at <path>` | never pulled | `pull` (asks the user first) |
