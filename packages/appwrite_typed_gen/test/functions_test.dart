@@ -264,6 +264,88 @@ void main() {
       );
     });
 
+    test('a parameter of the query is one of the method, with its type', () {
+      final client = _squashed(
+        _generate(r'''
+  reports:
+    routes:
+      list:
+        method: GET
+        path: /reports/$kind
+        query:
+          period: string!
+          after: string
+          page-size: {type: int, default: 20}
+          ratio: {type: double, required: true, name: share}
+          drafts: bool
+''')['lib/src/reports_function_client.dart']!,
+      );
+
+      expect(
+        client,
+        contains(
+          'list({requiredStringkind,requiredStringperiod,'
+          'Option<String>after=constOption.none(),intpageSize=20,'
+          'requireddoubleshare,Option<bool>drafts=constOption.none(),})',
+        ),
+      );
+      expect(
+        client,
+        contains(
+          r"path:pathWithQuery('/reports/${Uri.encodeComponent(kind)}',{"
+          "'period':period,if(aftercaseSome(:finalvalue))'after':value,"
+          r"'page-size':'$pageSize','ratio':'$share',"
+          r"if(draftscaseSome(:finalvalue))'drafts':'$value',})",
+        ),
+      );
+    });
+
+    for (final (what, query, message) in [
+      ('no parameter', '{}', '`query` names no parameter'),
+      ('a key that needs encoding', '{"a b": int}', 'letters, digits'),
+      ('an unknown type', '{after: date}', 'unknown type `date`'),
+      ('a default of another type', '{n: {type: int, default: a}}', 'default'),
+      ('a word of Dart', '{class: string}', 'would be named `class`'),
+      ('the name of the body', '{input: string}', 'the method already has'),
+      ('a parameter of the path', '{id: string}', 'the method already has'),
+    ]) {
+      test('`query` with $what is refused', () {
+        expect(
+          () => _generate('''
+  reports:
+    routes:
+      read:
+        path: /reports/\$id
+        query: $query
+'''),
+          throwsA(
+            isA<GenerationException>().having(
+              (error) => '$error',
+              'message',
+              contains(message),
+            ),
+          ),
+        );
+      });
+    }
+
+    test('a query written into the path is sent to `query`', () {
+      expect(
+        () => _generate('''
+  reports:
+    routes:
+      read: {path: /reports?limit=1}
+'''),
+        throwsA(
+          isA<GenerationException>().having(
+            (error) => '$error',
+            'message',
+            contains('`query: {limit: int}`'),
+          ),
+        ),
+      );
+    });
+
     test('a struct only a function names is generated', () {
       final files = _generate(
         '''

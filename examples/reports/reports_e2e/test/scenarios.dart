@@ -97,6 +97,28 @@ void reportsScenarios(
     });
   });
 
+  group('listReports', () {
+    test('sends the query, whatever its values hold', () async {
+      // Act
+      final given = success(
+        await reports()
+            .listReports(
+              period: 'a&b=c d+é/?#',
+              after: const Some('100%'),
+              pageSize: 1,
+              drafts: true,
+            )
+            .run(),
+      );
+      final defaults = success(await reports().listReports(period: '').run());
+
+      // Assert
+      expect(given.single.id, 'a&b=c d+é/?# 100% draft 1');
+      expect(defaults.map((report) => report.id), [' 1', ' 2']);
+      expect(defaults.first.total, 20);
+    });
+  });
+
   group('getReport', () {
     test('sends the parameter and the optional header', () async {
       // Act

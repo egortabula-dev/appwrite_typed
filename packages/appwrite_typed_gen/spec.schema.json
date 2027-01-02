@@ -1697,6 +1697,56 @@
                     ]
                   }
                 },
+                "query": {
+                  "type": "object",
+                  "minProperties": 1,
+                  "description": "Parameters of the query string (`/reports?limit=20`), by name, each a parameter of the method. The function gets them read into their types and answers 400 to one that is missing or does not read.",
+                  "propertyNames": {
+                    "pattern": "^[A-Za-z0-9._~-]+$"
+                  },
+                  "additionalProperties": {
+                    "oneOf": [
+                      {
+                        "type": "string",
+                        "pattern": "^(string|int|double|bool)!?$",
+                        "description": "The type: an `Option` that is left out when it is `None`, or with `!` a required value."
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": [
+                          "type"
+                        ],
+                        "properties": {
+                          "type": {
+                            "enum": [
+                              "string",
+                              "int",
+                              "double",
+                              "bool"
+                            ]
+                          },
+                          "required": {
+                            "type": "boolean"
+                          },
+                          "default": {
+                            "description": "Sent when the caller gives no value, and taken by the function when the query has none.",
+                            "type": [
+                              "string",
+                              "number",
+                              "boolean"
+                            ]
+                          },
+                          "name": {
+                            "type": "string",
+                            "pattern": "^[a-z][A-Za-z0-9]*$",
+                            "description": "The name of the parameter of the method. Without it, the key in lowerCamelCase."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
                 "headers": {
                   "type": "object",
                   "description": "Headers the route sends, by name, each a parameter of the method. `x-appwrite-*` belong to Appwrite and `content-type` is set by the client, so neither can be listed.",

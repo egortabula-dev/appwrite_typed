@@ -15,6 +15,14 @@ const defaultExecutionTimeout = Duration(seconds: 40);
 /// The id of one execution of a function.
 extension type const ExecutionId(String value) implements Object {}
 
+/// [path], percent-encoded already, with the parameters of [query].
+///
+/// Everything but letters, digits and `-_.!~*'()` is encoded, a space as
+/// `%20`, which every function reads alike.
+String pathWithQuery(String path, Map<String, String> query) => query.isEmpty
+    ? path
+    : '$path?${[for (final MapEntry(:key, :value) in query.entries) '${Uri.encodeComponent(key)}=${Uri.encodeComponent(value)}'].join('&')}';
+
 /// Where an execution of a function is.
 enum ExecutionState {
   /// In the queue, not started yet.

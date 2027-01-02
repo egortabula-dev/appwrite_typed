@@ -85,4 +85,4 @@ packages:
           teams:
             prefs: {plan: {type: enum, values: [free, paid]}}
         routes:
-          ping: {}
+          ping: {query: {limit: {type: int, default: 20}}}

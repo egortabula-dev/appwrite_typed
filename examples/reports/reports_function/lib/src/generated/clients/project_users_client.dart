@@ -77,17 +77,28 @@ class ProjectUsersClient {
 
   /// Reads a page of users.
   ///
-  /// [search] looks for the text in the name, the email, the phone number
-  /// and the id. [limit] is the size of the page, 25 unless set; the next
+  /// [where] keeps the users every filter matches, such as one exact email,
+  /// and [orderBy] sorts them: [ProjectUserFields] names what they can be
+  /// filtered and sorted by. [search] looks for the text in the name, the
+  /// email, the phone number and the id. [limit] is the size of the page, 25 unless set; the next
   /// page starts after the last user of this one, given as [after]. With
   /// [total] the server also counts the users that match.
   TaskEither<ListProjectUsersException, PartialList<AuthUser>> getUsers({
+    List<Filter<ProjectUserRow>> where = const [],
+    List<Sort<ProjectUserRow>> orderBy = const [],
     Option<String> search = const Option.none(),
     Option<int> limit = const Option.none(),
     Option<AuthUserId> after = const Option.none(),
     bool total = true,
   }) => _users
-      .list(search: search, limit: limit, after: after, total: total)
+      .list(
+        where: where,
+        orderBy: orderBy,
+        search: search,
+        limit: limit,
+        after: after,
+        total: total,
+      )
       .retried(
         _retry,
         _observer,
@@ -697,6 +708,37 @@ class ProjectUsersClient {
           targetKind: CallTargetKind.users,
           target: 'users',
           itemId: Some(userId.value),
+        ),
+      );
+
+  /// Reads the user linked to the account [providerUid] at the OAuth
+  /// [provider], such as `google`: for a sign-in of the application's own
+  /// that has checked the account at the provider itself. `NotFound` when no
+  /// user is linked to it.
+  TaskEither<GetProjectUserException, AuthUser> getUserByIdentity({
+    required String provider,
+    required String providerUid,
+  }) => _users
+      .byIdentity(provider: provider, providerUid: providerUid)
+      .retried(
+        _retry,
+        _observer,
+        const ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserByIdentity',
+          targetKind: CallTargetKind.users,
+          target: 'users',
+        ),
+        within: _timeout,
+      )
+      .timedOut(_timeout, GetProjectUserTimedOut.new)
+      .observed(
+        _observer,
+        const ClientCall(
+          client: 'ProjectUsersClient',
+          method: 'getUserByIdentity',
+          targetKind: CallTargetKind.users,
+          target: 'users',
         ),
       );
 

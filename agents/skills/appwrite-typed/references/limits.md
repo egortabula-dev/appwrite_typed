@@ -233,7 +233,7 @@ Flutter `AuthClient` covers 60 of the 62 Account methods of self-hosted 2.8
 
 | Can I ... | Answer |
 |---|---|
-| Call a function by routes from the spec, sync, async, scheduled, with headers | Yes: generated function client (functions.md) |
+| Call a function by routes from the spec, sync, async, scheduled, with headers and a typed query string | Yes: generated function client (functions.md) |
 | Read a function's answer in parts (streaming) | Yes: `output: {stream: T}`, through the function's domain, 60 seconds at most (functions.md, "Answer in parts") |
 | Read executions | Yes: `getExecution`, `listExecutions`; server also `deleteExecution` |
 | Write the function itself with typed routes | Yes: `package` of a function, `appwrite_functions_router` |
