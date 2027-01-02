@@ -724,6 +724,10 @@
       "additionalProperties": false,
       "description": "What the server has to have. `awgen apply` makes it so.",
       "properties": {
+        "$schema": {
+          "type": "string",
+          "description": "The JSON schema an editor checks this file with, when it is a file of its own. awgen does not read it."
+        },
         "database": {
           "type": "object",
           "additionalProperties": false,
@@ -2618,6 +2622,10 @@
       "additionalProperties": false,
       "description": "How the project is to be set up. What is not written is not touched.",
       "properties": {
+        "$schema": {
+          "type": "string",
+          "description": "The JSON schema an editor checks this file with, when it is a file of its own. awgen does not read it."
+        },
         "project": {
           "type": "object",
           "additionalProperties": false,

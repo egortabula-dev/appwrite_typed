@@ -24,7 +24,11 @@ final class DeclaredSchema {
   /// the spec itself.
   factory DeclaredSchema.read(SpecMap yaml, {String? path}) {
     yaml.keys(
-      const {'database', 'tables', 'buckets', 'vectors'},
+      const {
+        // For the editor, in a file of its own.
+        r'$schema',
+        'database', 'tables', 'buckets', 'vectors',
+      },
       hints: const {'collections': 'It is called `tables`.'},
     );
     final problems = yaml.problems;

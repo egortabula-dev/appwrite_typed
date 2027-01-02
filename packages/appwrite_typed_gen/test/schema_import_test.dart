@@ -5,6 +5,7 @@ import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
 import 'package:appwrite_typed_gen/src/schema_import.dart';
 import 'package:appwrite_typed_gen/src/schema_plan.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
+import 'package:appwrite_typed_gen/src/spec_reader.dart';
 import 'package:test/test.dart';
 
 DeclaredSchema _schema(String yaml) => ProjectSpec.fromYaml(
@@ -281,6 +282,105 @@ tables:
       'tables:\n  notes:\n    columns:\n'
       '      a: {type: varchar(9), convert: uri, description: x}\n',
     );
+  });
+
+  test('a schema in JSON stays JSON, in the order it has', () {
+    const before = r'''
+{
+	"$schema": "./appwrite_typed.schema.json#/$defs/schema",
+	"tables": {
+		"notes": {
+			"description": "\ud83d\ude00 \\u0041",
+			"columns": {"title": "varchar(64)", "kind": {"type": "enum", "values": ["x", "y"]}},
+			"indexes": ["kind"]
+		}
+	}
+}
+''';
+    const after = r'''
+tables:
+  notes:
+    description: "😀 \\u0041"
+    columns:
+      title: varchar(128)?
+      kind: {type: enum, values: [x, "true"]}
+      n: {type: integer?, min: 0}
+    indexes: [kind, {unique: [title]}]
+  extra:
+    permissions: {read: [any]}
+    columns: {a: text}
+''';
+    final schema = DeclaredSchema.read(
+      readSpec(
+        before,
+        sourceUrl: Uri.parse('schema.json'),
+        problems: Problems(),
+      ),
+    );
+    final state = _serverOf(after);
+    final taken = takeIntoSchema(
+      before,
+      planSchema(schema, state, databaseId: '').where(canTake).toList(),
+      state,
+      schema: schema,
+      isJson: true,
+      tables: ['extra'],
+    );
+    expect(taken, r'''
+{
+  "$schema": "./appwrite_typed.schema.json#/$defs/schema",
+  "tables": {
+    "extra": {
+      "permissions": {
+        "read": ["any"]
+      },
+      "rowSecurity": false,
+      "columns": {
+        "a": "text"
+      }
+    },
+    "notes": {
+      "description": "😀 \\u0041",
+      "columns": {
+        "title": "varchar(128)?",
+        "kind": {
+          "type": "enum",
+          "values": ["x", "true"]
+        },
+        "n": {
+          "type": "integer?",
+          "min": 0
+        }
+      },
+      "indexes": [
+        "kind",
+        {
+          "unique": ["title"]
+        }
+      ]
+    }
+  }
+}
+''');
+    expect(_differences(taken, state), isEmpty);
+  });
+
+  test('a spec in JSON names the file too, and nothing else moves', () {
+    for (final (before, after) in [
+      (
+        '{\n\t"appwrite": "2.8",\n\t"project": "\\ud83d\\ude00",\n'
+            '\t"package": {"name": "a"}\n}\n',
+        '{\n\t"appwrite": "2.8",\n\t"project": "\\ud83d\\ude00",\n'
+            '\t"schema": "schema.json",\n\t"package": {"name": "a"}\n}\n',
+      ),
+      (
+        '{"package": {"name": "a"}, "appwrite": "2.8"}',
+        '{"package": {"name": "a"}, "appwrite": "2.8", '
+            '"schema": "schema.json"}',
+      ),
+    ]) {
+      expect(nameSchemaFile(before, 'schema.json', isJson: true), after);
+    }
   });
 
   test('the spec names the file among its first lines', () {

@@ -249,6 +249,18 @@ void main() {
       expect('$out', isNot(contains('not in the spec')));
     });
 
+    test('writes JSON when the spec is to be a JSON file', () async {
+      specPath = p.join(directory.path, 'appwrite_typed.json');
+      expect(await init(), 0, reason: '$err');
+      final json = jsonDecode(written()) as Map<String, Object?>;
+      expect(json.keys.take(3), [r'$schema', 'appwrite', 'awgen']);
+      expect(json[r'$schema'], './appwrite_typed.schema.json');
+      expect(json['appwrite'], '2.8');
+      expect('$out', isNot(contains('For hints in the editor')));
+      await expectGenerates();
+      expect(await awgen(['check']), 0);
+    });
+
     test('shows how to read related rows in a comment that works when it '
         'is uncommented', () async {
       await init();

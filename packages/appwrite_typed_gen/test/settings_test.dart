@@ -6,9 +6,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:appwrite_typed_gen/appwrite_typed_gen.dart';
+import 'package:appwrite_typed_gen/src/json_format.dart';
 import 'package:appwrite_typed_gen/src/settings_kinds.dart';
 import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
+import 'package:yaml/yaml.dart';
 
 import 'settings_json_schema.dart';
 
@@ -179,11 +181,12 @@ $settings''');
     List<String> arguments, {
     Map<String, String> environment = const {},
     List<String>? answers,
+    String spec = 'appwrite_typed.yaml',
   }) {
     out = StringBuffer();
     err = StringBuffer();
     return runAwgen(
-      [...arguments, '--spec', file('appwrite_typed.yaml').path],
+      [...arguments, '--spec', file(spec).path],
       out: out,
       err: err,
       environment: {'APPWRITE_API_KEY': 'the-key', ...environment},
@@ -975,6 +978,27 @@ settings:
       expect(await awgen(['check']), 0, reason: '$err');
       expect(await awgen(['pull', '--settings']), 2);
       expect('$err', contains('The spec has `settings` already'));
+
+      // The same settings for a spec in JSON.
+      const spec = 'appwrite_typed.json';
+      write('');
+      file(spec).writeAsStringSync(
+        yamlToJson(file('appwrite_typed.yaml').readAsStringSync()),
+      );
+      expect(
+        await awgen(['pull', '--settings'], spec: spec),
+        0,
+        reason: '$err',
+      );
+      expect(jsonDecode(file('settings.json').readAsStringSync()), {
+        r'$schema': r'./appwrite_typed.schema.json#/$defs/settings',
+        ...loadYaml(written) as YamlMap,
+      });
+      expect(
+        file(spec).readAsStringSync(),
+        contains('"project": "demo",\n  "settings": "settings.json",\n'),
+      );
+      expect(await awgen(['check'], spec: spec), 0, reason: '$err');
       expect(server.writes, isEmpty);
     },
   );

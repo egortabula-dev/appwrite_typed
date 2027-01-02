@@ -4,6 +4,7 @@ import 'dart:isolate';
 
 import 'package:appwrite_typed_gen/src/column_shape.dart';
 import 'package:appwrite_typed_gen/src/errors.dart';
+import 'package:appwrite_typed_gen/src/json_format.dart';
 import 'package:appwrite_typed_gen/src/pending.dart';
 import 'package:appwrite_typed_gen/src/schema.dart';
 import 'package:appwrite_typed_gen/src/schema_spec.dart';
@@ -17,21 +18,44 @@ typedef _Json = Map<String, Object?>;
 String editorSchemaPath(String specPath) =>
     p.setExtension(specPath, '.schema.json');
 
-/// The comment that tells an editor of the schema of the spec at [specPath].
-///
-/// It is the form JetBrains has made, which the language server of YAML
-/// understands too, and with it VS Code and the others. [part] is the place
-/// in the schema that describes a file of its own, such as `settings`.
-String editorSchemaComment(String specPath, {String? part}) => [
-  '# \$schema: ./${p.basename(editorSchemaPath(specPath))}',
+/// The address of the schema of the spec at [specPath], for a file next to
+/// it. [part] is the place in the schema that describes a file of its own,
+/// such as `settings`.
+String editorSchemaAddress(String specPath, {String? part}) => [
+  './${p.basename(editorSchemaPath(specPath))}',
   if (part != null) '#/\$defs/$part',
 ].join();
 
-/// Whether the comments [source] starts with name a schema for an editor.
-bool namesEditorSchema(String source) => const LineSplitter()
-    .convert(source)
-    .takeWhile((line) => line.trim().isEmpty || line.startsWith('#'))
-    .any(RegExp(r'^#\s*(yaml-language-server:\s*)?\$schema[:=]').hasMatch);
+/// The comment that tells an editor of the schema of the YAML spec at
+/// [specPath], or of a [part] of it.
+///
+/// It is the form JetBrains has made, which the language server of YAML
+/// understands too, and with it VS Code and the others.
+String editorSchemaComment(String specPath, {String? part}) =>
+    '# \$schema: ${editorSchemaAddress(specPath, part: part)}';
+
+/// What a person puts at the start of the spec at [specPath] to have hints in
+/// the editor, and where: a comment in YAML, a key in JSON.
+({String line, String place}) editorSchemaLine(String specPath) =>
+    isJsonFile(specPath)
+    ? (
+        line: '"\$schema": ${jsonEncode(editorSchemaAddress(specPath))},',
+        place: 'as the first key',
+      )
+    : (line: editorSchemaComment(specPath), place: 'on the first line');
+
+/// Whether the spec at [specPath], with the text [source], names a schema for
+/// an editor: in the comments it starts with, or in JSON under a key.
+bool namesEditorSchema(String specPath, String source) => isJsonFile(specPath)
+    ? (jsonDecode(source) as _Json).containsKey(r'$schema')
+    : const LineSplitter()
+          .convert(source)
+          .takeWhile((line) => line.trim().isEmpty || line.startsWith('#'))
+          .any(
+            RegExp(
+              r'^#\s*(yaml-language-server:\s*)?\$schema[:=]',
+            ).hasMatch,
+          );
 
 /// The JSON schema of any spec, `spec.schema.json` of this package.
 ///

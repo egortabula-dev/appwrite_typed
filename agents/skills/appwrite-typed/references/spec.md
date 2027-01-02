@@ -15,6 +15,13 @@ first line `# $schema: ./appwrite_typed.schema.json` gives the user's editor
 completion of tables, columns and relationships, as in every example. awgen
 writes that file next to the spec; never edit it, and commit it.
 
+The spec may be `appwrite_typed.json` instead, with the same keys; the
+extension decides. It is strict JSON (no comments, no trailing commas), and
+the editor's line is the key `"$schema": "./appwrite_typed.schema.json"`. Do
+not keep both files, and do not convert a user's spec from one to the other
+unasked. Next to a JSON spec `pull --schema` and `pull --settings` write
+`schema.json` and `settings.json`.
+
 ## Contents
 
 - [Two shapes, one spec per project](#two-shapes-one-spec-per-project)

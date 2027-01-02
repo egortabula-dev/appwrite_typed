@@ -151,7 +151,8 @@ final class _Reader {
           name.substring(prefix.length).split('.').first,
     };
     yaml.keys(
-      below,
+      // For the editor, in a file of its own.
+      {if (prefix.isEmpty) r'$schema', ...below},
       hints: const {
         'authMethods': 'It is `auth.methods`.',
         'oauth2': 'It is `auth.oauth2`.',

@@ -66,7 +66,7 @@ the generator's own dependencies from pub.dev.
 
 | Option | Meaning |
 |---|---|
-| `--spec <path>`, `-s` | the spec file; default `appwrite_typed.yaml` in the working directory |
+| `--spec <path>`, `-s` | the spec file; default `appwrite_typed.yaml` or `appwrite_typed.json` in the working directory, an error when both are there |
 | `--data` | `pull`, `check`, `sync`: look for empty values in every required column, one query per column. Slow on a large table without an index. Offer it on the first `pull` of an adoption, see "pull and sync" |
 | `--strict` | `generate`, `sync`: fail when a query has no index to find its rows by, instead of warning |
 | `--no-build` | `generate`, `sync`: write files only, skip `flutter pub get` and `build_runner` |

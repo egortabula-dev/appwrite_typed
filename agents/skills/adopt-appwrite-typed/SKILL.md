@@ -155,6 +155,8 @@ as described in
 [references/spec-from-codebase.md](references/spec-from-codebase.md); read
 README section «Формат спеки» and «Один проект — одна спека» first, and keep
 `<AWT>/examples/blog/appwrite_typed.yaml` open as the fullest example.
+Write YAML: it has comments for the user to read. `appwrite_typed.json` with
+the same keys works too, for a spec that another tool writes or reads.
 
 The top-level keys:
 
