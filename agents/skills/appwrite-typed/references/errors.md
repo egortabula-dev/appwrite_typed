@@ -348,6 +348,7 @@ final posts = PostsClient(
 | `updatePhoto` | none |
 | `AvatarsClient`, `LocaleClient`, `PresenceClient` | `timeout`, 30 s |
 | Streams (watch) | none: a subscription |
+| The reads of a live list (`live`, `liveQueries`) | yes, and failures that may pass are tried again by the list itself |
 | `getAll…` and queries with `allRows: true` | `timeout` per page; no limit on the whole walk |
 
 ## Retry reads automatically

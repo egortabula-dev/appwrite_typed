@@ -103,6 +103,13 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
           ?problems.guard(() => QueryIR.ofStream(stream, table)),
       ],
   };
+  final liveQueries = {
+    for (final table in clients)
+      table: [
+        for (final query in table.spec.liveQueries)
+          ?problems.guard(() => QueryIR.ofLive(query, table)),
+      ],
+  };
   final aggregates = {
     for (final table in clients)
       table: [
@@ -121,7 +128,8 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
   ];
   for (final table in clients) {
     for (final need in [
-      for (final query in queries[table]!) ...needsOfQuery(query.spec, table),
+      for (final query in [...queries[table]!, ...liveQueries[table]!])
+        ...needsOfQuery(query.spec, table),
       for (final aggregate in aggregates[table]!)
         ...needsOfAggregate(aggregate.spec, table),
     ]) {
@@ -222,6 +230,8 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
       for (final aggregate in table.spec.aggregates)
         (aggregate.name, aggregate.span),
       for (final stream in table.spec.streams) (stream.name, stream.span),
+      if (table.isLive) ('live${table.plural}', null),
+      for (final query in table.spec.liveQueries) (query.name, query.span),
     ]) {
       if (dartKeywords.contains(name) || objectMembers.contains(name)) {
         throw GenerationException(
@@ -299,6 +309,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
           queries: queries[table]!,
           aggregates: aggregates[table]!,
           streams: streams[table]!,
+          liveQueries: liveQueries[table]!,
           filter: filters[table],
           target: spec.target,
           database: spec.defaultDatabase,

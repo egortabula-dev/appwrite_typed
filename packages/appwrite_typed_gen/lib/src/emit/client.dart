@@ -1,5 +1,6 @@
 import 'package:appwrite_typed_gen/src/emit/aggregates.dart';
 import 'package:appwrite_typed_gen/src/emit/exceptions.dart';
+import 'package:appwrite_typed_gen/src/emit/live.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
 import 'package:appwrite_typed_gen/src/ir.dart';
 import 'package:appwrite_typed_gen/src/names.dart';
@@ -308,6 +309,7 @@ String emitClient(
   required List<QueryIR> queries,
   required List<AggregateIR> aggregates,
   List<QueryIR> streams = const [],
+  List<QueryIR> liveQueries = const [],
   QueryIR? filter,
   Target target = Target.flutter,
   String? database,
@@ -792,6 +794,7 @@ $listDoc
     ${filter == null ? '' : 'matches: _matchesWhere,'}
   );
 ''',
+      ...emitLive(t, tableId, liveQueries, hasFilter: filter != null),
     ],
     if (offered.contains(Operation.create))
       '''

@@ -1137,6 +1137,123 @@ class PostsClient {
         ),
       );
 
+  /// The first posts matching every filter in [where], in the order [orderBy],
+  /// as a list that follows the table by itself.
+  ///
+  /// The list subscribes to the table and reads it while its `states` have a
+  /// listener, and every change of a row by anyone shows in them. What goes
+  /// wrong is in the state, which keeps the rows known so far.
+  ///
+  /// It shows [limit] rows at first, and more with `showMore`. With
+  /// [refreshEvery] it also reads the rows again that often: a row that the
+  /// user may no longer read leaves the list only with a read.
+  LiveRows<PostDocument> livePosts({
+    List<ColumnFilter<PostDocument>> where = const [],
+    List<Sort<PostDocument>> orderBy = const [],
+    int limit = 25,
+    Option<Duration> refreshEvery = const Option.none(),
+  }) =>
+      liveRows<PostDocument, PostDocument>(
+        realtime: _realtime,
+        channel: Channel.tablesdb(_databaseId).table(_postsTableId).row(),
+        select: _select,
+        read: (queries) =>
+            TaskEither.tryCatch(
+                  () => _tablesDB.listRows(
+                    databaseId: _databaseId,
+                    tableId: _postsTableId,
+                    queries: queries,
+                    total: false,
+                  ),
+                  GetPostsException.fromError,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'PostsClient',
+                    method: 'livePosts',
+                    targetKind: CallTargetKind.table,
+                    target: 'posts',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetPostsTimedOut.new),
+        fromMap: PostDocument.fromMap,
+        decodesEvents: false,
+        where: where,
+        orderBy: orderBy,
+        limit: limit,
+        refreshEvery: refreshEvery,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'PostsClient',
+          method: 'livePosts',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+        ),
+      );
+
+  /// The pinned posts, of the [type] when it is given, newest first.
+  ///
+  /// The list subscribes to the table and reads it while its `states` have a
+  /// listener, and every change of a row by anyone shows in them. What goes
+  /// wrong is in the state, which keeps the rows known so far.
+  ///
+  /// It shows [limit] rows at first, and more with `showMore`. With
+  /// [refreshEvery] it also reads the rows again that often: a row that the
+  /// user may no longer read leaves the list only with a read.
+  LiveRows<PostDocument> livePinnedPosts({
+    Option<PostType> type = const Option.none(),
+    int limit = 20,
+    Option<Duration> refreshEvery = const Option.none(),
+  }) =>
+      liveRows<PostDocument, PostDocument>(
+        realtime: _realtime,
+        channel: Channel.tablesdb(_databaseId).table(_postsTableId).row(),
+        select: _select,
+        read: (queries) =>
+            TaskEither.tryCatch(
+                  () => _tablesDB.listRows(
+                    databaseId: _databaseId,
+                    tableId: _postsTableId,
+                    queries: queries,
+                    total: false,
+                  ),
+                  GetPostsException.fromError,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'PostsClient',
+                    method: 'livePinnedPosts',
+                    targetKind: CallTargetKind.table,
+                    target: 'posts',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetPostsTimedOut.new),
+        fromMap: PostDocument.fromMap,
+        decodesEvents: false,
+        where: [
+          PostFields.isPinned.equal(true),
+          if (type case Some(value: final type)) PostFields.type.equal(type),
+        ],
+        orderBy: [PostFields.createdAt.desc],
+        limit: limit,
+        refreshEvery: refreshEvery,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'PostsClient',
+          method: 'livePinnedPosts',
+          targetKind: CallTargetKind.table,
+          target: 'posts',
+        ),
+      );
+
   /// Creates a post from [payload].
   ///
   /// Pass [postId] to make a retry safe: a repeated call then fails with

@@ -268,7 +268,10 @@ static const $field = Join<${table.rowType}, ${joined.rowType}>(
 /// A named query translated to Dart.
 class QueryIR {
   /// Translates [spec] for [table].
-  QueryIR(this.spec, TableIR table) : _isOfTable = false, _isStream = false {
+  QueryIR(this.spec, TableIR table)
+    : _isOfTable = false,
+      _isStream = false,
+      _isLive = false {
     final at = At('Query `${table.id}.${spec.name}`', spec.span);
     for (final join in spec.joins) {
       joins.add(JoinIR(join, table, joins, spec.name));
@@ -324,6 +327,7 @@ class QueryIR {
   QueryIR.ofTable(TableIR table)
     : _isOfTable = true,
       _isStream = false,
+      _isLive = false,
       spec = const QuerySpec(name: 'where', doc: '', where: [], orderBy: []) {
     final at = At('Table `${table.id}`, `where`', table.spec.span);
     final problems = Problems();
@@ -343,6 +347,7 @@ class QueryIR {
   QueryIR.ofStream(StreamSpec stream, TableIR table)
     : _isOfTable = false,
       _isStream = true,
+      _isLive = false,
       spec = QuerySpec(
         name: stream.name,
         doc: stream.doc,
@@ -354,6 +359,32 @@ class QueryIR {
     where = [for (final e in stream.where) _condition(e, table, at)];
     orderBy = const [];
     related = const [];
+  }
+
+  /// Translates a live query: the filters and the order of a list that
+  /// follows the events of the table.
+  ///
+  /// An event tells only of a row of the table itself, so neither goes
+  /// through a relationship. What the client cannot check as the database
+  /// does is for the runtime to read again.
+  QueryIR.ofLive(this.spec, TableIR table)
+    : _isOfTable = false,
+      _isStream = false,
+      _isLive = true {
+    final at = At('Live query `${table.id}.${spec.name}`', spec.span);
+    where = [for (final e in spec.where) _condition(e, table, at)];
+    orderBy = [
+      for (final e in spec.orderBy) _sort(e.value, table, at.at(e.span)),
+    ];
+    for (final name in const ['limit', 'refreshEvery']) {
+      if (parameters.containsKey(name)) {
+        throw GenerationException(
+          '$at: parameter `\$$name` has the name of a parameter the method '
+          'takes anyway. Name it otherwise.',
+          span: at.span,
+        );
+      }
+    }
   }
 
   /// The tables joined to the rows read, in order.
@@ -368,6 +399,9 @@ class QueryIR {
 
   /// Whether these are the filters of a named stream.
   final bool _isStream;
+
+  /// Whether this is a live query.
+  final bool _isLive;
 
   /// The keys of the columns the filters use, when they are of the table.
   final Set<String> columns = {};
@@ -580,6 +614,7 @@ class QueryIR {
     Comparison(:final expression, :final span)
         when group != null &&
             !_isStream &&
+            !_isLive &&
             expression.trim().split(' ').first.contains('.') &&
             _join(expression.trim().split(' ').first.split('.').first) ==
                 null =>
@@ -692,6 +727,18 @@ class QueryIR {
     }
   }
 
+  /// Fails when [path] is a column of a related row: a live query follows
+  /// the rows of the table alone.
+  void _checkOfLive(String path, TableIR table, At at) {
+    if (!path.contains('.')) return;
+    throw GenerationException(
+      '$at: `$path` is a column of another row. A change there sends no '
+      'event of `${table.id}`, so the list would not follow it. Filter and '
+      'sort by the columns of the row itself.',
+      span: at.span,
+    );
+  }
+
   /// Fails when [tokens] are a filter Realtime does not take.
   void _checkOfStream(List<String> tokens, TableIR table, At at) {
     final [path, operator, ...] = tokens;
@@ -743,6 +790,7 @@ class QueryIR {
     }
     if (_isOfTable) _checkOfTable(tokens, table, at);
     if (_isStream) _checkOfStream(tokens, table, at);
+    if (_isLive) _checkOfLive(tokens.first, table, at);
     final path = tokens.first;
     final dot = path.indexOf('.');
     final join = dot > 0 ? _join(path.substring(0, dot)) : null;
@@ -865,7 +913,8 @@ class QueryIR {
     // Realtime takes a column without a value for one below any value, and
     // for one unequal to it; the database does not.
     final isBelow = operator == '<' || operator == '<=';
-    return (_isOfTable && isNegative || _isStream && (isNegative || isBelow)) &&
+    return ((_isOfTable || _isLive) && isNegative ||
+                _isStream && (isNegative || isBelow)) &&
             !(target.column?.schema.isRequired ?? true)
         ? 'EventFilter.and([$filter, ${target.reference}.isNotNull(),])'
         : filter;
@@ -1033,7 +1082,14 @@ class QueryIR {
   }
 
   String _sort(String expression, TableIR table, At at) {
-    if (expression.trim() == 'random') return 'Sort.random()';
+    if (expression.trim() == 'random') {
+      if (!_isLive) return 'Sort.random()';
+      throw GenerationException(
+        '$at: a random order has no place for a new row. Give columns to '
+        'sort by.',
+        span: at.span,
+      );
+    }
     final tokens = expression.trim().split(RegExp(r'\s+'));
     final direction = tokens.length == 2 ? tokens[1] : '';
     if (direction != 'asc' && direction != 'desc') {
@@ -1044,6 +1100,7 @@ class QueryIR {
       );
     }
     final path = tokens.first;
+    if (_isLive) _checkOfLive(path, table, at);
     final dot = path.indexOf('.');
     final join = dot > 0 ? _join(path.substring(0, dot)) : null;
     if (join != null) {

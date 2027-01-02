@@ -148,11 +148,14 @@ final class WatchNoConnection extends WatchException
 
 /// Something was read from the server for the stream, and that failed: the
 /// account, which a stream of the account reads again after an event or a
-/// reconnect. Streams of rows and files never give it.
+/// reconnect, or the rows of a live list. Streams of the events of rows and
+/// files never give it.
 ///
-/// The read is not repeated by itself: the next event or reconnect reads
-/// again. A read without network gives this too, with the read's own
-/// failure; [WatchNoConnection] is only about the realtime connection.
+/// The account is not read again by itself: the next event or reconnect
+/// does it. A live list repeats a read that failed for want of network or
+/// because the server was away. A read without network gives this too, with
+/// the read's own failure; [WatchNoConnection] is only about the realtime
+/// connection.
 final class WatchReadFailed extends WatchException {
   /// Creates a [WatchReadFailed].
   const WatchReadFailed(this.cause);

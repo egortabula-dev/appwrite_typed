@@ -29,12 +29,24 @@ packages:
     tables:
       products:
         # Каталог только читается: методов записи в клиенте не будет.
-        operations: [get, list, watch]
+        # live и liveQueries — списки, которые сами следуют за событиями.
+        operations: [get, list, watch, live]
         # Витрина не видит снятые с продажи и ещё не вышедшие товары ни в одном
         # чтении: ни в списках, ни по id, ни в событиях, ни в подсчётах.
         where:
           - is_active == true
           - released_at isNotNull
+        # Все фильтры и порядок клиент проверяет сам, связей у товара нет:
+        # события меняют такой список без перечитывания.
+        liveQueries:
+          liveProductsOfKind:
+            doc: The products of the [kind], the cheapest first.
+            where:
+              - kind == $kind
+              - price <= $?maxPrice
+            orderBy:
+              - price
+            limit: 20
         aggregates:
           getCatalogStats:
             model: CatalogStats

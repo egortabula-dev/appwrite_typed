@@ -1,15 +1,16 @@
 # Realtime
 
 Live updates through Appwrite Realtime in a Flutter app: row events of a
-table (`watch`, named `streams`), the disconnect and missed-events signals and
+table (`watch`, named `streams`), lists that follow a table by themselves
+(`live`, `liveQueries`), the disconnect and missed-events signals and
 how to resync, events of teams, memberships, function executions and files,
 watching the signed-in account, and Presence (who is online). Also
 `ProjectPresences`, the server-side presence API. Read it before writing any
 `watch...` listener or presence code.
 
 Realtime exists only in `appwrite_typed` (Flutter, `package:appwrite`).
-`dart_appwrite` has no Realtime: a `target: server` package has no `watch` or
-`streams`, and a function cannot subscribe to anything. On the server only
+`dart_appwrite` has no Realtime: a `target: server` package has no `watch`,
+`live`, `streams` or `liveQueries`, and a function cannot subscribe to anything. On the server only
 `ProjectPresences` (plain REST) is available.
 
 ## Contents
@@ -17,6 +18,7 @@ Realtime exists only in `appwrite_typed` (Flutter, `package:appwrite`).
 - The shared stream contract
 - Watch the rows of a table
 - Connection lost and events missed: resync
+- A list that follows the table: `live`, `liveQueries`
 - A live list filtered by a relation
 - Filters a stream accepts
 - Named streams: `streams`
@@ -59,7 +61,7 @@ Every stream below follows the same rules, so one listener shape fits all:
 | `WatchMalformed(failure)` | an event came but its row does not decode | report; the model is out of sync with the schema |
 | `WatchUnknownEvent(events)` | an event of an unknown kind | ignore or report |
 | `WatchRejected(message)` | the server refused or closed with a reason; after close code 1008 neither SDK nor client reconnects | report; re-listen only after fixing the cause |
-| `WatchReadFailed(cause)` | only from account watching and the presence roster: the read behind the stream failed | see those sections; elsewhere fold into `_` |
+| `WatchReadFailed(cause)` | only from account watching, the presence roster and live lists: the read behind them failed | see those sections; elsewhere fold into `_` |
 | `WatchUnexpected(error, stackTrace)` | anything else | report |
 
 `WatchNoConnection` implements `NoConnectionFailure`, `WatchMalformed`
@@ -151,107 +153,14 @@ listener and starting with the first:
    confirmed by the server. A read started now misses nothing. Reload what the
    screen shows (the current page, the open row).
 
-Repository pattern. Three rules make a live list correct:
+A screen that shows a list needs none of this by hand: a live list (next
+section) listens first, reads after, puts events in their place, and reads
+again after an outage. Use the raw stream to react to single events (a badge,
+a notification, one open row with `watchPost`).
 
-- **Listen first, then read.** Events that come while the read runs wait in
-  a buffer and are applied on top of its result; reading first and listening
-  after loses every change in between.
-- **On `RowEventsMissed`, read again the same way**, buffering again. A
-  second `RowEventsMissed` during a read means "read once more" after it.
-- **A failed read keeps what is shown**: report it, keep applying events, and
-  let the next `RowEventsMissed` (or the user) read again.
-
-Rows from a read are `PostDocument`, rows from an event `PostEventDocument`
-(no relations): two types. Either keep in the list a model of your own that
-both build (below), or re-read the changed row with `getPost` when the list
-needs related rows (next section).
-
-<!-- app-names: PostSummary fromDocument fromEvent livePosts addEntries -->
-```dart
-/// What the list shows of a post: only the post's own columns.
-final class PostSummary {
-  PostSummary.fromDocument(PostDocument post) : id = post.id, title = post.title;
-  PostSummary.fromEvent(PostEventDocument post) : id = post.id, title = post.title;
-
-  final PostId id;
-  final String title;
-}
-
-Stream<Either<GetPostsException, List<PostSummary>>> livePosts() {
-  final rows = <PostId, PostSummary>{};
-  final waiting = <RowEvent<PostId, PostEventDocument>>[];
-  var reading = false;
-  var readAgain = false;
-  StreamSubscription<RowEventResult<PostId, PostEventDocument>>? events;
-  late final StreamController<Either<GetPostsException, List<PostSummary>>> out;
-
-  void apply(RowEvent<PostId, PostEventDocument> event) {
-    switch (event) {
-      case RowCreated(:final row) || RowUpdated(:final row) || RowUpserted(:final row):
-        rows[row.id] = PostSummary.fromEvent(row);
-      case RowDeleted(:final id):
-        rows.remove(id);
-      case RowEventsMissed():
-        break;
-    }
-  }
-
-  Future<void> read() async {
-    if (reading) {
-      readAgain = true; // reconnected during the read: read once more
-      return;
-    }
-    reading = true;
-    do {
-      readAgain = false;
-      switch (await _posts.getPosts(limit: 50).run()) {
-        case Right(value: final page):
-          rows
-            ..clear()
-            ..addEntries([
-              for (final post in page.items) MapEntry(post.id, PostSummary.fromDocument(post)),
-            ]);
-        case Left(value: final failure):
-          out.add(Left(failure)); // the rows shown before stay
-      }
-    } while (readAgain);
-    reading = false;
-    waiting
-      ..forEach(apply) // events of the read time, at least as new as it
-      ..clear();
-    out.add(Right([...rows.values]));
-  }
-
-  out = StreamController(
-    onListen: () {
-      events = _posts.watchPosts().listen((result) {
-        switch (result) {
-          case Right(value: RowEventsMissed()):
-            unawaited(read());
-          case Right(value: final event) when reading:
-            waiting.add(event);
-          case Right(value: final event):
-            apply(event);
-            out.add(Right([...rows.values]));
-          case Left():
-            break; // WatchNoConnection: RowEventsMissed follows it
-        }
-      });
-      unawaited(read()); // after listening
-    },
-    onCancel: () => events?.cancel(),
-  );
-  return out.stream;
-}
-```
-
-Applying an event again on top of a read that already had it is harmless:
-an upsert by id, or a removal of a missing row. The server confirms a new
-subscription a moment after `listen`, and there is no signal for the first
-confirmation (only `RowEventsMissed` after an outage), so a change in that
-first instant can still be missed; a list that must never miss one reads
-again on a timer or a pull-to-refresh as well. Order and window (here the
-latest 50) are the app's: a `RowCreated` outside them may be dropped.
+When you do keep rows of your own: listen first and read after, buffering the
+events of the read and applying them on top of it; on `RowEventsMissed` read
+again the same way; on a failed read keep what is shown.
 
 What the client does under the hood (no action needed): it installs its own
 socket factory in front of the SDK's (`getWebSocket` of `Realtime`) to see
@@ -277,6 +186,107 @@ Pitfalls:
 - Web (`RealtimeBrowser` underneath) compiles but was not verified on a live
   server; everything above was verified on `dart:io`.
 
+## A list that follows the table: `live`, `liveQueries`
+
+The first choice for "the list updates by itself".
+
+```yaml
+posts:
+  operations: [get, list, watch, live]   # live needs list and watch
+  liveQueries:                           # needs list and watch, not live
+    livePinnedPosts:
+      doc: The pinned posts, of the [type] when it is given, newest first.
+      where:
+        - isPinned == true
+        - type == $?type
+      orderBy:
+        - $createdAt: desc
+      limit: 20                          # 1 to 1000, 25 when left out
+```
+
+```dart
+LiveRows<PostDocument> livePosts({
+  List<ColumnFilter<PostDocument>> where = const [],
+  List<Sort<PostDocument>> orderBy = const [],
+  int limit = 25,
+  Option<Duration> refreshEvery = const Option.none(),
+});
+LiveRows<PostDocument> livePinnedPosts({
+  Option<PostType> type = const Option.none(),
+  int limit = 20,
+  Option<Duration> refreshEvery = const Option.none(),
+});
+```
+
+```dart
+// Once per screen (initState, a cubit), never in `build`.
+final live = posts.livePosts(orderBy: [PostFields.createdAt.desc], limit: 20);
+
+final subscription = live.states.listen((state) {
+  show(
+    state.rows,                    // List<PostDocument>, relations included
+    isLoading: !state.isLoaded,
+    isOffline: state.isOffline,
+    hasMore: state.hasMore,
+  );
+});
+
+await live.refresh();              // pull to refresh
+await live.showMore();             // another `limit` rows; showMore(50) for 50
+await subscription.cancel();       // nothing else to close
+```
+
+`states` is a `Stream<LiveRowsState<D>>`: it never emits an error and never
+ends by itself. Each listener gets the current state at once; the listeners of
+one `LiveRows` share one subscription and one set of rows, and it stops with
+the last of them. `refresh` and `showMore` are
+`Future<Either<WatchReadFailed, Unit>>` (commands to something running, hence
+no `.run()`).
+
+| `LiveRowsState` | Meaning |
+|---|---|
+| `rows` | the rows in order |
+| `isLoaded` | false until the first read: `rows` is empty because nothing is known |
+| `hasMore` | more rows follow |
+| `problem` | `Option<WatchException>`: why the list may be behind; the rows stay |
+| `isOffline` | `problem` is `WatchNoConnection` |
+| `failures` | rows that did not decode |
+
+`problem`: `WatchNoConnection` (reads again when the connection is back),
+`WatchReadFailed(cause)` (the cause is a `GetPostsException`; no connection,
+timeout, 5xx and rate limit are repeated after 2, 4, 8 up to 30 s, others
+wait for an event, a reconnect or `refresh`), `WatchRejected` (no events will
+come; `refresh` works).
+
+**When it reads.** An event is applied in place when the result is surely what
+the database would give; otherwise the list reads its rows again, one request
+for a burst of events, at most one a second. It reads when:
+
+- the model has relations (events carry none) and a row is new or changed;
+- a filter is one only the server can check: `startsWith`, `contains`,
+  `between`, `search`, arrays, `<`/`>` on text;
+- the order is by text, an enum or `$updatedAt`, or a value of the order is
+  empty;
+- a row left a full list and the next one has to take its place.
+
+For a busy table give it `columns` without relations and sort by a number or a
+date.
+
+Limits to tell the user about:
+
+- It subscribes to the whole table, whatever the filters: the server sends no
+  event for a row that stops matching. Every event the user may read reaches
+  the device. For a table written many times a second use a filtered stream.
+- A row the user may no longer read sends no event and stays until the next
+  read. Pass `refreshEvery: const Some(Duration(minutes: 1))` when it matters.
+- A change of a related row is an event of another table: `refresh` or
+  `refreshEvery`.
+- Rows that are equal in the order go by creation (`$sequence`), in the
+  direction of the first sort. Without `orderBy`: oldest first.
+- At most 1000 rows. No filter or order by a column of a related row, no
+  random order, no slices: `rows` are the table's model.
+- Not in a `target: server` package, nor for a `row:` table (use `watch`).
+
 ## A live list filtered by a relation
 
 "The posts of one author" cannot be a filtered stream: a filter through a
@@ -293,11 +303,12 @@ carry no related rows either (`PostEventDocument` has no `user`). Two ways:
    writes with the relation) and filter the stream by it:
    `watchPosts(where: [PostFields.authorId.equal(id)])` or a named stream
    `authorId == $authorId`. The server filters; no extra reads. The column is
-   the user's to create in the console, then `pull` and `generate`. A post
-   whose `authorId` changes away sends no event (see the last point of the
-   next section).
+   the user's to create in the console, then `pull` and `generate`. With such
+   a column the list itself is one line:
+   `livePosts(where: [PostFields.authorId.equal(id)])`, and a post whose
+   `authorId` changes away leaves it.
 
-<!-- app-names: livePostsOf recheck -->
+<!-- app-names: livePostsOf recheck addEntries -->
 ```dart
 Stream<List<PostDocument>> livePostsOf(AuthorId authorId) {
   final rows = <PostId, PostDocument>{};
@@ -347,9 +358,8 @@ Stream<List<PostDocument>> livePostsOf(AuthorId authorId) {
 }
 ```
 
-`getPostsByUser` is the blog's named query `user.$id == $userId`. The
-buffering of the previous section applies here too when events must not be
-lost during `reload`.
+`getPostsByUser` is the blog's named query `user.$id == $userId`. Buffer the
+events that come during `reload` when they must not be lost.
 
 ## Filters a stream accepts
 
@@ -763,7 +773,8 @@ Deleting a user deletes their presence.
 - Tests: build events with `fakePostEvent(...)` and wrap them:
   `Right(RowUpdated(fakePostEvent(title: 'x')))`. Mock the client's `watch...`
   method rather than `Realtime` (a fake `Realtime` gives no connection
-  signals). See [testing.md](testing.md).
+  signals). Stub a live list with `LiveRows.fromStates`. See
+  [testing.md](testing.md).
 
 ## Not supported / limits
 
@@ -789,6 +800,6 @@ Deleting a user deletes their presence.
 executions), [storage.md](storage.md) (bucket `watch`), [errors.md](errors.md) (`WatchException` and
 shared failure interfaces), [testing.md](testing.md), [spec.md](spec.md) (`streams`, `watch`,
 `features`). README sections «Realtime: события строк», «Именованные потоки:
-`streams`», «Presence: кто онлайн», «События команд и участников»,
+`streams`», «Живой список», «Presence: кто онлайн», «События команд и участников»,
 «Слежение за аккаунтом» (in «Авторизация»), «Locale, Avatars и Presences на
 сервере».

@@ -8,6 +8,7 @@ library;
 export 'src/invalid_id.dart';
 export 'src/no_connection.dart';
 export 'src/observer.dart' show observeStream, safely;
+export 'src/query.dart' show SortKey, rowTestOf, sortKeyOf;
 export 'src/scheduled_time.dart';
 export 'src/transaction_engine.dart';
 export 'src/upload_chunks.dart';

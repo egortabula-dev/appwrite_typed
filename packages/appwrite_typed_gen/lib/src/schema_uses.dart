@@ -17,6 +17,9 @@ enum UseKind {
   /// A named stream of the spec.
   stream,
 
+  /// A named live list of the spec.
+  liveQuery,
+
   /// An aggregate of the spec.
   aggregate,
 
@@ -67,6 +70,7 @@ final class SchemaUse {
     switch (kind) {
       UseKind.method => '`$name`',
       UseKind.filter => '`$name` with a filter of the application',
+      UseKind.liveQuery => 'live query `$name`',
       _ => '${kind.name} `$name`',
     },
     if (parts.isNotEmpty) ' (${parts.join(', ')})',
@@ -305,6 +309,9 @@ final class _PackageReader {
       for (final query in table.spec.queries) {
         _query(query, table);
       }
+      for (final query in table.spec.liveQueries) {
+        _query(query, table, kind: UseKind.liveQuery);
+      }
       for (final stream in table.spec.streams) {
         final use = _use(
           UseKind.stream,
@@ -469,6 +476,7 @@ final class _PackageReader {
       (Operation.updateRows.key, Operation.updateRows.method(table)),
       (Operation.deleteRows.key, Operation.deleteRows.method(table)),
       if (table.spec.row == null) ('watch', 'watch${table.plural}'),
+      ('live', 'live${table.plural}'),
     ]) {
       if (!operations.contains(operation)) continue;
       all(
@@ -476,15 +484,19 @@ final class _PackageReader {
         _use(UseKind.filter, method, span: table.spec.span),
         {},
         // An event carries no related rows.
-        isDeep: operation != 'watch',
+        isDeep: !const ['watch', 'live'].contains(operation),
       );
     }
   }
 
-  void _query(QuerySpec query, TableIR table) {
+  void _query(
+    QuerySpec query,
+    TableIR table, {
+    UseKind kind = UseKind.query,
+  }) {
     final name = '${table.id}.${query.name}';
     SchemaUse use([String? part, SourceSpan? span]) =>
-        _use(UseKind.query, name, span: span ?? query.span, part: part);
+        _use(kind, name, span: span ?? query.span, part: part);
     final joins = _joins(query.joins, table, use);
     _conditions(query.where, table, use('where'), joins);
     _sorts(query.orderBy, table, use('orderBy'), joins);

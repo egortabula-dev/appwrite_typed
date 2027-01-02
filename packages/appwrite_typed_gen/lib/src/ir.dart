@@ -862,6 +862,7 @@ class TableIR {
     for (final query in spec.queries) query.name,
     for (final aggregate in spec.aggregates) aggregate.name,
     for (final stream in spec.streams) stream.name,
+    for (final query in spec.liveQueries) query.name,
   ].contains(byValuesMethod);
 
   /// `OrderCreatePayload`.
@@ -973,6 +974,9 @@ class TableIR {
 
   /// Whether the client offers realtime streams of row events.
   bool get watches => spec.operations.contains('watch');
+
+  /// Whether the client offers a live list of any rows.
+  bool get isLive => spec.operations.contains('live');
 
   /// The shape realtime events carry a row in, or null when the client does
   /// not watch rows.

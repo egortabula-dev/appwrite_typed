@@ -31,7 +31,10 @@ base class Filter<R> {
   /// A filter by a column of a related row cannot be one of them: the server
   /// refuses it inside a group. Put it next to the group instead.
   static ColumnFilter<R> or<R>(List<ColumnFilter<R>> filters) =>
-      ColumnFilter._(_join(filters, isOr: true));
+      // The client can check a group of filters it can check.
+      filters.every((filter) => filter is EventFilter<R>)
+      ? EventFilter.or(filters.cast())
+      : ColumnFilter._(_join(filters, isOr: true));
 
   /// Matches rows that satisfy every one of [filters].
   ///
@@ -41,7 +44,9 @@ base class Filter<R> {
   /// A filter by a column of a related row cannot be one of them: the server
   /// refuses it inside a group. Put it next to the group instead.
   static ColumnFilter<R> and<R>(List<ColumnFilter<R>> filters) =>
-      ColumnFilter._(_join(filters, isOr: false));
+      filters.every((filter) => filter is EventFilter<R>)
+      ? EventFilter.and(filters.cast())
+      : ColumnFilter._(_join(filters, isOr: false));
 
   /// Builds the query under a prefix, or is null when the filter matches
   /// every row and sends nothing.
@@ -95,7 +100,9 @@ base class ColumnFilter<R> extends Filter<R> {
 ///
 /// The client can check such a filter on a row by itself: see [matches].
 final class EventFilter<R> extends ColumnFilter<R> {
-  const EventFilter._(super._build, this._test) : super._();
+  const EventFilter._(super._build, this._test, {bool isExact = true})
+    : _isExact = isExact,
+      super._();
 
   /// Matches when at least one of [filters] matches.
   ///
@@ -103,6 +110,7 @@ final class EventFilter<R> extends ColumnFilter<R> {
   factory EventFilter.or(List<EventFilter<R>> filters) => EventFilter._(
     _join(filters, isOr: true),
     (row) => filters.isEmpty || filters.any((filter) => filter._test(row)),
+    isExact: filters.every((filter) => filter._isExact),
   );
 
   /// Matches when every one of [filters] matches.
@@ -111,9 +119,14 @@ final class EventFilter<R> extends ColumnFilter<R> {
   factory EventFilter.and(List<EventFilter<R>> filters) => EventFilter._(
     _join(filters, isOr: false),
     (row) => filters.every((filter) => filter._test(row)),
+    isExact: filters.every((filter) => filter._isExact),
   );
 
   final _Test _test;
+
+  /// Whether [matches] says of the row of an event what the database would:
+  /// see [rowTestOf].
+  final bool _isExact;
 
   /// Whether [row], a row as the server sends it, matches the filter.
   ///
@@ -125,6 +138,19 @@ final class EventFilter<R> extends ColumnFilter<R> {
 
 typedef _Test = bool Function(Map<String, dynamic> row);
 
+/// How to check [filter] on a row of an event as the database would, or null
+/// when the client cannot and has to ask the server.
+///
+/// It cannot check a filter that is not an [EventFilter]; the order of text,
+/// which the database compares by its collation; and `$updatedAt`, because
+/// the event of an increment carries the time of the write before it.
+bool Function(Map<String, dynamic> row)? rowTestOf<R>(Filter<R> filter) =>
+    switch (filter) {
+      Filter(_build: null) => (_) => true,
+      EventFilter(_isExact: true, :final _test) => _test,
+      _ => null,
+    };
+
 /// Checks with [test] the value a row has under [key], when it has one.
 _Test _hasValue(String key, bool Function(Object value) test) =>
     (row) => switch (row[key]) {
@@ -134,10 +160,13 @@ _Test _hasValue(String key, bool Function(Object value) test) =>
 
 /// A typed sort order over the rows of the table modelled by [R].
 final class Sort<R> {
-  const Sort._(this._build);
+  const Sort._(this._build, [this._key]);
 
   /// Random order.
   factory Sort.random() => Sort._((_) => WireQuery.orderRandom());
+
+  /// What the order is by, or null when it is not by a column of the row.
+  final SortKey? _key;
 
   /// Builds the query with the column key under a prefix.
   final _Build _build;
@@ -145,6 +174,44 @@ final class Sort<R> {
   /// The Appwrite query string.
   String toQuery() => _build('');
 }
+
+/// A column rows are sorted by, and how the client compares its values.
+final class SortKey {
+  const SortKey._(this.key, this._read, {required this.isDescending});
+
+  /// The key of the column.
+  final String key;
+
+  /// Whether the greatest value comes first.
+  final bool isDescending;
+
+  final Comparable<Object>? Function(Object raw)? _read;
+
+  /// Whether the client puts values in the order the database does.
+  bool get isComparable => _read != null;
+
+  /// What to compare [row], a row as the server sends it, by; null when the
+  /// column is empty there, or the client cannot compare it.
+  Comparable<Object>? valueOf(Map<String, dynamic> row) => switch (row[key]) {
+    final Object raw => _read?.call(raw),
+    null => null,
+  };
+}
+
+/// The column [sort] is by, or null when it is a random order or one by a
+/// column of a joined row.
+SortKey? sortKeyOf<R>(Sort<R> sort) => sort._key;
+
+Comparable<Object>? _readNumber(Object raw) => raw is num ? raw : null;
+
+Comparable<Object>? _readMoment(Object raw) =>
+    raw is String ? DateTime.tryParse(raw)?.millisecondsSinceEpoch : null;
+
+Comparable<Object>? _readBool(Object raw) => raw is bool ? (raw ? 1 : 0) : null;
+
+/// The time of the last write of a row. The event of an increment carries
+/// the time of the write before it, so the client does not judge by it.
+const _updatedAtKey = r'$updatedAt';
 
 /// A reference to a column of the table modelled by [R] holding values of [V].
 base class Column<R, V extends Object> implements RuledColumn {
@@ -166,6 +233,13 @@ base class Column<R, V extends Object> implements RuledColumn {
   /// Converts a Dart value to the form Appwrite expects in a query.
   Object encode(V value) => value;
 
+  /// How to read a value for [SortKey], or null when the database orders the
+  /// values by rules the client does not know, as it does text.
+  Comparable<Object>? Function(Object raw)? get _forOrder => null;
+
+  /// Whether the client compares the values as the database does.
+  bool get _isExact => key != _updatedAtKey;
+
   /// Whether [raw], as the server sends it, is [value].
   bool _isSame(Object raw, V value) => raw == encode(value);
 
@@ -173,18 +247,21 @@ base class Column<R, V extends Object> implements RuledColumn {
   EventFilter<R> equal(V value) => EventFilter._(
     (p) => WireQuery.equal('$p$key', encode(value)),
     _hasValue(key, (raw) => _isSame(raw, value)),
+    isExact: _isExact,
   );
 
   /// Rows where the column differs from [value].
   EventFilter<R> notEqual(V value) => EventFilter._(
     (p) => WireQuery.notEqual('$p$key', encode(value)),
     _hasValue(key, (raw) => !_isSame(raw, value)),
+    isExact: _isExact,
   );
 
   /// Rows where the column equals any of [values].
   EventFilter<R> isIn(List<V> values) => EventFilter._(
     (p) => WireQuery.equal('$p$key', values.map(encode).toList()),
     _hasValue(key, (raw) => values.any((value) => _isSame(raw, value))),
+    isExact: _isExact,
   );
 
   /// Rows where the column differs from every one of [values].
@@ -209,10 +286,16 @@ base class Column<R, V extends Object> implements RuledColumn {
   );
 
   /// Ascending order by this column.
-  Sort<R> get asc => Sort._((p) => WireQuery.orderAsc('$p$key'));
+  Sort<R> get asc => Sort._(
+    (p) => WireQuery.orderAsc('$p$key'),
+    SortKey._(key, _forOrder, isDescending: false),
+  );
 
   /// Descending order by this column.
-  Sort<R> get desc => Sort._((p) => WireQuery.orderDesc('$p$key'));
+  Sort<R> get desc => Sort._(
+    (p) => WireQuery.orderDesc('$p$key'),
+    SortKey._(key, _forOrder, isDescending: true),
+  );
 }
 
 /// A column whose values can be compared: numbers, dates and text.
@@ -230,6 +313,10 @@ base class ComparableColumn<R, V extends Object> extends Column<R, V> {
     _ => null,
   };
 
+  /// Whether the client knows which of two values is greater as the database
+  /// does: not of text.
+  bool get _ordersExactly => _forOrder != null;
+
   _Test _ordered(V value, bool Function(int order) test) =>
       _hasValue(key, (raw) {
         final order = _order(raw, value);
@@ -240,24 +327,28 @@ base class ComparableColumn<R, V extends Object> extends Column<R, V> {
   EventFilter<R> greaterThan(V value) => EventFilter._(
     (p) => WireQuery.greaterThan('$p$key', encode(value)),
     _ordered(value, (order) => order > 0),
+    isExact: _ordersExactly,
   );
 
   /// Rows where the column is greater than or equal to [value].
   EventFilter<R> greaterThanEqual(V value) => EventFilter._(
     (p) => WireQuery.greaterThanEqual('$p$key', encode(value)),
     _ordered(value, (order) => order >= 0),
+    isExact: _ordersExactly,
   );
 
   /// Rows where the column is less than [value].
   EventFilter<R> lessThan(V value) => EventFilter._(
     (p) => WireQuery.lessThan('$p$key', encode(value)),
     _ordered(value, (order) => order < 0),
+    isExact: _ordersExactly,
   );
 
   /// Rows where the column is less than or equal to [value].
   EventFilter<R> lessThanEqual(V value) => EventFilter._(
     (p) => WireQuery.lessThanEqual('$p$key', encode(value)),
     _ordered(value, (order) => order <= 0),
+    isExact: _ordersExactly,
   );
 
   /// Rows where the column lies between [start] and [end], inclusive.
@@ -287,12 +378,19 @@ final class NumColumn<R, V extends num> extends ComparableColumn<R, V> {
     RangeRule(:final max) => max.map((value) => value as V),
     _ => const None(),
   };
+
+  @override
+  Comparable<Object>? Function(Object raw) get _forOrder => _readNumber;
 }
 
 /// A date and time column.
 final class DateTimeColumn<R> extends ComparableColumn<R, DateTime> {
   /// Creates a reference to the column stored under [key].
   const DateTimeColumn(super.key);
+
+  @override
+  Comparable<Object>? Function(Object raw)? get _forOrder =>
+      _isExact ? _readMoment : null;
 
   @override
   Object encode(DateTime value) => _encodeDate(value);
@@ -391,6 +489,9 @@ final class DurationColumn<R> extends ComparableColumn<R, Duration> {
   /// Creates a reference to the column stored under [key], which counts in
   /// [unit].
   const DurationColumn(super.key, this.unit, {super.rule});
+
+  @override
+  Comparable<Object>? Function(Object raw) get _forOrder => _readNumber;
 
   /// What one unit of the column stands for.
   final DurationUnit unit;
@@ -539,6 +640,9 @@ final class GeometryColumn<R, G extends Geometry> {
 final class BoolColumn<R> extends Column<R, bool> {
   /// Creates a reference to the column stored under [key].
   const BoolColumn(super.key);
+
+  @override
+  Comparable<Object>? Function(Object raw) get _forOrder => _readBool;
 }
 
 /// An enum column.

@@ -715,6 +715,126 @@ class ProductsClient {
           itemId: Some(productId.value),
         ),
       );
+
+  /// The first products matching every filter in [where], in the order
+  /// [orderBy], as a list that follows the table by itself.
+  ///
+  /// The list subscribes to the table and reads it while its `states` have a
+  /// listener, and every change of a row by anyone shows in them. What goes
+  /// wrong is in the state, which keeps the rows known so far.
+  ///
+  /// It shows [limit] rows at first, and more with `showMore`. With
+  /// [refreshEvery] it also reads the rows again that often: a row that the
+  /// user may no longer read leaves the list only with a read.
+  LiveRows<ProductDocument> liveProducts({
+    List<ColumnFilter<ProductDocument>> where = const [],
+    List<Sort<ProductDocument>> orderBy = const [],
+    int limit = 25,
+    Option<Duration> refreshEvery = const Option.none(),
+  }) =>
+      liveRows<ProductDocument, ProductDocument>(
+        realtime: _realtime,
+        channel: Channel.tablesdb(_databaseId).table(_productsTableId).row(),
+        select: _select,
+        read: (queries) =>
+            TaskEither.tryCatch(
+                  () => _tablesDB.listRows(
+                    databaseId: _databaseId,
+                    tableId: _productsTableId,
+                    queries: queries,
+                    total: false,
+                  ),
+                  GetProductsException.fromError,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'ProductsClient',
+                    method: 'liveProducts',
+                    targetKind: CallTargetKind.table,
+                    target: 'products',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetProductsTimedOut.new),
+        fromMap: ProductDocument.fromMap,
+        decodesEvents: true,
+        where: [..._where, ...where],
+        orderBy: orderBy,
+        limit: limit,
+        refreshEvery: refreshEvery,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'ProductsClient',
+          method: 'liveProducts',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+        ),
+      );
+
+  /// The products of the [kind], the cheapest first.
+  ///
+  /// The list subscribes to the table and reads it while its `states` have a
+  /// listener, and every change of a row by anyone shows in them. What goes
+  /// wrong is in the state, which keeps the rows known so far.
+  ///
+  /// It shows [limit] rows at first, and more with `showMore`. With
+  /// [refreshEvery] it also reads the rows again that often: a row that the
+  /// user may no longer read leaves the list only with a read.
+  LiveRows<ProductDocument> liveProductsOfKind({
+    required ProductKind kind,
+    Option<double> maxPrice = const Option.none(),
+    int limit = 20,
+    Option<Duration> refreshEvery = const Option.none(),
+  }) =>
+      liveRows<ProductDocument, ProductDocument>(
+        realtime: _realtime,
+        channel: Channel.tablesdb(_databaseId).table(_productsTableId).row(),
+        select: _select,
+        read: (queries) =>
+            TaskEither.tryCatch(
+                  () => _tablesDB.listRows(
+                    databaseId: _databaseId,
+                    tableId: _productsTableId,
+                    queries: queries,
+                    total: false,
+                  ),
+                  GetProductsException.fromError,
+                )
+                .retried(
+                  _retry,
+                  _observer,
+                  const ClientCall(
+                    client: 'ProductsClient',
+                    method: 'liveProductsOfKind',
+                    targetKind: CallTargetKind.table,
+                    target: 'products',
+                  ),
+                  within: _timeout,
+                )
+                .timedOut(_timeout, GetProductsTimedOut.new),
+        fromMap: ProductDocument.fromMap,
+        decodesEvents: true,
+        where: [
+          ..._where,
+          ProductFields.kind.equal(kind),
+          if (maxPrice case Some(value: final maxPrice))
+            ProductFields.price.lessThanEqual(maxPrice),
+        ],
+        orderBy: [ProductFields.price.asc],
+        limit: limit,
+        refreshEvery: refreshEvery,
+      ).observed(
+        _observer,
+        const ClientCall(
+          client: 'ProductsClient',
+          method: 'liveProductsOfKind',
+          targetKind: CallTargetKind.table,
+          target: 'products',
+        ),
+      );
 }
 
 /// The cursors of a page of [ProductDocument] rows.

@@ -201,7 +201,9 @@ void main() {
       // A function is no application: it follows nothing.
       (
         '$uses/tables/additionalProperties/oneOf/0/items/enum',
-        [...TableSpec.allOperations]..remove('watch'),
+        [...TableSpec.allOperations]
+          ..remove('watch')
+          ..remove('live'),
       ),
       (
         '$uses/buckets/additionalProperties/oneOf/0/items/enum',
