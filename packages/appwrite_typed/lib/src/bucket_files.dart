@@ -7,6 +7,7 @@ import 'package:appwrite_typed/src/file_urls.dart';
 import 'package:appwrite_typed/src/row_events.dart';
 import 'package:appwrite_typed/src/whole_upload.dart';
 import 'package:appwrite_typed_core/appwrite_typed_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:fpdart/fpdart.dart';
 
 /// What happened to a file of a bucket, as reported by Appwrite Realtime.
@@ -122,6 +123,8 @@ final class BucketFiles<I extends Object> {
             permissions: permissions.toNullable(),
             folder: folder.toNullable(),
             onProgress: onProgress.toNullable(),
+            // An id made up here is of no upload begun before.
+            asksFirst: kIsWeb && fileId.isSome(),
           ),
           (error, stackTrace) =>
               uploadFileExceptionOf(error, stackTrace, fileId: Option.of(id)),
