@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:appwrite/appwrite.dart';
 import 'package:appwrite/models.dart' as models;
 import 'package:appwrite_typed/appwrite_typed.dart';
+import 'package:appwrite_typed/src/whole_upload.dart';
 import 'package:appwrite_typed_core/internal.dart' show uploadChunkSize;
 import 'package:fpdart/fpdart.dart';
 import 'package:mocktail/mocktail.dart';
@@ -209,6 +210,111 @@ void main() {
         headers,
         containsPair('content-range', 'bytes 0-${uploadChunkSize - 1}/$size'),
       );
+    });
+
+    group('asking the server first, as in a browser', () {
+      const size = 2 * uploadChunkSize + 1;
+      late _MockClient client;
+      late List<String> ranges;
+      late List<double> progress;
+
+      setUp(() {
+        client = _MockClient();
+        ranges = [];
+        progress = [];
+        var has = 1;
+        when(() => storage.client).thenReturn(client);
+        when(() => client.config).thenReturn({'project': 'p'});
+        when(
+          () => client.chunkedUpload(
+            path: any(named: 'path'),
+            params: any(named: 'params'),
+            paramName: any(named: 'paramName'),
+            idParamName: any(named: 'idParamName'),
+            headers: any(named: 'headers'),
+          ),
+        ).thenAnswer((call) async {
+          final headers = call.namedArguments[#headers] as Map<String, String>;
+          ranges.add(headers['content-range']!);
+          return Response(
+            data: _file(
+              size: size,
+              chunksTotal: 3,
+              chunksUploaded: ++has,
+            ).toMap(),
+          );
+        });
+      });
+
+      Future<models.File> upload() => uploadWhole(
+        storage,
+        bucketId: 'images',
+        fileId: 'f1',
+        file: _input('cat.png', size: size),
+        onProgress: (it) => progress.add(it.progress),
+        asksFirst: true,
+      );
+
+      void stubGet(Future<models.File> Function() answer) => when(
+        () => storage.getFile(bucketId: 'images', fileId: 'f1'),
+      ).thenAnswer((_) => answer());
+
+      test('sends only the chunks the server does not have', () async {
+        // Arrange
+        stubGet(() async => _file(size: size, chunksTotal: 3));
+
+        // Act
+        final file = await upload();
+
+        // Assert
+        expect(file.chunksUploaded, 3);
+        expect(ranges, [
+          'bytes ${2 * uploadChunkSize}-${size - 1}/$size',
+          'bytes $uploadChunkSize-${2 * uploadChunkSize - 1}/$size',
+        ]);
+        expect(progress, [closeTo(100, 0.01), 100]);
+      });
+
+      test('sends nothing when the server has the whole file', () async {
+        // Arrange
+        stubGet(
+          () async => _file(size: size, chunksTotal: 3, chunksUploaded: 3),
+        );
+
+        // Act
+        await upload();
+
+        // Assert
+        expect(ranges, isEmpty);
+        expect(progress, [100]);
+      });
+
+      test('uploads from the start what the server does not know, or knows '
+          'of another size', () async {
+        // Arrange
+        stubCreate();
+        for (final answer in <Future<models.File> Function()>[
+          () async =>
+              throw AppwriteException('', 404, 'storage_file_not_found'),
+          () async => _file(size: size + 1, chunksTotal: 3),
+        ]) {
+          stubGet(answer);
+
+          // Act
+          await upload();
+        }
+
+        // Assert
+        verify(
+          () => storage.createFile(
+            bucketId: 'images',
+            fileId: 'f1',
+            file: any(named: 'file'),
+            onProgress: any(named: 'onProgress'),
+          ),
+        ).called(2);
+        expect(ranges, isEmpty);
+      });
     });
 
     test('a failure the upload can go on after carries the id it made '

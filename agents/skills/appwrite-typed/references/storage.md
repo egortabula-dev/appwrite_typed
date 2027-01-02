@@ -170,6 +170,8 @@ result.match(
     `PostImageId(value)`.
   - To resume after the app was closed, make the id yourself and store it with
     the file path before uploading.
+  - It works in a browser too, where the raw SDK sends the whole file again;
+    the user needs the read permission for that.
   - Do not resume with the raw `Storage.createFile`: after a gap it returns an
     incomplete file (`chunksUploaded < chunksTotal`) as a success.
   - Permissions and folder stay those of the first attempt. Only the user who
