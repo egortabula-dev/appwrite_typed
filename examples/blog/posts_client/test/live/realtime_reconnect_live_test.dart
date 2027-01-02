@@ -165,7 +165,6 @@ void main() {
   final tablesDB = TablesDB(client().addHeader('X-Appwrite-Key', apiKey));
   final writer = PostsClient(
     tablesDB: tablesDB,
-    databaseId: 'production',
     realtime: Realtime(client()),
   );
 
@@ -201,7 +200,6 @@ void main() {
     (realtime as RealtimeIO).getWebSocket = wires.open;
     posts = PostsClient(
       tablesDB: tablesDB,
-      databaseId: 'production',
       realtime: realtime,
     );
   });

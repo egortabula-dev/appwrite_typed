@@ -47,12 +47,10 @@ void main() {
   final realtime = Realtime(tablesDB.client);
   final posts = PostsClient(
     tablesDB: tablesDB,
-    databaseId: 'production',
     realtime: realtime,
   );
   final comments = CommentsClient(
     tablesDB: tablesDB,
-    databaseId: 'production',
   );
 
   final run = DateTime.now().millisecondsSinceEpoch;

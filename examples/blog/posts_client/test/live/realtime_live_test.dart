@@ -63,7 +63,6 @@ void main() {
   final realtime = Realtime(client());
   final posts = PostsClient(
     tablesDB: tablesDB,
-    databaseId: 'production',
     realtime: realtime,
   );
   final transactions = TransactionsClient(tablesDB: tablesDB);

@@ -12,10 +12,12 @@ import 'package:users_client/src/models/models.dart';
 /// Client for the `users` table.
 class UsersClient {
   /// Creates a [UsersClient].
+  ///
+  /// `databaseId` is the database of the spec unless another is given.
   const UsersClient({
     required this._tablesDB,
-    required this._databaseId,
 
+    this._databaseId = 'production',
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
     this._retry = const Option.none(),

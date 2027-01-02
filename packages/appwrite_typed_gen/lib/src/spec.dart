@@ -2318,6 +2318,7 @@ class ProjectSpec {
         endpoint: endpoint,
         project: project,
         database: database,
+        environments: environments,
         snapshot: snapshot,
         packageName: name.value,
         packageDescription: description ?? 'Generated Appwrite data client.',
@@ -2880,6 +2881,8 @@ class Spec {
     this.messaging,
     this.functions = const [],
     this.eventTables = const {},
+    this.environments = const [],
+    this.isOfFunction = false,
     this.appwriteSpan,
     this.span,
   });
@@ -2925,6 +2928,7 @@ class Spec {
           if (ofTables.contains(struct.name)) struct,
       ],
       target: Target.server,
+      isOfFunction: true,
       eventTables: {for (final events in function.events) events.table},
     );
   }
@@ -3014,6 +3018,24 @@ class Spec {
   /// The tables whose row events a function takes (`events` of a function):
   /// their rows get the model events carry, as for `watch`.
   final Set<String> eventTables;
+
+  /// The servers of the project, when the spec names several. Empty when it
+  /// describes one at the top.
+  final List<EnvironmentSpec> environments;
+
+  /// Whether this is what a function uses, made by [Spec.ofUses], and not a
+  /// package of the spec.
+  final bool isOfFunction;
+
+  /// The database a client of a table works with unless it is given another:
+  /// the one the spec names, when it is the same on every server. Null for
+  /// the clients of a function, which takes it from its environment.
+  String? get defaultDatabase {
+    if (isOfFunction) return null;
+    if (environments.isEmpty) return database;
+    final databases = {for (final it in environments) it.database};
+    return databases.length == 1 ? databases.single : null;
+  }
 
   /// Reads the table [id] of `uses.tables` of the function [function]:
   /// the list of its operations, or the settings of a table of a package

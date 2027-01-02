@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fpdart/fpdart.dart';
 import 'package:posts_client/posts_client.dart';
+import 'package:posts_client/project.dart';
 
 void _useRealServer() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -40,13 +41,12 @@ void main() {
   _useRealServer();
   final tablesDB = TablesDB(
     Client()
-        .setEndpoint('https://appwrite.egortabula.dev/v1')
-        .setProject('testproject')
+        .setEndpoint(AppwriteProject.endpoint)
+        .setProject(AppwriteProject.projectId)
         .addHeader('X-Appwrite-Key', apiKey),
   );
   final posts = PostsClient(
     tablesDB: tablesDB,
-    databaseId: 'production',
     realtime: Realtime(tablesDB.client),
   );
 

@@ -4454,7 +4454,7 @@ posts:
 ```dart
 final posts = PostsClient(
   tablesDB: tablesDB,
-  databaseId: 'production',
+  databaseId: 'production',       // можно не давать, если база названа в спеке
   realtime: Realtime(client),     // появляется только с watch
 );
 
@@ -5190,6 +5190,35 @@ awgen check --env prod   # только с одним
 - **Переменные `APPWRITE_ENDPOINT`, `APPWRITE_PROJECT` и `APPWRITE_DATABASE`**
   для спеки с `environments` не читаются: сервер окружения описан в спеке
   целиком.
+
+**Какой сервер выбрать в приложении, пишет генератор.** Адреса, проекты и базы
+из спеки лежат в `project.dart` пакета:
+
+```dart
+import 'package:shop_client/project.dart';
+
+const server = bool.fromEnvironment('dart.vm.product')
+    ? AppwriteServer.prod
+    : AppwriteServer.dev;
+final client = Client().setEndpoint(server.endpoint).setProject(server.projectId);
+final orders = OrdersClient(tablesDB: TablesDB(client), databaseId: server.databaseId);
+```
+
+Здесь `AppwriteServer` — enum, по значению на каждое окружение. У спеки с одним
+сервером вместо него класс с константами: `AppwriteProject.endpoint`,
+`AppwriteProject.projectId`, `AppwriteProject.databaseId`; есть те, что названы
+в спеке.
+
+- **`databaseId` можно не передавать,** если спека называет одну базу: одну
+  наверху или одинаковую у всех окружений. Тогда она стоит в конструкторе
+  клиента таблицы по умолчанию, а другую по-прежнему можно дать. Если базы
+  разные или не названы, параметр обязателен.
+- Файл импортируется отдельно и не экспортируется из пакета, чтобы его имена
+  не встретились с именами приложения. Ключей и других секретов в нём нет.
+- От `--env` и переменных `APPWRITE_…` содержимое не зависит: только от спеки.
+- Пакету функции константы не нужны: он берёт базу из своего окружения, см.
+  [«Функции: пакет самой функции»](#функции-пакет-самой-функции). У пакета с
+  именем `project` файла нет.
 
 Вывод `check` — по окружениям:
 

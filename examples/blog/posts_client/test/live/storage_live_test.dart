@@ -506,7 +506,6 @@ void main() {
       final tablesDB = TablesDB(client().addHeader('X-Appwrite-Key', apiKey));
       final posts = PostsClient(
         tablesDB: tablesDB,
-        databaseId: 'production',
         realtime: Realtime(tablesDB.client),
       );
       final postId = PostId('st-$run-post');

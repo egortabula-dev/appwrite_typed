@@ -43,7 +43,7 @@ void main() {
         .setProject('testproject')
         .addHeader('X-Appwrite-Key', apiKey),
   );
-  final users = UsersClient(tablesDB: tablesDB, databaseId: 'production');
+  final users = UsersClient(tablesDB: tablesDB);
 
   // The raw rows: the aggregates are compared with the same sums done here.
   late List<Map<String, dynamic>> rows;

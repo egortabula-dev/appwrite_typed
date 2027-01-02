@@ -53,7 +53,6 @@ void main() {
   );
   final posts = PostsClient(
     tablesDB: tablesDB,
-    databaseId: 'production',
     realtime: Realtime(tablesDB.client),
   );
   final transactions = TransactionsClient(tablesDB: tablesDB);
@@ -106,7 +105,6 @@ void main() {
   group('a post and its comment created together', () {
     final comments = CommentsClient(
       tablesDB: tablesDB,
-      databaseId: 'production',
     );
 
     Future<Option<PostId>> postOf(CommentId id) async {

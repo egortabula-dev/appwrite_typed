@@ -310,6 +310,7 @@ String emitClient(
   List<QueryIR> streams = const [],
   QueryIR? filter,
   Target target = Target.flutter,
+  String? database,
 }) {
   final id = '${camel(t.model)}Id';
   final tableId = '_${camel(t.plural)}TableId';
@@ -1402,14 +1403,15 @@ ${stagedMethods.join('\n')}
       ? '''
 const ${t.client}({
     required TablesDB tablesDB,
-    required String databaseId,${t.writesDrafts ? '\nint bulkBatchSize = defaultBulkBatchSize,' : ''}
+    ${database == null ? 'required String databaseId' : 'String databaseId = ${literal(database)}'},${t.writesDrafts ? '\nint bulkBatchSize = defaultBulkBatchSize,' : ''}
   }) : _tablesDB = tablesDB,
        _databaseId = databaseId${t.writesDrafts ? ',\n_bulkBatchSize = bulkBatchSize' : ''};'''
       : '''
 const ${t.client}({
     required this._tablesDB,
-    required this._databaseId,
+    ${database == null ? 'required this._databaseId,' : ''}
     ${t.watches ? 'required this._realtime,' : ''}
+    ${database == null ? '' : 'this._databaseId = ${literal(database)},'}
   });''';
   final uris = {
     'package:appwrite/appwrite.dart',
@@ -1426,7 +1428,7 @@ ${imports(uris)}
 
 /// Client for the `${t.id}` table.${filter == null ? '' : '\n///\n${docComment('Reads only the rows that match the `where` of the table in the spec: ${t.spec.where.map((c) => c.label).join(' and ')}. Writes are not limited by it. It is a convenience, not a protection: what a user may read is decided by the permissions on the server.')}'}
 class ${t.client} {
-  /// Creates ${article(t.client)} [${t.client}].
+  /// Creates ${article(t.client)} [${t.client}].${database == null ? '' : '\n///\n/// `databaseId` is the database of the spec unless another is given.'}
   $constructor
 
   static const $tableId = '${t.id}';

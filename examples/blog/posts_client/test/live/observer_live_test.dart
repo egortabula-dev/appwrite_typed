@@ -61,7 +61,6 @@ void main() {
   final recorder = _Recorder();
   final posts = PostsClient(
     tablesDB: tablesDB,
-    databaseId: 'production',
     realtime: Realtime(tablesDB.client),
     observer: Some(recorder),
   );

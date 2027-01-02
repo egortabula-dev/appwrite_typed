@@ -873,8 +873,24 @@ snapshot: schema.snapshot.json
 - The key of `prod` is read from `APPWRITE_API_KEY_PROD` only; plain
   `APPWRITE_API_KEY` and `APPWRITE_ENDPOINT`/`_PROJECT`/`_DATABASE` are not
   read for such a spec. Details: [cli.md](cli.md).
-- The generated clients take the database id at construction, so the app
-  chooses the environment at run time.
+- The app chooses the environment at run time from the generated
+  `package:<client>/project.dart` (not exported by the package's barrel):
+
+```dart
+import 'package:shop_client/project.dart';
+
+final server = isProduction ? AppwriteServer.prod : AppwriteServer.dev;
+final client = Client().setEndpoint(server.endpoint).setProject(server.projectId);
+final orders = OrdersClient(tablesDB: TablesDB(client), databaseId: server.databaseId);
+```
+
+- With one server at the top of the spec the file has
+  `AppwriteProject.endpoint`, `.projectId`, `.databaseId` instead: the ones
+  the spec names.
+- `databaseId:` of a table client is optional when the spec names one
+  database, or the same in every environment; otherwise it is required. The
+  package of a function has no such file and takes the database from its
+  variables.
 
 ## The server in the spec: `schema`
 

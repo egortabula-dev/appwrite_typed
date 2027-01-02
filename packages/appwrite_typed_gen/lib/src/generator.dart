@@ -10,6 +10,7 @@ import 'package:appwrite_typed_gen/src/emit/function_package.dart';
 import 'package:appwrite_typed_gen/src/emit/functions.dart';
 import 'package:appwrite_typed_gen/src/emit/messaging.dart';
 import 'package:appwrite_typed_gen/src/emit/models.dart';
+import 'package:appwrite_typed_gen/src/emit/project.dart';
 import 'package:appwrite_typed_gen/src/emit/queries.dart';
 import 'package:appwrite_typed_gen/src/emit/teams.dart';
 import 'package:appwrite_typed_gen/src/emit/testing.dart';
@@ -283,6 +284,7 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
           streams: streams[table]!,
           filter: filters[table],
           target: spec.target,
+          database: spec.defaultDatabase,
         ),
       ),
       publicNamed: spec.target.isServer,
@@ -610,6 +612,10 @@ Map<String, String> generate(Spec spec, Snapshot snapshot) {
     ]..sort())
       "export '$path';",
   ].join('\n');
+
+  if (emitProject(spec) case final project?) {
+    dart['lib/project.dart'] = project;
+  }
 
   if (spec.hasTesting) {
     dart['lib/testing.dart'] = emitTesting(

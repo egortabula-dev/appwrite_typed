@@ -12,10 +12,13 @@ import 'package:posts_client/src/models/models.dart';
 /// Client for the `posts` table.
 class PostsClient {
   /// Creates a [PostsClient].
+  ///
+  /// `databaseId` is the database of the spec unless another is given.
   const PostsClient({
     required this._tablesDB,
-    required this._databaseId,
+
     required this._realtime,
+    this._databaseId = 'production',
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
     this._retry = const Option.none(),

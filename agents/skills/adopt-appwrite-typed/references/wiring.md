@@ -101,11 +101,14 @@ survives regeneration); the old client's tests go with the old package.
 Build them where the app builds its SDK `Client` today: in a VGV app,
 `bootstrap` / `main_<flavor>.dart`, which passes them to the repositories it
 gives to `RepositoryProvider`. All share one `Client`; endpoint, project id and
-database id come from the app's existing environment configuration.
+database id come from the app's existing environment configuration, or from the
+generated `package:<client>/project.dart` (`AppwriteProject`, or the enum
+`AppwriteServer` for a spec with `environments`): then drop the app's own
+constants.
 
 | Kind | Arguments besides `observer`, `timeout` and `retry` |
 |---|---|
-| table | `tablesDB`, `databaseId` |
+| table | `tablesDB`, `databaseId` (optional when the spec names one database) |
 | table with `watch` in the spec | the same and `realtime` (required) |
 | bucket | `storage`, `transferTimeout`; `realtime` with `watch` |
 | auth | `account`, optional `store` |

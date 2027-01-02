@@ -12,10 +12,12 @@ import 'package:posts_client/src/models/models.dart';
 /// Client for the `users` table.
 class AuthorsClient {
   /// Creates an [AuthorsClient].
+  ///
+  /// `databaseId` is the database of the spec unless another is given.
   const AuthorsClient({
     required this._tablesDB,
-    required this._databaseId,
 
+    this._databaseId = 'production',
     this._observer = const Option.none(),
     this._timeout = const Some(defaultCallTimeout),
     this._retry = const Option.none(),

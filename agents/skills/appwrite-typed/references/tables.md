@@ -51,7 +51,7 @@ Flutter (`package:appwrite`, `appwrite_typed`):
 ```dart
 final posts = PostsClient(
   tablesDB: TablesDB(client),
-  databaseId: 'production',
+  databaseId: 'production',              // optional when the spec names one database
   realtime: Realtime(client),            // only when the table has `watch`
   observer: Some(LineObserver(log)),     // optional
   timeout: const Some(Duration(seconds: 30)), // default: defaultCallTimeout (30 s); None waits forever
