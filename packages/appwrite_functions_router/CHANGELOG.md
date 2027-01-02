@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.1](https://github.com/egortabula-dev/appwrite_typed/compare/appwrite_functions_router-v0.5.0...appwrite_functions_router-v0.5.1) (2027-01-02)
+
+
+### Features
+
+* **core:** let LineObserver keep expected failures out of the error log ([7e13cd6](https://github.com/egortabula-dev/appwrite_typed/commit/7e13cd66ee376ddcd65fae4bd0f3d941a1b52e55))
+
+
+### Documentation
+
+* **router:** link the note on expected failures to its section ([f92590d](https://github.com/egortabula-dev/appwrite_typed/commit/f92590dc6d9faaaa6f3f948bb020724a44138f52))
+
 ## [0.5.0](https://github.com/egortabula-dev/appwrite_typed/compare/appwrite_functions_router-v0.4.2...appwrite_functions_router-v0.5.0) (2026-12-18)
 
 
