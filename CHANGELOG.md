@@ -1,5 +1,29 @@
 # Changelog
 
+## [3.3.0](https://github.com/egortabula-dev/appwrite_typed/compare/v3.2.0...v3.3.0) (2027-01-02)
+
+
+### Features
+
+* build an update from the difference between two rows with changesTo ([808ad30](https://github.com/egortabula-dev/appwrite_typed/commit/808ad30843901ca8936795bdffc29d17f3440011))
+* **gen:** constants of the server in project.dart, a default database in the clients ([dd1b857](https://github.com/egortabula-dev/appwrite_typed/commit/dd1b857b250d3bf3fa7ecd0c3bb91c3f7eddab09))
+* **gen:** give routes of functions a typed query string ([698e016](https://github.com/egortabula-dev/appwrite_typed/commit/698e0167286c900e3d3ccb618df7d593198e24ac))
+* **gen:** read a column as the application's own enum ([5ba4b55](https://github.com/egortabula-dev/appwrite_typed/commit/5ba4b5589c1786c9edbd6c5b9dfbec1483cc5a1a))
+* **gen:** read the dates of a related row, warn about a relationship without columns ([aa76c87](https://github.com/egortabula-dev/appwrite_typed/commit/aa76c873c2c2d36d372f57f6ec9062ebaadd51d4))
+* **gen:** register the values mocktail needs for any ([f7dab88](https://github.com/egortabula-dev/appwrite_typed/commit/f7dab88b078d620e8219cb2e11087d98699d964f))
+* **gen:** tell how a run of an async route has ended ([91e0d0b](https://github.com/egortabula-dev/appwrite_typed/commit/91e0d0bbce643a02f69c1eed25bb1f278c94a8db))
+* give every failure a kind and say whether a write may have been applied ([2c223a5](https://github.com/egortabula-dev/appwrite_typed/commit/2c223a521758e3152d1285e6226666ed7e392ff0))
+* read by long lists of values, find a column by its key ([f3282bb](https://github.com/egortabula-dev/appwrite_typed/commit/f3282bb9a74755400fed562994f379310658f562))
+* **server:** find users by exact fields and by their OAuth account ([5002347](https://github.com/egortabula-dev/appwrite_typed/commit/5002347f80b90c5fe4d629dd679ce5416b0186f1))
+* **server:** keep rows and files in memory for tests ([851fa83](https://github.com/egortabula-dev/appwrite_typed/commit/851fa83b34c75313e59751aedaff489e79b82ce0))
+* take the links of emails apart from their address, silence long generated lines ([083cecb](https://github.com/egortabula-dev/appwrite_typed/commit/083cecbc2f8df16506e91a39c63363828beb08eb))
+
+
+### Bug Fixes
+
+* **gen:** change the settings of a function only once its new code is built ([f1e8833](https://github.com/egortabula-dev/appwrite_typed/commit/f1e8833d5c9eb92f6c64ed6aea6d9ac54e044f80))
+* **gen:** keep no time limit field in a client that never uses it ([71a07a8](https://github.com/egortabula-dev/appwrite_typed/commit/71a07a8ce179cd9a176026600ef271662129a61a))
+
 ## [3.2.0](https://github.com/egortabula-dev/appwrite_typed/compare/v3.1.0...v3.2.0) (2027-01-01)
 
 
